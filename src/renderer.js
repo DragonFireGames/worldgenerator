@@ -414,6 +414,7 @@ class Renderer{
    selected=candidate;
   }
   if(selected==="sun"||selected==="barycenter")this.focusSun();
+  else if(selected&&this.system.stars.some(star=>star.id===selected))this.focusStar(selected);
   else if(selected)this.focusPlanet(selected);
  }
  resetView(){this.focusSun();}
