@@ -417,7 +417,18 @@ function generateSingleSystem(options){
   });
  };
  habitableIndices.forEach((planetIndex,index)=>makeHabitableCandidate(planets[planetIndex],index));
- if(o.allowMutualPairs!==false&&r()<.065){
+ // Occasionally form a close habitable-world / super-Earth binary pair.
+ if(o.allowMutualPairs!==false&&habitableIndices.length&&r()<.08){
+  const primaryIndex=habitableIndex;
+  const partnerIndex=primaryIndex+1<count&&!habitableIndexSet.has(primaryIndex+1)?primaryIndex+1:primaryIndex>0&&!habitableIndexSet.has(primaryIndex-1)?primaryIndex-1:-1;
+  if(partnerIndex>=0){
+   const habitable=planets[primaryIndex],partner=planets[partnerIndex],massEarth=between(r,2.2,5.2),radiusEarth=massEarth**.27*between(r,1.02,1.12),massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,temp=habitable.equilibriumTemperatureK,composition=makeComposition("Super-Earth",r,temp);
+   Object.assign(partner,{name:"Super-Earth Companion",classification:"Super-Earth",isHabitableCandidate:false,habitabilityClass:null,massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),semiMajorAxisAU:habitable.semiMajorAxisAU,semiMajorAxisM:habitable.semiMajorAxisM,orbitalPeriodSeconds:habitable.orbitalPeriodSeconds,orbitalPeriodYears:habitable.orbitalPeriodYears,equilibriumTemperatureK:temp,incidentFluxEarth:habitable.incidentFluxEarth,composition,surfaceRegime:surfaceRegimeFor("Super-Earth",temp,composition),thermalRegime:habitable.thermalRegime,iceCoverageFraction:0,subsurfaceOceanPossible:false,atmosphereRegime:"secondary-atmosphere",atmosphereComposition:{hydrogen:.12,helium:.02,nitrogen:.68,carbonDioxide:.18},surfacePressureBar:between(r,1.2,8),conservativeHabitableZone:habitable.conservativeHabitableZone});
+   partner.eccentricity=habitable.eccentricity;partner.inclinationDeg=habitable.inclinationDeg;partner.longitudeAscendingNodeDeg=habitable.longitudeAscendingNodeDeg;partner.argumentOfPeriapsisDeg=habitable.argumentOfPeriapsisDeg;partner.meanAnomalyAtEpochDeg=habitable.meanAnomalyAtEpochDeg;
+   attachMutualPair(habitable,partner,r,"habitable-super-earth");
+  }
+ }
+ if(o.allowMutualPairs!==false&&r()<.065&&!planets.some(p=>p.mutualBinary)){
   const pairIndex=habitableIndices.length?habitableIndex:Math.max(0,Math.min(count-2,1)),partnerIndex=pairIndex+1;
   if(partnerIndex<count){
    if(!habitableIndices.includes(partnerIndex)){
