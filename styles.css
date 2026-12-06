@@ -183,3 +183,30 @@ main{padding:0!important}
 .continue-tectonics{margin:0 0 8px;border-color:#4c646e;background:#1c2b31;color:#d6e5e9;letter-spacing:.02em}
 .continue-tectonics:disabled{opacity:.4}
 #tectonic-status{font-variant-numeric:tabular-nums}
+
+/* Solar-system animation dock. */
+.animation-controls{position:absolute;z-index:4;left:50%;bottom:8px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;min-height:43px;padding:6px 10px;border:1px solid #35454e;border-radius:5px;background:rgba(13,19,23,.94);box-shadow:0 5px 18px #0009;backdrop-filter:blur(9px);white-space:nowrap}
+.animation-controls .button{min-height:29px;padding:5px 12px;font-size:9px}
+.animation-speed-control{display:flex;flex-direction:column;gap:2px;min-width:150px}
+.animation-speed-control label{display:flex;justify-content:space-between;gap:8px;color:#9eafb7;font-size:8px;letter-spacing:.04em}
+.animation-speed-control output{color:#d0dce1;font:9px var(--mono)}
+.animation-speed-control input[type=range]{width:150px;min-height:15px;margin:0;accent-color:#91adbf}
+.animation-rotation{display:flex;align-items:center;gap:6px;color:#bac6cb;font-size:9px}
+.animation-rotation input{width:13px;height:13px;min-height:0;margin:0;accent-color:#91adbf}
+.animation-time{padding-left:9px;border-left:1px solid #354149;color:#aebdc4;font:9px var(--mono)}
+.animation-controls button[aria-pressed=true]{border-color:#7695a5;background:#31434d;color:#e4edf1}
+.scene-workspace.has-development-mode .animation-controls{display:none}
+.viewport-hint{bottom:59px}
+@media(max-width:900px){
+ .viewport-hint{bottom:59px}
+}
+@media(max-width:620px){
+ .animation-controls{left:7px;right:7px;bottom:7px;transform:none;flex-wrap:wrap;justify-content:center;gap:6px;padding:6px 7px;min-height:0}
+ .animation-controls .button{min-height:28px;padding:4px 9px}
+ .animation-speed-control{min-width:105px;flex:1}
+ .animation-speed-control input[type=range]{width:100%}
+ .animation-rotation{font-size:8px}
+ .animation-time{padding-left:6px;font-size:8px}
+ .viewport-hint{display:none}
+ .renderer-status{bottom:57px!important}
+}
