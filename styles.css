@@ -49,7 +49,7 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margi
 #orbit-overlay{pointer-events:none}
 .floating-dropdown{position:absolute;z-index:3;top:12px;width:280px;border:1px solid #354149;background:rgba(15,21,25,.94);box-shadow:0 6px 22px #0008;backdrop-filter:blur(8px)}
 .setup-dropdown{left:12px}
-.view-dropdown{right:12px;width:224px}
+.view-dropdown{right:12px;width:224px;z-index:5}
 .floating-dropdown>summary{display:flex;align-items:center;gap:9px;min-height:40px;padding:0 11px;color:#d3dce0;font-size:10px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;list-style:none;user-select:none}
 .floating-dropdown>summary::-webkit-details-marker{display:none}
 .dropdown-icon{display:grid;place-items:center;width:21px;height:21px;border:1px solid #56636a;color:#aebdc4;font:9px var(--mono)}
@@ -123,8 +123,9 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margi
  .viewport-hint{bottom:7px;left:auto;right:7px;transform:none;font-size:6px}
 }
 
-.scene-workspace.has-selection .view-dropdown{right:354px}
-@media(max-width:900px){.scene-workspace.has-selection .view-dropdown{right:12px}}
+.scene-workspace.has-selection .planet-info{top:64px}
+.scene-workspace.has-selection:has(.view-dropdown[open]) .planet-info{top:210px}
+@media(max-width:900px){.scene-workspace.has-selection .planet-info{top:auto}}
 
 /* Canvas-first: the stage heading is intentionally omitted. */
 main{padding:0 18px 14px}
