@@ -271,23 +271,26 @@ function generateMoons(planet,r){
    else types.push("irregular");
   }
  }else if(planet.classification==="Super-Earth"){
-  // Super-Earths retain satellites more often and favor richer multi-moon systems.
-  const q=r();count=q<.05?0:q<.60?1:q<.85?2:3;
+  const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
+  // Warm inner Super-Earths are less likely to retain large satellite systems.
+  const q=r();
+  count=coldSatelliteRegime
+   ?(q<.05?0:q<.60?1:q<.85?2:3)
+   :(q<.35?0:q<.90?1:q<.99?2:3);
   for(let i=0;i<count;i++){
    const mix=r();
-   types.push(mix<.15?"binary-companion":mix<.48?"major":mix<.70?"asteroid":mix<.86?"irregular":r()<.5?"europa":"ganymede");
+   types.push(mix<(coldSatelliteRegime?.15:.04)?"binary-companion":mix<.48?"major":mix<.70?"asteroid":mix<.86?"irregular":r()<.5?"europa":"ganymede");
   }
  }else if(planet.classification==="Rocky"||["Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){
   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
-  // Warm inner terrestrial planets generally retain only one small satellite, if any.
-  // Larger multi-moon systems are more plausible for colder outer rocky worlds.
+  // Warm inner terrestrial planets usually have zero or one moon; multiple moons are rare.
   const q=r();
   count=coldSatelliteRegime
    ?(q<.10?0:q<.68?1:q<.88?2:Math.floor(between(r,3,5)))
-   :(q<.20?0:q<.88?1:q<.99?2:3);
+   :(q<.45?0:q<.95?1:2);
   for(let i=0;i<count;i++){
    const mix=r();
-   types.push(mix<(coldSatelliteRegime?.18:.06)?"binary-companion":mix<.34?"major":mix<.55?"asteroid":coldSatelliteRegime&&mix<.72?"europa":"irregular");
+   types.push(mix<(coldSatelliteRegime?.18:.025)?"binary-companion":mix<.34?"major":mix<.55?"asteroid":coldSatelliteRegime&&mix<.72?"europa":"irregular");
   }
  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
   const q=r(),coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;count=q<.37?1:q<.67?2:q<.86?3:0;for(let i=0;i<count;i++)types.push(i===0?"major":coldSatelliteRegime&&r()<.3?"europa":r()<.5?"irregular":"major");
