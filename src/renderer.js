@@ -79,7 +79,7 @@ function systemPlanetPosition(system,planet,meanDegrees){
  return add(systemPlanetBarycenterPosition(system,planet,meanDegrees),mutualPairOffset(planet));
 }
 function satelliteBarycenterOffset(planet,meanDegrees){
- const moons=planet.moons||[];if(!moons.length)return[0,0,0];
+ const moons=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);if(!moons.length)return[0,0,0];
  const total=planet.massKg+moons.reduce((sum,moon)=>sum+(moon.massKg||0),0);
  let weighted=[0,0,0];
  for(const moon of moons){const rel=moonOffset(planet,moon,meanDegrees);weighted=add(weighted,mul(rel,(moon.massKg||0)/Math.max(total,1)));}
@@ -89,7 +89,8 @@ function planetSurfacePosition(system,planet,meanDegrees){
  return add(systemPlanetPosition(system,planet,meanDegrees),satelliteBarycenterOffset(planet,meanDegrees));
 }
 function moonSurfacePosition(system,planet,moon,meanDegrees){
- return add(systemPlanetPosition(system,planet),moonOffset(planet,moon,meanDegrees));
+ const center=moon.orbitAroundMutualPair?systemPlanetBarycenterPosition(system,planet):systemPlanetPosition(system,planet);
+ return add(center,moonOffset(planet,moon,meanDegrees));
 }
 function systemStarPosition(system,star,meanDegrees,activeLevelId){
  const hierarchyPositions=hierarchicalStarPositionMap(system,meanDegrees,activeLevelId);
