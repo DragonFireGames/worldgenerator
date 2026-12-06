@@ -543,37 +543,8 @@ class Renderer{
     pushSphere(position,star.radiusM,tint,[0,0,0,0],[70*luminosity,60*luminosity,48*luminosity,0],[0,0,0,luminosity]);
    }
   }
-  const transfer=this.system.binary?.massTransfer;
-  if(transfer){
-   const hole=this.system.stars.find(star=>star.id===transfer.blackHoleId),donor=this.system.stars.find(star=>star.id===transfer.donorStarId);
-   const holePosition=hole&&(this.positions.get(hole.id)||hole.positionM||[0,0,0]),donorPosition=donor&&(this.positions.get(donor.id)||donor.positionM||[0,0,0]);
-   if(hole&&donor&&holePosition&&donorPosition){
-    const delta=sub(holePosition,donorPosition),distance=Math.hypot(...delta),direction=mul(delta,1/Math.max(distance,1)),side=[-direction[1],direction[0],0],sideLength=Math.hypot(...side);
-    const perpendicular=sideLength>1e-8?mul(side,1/sideLength):[0,1,0],diskEnd=Math.max((this.system.blackHole?.accretionDisk?.outerRadiusM||hole.radiusM*28)*.82,hole.radiusM*4),start=donor.radiusM*.97,available=Math.max(0,distance-start-diskEnd);
-    const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
-    // Persistent Roche-lobe overflow stream: bright at the donor's inner Lagrange point and hotter near the disk.
-    for(let i=0;i<30;i++){
-     const t=(i+.5)/30,curve=Math.sin(Math.PI*t),along=start+available*t;
-     const bend=donor.radiusM*(.16*curve+.045*Math.sin(phase+t*5)*curve);
-     const point=add(add(donorPosition,mul(direction,along)),mul(perpendicular,bend));
-     const radius=donor.radiusM*(.032*(1-t)+.006);
-     const pulse=.88+.12*Math.sin(phase*2+t*18);
-     pushSphere(point,radius,[1,.30+.22*t,.09],[0,0,0,0],[3.2*pulse*(1-.35*t),.62*pulse*(1-.45*t),.16*pulse,0],[0,stableBodySeed(donor.id),0,0]);
-    }
-    // Bipolar, collimated relativistic outflows perpendicular to the binary's orbital plane.
-    const jetLength=Math.max(distance*1.8,donor.radiusM*14);
-    for(const sign of [-1,1]){
-     for(let i=0;i<28;i++){
-      const t=(i+.5)/28,z=sign*(diskEnd+jetLength*t),wobble=Math.sin(phase*1.7+t*13)*donor.radiusM*.018*t;
-      const point=add(holePosition,[wobble,Math.cos(phase+t*9)*donor.radiusM*.012*t,z]);
-      const pulse=.72+.28*Math.sin(phase*2.2-t*11);
-      const radius=donor.radiusM*(.018*(1-.78*t)+.0025);
-      pushSphere(point,radius*1.8,[.18,.48,1],[0,0,0,0],[.28*pulse,.95*pulse,3.8*pulse,0],[0,stableBodySeed(hole.id)+i,0,0]);
-      pushSphere(point,radius,[.62,.82,1],[0,0,0,0],[.7*pulse,1.5*pulse,5.5*pulse,0],[0,stableBodySeed(donor.id)+i,0,0]);
-     }
-    }
-   }
-  }
+  // The stream and jets are drawn as continuous projected light trails in the overlay,
+  // rather than isolated emissive spheres that read as dotted beads.
   const developmentRecord=this.planetModeId?this.bodyRecords.get(this.planetModeId):null;
   const developmentMoon=developmentRecord?.parent?developmentRecord.body:null;
   for(let planetIndex=0;planetIndex<this.system.planets.length;planetIndex++){
@@ -637,6 +608,45 @@ class Renderer{
    const ny=(rel[0]*up[0]+rel[1]*up[1]+rel[2]*up[2])/(depth*tan);
    return[(nx*.5+.5)*w,(.5-ny*.5)*h];
   };
+  const transfer=this.system.binary?.massTransfer;
+  if(transfer){
+   const hole=this.system.stars.find(star=>star.id===transfer.blackHoleId),donor=this.system.stars.find(star=>star.id===transfer.donorStarId);
+   const hp=hole&&(this.positions.get(hole.id)||hole.positionM||[0,0,0]),dp=donor&&(this.positions.get(donor.id)||donor.positionM||[0,0,0]);
+   if(hole&&donor&&hp&&dp){
+    const delta=sub(hp,dp),distance=Math.hypot(...delta),direction=mul(delta,1/Math.max(distance,1));
+    const side=[-direction[1],direction[0],0],sideLength=Math.hypot(...side),perpendicular=sideLength>1e-8?mul(side,1/sideLength):[0,1,0];
+    const diskEnd=Math.max((this.system.blackHole?.accretionDisk?.outerRadiusM||hole.radiusM*28)*.82,hole.radiusM*4);
+    const start=donor.radiusM*.97,available=Math.max(0,distance-start-diskEnd);
+    const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
+    const trail=(points,outer,inner,width)=>{
+     const visible=points.filter(Boolean);if(visible.length<2)return;
+     ctx.save();ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(visible[0][0],visible[0][1]);
+     for(let k=1;k<visible.length;k++)ctx.lineTo(visible[k][0],visible[k][1]);
+     ctx.shadowColor=outer;ctx.shadowBlur=width*2.8;ctx.strokeStyle=outer;ctx.lineWidth=width;ctx.stroke();
+     ctx.shadowBlur=width*.8;ctx.strokeStyle=inner;ctx.lineWidth=Math.max(1,width*.27);ctx.stroke();ctx.restore();
+    };
+    const stream=[];
+    for(let k=0;k<=100;k++){
+     const u=k/100,curve=Math.sin(Math.PI*u),along=start+available*u;
+     const bend=donor.radiusM*(.16*curve+.045*Math.sin(phase+u*5)*curve);
+     const p3=add(add(dp,mul(direction,along)),mul(perpendicular,bend));
+     stream.push(project(p3));
+    }
+    const streamWidth=Math.max(2.2,Math.min(8,w*.0032));
+    trail(stream,"rgba(255,91,24,.92)","rgba(255,224,157,.98)",streamWidth);
+    // Two continuous, tapered polar jets, with a bright spine and broad blue plasma halo.
+    const jetLength=Math.max(distance*1.8,donor.radiusM*14);
+    for(const sign of [-1,1]){
+     const points=[];
+     for(let k=0;k<=120;k++){
+      const u=k/120,z=sign*(diskEnd+jetLength*u);
+      const wobble=Math.sin(phase*1.7+u*13)*donor.radiusM*.018*u;
+      points.push(project(add(hp,[wobble,Math.cos(phase+u*9)*donor.radiusM*.012*u,z])));
+     }
+     trail(points,"rgba(38,111,255,.78)","rgba(190,226,255,.98)",Math.max(2,Math.min(7,w*.0025)));
+    }
+   }
+  }
   const orbitStars=this.system.stars||[],orbitHierarchy=this.system.stellarHierarchy;
   const orbitGroupCenter=ids=>{
    const group=(ids||[]).map(id=>orbitStars.find(star=>star.id===id)).filter(Boolean),mass=group.reduce((sum,star)=>sum+star.massKg,0);
