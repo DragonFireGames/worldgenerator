@@ -164,7 +164,7 @@ async function openProject(){
   if(primary&&loaded.world.currentStage==="planet"){
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
    const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
-   const history=saved?.tectonicHistory||loaded.world.tectonicHistory||null;
+   const history=saved?saved.tectonicHistory:loaded.world.tectonicHistory||null;
    state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:history&&history.view||saved&&saved.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
@@ -719,10 +719,8 @@ async function exitPlanetDevelopment(){
  try{
   if(development.orogenResult){
    await persistPlanetResult();
-   if(!state.renderer?.hasDevelopedPlanetSurface(development.planetId,true)){
-    const satellite=await paintOrogenView(development.orogenResult,"satellite",{season:$("satellite-season")?.value||"year",clouds:true});
-    state.renderer?.cacheDevelopedPlanetSurface(development.planetId,satellite.width,satellite.height,satellite.pixels,satellite.cloudWidth,satellite.cloudHeight,satellite.cloudLayers);
-   }
+   const satellite=await paintOrogenView(development.orogenResult,"satellite",{season:$("satellite-season")?.value||"year",clouds:true});
+   state.renderer?.cacheDevelopedPlanetSurface(development.planetId,satellite.width,satellite.height,satellite.pixels,satellite.cloudWidth,satellite.cloudHeight,satellite.cloudLayers);
   }
   await persistTectonicHistory(development);
  }catch(error){console.error(error);toast("Planet data could not be fully saved: "+(error.message||"storage error"));}
