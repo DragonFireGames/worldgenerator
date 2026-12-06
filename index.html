@@ -78,14 +78,15 @@
           <div class="development-section-title">TECTONIC INITIAL CONDITIONS</div>
           <div class="field"><label for="plate-count">Major plates</label><select id="plate-count"><option value="8">8 plates</option><option value="12" selected>12 plates</option><option value="16">16 plates</option><option value="20">20 plates</option></select></div>
           <div class="field"><label for="ocean-coverage">Ocean coverage <output id="ocean-coverage-value">71%</output></label><input id="ocean-coverage" type="range" min="50" max="85" step="1" value="71"></div>
-          <div class="field"><label for="tectonic-duration">Simulation timespan</label><select id="tectonic-duration"><option value="100">100 million years</option><option value="250" selected>250 million years</option><option value="500">500 million years</option></select></div>
+          <div class="field"><label for="tectonic-duration">Simulation timespan</label><select id="tectonic-duration"><option value="250" selected>250 million years</option><option value="500">500 million years</option><option value="1000">1 billion years</option><option value="2500">2.5 billion years</option><option value="4500">4.5 billion years</option></select></div>
           <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
         </div>
         <div class="simulation-progress" role="progressbar" aria-label="Tectonic simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
         <div class="simulation-meta"><span id="tectonic-status">READY · INITIAL CONDITIONS NOT SIMULATED</span><span id="tectonic-percent">0%</span></div>
         <div class="simulation-actions"><button class="button primary" id="start-tectonics">Start tectonic simulation</button><button class="button small" id="pause-tectonics" disabled>Pause</button><button class="button small" id="reset-tectonics" disabled>Reset</button></div>
+        <button class="button small wide continue-tectonics" id="continue-tectonics" disabled>Continue +500 MYR</button>
         <button class="button quiet wide" id="exit-development">Return to solar system</button>
-        <p class="dropdown-note">The globe updates as plates move. Convergent boundaries build mountain belts, divergent boundaries form ridges, and the evolving elevation field is converted into oceans and surface biomes. This is a simplified kinematic model, not a full mantle-convection solver.</p>
+        <p class="dropdown-note">The globe updates as drifting continental masses collide, separate, and reshape. Color displays elevation only: blue below sea level, brown lowlands, and grey mountain ranges. Run up to 4.5 billion years per epoch, then continue in additional 500-million-year epochs. Climate and ecosystems are a separate later pass.</p>
       </div>
     </details>
 
