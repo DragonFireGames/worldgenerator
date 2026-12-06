@@ -295,8 +295,9 @@ function updateTectonicUi(development){
  $("tectonic-progress-fill").parentElement.setAttribute("aria-valuenow",String(percent));
  $("tectonic-percent").textContent=percent+"%";
  $("tectonic-status").textContent=development.building?(development.status||"BUILDING TECTONIC HISTORY…"):
-  development.ready?"HISTORY READY · "+formatGeologicTime(development.maxTime):
+  development.tectonicHistory?.persistError?(development.status||"HISTORY BUILT IN MEMORY · SAVE FAILED"):
   development.tectonicHistory?.missing?"SAVED HISTORY FRAMES MISSING · REBUILD REQUIRED":
+  development.ready?"HISTORY READY · "+formatGeologicTime(development.maxTime):
   development.error?"ERROR · "+development.error:"READY · HISTORY NOT BUILT";
  $("start-tectonics").disabled=Boolean(development.building);
  $("start-tectonics").textContent=development.ready?"Rebuild tectonic history":development.tectonicHistory?.missing?"Rebuild missing history":"Build 1.2-billion-year history";
@@ -413,13 +414,23 @@ async function restoreTectonicHistory(d){
  const h=d?.tectonicHistory;if(!h?.enabled)return false;
  const quality={seed:h.seed,simCells:h.simCells,terrainCells:h.terrainCells};
  const saved=await WorldStorage.getPlanetHistory(state.world.id,d.planetId);
- if(!saved||saved.formatVersion!==1||saved.seed!==h.seed||Number(saved.simCells)!==Number(h.simCells)){
+ const valid=saved&&saved.formatVersion===1&&saved.seed===h.seed
+  &&Number(saved.simCells)===Number(h.simCells)
+  &&saved.mesh?.numCells===Number(h.simCells)
+  &&Array.isArray(saved.frames)&&saved.frames.length>0;
+ if(!valid){
   h.ready=false;h.missing=true;d.ready=false;
   d.status="SAVED HISTORY FRAMES MISSING · REBUILD REQUIRED";
   updateTectonicUi(d);
   return false;
  }
- await WorldOrogenBridge.restore(quality,saved,handleOrogenMessage);
+ try{await WorldOrogenBridge.restore(quality,saved,handleOrogenMessage);}
+ catch(error){
+  h.ready=false;h.missing=true;d.ready=false;
+  d.status="SAVED HISTORY COULD NOT BE RESTORED · "+(error.message||"REBUILD REQUIRED");
+  updateTectonicUi(d);
+  throw error;
+ }
  if(state.development!==d)return false;
  h.ready=true;h.missing=false;
  if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||1200;
