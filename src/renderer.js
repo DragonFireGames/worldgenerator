@@ -281,8 +281,9 @@ class Renderer{
  clearPlanetSurface(){this.surfaceReady=false;this.surfaceColorMode=false;this.surfaceTexture?.destroy();this.surfaceWidth=0;this.surfaceHeight=0;this.createSurfaceTexture();this.reset();}
  minDistance(){
   if(!this.system)return 1;
-  if(this.focusedId){const record=this.bodyRecords.get(this.focusedId);if(record)return record.body.radiusM*1.015;}
-  return Math.max(...this.system.stars.map(star=>star.radiusM))*1.015;
+  const targetId=this.followTargetId||this.focusedId;
+  if(targetId){const record=this.bodyRecords.get(targetId);if(record)return record.body.radiusM*1.015;}
+  return Math.max(1,...(this.system.stars||[]).map(star=>star.radiusM||0))*1.015;
  }
  maxDistance(){
   if(!this.system)return 5000*149597870700;
