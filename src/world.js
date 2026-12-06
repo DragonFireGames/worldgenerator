@@ -8,18 +8,156 @@ function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;
 function between(r,a,b){return a+(b-a)*r();}
 function round(n,p=7){const f=10**p;return Math.round(n*f)/f;}
 function makeStar(type,r){const m=STARS[type]||STARS.G,mass=m.mass*between(r,.99,1.01),radius=m.radius*between(r,.99,1.01),lum=m.luminosity*between(r,.97,1.03);return{id:"star-01",name:"Primary",stellarClass:m.name,spectralType:m.spectral,massSolar:round(mass,8),massKg:mass*C.MSUN,radiusSolar:round(radius,8),radiusM:radius*C.RSUN,luminositySolar:round(lum,8),luminosityW:lum*C.LSUN,effectiveTemperatureK:Math.round(m.temp*between(r,.995,1.005))};}
-function sizeFor(kind,r){let mass,radius;if(kind==="Rocky"){mass=between(r,.25,1.8);radius=mass**.27;}else if(kind==="Super-Earth"){mass=between(r,1.8,5.5);radius=mass**.27*between(r,1.02,1.12);}else if(kind==="Mini-Neptune"){mass=between(r,5.5,12);radius=between(r,2,3.7);}else if(kind==="Gas giant"){mass=between(r,55,300);radius=between(r,8,12);}else{mass=between(r,12,45);radius=between(r,3.3,5.2);}return{massEarth:mass,radiusEarth:radius};}
+function sizeFor(kind,r){
+ let mass,radius;
+ if(kind==="Rocky"){mass=between(r,.25,1.8);radius=mass**.27;}
+ else if(kind==="Super-Earth"){mass=between(r,1.8,5.5);radius=mass**.27*between(r,1.02,1.12);}
+ else if(kind==="Ice world"){mass=between(r,.25,1.7);radius=mass**.27*between(r,1.04,1.14);}
+ else if(kind==="Ocean world"){mass=between(r,.8,4.5);radius=mass**.27*between(r,1.08,1.22);}
+ else if(kind==="Icy super-Earth"){mass=between(r,2,8.5);radius=mass**.27*between(r,1.13,1.28);}
+ else if(kind==="Hycean world"){mass=between(r,2.2,8);radius=between(r,1.65,2.6);}
+ else if(kind==="Carbon-rich rocky planet"){mass=between(r,.5,4);radius=mass**.27*between(r,.94,1.03);}
+ else if(kind==="Lava world"){mass=between(r,.5,5.5);radius=mass**.27*between(r,.98,1.05);}
+ else if(kind==="Super-puff"){mass=between(r,2.2,8);radius=between(r,4,6.5);}
+ else if(kind==="Stripped core"){mass=between(r,1,8);radius=mass**.27*between(r,.94,1.02);}
+ else if(kind==="Mini-Neptune"){mass=between(r,5.5,12);radius=between(r,2,3.7);}
+ else if(kind==="Gas giant"){mass=between(r,55,300);radius=between(r,8,12);}
+ else{mass=between(r,12,45);radius=between(r,3.3,5.2);}
+ return{massEarth:mass,radiusEarth:radius};
+}
+function choosePlanetKind(position,axis,star,temperature,r){
+ const progress=position/Math.max(1,position.total-1);
+ const snowLine=2.7*Math.sqrt(star.luminositySolar);
+ if(temperature>1450&&r()<.28)return "Lava world";
+ if(axis>=snowLine){
+  const q=r();
+  if(q<.18)return "Ice world";
+  if(q<.37)return "Icy super-Earth";
+  if(q<.44)return "Ocean world";
+  if(q<.50)return "Carbon-rich rocky planet";
+  if(q<.57)return "Stripped core";
+  if(q<.64)return "Super-puff";
+  if(q<.84)return "Ice giant";
+  return "Gas giant";
+ }
+ if(progress<.18){
+  const q=r();
+  if(temperature>850&&q<.18)return "Lava world";
+  if(q<.08)return "Carbon-rich rocky planet";
+  return "Rocky";
+ }
+ if(progress<.43){
+  const q=r();
+  if(q<.10)return "Carbon-rich rocky planet";
+  return q<.34?"Super-Earth":"Rocky";
+ }
+ if(progress<.66){
+  const q=r();
+  if(temperature>=235&&temperature<=355&&q<.13)return "Ocean world";
+  if(temperature>=220&&temperature<=345&&q<.035)return "Hycean world";
+  if(q<.29)return "Super-Earth";
+  if(q<.70)return "Mini-Neptune";
+  if(q<.75)return "Super-puff";
+  return "Ice giant";
+ }
+ const q=r();
+ if(q<.16)return "Icy super-Earth";
+ if(q<.23)return "Ice world";
+ if(q<.29)return "Super-puff";
+ if(q<.36)return "Stripped core";
+ return q<.70?"Ice giant":"Gas giant";
+}
+function makeComposition(kind,r,temperature){
+ let iron=.30+between(r,-.035,.035),silicate=.66,water=.02+between(r,0,.025),carbon=.01,hHe=.001;
+ if(kind==="Ice world"||(kind==="Rocky"&&temperature<180)){
+  iron=between(r,.09,.16);water=between(r,kind==="Ice world"?.48:.14,kind==="Ice world"?.66:.32);carbon=between(r,.005,.025);hHe=.002;
+ }else if(kind==="Ocean world"){
+  iron=between(r,.08,.16);water=between(r,.42,.68);carbon=between(r,.005,.025);hHe=between(r,.001,.008);
+ }else if(kind==="Icy super-Earth"){
+  iron=between(r,.09,.19);water=between(r,.24,.48);carbon=between(r,.005,.035);hHe=between(r,.001,.015);
+ }else if(kind==="Hycean world"){
+  iron=between(r,.08,.17);water=between(r,.28,.55);carbon=between(r,.005,.025);hHe=between(r,.001,.012);
+ }else if(kind==="Carbon-rich rocky planet"){
+  iron=between(r,.13,.23);water=between(r,.001,.025);carbon=between(r,.40,.63);hHe=.0005;
+ }else if(kind==="Lava world"){
+  iron=between(r,.27,.39);water=.001;carbon=.008;hHe=.0001;
+ }else if(kind==="Super-puff"){
+  iron=between(r,.07,.13);water=between(r,.08,.22);carbon=.01;hHe=between(r,.035,.10);
+ }else if(kind==="Stripped core"){
+  iron=between(r,.31,.46);water=between(r,.005,.045);carbon=.01;hHe=.0005;
+ }else if(kind==="Mini-Neptune"){
+  iron=between(r,.08,.15);water=between(r,.22,.40);carbon=.015;hHe=between(r,.05,.15);
+ }else if(kind==="Ice giant"){
+  iron=between(r,.08,.14);water=between(r,.48,.68);carbon=between(r,.015,.04);hHe=between(r,.12,.25);
+ }else if(kind==="Gas giant"){
+  iron=between(r,.035,.08);water=between(r,.015,.05);carbon=.02;hHe=between(r,.78,.91);
+ }else if(kind==="Super-Earth"){
+  iron=between(r,.26,.36);water=between(r,.005,.07);carbon=between(r,.005,.035);hHe=.001;
+ }
+ silicate=Math.max(.001,1-iron-water-carbon-hHe);
+ const total=iron+silicate+water+carbon+hHe;
+ return{ironMassFraction:round(iron/total,5),silicateMassFraction:round(silicate/total,5),waterMassFraction:round(water/total,5),carbonMassFraction:round(carbon/total,5),hydrogenHeliumMassFraction:round(hHe/total,5)};
+}
+function makeAtmosphere(kind,temperature,r){
+ let regime="secondary-atmosphere",pressure=between(r,.05,1.4),composition={nitrogen:.78,carbonDioxide:.18,argon:.04};
+ if(kind==="Ice world"||kind==="Icy super-Earth"||(kind==="Rocky"&&temperature<180)){
+  regime="cold-nitrogen-methane";
+  pressure=temperature<90?between(r,.002,.08):between(r,.01,.35);
+  composition=temperature<90?{nitrogen:.76,methane:.19,carbonMonoxide:.05}:{nitrogen:.76,carbonDioxide:.19,methane:.05};
+ }else if(kind==="Ocean world"){
+  regime=temperature<235?"ice-covered-ocean":"water-rich-atmosphere";
+  pressure=temperature<235?between(r,.02,.45):between(r,.4,8);
+  composition={nitrogen:.72,waterVapor:.16,carbonDioxide:.10,methane:.02};
+ }else if(kind==="Hycean world"){
+  regime="hydrogen-rich";
+  pressure=between(r,10,100);
+  composition={hydrogen:.88,helium:.105,waterVapor:.012,carbonDioxide:.003};
+ }else if(kind==="Carbon-rich rocky planet"){
+  regime="carbon-dioxide-carbon-monoxide";
+  pressure=between(r,.005,.8);
+  composition={carbonDioxide:.72,carbonMonoxide:.18,nitrogen:.08,methane:.02};
+ }else if(kind==="Lava world"){
+  regime="silicate-vapor";
+  pressure=between(r,.00001,.02);
+  composition={sodium:.36,potassium:.12,oxygen:.24,siliconMonoxide:.28};
+ }else if(kind==="Super-puff"||kind==="Mini-Neptune"||kind==="Gas giant"||kind==="Ice giant"){
+  regime="hydrogen-helium";
+  pressure=null;
+  composition=kind==="Ice giant"?{hydrogen:.78,helium:.18,methane:.04}:{hydrogen:.87,helium:.12,methane:.01};
+ }else if(kind==="Stripped core"){
+  regime="thin-secondary";
+  pressure=between(r,.001,.18);
+  composition={carbonDioxide:.66,nitrogen:.24,argon:.10};
+ }
+ return{regime,surfacePressureBar:pressure==null?null:round(pressure,5),composition};
+}
+function surfaceRegimeFor(kind,temperature,composition){
+ if(kind==="Lava world")return "molten-rock";
+ if(kind==="Carbon-rich rocky planet")return "carbon-rich-rock";
+ if(kind==="Super-puff"||kind==="Mini-Neptune"||kind==="Gas giant"||kind==="Ice giant")return "deep-atmosphere";
+ if(kind==="Hycean world")return "global-ocean-under-hydrogen";
+ if(kind==="Ocean world")return temperature<235?"ice-covered-ocean":"global-ocean";
+ if(kind==="Ice world"||kind==="Icy super-Earth")return "ice-covered";
+ if(temperature<175&&composition.waterMassFraction>.12)return "ice-covered";
+ if(kind==="Stripped core")return "bare-rocky-core";
+ return "rocky";
+}
+function iceCoverageFor(regime,r){
+ if(regime==="ice-covered")return round(between(r,.78,.99),3);
+ if(regime==="ice-covered-ocean")return round(between(r,.55,.96),3);
+ if(regime==="global-ocean-under-hydrogen"||regime==="global-ocean")return round(between(r,0,.08),3);
+ return 0;
+}
 function makePlanet(i,total,a,star,r,hz,forcedKind){
- const p=i/Math.max(1,total-1);let kind;
- if(forcedKind)kind=forcedKind;
- else if(p<.18)kind="Rocky";
- else if(p<.43)kind=r()<.65?"Rocky":"Super-Earth";
- else if(p<.66)kind=r()<.55?"Super-Earth":"Mini-Neptune";
- else if(p<.84)kind=r()<.65?"Gas giant":"Ice giant";
- else kind=r()<.35?"Gas giant":"Ice giant";
+ const progress=i/Math.max(1,total-1),temperature=Math.round(278.5*star.luminositySolar**.25/Math.sqrt(a));
+ const kind=forcedKind||choosePlanetKind({value:i,total},a,star,temperature,r);
  const size=sizeFor(kind,r),mass=size.massEarth*C.MEARTH,radius=size.radiusEarth*C.REARTH,axis=a*C.AU;
  const period=2*Math.PI*Math.sqrt(axis**3/(C.G*(star.massKg+mass))),density=mass/((4/3)*Math.PI*radius**3),gravity=C.G*mass/radius**2;
- return{id:"planet-"+String(i+1).padStart(2,"0"),name:"Planet "+String(i+1).padStart(2,"0"),classification:kind,massKg:mass,massEarth:round(size.massEarth,6),radiusM:radius,radiusEarth:round(size.radiusEarth,6),meanDensityKgM3:round(density,2),surfaceGravityMS2:round(gravity,4),semiMajorAxisM:axis,semiMajorAxisAU:round(a,9),orbitalPeriodSeconds:period,orbitalPeriodYears:round(period/C.YEAR,8),eccentricity:round(between(r,.001,.1),7),inclinationDeg:round(between(r,0,2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),axialTiltDeg:round(between(r,0,45),4),rotationPeriodHours:round(between(r,7,80),4),equilibriumTemperatureK:Math.round(278.5*star.luminositySolar**.25/Math.sqrt(a)),conservativeHabitableZone:a>=hz.innerAU&&a<=hz.outerAU,moons:[]};
+ const composition=makeComposition(kind,r,temperature),atmosphere=makeAtmosphere(kind,temperature,r);
+ const surfaceRegime=surfaceRegimeFor(kind,temperature,composition),iceCoverageFraction=iceCoverageFor(surfaceRegime,r);
+ const thermalRegime=temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic";
+ const subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
+ return{id:"planet-"+String(i+1).padStart(2,"0"),name:"Planet "+String(i+1).padStart(2,"0"),classification:kind,massKg:mass,massEarth:round(size.massEarth,6),radiusM:radius,radiusEarth:round(size.radiusEarth,6),meanDensityKgM3:round(density,2),surfaceGravityMS2:round(gravity,4),semiMajorAxisM:axis,semiMajorAxisAU:round(a,9),orbitalPeriodSeconds:period,orbitalPeriodYears:round(period/C.YEAR,8),eccentricity:round(between(r,.001,.1),7),inclinationDeg:round(between(r,0,2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),axialTiltDeg:round(between(r,0,45),4),rotationPeriodHours:round(between(r,7,80),4),equilibriumTemperatureK:temperature,incidentFluxEarth:round(star.luminositySolar/(a*a),6),thermalRegime,composition,surfaceRegime,iceCoverageFraction,subsurfaceOceanPossible,atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,conservativeHabitableZone:a>=hz.innerAU&&a<=hz.outerAU,moons:[]};
 }
 
 function makeMoon(planet,index,total,r,kind,titanLike=false){
@@ -50,8 +188,8 @@ function generateMoons(planet,r){
  let count=0,types=[];
  if(planet.isHabitableCandidate){const q=r();count=q<.85?1:q<.95?2:0;if(count)types.push("major");if(count>1)types.push(r()<.45?"major":"irregular");}
  else if(planet.classification==="Rocky"){const q=r();count=q<.10?1:q<.13?2:q<.16?Math.floor(between(r,2,5)):0;for(let i=0;i<count;i++)types.push(q>=.13?"asteroid":"major");}
- else if(planet.classification==="Super-Earth"){const q=r();count=q<.13?1:q<.17?2:q<.21?Math.floor(between(r,2,5)):0;for(let i=0;i<count;i++)types.push(q>=.17?"asteroid":"major");}
- else if(planet.classification==="Mini-Neptune"){const q=r();count=q<.5?1:q<.62?2:0;for(let i=0;i<count;i++)types.push(i===0?"major":r()<.45?"irregular":"major");}
+ else if(["Super-Earth","Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){const q=r();count=q<.13?1:q<.17?2:q<.21?Math.floor(between(r,2,5)):0;for(let i=0;i<count;i++)types.push(q>=.17?"asteroid":"major");}
+ else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){const q=r();count=q<.5?1:q<.62?2:0;for(let i=0;i<count;i++)types.push(i===0?"major":r()<.45?"irregular":"major");}
  else if(planet.classification==="Gas giant"){count=Math.floor(between(r,4,9));for(let i=0;i<count;i++)types.push(i<2||r()<.72?"major":"irregular");}
  else if(planet.classification==="Ice giant"){count=Math.floor(between(r,2,6));for(let i=0;i<count;i++)types.push(i===0||r()<.7?"major":"irregular");}
  let titanIndex=-1;
@@ -108,17 +246,27 @@ function generateSystem(options){
  const planets=axes.map((a,i)=>makePlanet(i,count,a,star,r,hz,habitableIndexSet.has(i)||i===outerRockyIndex?"Rocky":null));
  const earthMassKg=C.MEARTH,earthRadiusM=C.REARTH;
  const makeHabitableCandidate=(planet,index)=>{
-  const axis=planet.semiMajorAxisAU;
-  const massEarth=index===0?1:between(r,.82,1.22);
-  const radiusEarth=index===0?1:between(r,.91,1.08);
+  const axis=planet.semiMajorAxisAU,temperature=Math.round(278.5*star.luminositySolar**.25/Math.sqrt(axis));
+  let kind="Rocky",massEarth=1,radiusEarth=1,habitabilityClass="Earth analogue";
+  if(index>0){
+   const q=r();
+   if(q<.27){kind="Ocean world";massEarth=between(r,1.25,3.8);radiusEarth=massEarth**.27*between(r,1.12,1.22);habitabilityClass="Temperate ocean-world candidate";}
+   else if(q<.36){kind="Hycean world";massEarth=between(r,2.2,5.8);radiusEarth=between(r,1.65,2.45);habitabilityClass="Temperate Hycean candidate";}
+   else{massEarth=between(r,.82,1.22);radiusEarth=between(r,.91,1.08);habitabilityClass="Temperate terrestrial";}
+  }
   const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH;
+  const composition=makeComposition(kind,r,temperature),atmosphere=makeAtmosphere(kind,temperature,r);
+  const surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
+  const thermalRegime=temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic";
   Object.assign(planet,{
-   name:index===0?"Habitable World":"Habitable World "+(index+1),
-   classification:"Rocky",isHabitableCandidate:true,
-   habitabilityClass:index===0?"Earth analogue":"Temperate terrestrial",
+   name:index===0?"Habitable World":kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":"Habitable World "+(index+1),
+   classification:kind,isHabitableCandidate:true,habitabilityClass,
    massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),
    meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),
    surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
+   composition,surfaceRegime,thermalRegime,iceCoverageFraction:iceCoverageFor(surfaceRegime,r),
+   subsurfaceOceanPossible:composition.waterMassFraction>.16&&temperature<225&&r()<.68,
+   atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,
    semiMajorAxisM:axis*C.AU,semiMajorAxisAU:round(axis,9),
    orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
    orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg)))/C.YEAR,8),
@@ -126,7 +274,7 @@ function generateSystem(options){
    inclinationDeg:index===0?.00005:round(between(r,0,1.4),6),
    axialTiltDeg:index===0?23.44:round(between(r,8,35),4),
    rotationPeriodHours:index===0?23.9345:round(between(r,16,38),4),
-   equilibriumTemperatureK:Math.round(278.5*star.luminositySolar**.25/Math.sqrt(axis)),
+   equilibriumTemperatureK:temperature,incidentFluxEarth:round(star.luminositySolar/(axis*axis),6),
    conservativeHabitableZone:axis>=hz.innerAU&&axis<=hz.outerAU
   });
  };
