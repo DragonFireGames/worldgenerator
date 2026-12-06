@@ -67,10 +67,10 @@ export function cloudFields(C, season = 'year') {
                 // rainy latitude. This keeps the convergence zone broken into storm clusters instead of
                 // painting a continuous cloud belt across the entire warm tropics.
                 const itczLat = Number.isFinite(itcz?.[i]) ? itcz[i] : 0;
-                const convergence = Math.exp(-0.5 * ((lat - itczLat) / 7.5) ** 2);
+                const convergence = Math.exp(-0.5 * ((lat - itczLat) / 3.8) ** 2);
                 const conv = Math.max(
-                    0.72 * warm * sm(0.42, 0.90, wet) * (0.08 + 0.92 * convergence),
-                    isSea ? 0 : 0.26 * sm(14, 24, t) * sm(0.1, 0.45, wet) * (0.24 + 0.76 * convergence)
+                    0.58 * warm * sm(0.48, 0.94, wet) * (0.012 + 0.988 * convergence) * (0.48 + 0.52 * lowP),
+                    isSea ? 0 : 0.20 * sm(14, 24, t) * sm(0.1, 0.45, wet) * (0.08 + 0.92 * convergence)
                 );
                 // frontal: the storm tracks (wetter, lower pressure, more), the cool rainy country elsewhere; less under highs
                 const front = Math.max(0, track * (0.15 + 0.5 * wet + 0.45 * lowP) + (1 - track) * (1 - warm) * 0.45 * wet - 0.45 * highP);
