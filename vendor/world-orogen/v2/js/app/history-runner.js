@@ -22,7 +22,7 @@ import { SMALL_DEVICE } from '../core/device.js';
  *          ending; complete: it ran as far as a history may (so a longer run would not find more)
  */
 export function runHistory({ list, scene, heights = {}, ending = 'none', start = {}, lengthMyr = null, keep = false, collect = true }, simMesh, seed, snapshotEveryMyr, onProgress = () => {}, onFrame = null, signal = null) {
-    if (typeof Worker === 'undefined') {
+    if (typeof Worker === 'undefined' || globalThis.__OROGEN_DISABLE_NESTED_WORKERS) {
         const world = scene.build(simMesh, seed, start);
         world.config.heights = terrainConfig(heights);
         const { untilMyr, stopAt } = historyEnding(lengthMyr ?? scene.maxMyr, ending, world.config);
