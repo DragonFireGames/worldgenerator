@@ -60,15 +60,15 @@ async function build(){
   const main=outputs.find(file=>file.path.endsWith("/app.js")||file.path==="app.js")||outputs.find(file=>result.metafile.outputs[file.path.replace(/^\\//,"")]?.entryPoint);
   if(!main)throw new Error("The application bundle was not generated.");
   const workerFiles=outputs.filter(file=>file!==main);
-  const workerMap={};
+  const workerSources={};
   for(const file of workerFiles){
    const name=file.path.split("/").pop();
-   workerMap[name]=URL.createObjectURL(new Blob([file.text],{type:"text/javascript"}));
+   workerSources[name]=file.text;
   }
   let appCode=main.text;
   appCode=appCode.replace(/new URL\\((["'])([^"']+\\.js)\\1,\\s*import\\.meta\\.url\\)/g,(match,quote,path)=>{
    const name=path.split("/").pop();
-   return JSON.stringify(workerMap[name]||path);
+   return "globalThis.__WORLD_GENERATOR_WORKERS__["+JSON.stringify(name)+"]||"+JSON.stringify(path);
   });
   if(/new URL\\([^)]*import\\.meta\\.url/.test(appCode))throw new Error("A module worker URL could not be embedded. No file was downloaded.");
   const closeScript="<"+"/script>";
@@ -84,7 +84,7 @@ async function build(){
   }
   const moduleRef='<script type="module" src="src/app.js">'+closeScript;
   if(!html.includes(moduleRef))throw new Error("Application module reference not found: src/app.js");
-  const workerBootstrap="globalThis.__WORLD_GENERATOR_WORKERS__="+JSON.stringify(workerMap)+";\\n";
+  const workerBootstrap="globalThis.__WORLD_GENERATOR_WORKERS__=Object.fromEntries(Object.entries("+JSON.stringify(workerSources)+").map(([name,source])=>[name,URL.createObjectURL(new Blob([source],{type:\\"text/javascript\\"}))]));\\n";
   html=html.replace(moduleRef,"<script type=\"module\">\\n"+workerBootstrap+escapeScript(appCode)+"\\n"+closeScript);
   if(/(?:href|src)=["'](?:styles\\.css|src\\/)/.test(html))throw new Error("External application references remain in the output.");
   const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
