@@ -339,11 +339,11 @@ class Renderer{
   let closest=22,candidate=null;
   for(const [id,record] of this.bodyRecords){
    if(record.parent){
-    if(record.parent.id!==this.focusedId&&Math.hypot(cameraPosition[0]-(this.positions.get(record.parent.id)||[0,0,0])[0],cameraPosition[1]-(this.positions.get(record.parent.id)||[0,0,0])[1],cameraPosition[2]-(this.positions.get(record.parent.id)||[0,0,0])[2])<record.parent.radiusM*25)continue;
+    if(record.parent.id!==this.focusedId&&Math.hypot(cameraPosition[0]-(this.positions.get(record.parent.id)||[0,0,0])[0],cameraPosition[1]-(this.positions.get(record.parent.id)||[0,0,0])[1],cameraPosition[2]-(this.positions.get(record.parent.id)||[0,0,0])[2])<record.parent.radiusM*40)continue;
     const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
     const moonDistance=Math.hypot(cameraPosition[0]-record.position[0],cameraPosition[1]-record.position[1],cameraPosition[2]-record.position[2]);
     const moonZoomedOut=moonDistance>Math.max(record.parent.radiusM*8,record.body.radiusM*18);
-    if(parentDistance<record.parent.radiusM*25&&!moonZoomedOut)continue;
+    if(parentDistance<record.parent.radiusM*40&&!moonZoomedOut)continue;
     const parentRel=sub(parentPosition,cameraPosition),parentDepth=dot(parentRel,forward);if(parentDepth<=0)continue;
     const parentX=(dot(parentRel,right)/(parentDepth*aspect*tan)*.5+.5)*w,parentY=(.5-dot(parentRel,up)/(parentDepth*tan)*.5)*h;
     if(Math.hypot(parentX-x,parentY-y)<=23)continue;
@@ -393,7 +393,7 @@ class Renderer{
    const moonEntries=(planet.moons||[]).map(moon=>({moon,position:this.positions.get(moon.id)})).filter(item=>item.position);
    const closestMoonDistance=Math.min(Infinity,...moonEntries.map(item=>Math.hypot(cameraPosition[0]-item.position[0],cameraPosition[1]-item.position[1],cameraPosition[2]-item.position[2])));
    const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...moonEntries.map(item=>item.moon.radiusM||1))*18);
-   if(parentDistance<planet.radiusM*22&&!moonZoomedOut)continue;
+   if(parentDistance<planet.radiusM*40&&!moonZoomedOut)continue;
    const parentRelative=sub(parentPosition,cameraPosition),parentDepth=dot(parentRelative,forward);
    if(parentDepth>0){
     const parentX=(dot(parentRelative,right)/(parentDepth*aspect*tan)*.5+.5)*width,parentY=(.5-dot(parentRelative,up)/(parentDepth*tan)*.5)*height;
@@ -433,7 +433,7 @@ class Renderer{
     if(!record.parent)return{id,position:record.position,radius:23};
     if(record.parent.id!==this.focusedId)return null;
     const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
-    return parentDistance>=record.parent.radiusM*25?{id,position:record.position,radius:10}:null;
+    return parentDistance>=record.parent.radiusM*40?{id,position:record.position,radius:10}:null;
    }).filter(Boolean)];
    const bodies=[...(this.system.stars||[]).map(star=>({id:star.id,position:this.positions.get(star.id)||star.positionM||[0,0,0],radius:22})),...visibleBodies];
    for(const body of bodies){const point=project(body.position);if(!point)continue;const distance=Math.hypot(point[0]-x,point[1]-y);if(distance<body.radius&&distance<closest){closest=distance;candidate=body.id;}}
