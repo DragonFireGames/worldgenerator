@@ -222,13 +222,13 @@ function makeDwarfPlanetPair(system,r){
  return[a,b];
 }
 function makeMoon(planet,index,total,r,kind,titanLike=false){
- const asteroid=kind==="asteroid",waterMoon=kind==="water",atmosphereMoon=kind==="atmosphere";
+ const asteroid=kind==="asteroid",waterMoon=kind==="water";
  let massEarth,radiusM,density,material;
- if(waterMoon||atmosphereMoon){
-  massEarth=waterMoon?between(r,.045,.18):between(r,.027,.16);
-  density=waterMoon?between(r,1800,2850):between(r,2200,3400);
+ if(waterMoon){
+  massEarth=between(r,.045,.18);
+  density=between(r,1800,2850);
   radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));
-  material=waterMoon?"water-rich":"rocky";
+  material="water-rich";
  }else if(titanLike){
   const maxMoonMass=Math.min(.028,Math.max(.004,(Number(planet.massEarth)||0)*.045));
   massEarth=between(r,maxMoonMass*.62,maxMoonMass);
@@ -248,7 +248,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  const icyMinimum=kind==="europa"?90:kind==="ganymede"?72:kind==="callisto"?60:kind==="enceladus"?62:32;
  const surfaceTemperatureK=titanLike?Math.round(Math.max(78,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):icyMoon?Math.round(Math.max(icyMinimum,Math.min(170,(Number(planet.equilibriumTemperatureK)||130)*.88))):null;
  const atmosphericCompanion=kind==="binary-companion"&&massEarth>=.027&&r()<.38;
- const holdsAtmosphere=titanLike||atmosphericCompanion||atmosphereMoon||waterMoon&&massEarth>=.027;
+ const holdsAtmosphere=titanLike||atmosphericCompanion||waterMoon&&massEarth>=.027;
  const atmosphereTemperature=titanLike?surfaceTemperatureK:Math.max(145,Math.min(320,(Number(planet.equilibriumTemperatureK)||260)*.9));
  const atmospherePressureBar=titanLike?between(r,surfaceTemperatureK<90?0.15:1.15,surfaceTemperatureK<90?0.55:1.65):holdsAtmosphere?between(r,.25,2.2):0;
  const atmosphereScaleHeightM=holdsAtmosphere?296.8*atmosphereTemperature/surfaceGravityMS2:0;
@@ -261,7 +261,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  const period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(pairMass+massKg))),barycentreDistanceM=semiMajorAxisM*massKg/(pairMass+massKg),barycentreOutsideParent=barycentreDistanceM>planet.radiusM;
  const roman=["I","II","III","IV","V","VI","VII","VIII","IX","X"][index]||String(index+1),name=icyMoon?planet.name+" "+({europa:"Europa-like",ganymede:"Ganymede-like",callisto:"Callisto-like",enceladus:"Enceladus-like"}[kind]):planet.name+" "+roman,moonSurfaceTemperatureK=Math.round(Math.max(35,Math.min(340,(Number(planet.equilibriumTemperatureK)||180)*.94+(waterMoon?between(r,-8,12):0))));
  const eccentricity=round(between(r,asteroid ? .12 : .001,asteroid ? .48 : kind==="irregular" ? .38 : .09),7);
- return{id:"moon-"+planet.id+"-"+String(index+1).padStart(2,"0"),name,parentPlanetId:planet.id,orbitAroundMutualPair,classification:waterMoon?"Water-rich moon":atmosphereMoon?"Atmosphere-bearing moon":titanLike?"Titan-like atmosphere moon":kind==="binary-companion"?"Large barycentric icy companion":icyMoon?({europa:"Europa-like icy moon",ganymede:"Ganymede-like icy moon",callisto:"Callisto-like ancient icy moon",enceladus:"Enceladus-like active icy moon"}[kind]):asteroid?"Irregular asteroid moon":kind==="irregular"?"Irregular moon":"Major moon",moonType:waterMoon?"water-world":atmosphereMoon?"atmosphere-bearing":titanLike?"titan-like":asteroid?"asteroid":kind,material,isWaterWorld:waterMoon,surfaceRegime:waterMoon?(moonSurfaceTemperatureK>=250&&moonSurfaceTemperatureK<=330?"surface-ocean":"ice-covered"):"rocky",surfaceTemperatureK:waterMoon||atmosphereMoon?moonSurfaceTemperatureK:surfaceTemperatureK,waterMassFraction:waterMoon?between(r,.35,.85):0,isBinaryCompanion:kind==="binary-companion",barycentreDistanceM,barycentreOutsideParent,massKg,massEarth:round(massEarth,12),radiusM,radiusEarth:round(radiusM/C.REARTH,9),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(surfaceGravityMS2,5),surfaceTemperatureK,atmosphereType:holdsAtmosphere?8:0,atmosphereComposition:titanLike?{nitrogen:0.95,methane:0.05}:atmosphericCompanion?{nitrogen:.84,methane:.07,carbonDioxide:.06,argon:.03}:waterMoon?{nitrogen:.76,waterVapor:.16,carbonDioxide:.06,argon:.02}:atmosphereMoon?{nitrogen:.78,carbonDioxide:.12,waterVapor:.06,argon:.04}:kind==="enceladus"?{waterVapor:.92,carbonDioxide:.05,otherVolatiles:.03}:null,atmospherePressureBar,atmosphereScaleHeightM,atmosphereTopAltitudeM,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity,inclinationDeg:round(between(r,asteroid?8:0,asteroid?35:2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),rotationPeriodHours:round(period/3600,4)};
+ return{id:"moon-"+planet.id+"-"+String(index+1).padStart(2,"0"),name,parentPlanetId:planet.id,orbitAroundMutualPair,classification:waterMoon?"Water-rich moon":titanLike?"Titan-like atmosphere moon":kind==="binary-companion"?"Large barycentric icy companion":icyMoon?({europa:"Europa-like icy moon",ganymede:"Ganymede-like icy moon",callisto:"Callisto-like ancient icy moon",enceladus:"Enceladus-like active icy moon"}[kind]):asteroid?"Irregular asteroid moon":kind==="irregular"?"Irregular moon":"Major moon",moonType:waterMoon?"water-world":titanLike?"titan-like":asteroid?"asteroid":kind,material,isWaterWorld:waterMoon,surfaceRegime:waterMoon?(moonSurfaceTemperatureK>=250&&moonSurfaceTemperatureK<=330?"surface-ocean":"ice-covered"):"rocky",surfaceTemperatureK:waterMoon?moonSurfaceTemperatureK:surfaceTemperatureK,waterMassFraction:waterMoon?between(r,.35,.85):0,isBinaryCompanion:kind==="binary-companion",barycentreDistanceM,barycentreOutsideParent,massKg,massEarth:round(massEarth,12),radiusM,radiusEarth:round(radiusM/C.REARTH,9),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(surfaceGravityMS2,5),surfaceTemperatureK,atmosphereType:holdsAtmosphere?8:0,atmosphereComposition:titanLike?{nitrogen:0.95,methane:0.05}:atmosphericCompanion?{nitrogen:.84,methane:.07,carbonDioxide:.06,argon:.03}:waterMoon&&massEarth>=.027?{nitrogen:.76,waterVapor:.16,carbonDioxide:.06,argon:.02}:kind==="enceladus"?{waterVapor:.92,carbonDioxide:.05,otherVolatiles:.03}:null,atmospherePressureBar,atmosphereScaleHeightM,atmosphereTopAltitudeM,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity,inclinationDeg:round(between(r,asteroid?8:0,asteroid?35:2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),rotationPeriodHours:round(period/3600,4)};
 }
 function generateMoons(planet,r){
  let count=0,types=[];
@@ -303,10 +303,10 @@ function generateMoons(planet,r){
   const q=r(),coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;count=q<.37?1:q<.67?2:q<.86?3:0;for(let i=0;i<count;i++)types.push(i===0?"major":coldSatelliteRegime&&r()<.3?"europa":r()<.5?"irregular":"major");
  }else if(planet.classification==="Gas giant"){
   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<260;
-  count=Math.floor(between(r,5,10));const regular=coldSatelliteRegime?["major","europa","ganymede","callisto"]:["major","water","atmosphere","irregular"];
+  count=Math.floor(between(r,5,10));const regular=coldSatelliteRegime?["major","europa","ganymede","callisto"]:["major","water","titan-like","irregular"];
   for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:coldSatelliteRegime?(i%3===0?"enceladus":r()<.60?"europa":"irregular"):(r()<.58?"major":r()<.5?"irregular":"asteroid"));
  }else if(planet.classification==="Ice giant"){
-  count=Math.floor(between(r,3,7));const regular=["ganymede","callisto","water","atmosphere"];
+  count=Math.floor(between(r,3,7));const regular=["ganymede","callisto","water","titan-like"];
   for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:r()<.60?"enceladus":"irregular");
  }
  let titanIndex=-1;
