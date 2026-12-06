@@ -31,7 +31,7 @@ async function generate(){
  const button=$("generate");button.disabled=true;button.textContent="Generating…";
  try{
   const world=await prepareWorld();
-  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value),binaryMode:$("binary-mode").value,habitableWorldMode:$("habitable-world-mode").value});
+  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value),binaryMode:$("binary-mode").value,habitableWorldCount:Number($("habitable-world-count").value),habitableMoonEnabled:$("habitable-moon-possibility").checked});
   stopTectonicLoop();state.development=null;
   state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
@@ -840,6 +840,7 @@ async function exitPlanetDevelopment(){
 }
 function updateRanges(){
  $("planet-count-value").textContent=$("planet-count").value;
+ $("habitable-world-count-value").textContent=$("habitable-world-count").value;
  $("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";
  const exposure=Number($("exposure-modifier").value),multiplier=Math.pow(10,exposure);
  $("exposure-modifier-value").textContent=(exposure>0?"+":"")+exposure.toFixed(2)+" · ×"+multiplier.toFixed(2);
@@ -940,7 +941,7 @@ async function start(){
  });
  $("climate-greenhouse").addEventListener("change",()=>{if(state.development?.orogenResult)recomputeWorldClimate();});
  $("climate-precipitation").addEventListener("change",()=>{if(state.development?.orogenResult)recomputeWorldClimate();});
- $("planet-count").addEventListener("input",updateRanges);$("age").addEventListener("input",updateRanges);
+ $("planet-count").addEventListener("input",updateRanges);$("habitable-world-count").addEventListener("input",updateRanges);$("age").addEventListener("input",updateRanges);
  updateRanges();header();
  try{
   const projects=await WorldStorage.listWorlds();
