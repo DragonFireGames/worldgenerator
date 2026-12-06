@@ -640,10 +640,10 @@ function generateBinarySystem(options){
   donor.effectiveTemperatureK=Math.round(between(rng,4400,5100));
   const stars=[hole,donor],totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
   const q=donor.massKg/hole.massKg,q13=Math.cbrt(q),rocheLobeFraction=.49*q13*q13/(.6*q13*q13+Math.log(1+q13));
-  const separation=donor.radiusM/(rocheLobeFraction*.985)/C.AU,eccentricity=between(rng,.0001,.002),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
+  const separation=donor.radiusM/(rocheLobeFraction*1.01)/C.AU,eccentricity=between(rng,.0001,.002),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
   const binary={type:"black-hole-mass-transfer",label:"Black hole + mass-transferring donor star",semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,stabilityModel:"Close Roche-lobe-overflow binary; donor fills its Roche lobe and transfers gas toward the black hole.",circumbinaryCriticalAU:0};
   binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
-  binary.massTransfer={blackHoleId:hole.id,donorStarId:donor.id,donorType:"Roche-lobe-filling subgiant",massRatio:round(q,6),donorRocheLobeRadiusM:donor.radiusM*.985,transferMode:"Roche-lobe overflow",accretionStream:"gas stream from donor inner Lagrange point toward black hole",accretionDiskFed:true};
+  binary.massTransfer={blackHoleId:hole.id,donorStarId:donor.id,donorType:"Roche-lobe-filling subgiant",massRatio:round(q,6),donorRocheLobeRadiusM:donor.radiusM/1.01,transferMode:"Roche-lobe overflow",accretionStream:"gas stream from donor inner Lagrange point toward black hole",accretionDiskFed:true};
   if(!o.deferPlanetGeneration){
    const hz={innerAU:Math.sqrt(totalLum/1.1),outerAU:Math.sqrt(totalLum/.53)};
    for(let i=0;i<system.planets.length;i++){
@@ -947,6 +947,7 @@ function generateSystem(options){
  let system;
  const selectedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");
  const hasAccessoryStars=selectedAccessoryStars.some(value=>Boolean(value&&value!=="none"&&value!==""));
+ if(isBlackHoleSystem&&!hasAccessoryStars)baseOptions.habitableWorldCount=0;
  if(o.centralMode!=null||hasAccessoryStars||o.accessoryStarMode!=null){
   const centralRng=randomFrom(seed+"|central-system-mode");
   let centralMode=o.centralMode||"single";
