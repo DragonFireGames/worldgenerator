@@ -193,6 +193,13 @@ class Renderer{
    const ny=(rel[0]*scene.up[0]+rel[1]*scene.up[1]+rel[2]*scene.up[2])/(depth*tan);
    return[(nx*.5+.5)*w,(.5-ny*.5)*h];
   };
+  const sunPoint=project([0,0,0]);
+  if(sunPoint&&sunPoint[0]>=0&&sunPoint[0]<=w&&sunPoint[1]>=0&&sunPoint[1]<=h){
+   ctx.strokeStyle="rgba(244,213,154,.8)";ctx.fillStyle="#f0d6a2";ctx.lineWidth=1.2;
+   ctx.beginPath();ctx.arc(sunPoint[0],sunPoint[1],6,0,Math.PI*2);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(sunPoint[0]-10,sunPoint[1]);ctx.lineTo(sunPoint[0]+10,sunPoint[1]);ctx.moveTo(sunPoint[0],sunPoint[1]-10);ctx.lineTo(sunPoint[0],sunPoint[1]+10);ctx.stroke();
+   ctx.font="10px ui-monospace,monospace";ctx.fillText("PRIMARY STAR",sunPoint[0]+12,sunPoint[1]-9);
+  }
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
   for(const planet of this.system.planets){
    ctx.beginPath();let drawing=false;
@@ -205,7 +212,7 @@ class Renderer{
   }
   for(const planet of this.system.planets){
    const point=project(this.positions.get(planet.id));if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
-   const selected=planet.id===this.selectedId;
+   const selected=planet.id===this.selected;
    ctx.strokeStyle=selected?"rgba(210,226,235,.95)":"rgba(151,174,188,.65)";
    ctx.fillStyle=selected?"#e4edf1":"#a8bac4";
    ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(point[0]-4,point[1]);ctx.lineTo(point[0]+4,point[1]);ctx.moveTo(point[0],point[1]-4);ctx.lineTo(point[0],point[1]+4);ctx.stroke();
