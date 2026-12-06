@@ -21,7 +21,7 @@ function planetAppearance(planet,index){
  else if(kind==="Stripped core"){feature=23;atmosphereType=3;}
  else if(kind==="Dwarf planet"){feature=44;atmosphereType=10;}
  else if(planet.isHabitableCandidate){feature=40+Math.max(0,Math.min(3,Number(planet.surfacePalette?.renderClass)||0));atmosphereType=1;}
- else if(planet.isHabitableMoonHost){feature=9;atmosphereType=4;}
+ else if(planet.isHabitableMoonHost){feature=28;atmosphereType=4;}
  else if(kind==="Gas giant"){feature=index%2===0?9:10;atmosphereType=4;}
  else if(kind==="Ice giant"){feature=index%2===0?11:12;atmosphereType=5;}
  else if(kind==="Mini-Neptune"){feature=8;atmosphereType=7;}
@@ -410,7 +410,7 @@ class Renderer{
    if(this.planetModeId&&planet.id!==this.planetModeId)continue;
    const appearance=planetAppearance(planet,planetIndex);
    const pos=this.positions.get(planet.id);let albedo=planet.isHabitableCandidate?[.12,.48,.2]:[.28,.27,.24];
-   if(!planet.isHabitableCandidate){if(planet.classification==="Super-Earth")albedo=[.35,.31,.25];else if(planet.classification==="Mini-Neptune")albedo=[.38,.48,.56];else if(planet.classification==="Gas giant")albedo=[.62,.43,.29];else if(planet.classification==="Ice giant")albedo=[.27,.47,.62];}
+   if(planet.isHabitableMoonHost)albedo=[.18,.46,.22];else if(!planet.isHabitableCandidate){if(planet.classification==="Super-Earth")albedo=[.35,.31,.25];else if(planet.classification==="Mini-Neptune")albedo=[.38,.48,.56];else if(planet.classification==="Gas giant")albedo=[.62,.43,.29];else if(planet.classification==="Ice giant")albedo=[.27,.47,.62];}
    
    const dist=Math.hypot(cameraPos[0]-pos[0],cameraPos[1]-pos[1],cameraPos[2]-pos[2]);
    let atmosphere=appearance.atmosphere.slice(),atmosphereType=appearance.atmosphereType;
