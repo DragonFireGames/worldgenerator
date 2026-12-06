@@ -32,7 +32,7 @@ The solar-system viewport uses a progressive WebGPU compute path tracer. It trac
 
 ## Viewport interaction
 
-The workspace is a full-bleed WebGPU path-traced canvas with floating system-setup and view controls. The procedural starfield is generated in an octahedral equal-area environment map rather than an equirectangular latitude-longitude texture, and imported equirectangular HDR panoramas are resampled into the same representation. The initial system camera looks down on the orbital plane.
+The workspace is a full-bleed WebGPU path-traced canvas with floating system-setup and view controls. The procedural starfield is generated in an native equirectangular 2:1 environment map (HDR data remains linear and is not warped through a secondary projection)nvironment map rather than an equirectangular latitude-longitude texture, and imported equirectangular HDR panoramas are resampled into the same representation. The initial system camera looks down on the orbital plane.
 
 Left-click a planet or its orbit marker to focus it and open the right-side physical/orbital inspector. Left-click the primary star to return to the complete system. Left-drag orbits, right-drag or Shift+left-drag pans, and the wheel zooms. Double-click also returns to the system overview.
 
