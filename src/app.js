@@ -98,8 +98,9 @@ async function exportProject(){
 }
 function updateRanges(){$("planet-count-value").textContent=$("planet-count").value;$("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";}
 async function start(){
+ try{await WorldStorage.open();await refreshList();}
+ catch(error){console.error(error);toast(error.message||"Local project storage is unavailable.");}
  try{
-  await WorldStorage.open();await refreshList();
   state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"),handlePicked);
   $("renderer-message").classList.add("hidden");
  }catch(error){
