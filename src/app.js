@@ -151,10 +151,13 @@ async function openProject(){
   }
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
   $("setup-dropdown").open=false;render();
-  if(state.development&&state.development.orogenResult)await showOrogenView(state.development.view||"terrain");
+  if(state.development?.orogenResult&&!state.development.tectonicHistory?.enabled)await showOrogenView(state.development.view||"terrain");
   if(state.development?.tectonicHistory?.enabled) {
    try{await restoreTectonicHistory(state.development);await showOrogenView(state.development.view||"terrain");}
-   catch(error){console.error(error);toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));}
+   catch(error){
+    console.error(error);toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));
+    if(state.development?.orogenResult)await showOrogenView(state.development.view||"terrain");
+   }
   }
   toast(state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
