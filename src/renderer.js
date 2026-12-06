@@ -680,6 +680,8 @@ class Renderer{
   for(let starIndex=0;starIndex<this.system.stars.length;starIndex++){
    const star=this.system.stars[starIndex],starPoint=project(this.positions.get(star.id)||systemStarPosition(this.system,star));
    if(!starPoint||starPoint[0]<0||starPoint[0]>w||starPoint[1]<0||starPoint[1]>h)continue;
+   // Black holes are rendered by their own lensing/accretion treatment, never as glowing stars.
+   if(!star.isBlackHole){
    const spectral=String(star.spectralType||star.stellarClass||star.stellarType||"").toUpperCase();
    const spectralClass=spectral.match(/[OBAFGKM]/)?.[0]||"G";
    const starRadiusSolar=Math.max(.01,(star.radiusM||6.957e8)/6.957e8);
@@ -697,10 +699,10 @@ class Renderer{
    const closeFade=1-smooth(18,68,apparentRadius);
    const diffraction=approach*closeFade;
    const bloomRadius=Math.max(15,Math.min(76,(18+12*Math.sqrt(starRadiusSolar)+5*Math.log10(1+luminosity))*classScale));
-   const bloomStrength=Math.max(.45,Math.min(1.5,.62+.22*Math.log10(1+luminosity)+.08*Math.sqrt(starRadiusSolar)));
+   const bloomStrength=Math.max(.65,Math.min(1.8,.78+.28*Math.log10(1+luminosity)+.10*Math.sqrt(starRadiusSolar)));
    ctx.save();ctx.globalCompositeOperation="lighter";
    // Keep the distant stellar halo independent from the zoom-sensitive diffraction.
-   const distantBloom=1-smooth(8,30,apparentRadius);
+   const distantBloom=1-smooth(22,72,apparentRadius);
    if(distantBloom>.002){
     const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],bloomRadius);
     glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)*distantBloom})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength*distantBloom})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength*distantBloom})`);glow.addColorStop(1,`rgba(${starColor},0)`);
@@ -740,6 +742,7 @@ class Renderer{
     ctx.fillStyle=corona;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coronaOuter,0,Math.PI*2);ctx.fill();
    }
    ctx.restore();
+   }
    ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
   }
   const hierarchy=this.system.stellarHierarchy;
