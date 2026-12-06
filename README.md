@@ -49,3 +49,8 @@ Every newly generated system includes one designated Earth analogue. Its orbit i
 ## Natural satellites and rings
 
 Generated gas giants always receive a seeded ring system and several moons; ice giants receive multiple moons. Rocky planets have satellites infrequently, including occasional pairs and small groups of irregular asteroid moons. The guaranteed Earth analogue usually receives one large Moon-like satellite, with two-moon and moonless cases also possible. Mini-Neptunes can also receive a small satellite system. Moon records include physical properties and parent-relative orbital elements; moon positions are rendered around their parent planets. Gas-giant rings are modeled as annular surfaces in the path tracer, including lighting and shadows. These are procedural starting configurations, not a long-term stability or tidal-evolution simulation.
+
+
+## Orbital architecture
+
+Planet orbits are generated in three broad regions scaled to stellar luminosity: a compact inner region from 0.12 to 0.72 times the Earth-equivalent-flux distance, the guaranteed Earth analogue at that distance, and a widely spaced outer region beginning at 3.2 times that distance and extending to 30 times it. The nominal snow line is recorded at 2.7 times the Earth-equivalent-flux distance, leaving a deliberate gap between the inner rocky planets and the outer system. Semi-major axes, orbital periods, and orbital velocities' initial Keplerian scale all follow the generated distances. These zones are a stylized architecture for varied worldbuilding systems, not a claim that every real planetary system forms this way.
