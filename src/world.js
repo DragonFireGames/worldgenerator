@@ -548,8 +548,9 @@ function generateBinarySystem(options){
  }
  for(let i=0;i<secondaryPlanets.length;i++){
   const p=secondaryPlanets[i];p.id="planet-dwarf-"+String(i+1).padStart(2,"0");p.name=p.isHabitableCandidate?"Dwarf-star Habitable World":"Dwarf-star Planet "+String(i+1);
+  const originalHabitableAxisAU=p.semiMajorAxisAU;
   if(p.isHabitableCandidate)p.surfacePalette=makeHabitableSurfaceProfile(secondary.type,p.composition,rng);
-  const axis=p.isHabitableCandidate?hzSecondary:hzSecondary*(i===0?.72:1.55);
+  const axis=p.isHabitableCandidate?hzSecondary*Math.max(.96,Math.min(1.36,originalHabitableAxisAU/hzPrimary)):hzSecondary*(i===0?.72:1.55);
   p.moons=[];p.rings=null;
   updatePlanetOrbit(p,secondary,secondary.massKg,secondary.luminositySolar,axis,{innerAU:Math.sqrt(secondary.luminositySolar/1.1),outerAU:Math.sqrt(secondary.luminositySolar/.53)});
   p.stabilityLimitAU=binary.circumsecondaryCriticalAU;
