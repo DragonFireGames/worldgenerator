@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={world:null,system:null,selected:null,renderer:null};
+const state={world:null,system:null,selected:null,renderer:null,development:null};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 let toastTimer;
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));}
@@ -30,6 +30,8 @@ async function generate(){
  try{
   const world=await prepareWorld();
   const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value)});
+  stopTectonicLoop();state.development=null;
+  state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
   state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=null;
   await WorldStorage.setSetting("lastOpenedWorldId",world.id);
@@ -45,7 +47,7 @@ function renderInspector(){
  if(!planet&&state.system)for(const parent of state.system.planets){const found=(parent.moons||[]).find(body=>body.id===state.selected);if(found){moon=found;parentPlanet=parent;break;}}
  const body=planet||moon,panel=$("planet-info");
  $("scene-workspace").classList.toggle("has-selection",Boolean(body));
- if(!body){panel.classList.add("hidden");return;}
+ if(state.development||!body){panel.classList.add("hidden");return;}
  $("inspector-kind").textContent=(moon?"SELECTED MOON · ":"SELECTED BODY · ")+body.id.toUpperCase();
  $("inspector-title").textContent=body.name;
  $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:planet.classification;
@@ -75,6 +77,7 @@ function renderInspector(){
    property("Natural satellites",(planet.moons||[]).length);
   if(planet.rings)html+=property("Ring system",number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
  }
+ if(planet&&planet.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">Select as primary planet</button><p class="dropdown-note">Enter planet development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
  html+='</section><div class="dropdown-note">Physical sizes and orbital distances are stored at their generated scales.</div>';
  $("inspector").innerHTML=html;
  panel.classList.remove("hidden");
@@ -82,24 +85,56 @@ function renderInspector(){
 function handlePicked(id){state.selected=id;renderInspector();}
 function render(){
  header();
- document.querySelector('[data-stage="system"]').classList.toggle("complete",Boolean(state.system));
- document.querySelector('[data-stage="system"] span small').textContent=state.system?"CHECKPOINT SAVED":"START HERE";
+ const inDevelopment=Boolean(state.development),systemStage=document.querySelector('[data-stage="system"]'),planetStage=document.querySelector('[data-stage="planet"]');
+ $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
+ $("setup-dropdown").classList.toggle("hidden",inDevelopment);
+ $("planet-development").classList.toggle("hidden",!inDevelopment);
+ if(inDevelopment){
+  $("planet-development").open=true;
+  const planet=state.system&&state.system.planets.find(body=>body.id===state.development.planetId);
+  $("development-planet-name").textContent=planet?planet.name:"Primary planet";
+  $("development-planet-meta").textContent=planet?planet.habitabilityClass+" · "+number(planet.semiMajorAxisAU,3)+" AU":"Planet development";
+ }
+ systemStage.classList.toggle("complete",Boolean(state.system));
+ systemStage.classList.toggle("active",!inDevelopment);
+ systemStage.querySelector("small").textContent=state.system?"CHECKPOINT SAVED":"START HERE";
+ const completed=Boolean(state.development&&state.development.completed)||Boolean(state.world&&state.world.stageStates&&state.world.stageStates.planet==="complete");
+ const ready=Boolean(state.world&&state.world.primaryPlanetId);
+ planetStage.classList.toggle("active",inDevelopment);
+ planetStage.classList.toggle("complete",completed);
+ planetStage.classList.toggle("locked",!ready);
+ planetStage.querySelector("small").textContent=inDevelopment?(completed?"COMPLETE":"IN PROGRESS"):completed?"COMPLETE":ready?"READY":"NOT STARTED";
  renderInspector();
+ if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateTectonicUi(state.development);}
 }
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
  try{
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
-  state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;
+  const planetCheckpoint=loaded.checkpoints.filter(item=>item.stage==="planet").sort((a,b)=>b.version-a.version)[0];
+  state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;
+  const primaryId=loaded.world.primaryPlanetId,primary=state.system&&state.system.planets.find(body=>body.id===primaryId&&body.isHabitableCandidate);
+  if(primary&&loaded.world.currentStage==="planet"){
+   const saved=planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
+   const settings=Object.assign(defaultDevelopmentSettings(),saved&&saved.settings||{});
+   state.development={planetId:primaryId,settings,sim:null,running:false,completed:Boolean(saved&&saved.completed&&saved.pixels),frame:null,lastTimestamp:0,accumulator:0};
+   state.selected=primaryId;
+  }
   await WorldStorage.setSetting("lastOpenedWorldId",id);
   state.renderer?.setSystem(state.system);
+  if(state.development&&state.renderer){
+   state.renderer.beginPlanetDevelopment(primaryId,false);
+   state.renderer.setPlanetAtmosphere(state.development.settings);
+   const saved=planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
+   if(saved&&saved.completed&&saved.pixels)state.renderer.uploadPlanetSurface(saved.width||WorldPlanetSimulation.constants.width,saved.height||WorldPlanetSimulation.constants.height,new Uint8Array(saved.pixels));
+  }
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
-  $("setup-dropdown").open=false;render();toast("Project loaded.");
+  $("setup-dropdown").open=false;render();toast(state.development?"Planet development restored.":"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
 function newProject(){
- state.world=null;state.system=null;state.selected=null;
+ stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
  state.renderer?.setSystem(null);
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
  $("saved-projects").value="";$("setup-dropdown").open=true;render();
@@ -112,7 +147,7 @@ async function deleteCurrentWorld(){
  try{
   await WorldStorage.deleteWorld(world.id);
   if(await WorldStorage.getSetting("lastOpenedWorldId")===world.id)await WorldStorage.setSetting("lastOpenedWorldId",null);
-  state.world=null;state.system=null;state.selected=null;
+  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
   state.renderer?.setSystem(null);
   $("project-name").value="Untitled world";
   $("seed").value="world-"+Math.random().toString(36).slice(2,8);
@@ -131,6 +166,103 @@ async function exportProject(){
   anchor.href=url;anchor.download=(loaded.world.name||"world").replace(/[^a-z0-9-_]+/gi,"-")+".world.json";anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1200);toast("Project data exported.");
  }catch(error){console.error(error);toast(error.message||"Export failed.");}
 }
+
+function defaultDevelopmentSettings(){return{plateCount:12,oceanCoverage:.71,durationMyr:250,speed:1,pressureBar:1,surfaceTemperatureK:288};}
+function readDevelopmentSettings(){return{plateCount:Number($("plate-count").value),oceanCoverage:Number($("ocean-coverage").value)/100,durationMyr:Number($("tectonic-duration").value),speed:Number($("simulation-speed").value),pressureBar:Number($("atmosphere-pressure").value),surfaceTemperatureK:Number($("surface-temperature").value)};}
+function applyDevelopmentSettings(settings){
+ const v=Object.assign(defaultDevelopmentSettings(),settings||{});
+ $("plate-count").value=String(v.plateCount);$("ocean-coverage").value=String(Math.round(v.oceanCoverage*100));$("tectonic-duration").value=String(v.durationMyr);$("simulation-speed").value=String(v.speed);$("atmosphere-pressure").value=String(v.pressureBar);$("surface-temperature").value=String(v.surfaceTemperatureK);
+ $("ocean-coverage-value").textContent=Math.round(v.oceanCoverage*100)+"%";$("atmosphere-pressure-value").textContent=Number(v.pressureBar).toFixed(2)+" bar";$("surface-temperature-value").textContent=Math.round(v.surfaceTemperatureK)+" K";
+}
+function updateTectonicUi(development){
+ if(!development)return;
+ const sim=development.sim,progress=sim?sim.step/sim.totalSteps:0,percent=Math.round(progress*100),fill=$("tectonic-progress-fill"),bar=$("tectonic-progress-fill").parentElement;
+ fill.style.width=percent+"%";bar.setAttribute("aria-valuenow",String(percent));
+ $("tectonic-percent").textContent=percent+"%";
+ if(development.completed)$("tectonic-status").textContent="COMPLETE · "+number(sim?sim.durationMyr:development.settings.durationMyr,0)+" MYR";
+ else if(development.running)$("tectonic-status").textContent="PLATE MOTION · "+number(sim?sim.currentMyr:0,1)+" / "+number(sim?sim.durationMyr:development.settings.durationMyr,0)+" MYR";
+ else if(sim&&sim.step>0)$("tectonic-status").textContent="PAUSED · "+number(sim.currentMyr,1)+" / "+number(sim.durationMyr,0)+" MYR";
+ else $("tectonic-status").textContent="READY · INITIAL CONDITIONS NOT SIMULATED";
+ $("start-tectonics").textContent=development.completed?"Run again":sim&&sim.step>0?"Resume simulation":"Start tectonic simulation";
+ $("start-tectonics").disabled=Boolean(development.running);
+ $("pause-tectonics").disabled=!development.running;
+ $("reset-tectonics").disabled=!sim&&!development.completed;
+}
+function stopTectonicLoop(){
+ if(state.development&&state.development.frame)cancelAnimationFrame(state.development.frame);
+ if(state.development)state.development.running=false;
+}
+async function selectPrimaryPlanet(id){
+ const planet=state.system&&state.system.planets.find(body=>body.id===id);
+ if(!planet||!planet.isHabitableCandidate||!state.world)return;
+ stopTectonicLoop();
+ const settings=readDevelopmentSettings();
+ state.development={planetId:id,settings,sim:null,running:false,completed:false,frame:null,lastTimestamp:0,accumulator:0};
+ state.selected=id;
+ try{
+  const stageStates=Object.assign({},state.world.stageStates||{},{planet:"in-progress"});
+  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:id,currentStage:"planet",stageStates});
+  state.renderer?.clearPlanetSurface();
+  if(!state.renderer?.beginPlanetDevelopment(id)){state.development=null;render();toast("Could not focus the selected habitable planet.");return;}
+  state.renderer.setPlanetAtmosphere(settings);
+  applyDevelopmentSettings(settings);render();toast(planet.name+" selected as the primary world.");
+ }catch(error){console.error(error);state.development=null;render();toast(error.message||"Could not select the primary planet.");}
+}
+async function saveCompletedPlanet(development){
+ if(!state.world||!development||!development.sim)return;
+ try{
+  const sim=development.sim,data={planetId:development.planetId,settings:development.settings,completed:true,width:sim.width,height:sim.height,steps:sim.step,totalSteps:sim.totalSteps,durationMyr:sim.durationMyr,completedAt:new Date().toISOString(),pixels:sim.pixels};
+  await WorldStorage.saveCheckpoint(state.world.id,"planet",data);
+  state.world=await WorldStorage.getWorld(state.world.id);render();toast("Tectonic surface checkpoint saved.");
+ }catch(error){console.error(error);toast(error.message||"Could not save the planet checkpoint.");}
+}
+function tickTectonics(timestamp){
+ const development=state.development;if(!development||!development.running||!development.sim)return;
+ if(!development.lastTimestamp)development.lastTimestamp=timestamp;
+ development.accumulator+=timestamp-development.lastTimestamp;development.lastTimestamp=timestamp;
+ const interval=100/Math.max(1,Number($("simulation-speed").value)||1);let steps=0,result=null;
+ while(development.accumulator>=interval&&steps<3&&development.sim.step<development.sim.totalSteps){
+  development.accumulator-=interval;result=WorldPlanetSimulation.advance(development.sim);steps++;
+  if(result.pixels)state.renderer?.uploadPlanetSurface(development.sim.width,development.sim.height,result.pixels);
+ }
+ updateTectonicUi(development);
+ if(result&&result.complete){
+  development.running=false;development.completed=true;development.frame=null;updateTectonicUi(development);saveCompletedPlanet(development);return;
+ }
+ development.frame=requestAnimationFrame(tickTectonics);
+}
+function startTectonics(){
+ const development=state.development;if(!development)return;
+ const planet=state.system&&state.system.planets.find(body=>body.id===development.planetId);if(!planet)return;
+ if(!development.sim||development.sim.step>=development.sim.totalSteps){
+  development.settings=readDevelopmentSettings();
+  development.sim=WorldPlanetSimulation.create(planet,Object.assign({},development.settings,{seed:state.system.seed}));
+  development.completed=false;development.accumulator=0;development.lastTimestamp=0;
+  state.renderer?.uploadPlanetSurface(development.sim.width,development.sim.height,development.sim.pixels);
+  state.renderer?.setPlanetAtmosphere(development.settings);
+ }
+ if(development.running)return;
+ development.running=true;development.lastTimestamp=0;updateTectonicUi(development);
+ development.frame=requestAnimationFrame(tickTectonics);
+}
+function pauseTectonics(){
+ const development=state.development;if(!development)return;
+ stopTectonicLoop();development.lastTimestamp=0;updateTectonicUi(development);
+}
+function resetTectonics(){
+ const development=state.development;if(!development)return;
+ pauseTectonics();development.sim=null;development.completed=false;state.renderer?.clearPlanetSurface();updateTectonicUi(development);
+}
+async function exitPlanetDevelopment(){
+ const development=state.development;if(!development)return;
+ stopTectonicLoop();state.development=null;state.selected=null;
+ state.renderer?.endPlanetDevelopment();
+ try{
+  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.completed?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates});}
+ }catch(error){console.error(error);toast(error.message||"Could not save stage transition.");}
+ render();toast("Returned to the solar system.");
+}
+
 function updateRanges(){$("planet-count-value").textContent=$("planet-count").value;$("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";}
 async function start(){
  try{await WorldStorage.open();await refreshList();}
@@ -153,9 +285,20 @@ async function start(){
  $("new-project").addEventListener("click",newProject);
  $("delete-project").addEventListener("click",deleteCurrentWorld);
  $("export-project").addEventListener("click",exportProject);
- $("reset-view").addEventListener("click",()=>state.renderer?.focusSun());
- $("close-inspector").addEventListener("click",()=>state.renderer?.focusSun());
+ $("reset-view").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
+ $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
+ $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
+ $("start-tectonics").addEventListener("click",startTectonics);
+ $("pause-tectonics").addEventListener("click",pauseTectonics);
+ $("reset-tectonics").addEventListener("click",resetTectonics);
+ $("exit-development").addEventListener("click",exitPlanetDevelopment);
+ $("ocean-coverage").addEventListener("input",()=>{ $("ocean-coverage-value").textContent=$("ocean-coverage").value+"%";if(state.development)state.development.settings.oceanCoverage=Number($("ocean-coverage").value)/100; });
+ $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value});}});
+ $("surface-temperature").addEventListener("input",()=>{const value=Number($("surface-temperature").value);$("surface-temperature-value").textContent=value+" K";if(state.development)state.development.settings.surfaceTemperatureK=value;});
+ $("plate-count").addEventListener("change",()=>{if(state.development)state.development.settings.plateCount=Number($("plate-count").value);});
+ $("tectonic-duration").addEventListener("change",()=>{if(state.development)state.development.settings.durationMyr=Number($("tectonic-duration").value);});
+ $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
  $("skybox-file").addEventListener("change",async event=>{
   const file=event.target.files&&event.target.files[0];if(!file||!state.renderer)return;
   try{await state.renderer.loadEnvironment(file);}catch(error){console.error(error);toast(error.message||"Could not load skybox.");}
