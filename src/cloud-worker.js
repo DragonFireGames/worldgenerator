@@ -23,11 +23,12 @@ self.onmessage = ({ data }) => {
             sea: climate.sea
         };
         const fields = cloudFields(C, season);
-        // Preserve the wind/pressure-derived storm tracks, but make the climatological
-        // decks substantially patchier, especially over land. High cloud is deliberately thin.
+        // Keep the climate-derived decks, but avoid an almost continuous tropical
+        // blanket. Convective cover is deliberately the most selective; real storm
+        // systems are added separately below and remain locally dense.
         const sea = C.sea;
-        const oceanScale = [0.62, 0.52, 0.58, 0.36];
-        const landScale = [0.12, 0.20, 0.22, 0.12];
+        const oceanScale = [0.52, 0.36, 0.52, 0.32];
+        const landScale = [0.10, 0.15, 0.18, 0.10];
         for (let i = 0; i < fields.w * fields.h; i++) {
             const scale = sea && sea[i] === 1 ? oceanScale : landScale;
             const o = 4 * i;
@@ -35,17 +36,17 @@ self.onmessage = ({ data }) => {
         }
         const storms = cloudStorms(seedNumber(seed), C, season, {
             ...CLOUDS,
-            storms: 8,
-            tropical: 3,
-            weatherAmp: 0.32,
-            stormCover: 0.075
+            storms: 10,
+            tropical: 4,
+            weatherAmp: 0.44,
+            stormCover: 0.12
         });
         const K = {
             ...CLOUDS,
-            storms: 8,
-            tropical: 3,
-            weatherAmp: 0.32,
-            stormCover: 0.075
+            storms: 10,
+            tropical: 4,
+            weatherAmp: 0.44,
+            stormCover: 0.12
         };
         const result = cloudVolumeGrid(fields, storms, 512, K, 512, progress => {
             self.postMessage({ type: "progress", id, progress, message: "Building wind-shaped cloud volumes…" });
