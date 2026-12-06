@@ -46,7 +46,7 @@ async function bundleApplication(esbuild){
    });
   }
  };
- return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
+ return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,outdir:"out",metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
 }
 async function build(){
  button.disabled=true;status.textContent="Loading build tools…";
