@@ -180,7 +180,8 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  else{const range=planet.classification==="Gas giant"?[.00008,.018]:planet.classification==="Ice giant"?[.000015,.004]:[.00002,.006];massEarth=between(r,range[0],range[1]);const densityFactor=planet.classification==="Ice giant"?.88:1;const radiusEarth=massEarth**.29*between(r,.94,1.08)*densityFactor**(-1/3);radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material=planet.classification==="Ice giant"&&r()<.7?"icy":"rocky";}
  const massKg=massEarth*C.MEARTH,surfaceGravityMS2=C.G*massKg/radiusM**2;
  const icyMoon=["europa","ganymede","callisto","enceladus"].includes(kind);
- const icyMinimum=kind==="europa"?90:kind==="ganymede"?72:kind==="callisto"?60:kind==="enceladus"?62:32;\n const surfaceTemperatureK=titanLike?Math.round(Math.max(78,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):icyMoon?Math.round(Math.max(icyMinimum,Math.min(170,(Number(planet.equilibriumTemperatureK)||130)*.88))):null;
+ const icyMinimum=kind==="europa"?90:kind==="ganymede"?72:kind==="callisto"?60:kind==="enceladus"?62:32;
+ const surfaceTemperatureK=titanLike?Math.round(Math.max(78,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):icyMoon?Math.round(Math.max(icyMinimum,Math.min(170,(Number(planet.equilibriumTemperatureK)||130)*.88))):null;
  const atmospherePressureBar=titanLike?between(r,surfaceTemperatureK<90?0.15:1.15,surfaceTemperatureK<90?0.55:1.65):0;
  const atmosphereScaleHeightM=titanLike?296.8*surfaceTemperatureK/surfaceGravityMS2:0;
  const atmosphereTopAltitudeM=titanLike?8*atmosphereScaleHeightM:0;
