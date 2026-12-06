@@ -369,7 +369,7 @@ function tectonicHistorySnapshot(d){
  };
 }
 async function persistTectonicHistory(d=state.development){
- if(!state.world||!d?.tectonicHistory?.enabled||(d.tectonicHistory.persisted===false&&!d.tectonicHistory.missing))return;
+ if(!state.world||!d?.tectonicHistory?.enabled||d.tectonicHistory.persisted!==true)return;
  const snapshot=tectonicHistorySnapshot(d);
  const planetStates=Object.assign({},state.world.planetStates||{});
  planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:snapshot});
