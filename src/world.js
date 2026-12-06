@@ -479,12 +479,14 @@ function applyHabitableMoonScenario(system){
  const regularMoons=generateMoons(parent,rng);
  const moon=makeHabitableExomoon(parent,0,rng,centralMass,host?.type||system.stars[0]?.type||"G");
  const habitableOrbitR=moon.semiMajorAxisM/parent.radiusM;
+ let previousOuterOrbitR=habitableOrbitR;
  for(let i=0;i<regularMoons.length;i++){
-  const satellite=regularMoons[i];
-  // Keep two inner regular moons, put the rest outside the habitable moon, and avoid overlapping orbits.
-  if(i>=2){
-   const desiredOrbitR=habitableOrbitR+between(rng,4.8,6.2)+(i-2)*4.8;
+  const satellite=regularMoons[i],currentOrbitR=satellite.semiMajorAxisM/parent.radiusM;
+  // Keep regular moons inside when possible; shift every crossing/outer moon beyond the habitable moon.
+  if(i>=2||currentOrbitR>=habitableOrbitR){
+   const desiredOrbitR=Math.max(currentOrbitR,previousOuterOrbitR+between(rng,4.8,6.2));
    satellite.semiMajorAxisM=parent.radiusM*desiredOrbitR;
+   previousOuterOrbitR=desiredOrbitR;
   }
   const period=2*Math.PI*Math.sqrt(satellite.semiMajorAxisM**3/(C.G*(parent.massKg+satellite.massKg)));
   satellite.orbitalPeriodSeconds=period;
