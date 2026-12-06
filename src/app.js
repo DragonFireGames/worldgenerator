@@ -43,6 +43,19 @@ async function generate(){
  finally{button.disabled=false;button.textContent="Generate system";}
 }
 function property(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
+function findSystemBody(id){
+ if(!state.system||!id)return null;
+ for(const planet of state.system.planets){
+  if(planet.id===id)return{body:planet,parent:null};
+  const moon=(planet.moons||[]).find(item=>item.id===id);
+  if(moon)return{body:moon,parent:planet};
+ }
+ return null;
+}
+function findHabitableWorld(id){
+ const found=findSystemBody(id);
+ return found&&found.body.isHabitableCandidate?found.body:null;
+}
 function renderInspector(){
  const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
  let moon=null,parentPlanet=null;
@@ -101,7 +114,7 @@ function renderInspector(){
    html+=property("Estimated gases",mix);
   }
  }
- if(planet&&planet.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">Select as primary planet</button><p class="dropdown-note">Enter planet development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
+ if(body&&body.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">'+(moon?'Select as primary habitable moon':'Select as primary planet')+'</button><p class="dropdown-note">Enter world development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
  if(state.system.binary){html+=property("Stellar system",state.system.binary.label)+property("Binary separation",number(state.system.binary.semiMajorAxisAU,3)+" AU")+(planet&&Number.isFinite(planet.stabilityLimitAU)?property("Stability boundary",number(planet.stabilityLimitAU,3)+" AU"):"");}
  html+='</section><div class="dropdown-note">Binary stability limits are empirical screening estimates, not long-term N-body integrations.</div>';
  $("inspector").innerHTML=html;
@@ -159,9 +172,9 @@ function render(){
  $("planet-development").classList.toggle("hidden",!inDevelopment);
  if(inDevelopment){
   $("planet-development").open=true;
-  const planet=state.system&&state.system.planets.find(body=>body.id===state.development.planetId);
-  $("development-planet-name").textContent=planet?planet.name:"Primary planet";
-  $("development-planet-meta").textContent=planet?planet.habitabilityClass+" · "+number(planet.semiMajorAxisAU,3)+" AU":"Planet development";
+  const selected=findSystemBody(state.development.planetId),planet=selected?.body,parent=selected?.parent;
+  $("development-planet-name").textContent=planet?planet.name:"Primary world";
+  $("development-planet-meta").textContent=parent?(planet.classification+" · moon of "+parent.name+" · "+number(planet.orbitalPeriodDays,3)+" day orbit"):planet?(planet.habitabilityClass+" · "+number(planet.semiMajorAxisAU,3)+" AU"):"World development";
  }
  systemStage.classList.toggle("complete",Boolean(state.system));
  systemStage.classList.toggle("active",!inDevelopment);
@@ -183,7 +196,7 @@ async function openProject(){
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
   const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;
-  const primaryId=loaded.world.primaryPlanetId,primary=state.system&&state.system.planets.find(body=>body.id===primaryId&&body.isHabitableCandidate);
+  const primaryId=loaded.world.primaryPlanetId,primary=findHabitableWorld(primaryId);
   if(primary&&loaded.world.currentStage==="planet"){
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
    const planetState=loaded.world.planetStates?.[primaryId]||{};
@@ -337,8 +350,8 @@ function stopTectonicLoop(stopWorker=true){
  if(stopWorker&&globalThis.WorldOrogenBridge)globalThis.WorldOrogenBridge.stop();
 }
 async function selectPrimaryPlanet(id){
- const planet=state.system&&state.system.planets.find(body=>body.id===id);
- if(!planet||!planet.isHabitableCandidate||!state.world)return;
+ const planet=findHabitableWorld(id);
+ if(!planet||!state.world)return;
  stopTectonicLoop();
  try{
   const loaded=await WorldStorage.loadWorld(state.world.id);
