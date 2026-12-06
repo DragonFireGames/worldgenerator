@@ -307,7 +307,7 @@ class Renderer{
   const star=this.system?.stars?.find(item=>item.id===id);if(!star)return;
   const center=this.positions.get(id)||star.positionM||[0,0,0];
   const hosted=(this.system.planets||[]).filter(planet=>planet.hostStarId===id);
-  let extent=star.radiusM*35;
+  let extent=star.radiusM*(String(star.spectralType||star.stellarClass||"").startsWith("O")?12:35);
   for(const planet of hosted){const point=this.positions.get(planet.id)||systemPlanetBarycenterPosition(this.system,planet),distance=Math.hypot(point[0]-center[0],point[1]-center[1],point[2]-center[2]);extent=Math.max(extent,distance+planet.radiusM);}
   this.selected=id;this.focusedId=null;this.camera.distance=extent*2.3;this.setCameraTarget(center);this.reset();
   if(notify)this.onPick(id);
