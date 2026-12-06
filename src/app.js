@@ -266,10 +266,10 @@ function updateTectonicUi(development){
  $("start-tectonics").disabled=Boolean(development.building);
  $("start-tectonics").textContent=development.ready?"Rebuild tectonic history":"Build 1.2-billion-year history";
  $("cancel-tectonics").disabled=!development.building;
- $("tectonic-layer").disabled=!development.ready&&!development.orogenResult;
- $("tectonic-time").disabled=!development.ready;
- $("play-tectonics").disabled=!development.ready||development.playing;
- $("pause-tectonics").disabled=!development.playing;
+ $("tectonic-layer").disabled=Boolean(development.buildingWorld)||(!development.ready&&!development.orogenResult);
+ $("tectonic-time").disabled=!development.ready||Boolean(development.buildingWorld);
+ $("play-tectonics").disabled=!development.ready||development.playing||Boolean(development.buildingWorld);
+ $("pause-tectonics").disabled=!development.playing||Boolean(development.buildingWorld);
  $("tectonic-time-label").textContent=formatGeologicTime(development.currentTime||0);
 }
 function stopTectonicLoop(stopWorker=true){
