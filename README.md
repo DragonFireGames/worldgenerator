@@ -75,7 +75,7 @@ The system setup can generate a single star, a close near-equal-mass binary, or 
 
 For each binary, the generator evaluates the Holman–Wiegert empirical critical semimajor-axis fits for S-type and P-type orbits using binary eccentricity and mass ratio. Generated orbits are moved beyond the appropriate critical boundary with an additional margin. These fits are screening approximations for idealized coplanar systems, not a replacement for long-term N-body stability analysis. Atmospheric scattering and cloud lighting use a simplified multi-point-star integration rather than a full time-dependent radiative-transfer model.
 
-The optional habitable-moon setup replaces the designated habitable-zone planet with a gas giant and adds an Earth-sized terrestrial exomoon candidate. Its orbit is generated relative to the host planet and checked against approximate Roche/Hill bounds; it is a worldbuilding scenario, not a prediction that such moons are common or observed.
+The optional habitable-moon setup replaces the designated habitable-zone planet with a gas giant and adds an Earth-sized terrestrial exomoon candidate. Its orbit is generated relative to the host planet and checked against approximate Roche/Hill bounds. The moon can be selected as the primary world and sent through the same planet-development workflow as a terrestrial planet; it is a worldbuilding scenario, not a prediction that such moons are common or observed.
 
 ## Exoplanet composition scenarios
 
