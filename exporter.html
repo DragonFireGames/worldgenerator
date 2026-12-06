@@ -2,29 +2,97 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>World Generator · Exporter</title>
 <style>
 :root{color-scheme:dark;--bg:#101416;--panel:#171d20;--line:#303b40;--text:#e1e7e9;--muted:#91a0a7;font:13px system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(620px,100%);border:1px solid var(--line);background:var(--panel)}header{padding:20px 22px;border-bottom:1px solid var(--line)}.eyebrow{color:var(--muted);font:10px ui-monospace,monospace;letter-spacing:.14em}h1{margin:7px 0 4px;font-size:20px;font-weight:580}p{color:var(--muted);font-size:12px;line-height:1.6}section{padding:20px 22px}.files{display:grid;gap:8px;margin:16px 0}.file{display:flex;justify-content:space-between;gap:12px;padding:9px 10px;border:1px solid #29343a;background:#131a1d;font:11px ui-monospace,monospace}.file span:last-child{color:var(--muted)}button{min-height:36px;padding:8px 13px;border:1px solid #587282;border-radius:2px;background:#334a57;color:#f0f5f7;font:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:wait}.status{min-height:22px;margin-top:13px;color:var(--muted);font-size:11px}.warning{margin-top:16px;padding:10px 11px;border-left:2px solid #8a795a;background:#211f19;color:#c2b18e;font-size:10px;line-height:1.6}
-</style></head><body><main><header><div class="eyebrow">BUILD TOOL / DISTRIBUTION</div><h1>Single-file exporter</h1><p>Assemble the modular development files into one self-contained HTML document. CSS and JavaScript are embedded in dependency order; the current build has no external libraries or assets.</p></header>
+</style></head><body><main><header><div class="eyebrow">BUILD TOOL / DISTRIBUTION</div><h1>Single-file exporter</h1><p>Bundle the current application module graph, vendor dependencies, and worker modules into one self-contained HTML document. The bundler is used only while building; it is not included in the exported file.</p></header>
 <section><div class="eyebrow">SOURCE MANIFEST</div><div class="files">
-<div class="file"><span>index.html</span><span>APPLICATION SHELL</span></div><div class="file"><span>styles.css</span><span>INLINE STYLE</span></div><div class="file"><span>src/storage.js</span><span>EMBEDDED SCRIPT 1</span></div><div class="file"><span>src/world.js</span><span>EMBEDDED SCRIPT 2</span></div><div class="file"><span>src/planet.js</span><span>EMBEDDED SCRIPT 3</span></div><div class="file"><span>src/renderer.js</span><span>EMBEDDED SCRIPT 4</span></div><div class="file"><span>src/app.js</span><span>EMBEDDED SCRIPT 5</span></div></div>
-<button id="build">Build standalone HTML</button><div class="status" id="status" role="status" aria-live="polite">Ready. Open this page from the repository's hosted origin to load source files.</div><div class="warning">The exporter fetches files relative to this page. Serve it over HTTP(S) from the repository (for example GitHub Pages or a local development server). It does not bundle remote dependencies.</div></section></main>
+<div class="file"><span>index.html</span><span>APPLICATION SHELL</span></div><div class="file"><span>styles.css</span><span>INLINE STYLE</span></div><div class="file"><span>src/storage.js</span><span>EMBEDDED SCRIPT</span></div><div class="file"><span>src/world.js</span><span>EMBEDDED SCRIPT</span></div><div class="file"><span>src/renderer.js</span><span>EMBEDDED SCRIPT</span></div><div class="file"><span>src/app.js + imports</span><span>BUNDLED MODULE GRAPH</span></div><div class="file"><span>Module workers</span><span>INLINE BLOB WORKERS</span></div></div>
+<button id="build">Build standalone HTML</button><div class="status" id="status" role="status" aria-live="polite">Ready. Open this page from the repository's hosted origin to load source files.</div><div class="warning">The exporter needs network access to load the build-time bundler and source files. The resulting HTML embeds the application, styles, dependencies, and worker code; it does not load them from a CDN when opened.</div></section></main>
 <script>
 (function(){
 "use strict";
-const status=document.getElementById("status"),button=document.getElementById("build"),scripts=["src/storage.js","src/world.js","src/planet.js","src/renderer.js","src/app.js"];
+const status=document.getElementById("status"),button=document.getElementById("build");
+const legacyScripts=["src/storage.js","src/world.js","src/renderer.js"];
+const ESBUILD="https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.5/esm/browser.min.js";
+const WASM="https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.5/esbuild.wasm";
 async function read(path){const response=await fetch(path,{cache:"no-store"});if(!response.ok)throw new Error("Could not load "+path+" ("+response.status+").");return response.text();}
+async function loadBundler(){
+ const esbuild=await import(ESBUILD);
+ await esbuild.initialize({wasmURL:WASM});
+ return esbuild;
+}
+function escapeScript(source){return source.replace(/<\\/script/gi,"<\\\\/script");}
+async function bundleApplication(esbuild){
+ const plugin={
+  name:"repository-and-vendor-loader",
+  setup(build){
+   build.onResolve({filter:/.*/},args=>{
+    if(args.kind==="entry-point")return{path:new URL("src/app.js",location.href).href,namespace:"repo"};
+    if(args.path==="delaunator")return{path:"delaunator",namespace:"cdn"};
+    if(args.path.startsWith(".")||args.path.startsWith("/")){
+     const base=args.importer&&args.importer.startsWith("http")?args.importer:location.href;
+     return{path:new URL(args.path,base).href,namespace:"repo"};
+    }
+    return{path:args.path,external:true};
+   });
+   build.onLoad({filter:/.*/,namespace:"repo"},async args=>{
+    const response=await fetch(args.path,{cache:"no-store"});
+    if(!response.ok)throw new Error("Could not load module "+args.path+" ("+response.status+").");
+    const contents=await response.text();
+    return{contents,loader:/\\.tsx?$/.test(args.path)?"ts":/\\.jsx$/.test(args.path)?"jsx":"js",resolveDir:new URL(".",args.path).href};
+   });
+   build.onLoad({filter:/.*/,namespace:"cdn"},async()=>{
+    const response=await fetch("https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm");
+    if(!response.ok)throw new Error("Could not load the Delaunator dependency.");
+    return{contents:await response.text(),loader:"js"};
+   });
+  }
+ };
+ return esbuild.build({entryPoints:["src/app.js"],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,metafile:true,sourcemap:false,plugins:[plugin],entryNames:"app",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
+}
 async function build(){
- button.disabled=true;status.textContent="Reading source files…";
+ button.disabled=true;status.textContent="Loading build tools…";
  try{
-  let html=await read("index.html");const css=await read("styles.css"),sources=[];
-  for(const path of scripts)sources.push({path,source:await read(path)});
-  const styleTag='<link rel="stylesheet" href="styles.css">';
-  if(!html.includes(styleTag))throw new Error("Stylesheet reference not found in index.html.");
-  html=html.replace(styleTag,"<style>\n"+css+"\n</style>");
+  const esbuild=await loadBundler();
+  status.textContent="Bundling application modules and vendor dependencies…";
+  const [shell,css,...legacy]=await Promise.all([read("index.html"),read("styles.css"),...legacyScripts.map(read)]);
+  const result=await bundleApplication(esbuild);
+  if(result.errors&&result.errors.length)throw new Error(result.errors.map(e=>e.text).join("\\n"));
+  const outputs=result.outputFiles.filter(file=>file.path.endsWith(".js"));
+  const main=outputs.find(file=>file.path.endsWith("/app.js")||file.path==="app.js")||outputs.find(file=>result.metafile.outputs[file.path.replace(/^\\//,"")]?.entryPoint);
+  if(!main)throw new Error("The application bundle was not generated.");
+  const workerFiles=outputs.filter(file=>file!==main);
+  const workerMap={};
+  for(const file of workerFiles){
+   const name=file.path.split("/").pop();
+   workerMap[name]=URL.createObjectURL(new Blob([file.text],{type:"text/javascript"}));
+  }
+  let appCode=main.text;
+  appCode=appCode.replace(/new URL\\((["'])([^"']+\\.js)\\1,\\s*import\\.meta\\.url\\)/g,(match,quote,path)=>{
+   const name=path.split("/").pop();
+   return JSON.stringify(workerMap[name]||path);
+  });
+  if(/new URL\\([^)]*import\\.meta\\.url/.test(appCode))throw new Error("A module worker URL could not be embedded. No file was downloaded.");
   const closeScript="<"+"/script>";
-  for(const entry of sources){const reference='<script defer src="'+entry.path+'">'+closeScript;if(!html.includes(reference))throw new Error("Script reference not found: "+entry.path);const inline="<script>\n/* Embedded from "+entry.path+" */\n"+entry.source+"\n"+closeScript;html=html.replace(reference,inline);}
-  if(html.includes('href="styles.css"')||html.includes('src="src/'))throw new Error("External application references remain in the output.");
-  const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="world-generator.html";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-  status.textContent="Built world-generator.html · "+(blob.size/1024).toFixed(1)+" KB · all application sources embedded.";
- }catch(error){console.error(error);status.textContent=error.message||"Build failed.";}finally{button.disabled=false;}
+  let html=shell;
+  const styleRef='<link rel="stylesheet" href="styles.css">';
+  if(!html.includes(styleRef))throw new Error("Stylesheet reference not found in index.html.");
+  html=html.replace(styleRef,"<style>\\n"+css+"\\n</style>");
+  html=html.replace(/<script type="importmap">[\\s\\S]*?<\\/script>\\s*/,"");
+  for(let i=0;i<legacyScripts.length;i++){
+   const path=legacyScripts[i],reference='<script defer src="'+path+'">'+closeScript;
+   if(!html.includes(reference))throw new Error("Legacy script reference not found: "+path);
+   html=html.replace(reference,"<script>\\n/* Embedded from "+path+" */\\n"+escapeScript(legacy[i])+ "\\n"+closeScript);
+  }
+  const moduleRef='<script type="module" src="src/app.js">'+closeScript;
+  if(!html.includes(moduleRef))throw new Error("Application module reference not found: src/app.js");
+  const workerBootstrap="globalThis.__WORLD_GENERATOR_WORKERS__="+JSON.stringify(workerMap)+";\\n";
+  html=html.replace(moduleRef,"<script type=\"module\">\\n"+workerBootstrap+escapeScript(appCode)+"\\n"+closeScript);
+  if(/(?:href|src)=["'](?:styles\\.css|src\\/)/.test(html))throw new Error("External application references remain in the output.");
+  const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download="world-generator.html";document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  status.textContent="Built world-generator.html · "+(blob.size/1024).toFixed(1)+" KB · application and workers embedded.";
+ }catch(error){console.error(error);status.textContent=error.message||"Build failed.";}
+ finally{button.disabled=false;}
 }
 button.addEventListener("click",build);
 })();
