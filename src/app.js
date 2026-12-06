@@ -698,6 +698,7 @@ async function start(){
  framingObserver.observe($("planet-development"));
  $("planet-development").addEventListener("toggle",updatePlanetViewportFraming);
  window.addEventListener("resize",updatePlanetViewportFraming);
+ document.addEventListener("visibilitychange",()=>{if(document.hidden&&state.development?.tectonicHistory?.enabled){if(state.development.playing)pauseTectonics();else persistTectonicHistory().catch(error=>console.error(error));}});
  updatePlanetViewportFraming();
  $("generate").addEventListener("click",generate);
  $("open-project").addEventListener("click",openProject);
