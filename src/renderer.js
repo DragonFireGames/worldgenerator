@@ -824,7 +824,7 @@ class Renderer{
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
    if(parentDistance>planet.radiusM*140)continue;
    const moonZoomedOut=moonLabelsZoomedOut(planet);
-   if(parentDistance<planet.radiusM*22&&!moonZoomedOut)continue;
+   if(parentDistance<planet.radiusM*5&&!moonZoomedOut)continue;
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);
    const satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
    let satelliteWeighted=[0,0,0];
