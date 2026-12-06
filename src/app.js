@@ -31,7 +31,7 @@ async function generate(){
  const button=$("generate");button.disabled=true;button.textContent="Generating…";
  try{
   const world=await prepareWorld();
-  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value),binaryMode:$("binary-mode").value,habitableWorldCount:Number($("habitable-world-count").value),habitableMoonEnabled:$("habitable-moon-possibility").checked});
+  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value),centralMode:$("central-system-mode").value,accessoryStarMode:$("accessory-star-mode").value,habitableWorldCount:Number($("habitable-world-count").value),habitableMoonEnabled:$("habitable-moon-possibility").checked});
   stopTectonicLoop();state.development=null;
   state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
