@@ -55,6 +55,7 @@
       <div class="dropdown-content">
         <label class="file-control">Load HDR skybox<input id="skybox-file" type="file" accept=".hdr,image/png,image/jpeg,image/webp"></label>
         <label class="check-control"><input id="atmosphere-preview" type="checkbox"> Illustrative atmosphere</label>
+        <div class="field"><label for="night-darkness">Night-side darkness <output id="night-darkness-value">90%</output></label><input id="night-darkness" type="range" min="0" max="100" step="1" value="90"><div class="range-ends"><span>More fill light</span><span>Darker</span></div></div>
         <button class="button small wide" id="reset-view">Return to system view</button>
         <p class="dropdown-note">HDR panoramas are sampled directly in their native equirectangular projection; the procedural star map is generated from spherical star discs and unwrapped at up to 4096 × 2048.</p>
       </div>
