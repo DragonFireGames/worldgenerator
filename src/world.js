@@ -727,7 +727,7 @@ function applyAccessoryStars(system,requestedMode,seed){
   const remainingEligible=eligible.length-nextEligible;
   const reserveForLater=Math.max(0,(remainingGroups-1)*5);
   const availableNow=Math.max(0,remainingEligible-reserveForLater);
-  const desiredCount=5+Array.from({length:5},()=>rng()<(.55+.30*massBias)).filter(Boolean).length;
+  const desiredCount=7+Array.from({length:7},()=>rng()<(.50+.38*massBias)).filter(Boolean).length;
   const count=Math.min(availableNow,desiredCount);
   const assigned=eligible.slice(nextEligible,nextEligible+count);nextEligible+=count;
   if(assigned.length)accessoryAssignments.set(star.id,{star,level,innerMass,stableAU,planets:assigned});
@@ -781,7 +781,7 @@ function generateSystem(options){
  const legacyForcedMoon=legacyMode==="moon"||Boolean(o.habitableMoon);
  const habitableMoonEnabled=Boolean(o.habitableMoonEnabled)||legacyForcedMoon;
  const moonRng=randomFrom(seed+"|habitable-moon-possibility");
- const generateHabitableMoon=legacyForcedMoon||(habitableMoonEnabled&&moonRng()<.85);
+ const generateHabitableMoon=legacyForcedMoon||(habitableMoonEnabled&&moonRng()<.95);
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount+(generateHabitableMoon?1:0),habitableWorldMode:"count",habitableMoon:generateHabitableMoon,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
