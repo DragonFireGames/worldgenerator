@@ -515,7 +515,9 @@ async function persistPlanetResult(){
   await WorldStorage.saveCheckpoint(state.world.id,"planet",data);
   state.world=await WorldStorage.getWorld(state.world.id);
   const stageStates=Object.assign({},state.world.stageStates||{},{planet:"complete"});
-  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,stageStates,tectonicHistory:tectonicHistorySnapshot(d)});
+  const planetStates=Object.assign({},state.world.planetStates||{});
+  planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:tectonicHistorySnapshot(d)});
+  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,planetStates,stageStates,tectonicHistory:tectonicHistorySnapshot(d)});
   render();
  }catch(error){console.error(error);toast("Planet calculated, but its large data checkpoint could not be saved: "+(error.message||"storage quota"));}
 }
