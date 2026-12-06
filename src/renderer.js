@@ -705,9 +705,12 @@ class Renderer{
   for(const planet of this.system.planets){
    const host=planet.hostStarId&&allStars.find(star=>star.id===planet.hostStarId);
    const orbitCenter=planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length?animatedCentralCenter:host?(this.positions.get(host.id)||host.positionM||[0,0,0]):animatedSystemCenter;
+   const pair=planet.mutualBinary,pairPeriodDays=(Number(pair?.orbitalPeriodSeconds)||0)/86400;
+   const pairMean=((Number(pair?.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0))%360;
+   const currentCompanionOffset=mutualPairOffset(planet,pairMean);
    ctx.beginPath();let drawing=false;
    for(let k=0;k<=240;k++){
-    const local=add(position(planet,k*1.5),mutualPairOffset(planet,k*1.5)),point=project(add(orbitCenter,local));
+    const local=add(position(planet,k*1.5),currentCompanionOffset),point=project(add(orbitCenter,local));
     if(!point){drawing=false;continue;}
     if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);
    }
