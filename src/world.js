@@ -209,6 +209,9 @@ function makeDwarfPlanetPair(system,r){
   equilibriumTemperatureK:Math.round(278.5*totalL**.25/Math.sqrt(axis)),incidentFluxEarth:round(totalL/(axis*axis),6),thermalRegime:"cryogenic",composition:{ironMassFraction:.12,silicateMassFraction:.25,waterMassFraction:.59,carbonMassFraction:.035,hydrogenHeliumMassFraction:.005},surfaceRegime:"ice-covered",iceCoverageFraction:between(r,.72,.99),subsurfaceOceanPossible:r()<.24,atmosphereRegime:"tenuous-cold",atmosphereComposition:{nitrogen:.78,methane:.16,carbonMonoxide:.06},surfacePressureBar:between(r,.00001,.003),moons:[],rings:null,hostStarId,orbitType,stabilityLimitAU,dwarfPairId:binaryId
  });
  const a=make(0,primaryMass,radiusA,densityA),b=make(1,secondaryMass,radiusB,densityB);
+ b.semiMajorAxisAU=a.semiMajorAxisAU;b.semiMajorAxisM=a.semiMajorAxisM;b.orbitalPeriodSeconds=a.orbitalPeriodSeconds;b.orbitalPeriodYears=a.orbitalPeriodYears;
+ b.eccentricity=a.eccentricity;b.inclinationDeg=a.inclinationDeg;b.longitudeAscendingNodeDeg=a.longitudeAscendingNodeDeg;b.argumentOfPeriapsisDeg=a.argumentOfPeriapsisDeg;b.meanAnomalyAtEpochDeg=a.meanAnomalyAtEpochDeg;
+ b.equilibriumTemperatureK=a.equilibriumTemperatureK;b.incidentFluxEarth=a.incidentFluxEarth;
  attachMutualPair(a,b,r,"dwarf-planet-binary");
  return[a,b];
 }
@@ -496,6 +499,10 @@ function generateBinarySystem(options){
  const count=primarySystem.planets.length,secondaryCount=Math.max(1,Math.floor(count*.25)),primaryCount=count-secondaryCount;
  const primaryPlanets=primarySystem.planets.slice(0,primaryCount),secondarySystem=generateSingleSystem({seed:seed+"|dwarf-planets",starClass:"M",planetCount:Math.max(3,secondaryCount),ageGyr:primarySystem.ageGyr,habitableWorldMode:"none"});
  const secondaryPlanets=secondarySystem.planets.slice(0,secondaryCount);
+ if(secondaryCount>0&&primaryPlanets.some(p=>p.isHabitableCandidate)&&rng()<.42){
+  const candidates=primaryPlanets.filter(p=>p.isHabitableCandidate),selected=candidates[Math.floor(rng()*candidates.length)],index=primaryPlanets.indexOf(selected);
+  if(index>=0){primaryPlanets.splice(index,1);secondaryPlanets.pop();secondaryPlanets.unshift(selected);}
+ }
  const hzPrimary=Math.sqrt(primary.luminositySolar),hzSecondary=Math.sqrt(secondary.luminositySolar);
  for(let i=0;i<primaryPlanets.length;i++){
   const p=primaryPlanets[i],original=p.semiMajorAxisAU;
@@ -528,10 +535,12 @@ function generateBinarySystem(options){
 }
 function generateSystem(options){
  const o=options||{},seed=String(o.seed||"world-001"),requestedCount=Math.max(3,Math.min(15,Math.round(Number(o.planetCount)||15)));
+ let habitableWorldMode=String(o.habitableWorldMode||"random");
+ if(habitableWorldMode==="random"){const q=randomFrom(seed+"|habitable-world-count")();habitableWorldMode=q<.14?"none":q<.67?"1":q<.85?"2":q<.92?"3":"moon";}
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?true:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
- const baseOptions={...o,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
- const system=generateBinarySystem(baseOptions),mode=o.habitableWorldMode||"random";
- if(o.habitableMoon||mode==="moon")applyHabitableMoonScenario(system);
+ const baseOptions={...o,habitableWorldMode,habitableMoon:habitableWorldMode==="moon",planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
+ const system=generateBinarySystem(baseOptions),mode=habitableWorldMode;
+ if(mode==="moon")applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
  if(makeDwarfPairFlag){
   const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
