@@ -716,7 +716,12 @@ function applyAccessoryStars(system,requestedMode,seed){
   const star=stars.find(item=>item.id===level.companionStarId);
   const innerMass=level.innerStarIds.reduce((sum,id)=>sum+(stars.find(item=>item.id===id)?.massKg||0),0);
   const stableAU=criticalSTypeAU({stars:[star,{massKg:innerMass}],semiMajorAxisAU:level.semiMajorAxisAU,eccentricity:level.eccentricity},0);
-  const count=Math.min(Math.max(0,eligible.length-nextEligible),Math.max(1,Math.floor(system.planets.length*.15)));
+  // Planet counts are seeded but stochastic. More massive accessory stars
+  // tend to collect larger systems, without making the relationship deterministic.
+  const massSolar=Number(star.massSolar)||.1;
+  const massBias=clamp((Math.log10(Math.max(.013,massSolar))+.35)/2.15,.12,.88);
+  const desiredCount=Array.from({length:5},()=>rng()<(.20+.62*massBias)).filter(Boolean).length;
+  const count=Math.min(Math.max(0,eligible.length-nextEligible),desiredCount,5);
   const assigned=eligible.slice(nextEligible,nextEligible+count);nextEligible+=count;
   if(assigned.length)accessoryAssignments.set(star.id,{star,level,innerMass,stableAU,planets:assigned});
  }
