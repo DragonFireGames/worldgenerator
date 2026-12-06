@@ -634,6 +634,7 @@ class Renderer{
    const mean=((Number(planet.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))%360;
    return add(anchor,position(planet,mean));
   };
+  if(this.orbitalGuidesVisible){
   const seenPairs=new Set();
   for(const planet of this.system.planets){
    const pair=planet.mutualBinary;if(!pair||seenPairs.has(pair.id))continue;seenPairs.add(pair.id);
@@ -678,6 +679,7 @@ class Renderer{
     for(let k=0;k<=240;k++){const point=project(systemStarPosition(this.system,star,k*1.5));if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);}
     ctx.stroke();
    }
+  }
   }
   for(let starIndex=0;starIndex<this.system.stars.length;starIndex++){
    const star=this.system.stars[starIndex],starPoint=project(this.positions.get(star.id)||systemStarPosition(this.system,star));
