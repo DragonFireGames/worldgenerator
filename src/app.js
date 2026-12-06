@@ -1,4 +1,4 @@
-import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld } from "./orogen-services.js";
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
 import { paintOrogenView, getOrogenStats, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
@@ -135,7 +135,8 @@ async function openProject(){
   if(primary&&loaded.world.currentStage==="planet"){
    const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
    const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
-   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||"terrain",buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
+   const history=loaded.world.tectonicHistory||saved&&saved.tectonicHistory||null;
+   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
@@ -151,6 +152,10 @@ async function openProject(){
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
   $("setup-dropdown").open=false;render();
   if(state.development&&state.development.orogenResult)await showOrogenView(state.development.view||"terrain");
+  if(state.development?.tectonicHistory?.enabled) {
+   try{await restoreTectonicHistory(state.development);await showOrogenView(state.development.view||"terrain");}
+   catch(error){console.error(error);toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));}
+  }
   toast(state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
@@ -278,7 +283,7 @@ async function selectPrimaryPlanet(id){
  stopTectonicLoop();
  applyDevelopmentSettings(state.world.planetSettings||defaultDevelopmentSettings());
  const settings=readDevelopmentSettings();
- state.development={planetId:id,settings,orogenResult:null,view:"terrain",buildingWorld:false,generationProgress:0,ready:false,completed:false,building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"};
+ state.development={planetId:id,settings,orogenResult:null,view:"terrain",tectonicHistory:null,buildingWorld:false,generationProgress:0,ready:false,completed:false,building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"};
  state.selected=id;
  try{
   const stageStates=Object.assign({},state.world.stageStates||{},{planet:"ready"});
