@@ -292,6 +292,8 @@ function makeRings(planet,r){
   return{type:"thin icy ring system",composition:"water ice and dark dust",innerRadiusM:inner,outerRadiusM:outer,innerRadiusPlanetRadii:round(inner/planet.radiusM,4),outerRadiusPlanetRadii:round(outer/planet.radiusM,4),opticalDepth:round(between(r,.025,.14),3),opacity:round(between(r,.30,.58),3),albedo:[round(between(r,.70,.86),3),round(between(r,.80,.92),3),round(between(r,.88,.98),3)],tiltDeg:planet.axialTiltDeg,nodeDeg:round(between(r,0,360),5)};
  }
  if(planet.classification!=="Gas giant")return null;
+ // Prominent Saturn-style rings occur on a minority of gas giants.
+ if(r()>=.42)return null;
  const inner=planet.radiusM*between(r,1.28,1.55),outer=planet.radiusM*between(r,2.35,3.75);
  return{type:"planetary ring system",innerRadiusM:inner,outerRadiusM:outer,innerRadiusPlanetRadii:round(inner/planet.radiusM,4),outerRadiusPlanetRadii:round(outer/planet.radiusM,4),opticalDepth:round(between(r,.18,.82),3),opacity:round(between(r,.58,.92),3),albedo:[round(between(r,.48,.72),3),round(between(r,.43,.64),3),round(between(r,.32,.5),3)],tiltDeg:planet.axialTiltDeg,nodeDeg:round(between(r,0,360),5)};
 }
