@@ -503,6 +503,24 @@ export function terrainPhase(spec) {
         prepare,
         isReady,
 
+        /** Sample the prepared tectonic terrain onto a north-up equirectangular height field. */
+        heightmap(frame, width = 2048, height = 1024) {
+            const T = terrainOf(frame), output = new Float32Array(width * height);
+            const cells = new Int32Array(3), weights = new Float32Array(3);
+            for (let y = 0; y < height; y++) {
+                const lat = Math.PI / 2 - (y + 0.5) / height * Math.PI;
+                const cl = Math.cos(lat), z = Math.sin(lat), row = y * width;
+                for (let x = 0; x < width; x++) {
+                    const lon = (x + 0.5) / width * Math.PI * 2 - Math.PI;
+                    locate(tMesh, cl * Math.cos(lon), cl * Math.sin(lon), z, cells, weights);
+                    output[row + x] = T.heightKm[cells[0]] * weights[0]
+                        + T.heightKm[cells[1]] * weights[1]
+                        + T.heightKm[cells[2]] * weights[2];
+                }
+            }
+            return output;
+        },
+
         stats(frame) {
             const T = terrainOf(frame), hy = T.hyps, [, , q50, , q90, q99] = hy.landKm;
             const bins = [[-Infinity, 0.2, 'below 200 m'], [0.2, 0.4, '200–400 m'], [0.4, 1, '400 m – 1 km'], [1, 2, '1–2 km'], [2, 3, '2–3 km'], [3, 5, '3–5 km'], [5, Infinity, 'above 5 km']];
