@@ -31,7 +31,7 @@ async function generate(){
  const button=$("generate");button.disabled=true;button.textContent="Generating…";
  try{
   const world=await prepareWorld();
-  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value)});
+  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value),binaryMode:$("binary-mode").value,habitableMoon:$("habitable-moon").checked});
   stopTectonicLoop();state.development=null;
   state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
@@ -61,6 +61,7 @@ function renderInspector(){
   property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³")+
   property("Surface gravity",number(body.surfaceGravityMS2,3)+" m/s²");
  if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K")+(planet.thermalRegime?property("Thermal regime",planet.thermalRegime):"")+(Number.isFinite(planet.incidentFluxEarth)?property("Incident stellar flux",number(planet.incidentFluxEarth,3)+" Earth flux"):"");
+ if(moon&&Number.isFinite(moon.surfaceTemperatureK))html+=property("Surface temperature",number(moon.surfaceTemperatureK,0)+" K");
  html+='</section><section class="info-section"><h3>Orbital properties</h3>';
  if(moon){
   html+=property("Parent body",parentPlanet.name)+
@@ -68,9 +69,10 @@ function renderInspector(){
    property("Orbital period",number(moon.orbitalPeriodDays,4)+" days")+
    property("Eccentricity",number(moon.eccentricity,5))+
    property("Inclination",number(moon.inclinationDeg,3)+"°")+
-   property("Moon type",moon.moonType);
+   property("Moon type",moon.moonType)+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>0?property("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar"):"");
  }else{
-  html+=property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
+  html+=property("Orbit type",planet.orbitType||"single-star")+(planet.hostStarId?property("Host star",state.system.stars.find(star=>star.id===planet.hostStarId)?.name||planet.hostStarId):planet.orbitType==="P-type"?property("Host system","Binary barycentre"):"")+
+   property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
    property("Orbital period",number(planet.orbitalPeriodYears,5)+" yr")+
    property("Eccentricity",number(planet.eccentricity,5))+
    property("Inclination",number(planet.inclinationDeg,3)+"°")+
@@ -100,7 +102,8 @@ function renderInspector(){
   }
  }
  if(planet&&planet.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">Select as primary planet</button><p class="dropdown-note">Enter planet development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
- html+='</section><div class="dropdown-note">Physical sizes and orbital distances are stored at their generated scales.</div>';
+ if(state.system.binary){html+=property("Stellar system",state.system.binary.label)+property("Binary separation",number(state.system.binary.semiMajorAxisAU,3)+" AU")+(planet&&Number.isFinite(planet.stabilityLimitAU)?property("Stability boundary",number(planet.stabilityLimitAU,3)+" AU"):"");}
+ html+='</section><div class="dropdown-note">Binary stability limits are empirical screening estimates, not long-term N-body integrations.</div>';
  $("inspector").innerHTML=html;
  panel.classList.remove("hidden");
 }
