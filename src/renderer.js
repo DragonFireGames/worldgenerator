@@ -295,7 +295,16 @@ class Renderer{
  }
  focusPlanet(id,notify=true){
   const record=this.bodyRecords.get(id);if(!record)return;
-  this.selected=id;this.focusedId=id;this.camera.distance=record.body.radiusM*5.5;this.setCameraTarget(record.position);this.reset();
+  this.selected=id;this.focusedId=record.parent?record.parent.id:id;this.camera.distance=record.body.radiusM*5.5;this.setCameraTarget(record.position);this.reset();
+  if(notify)this.onPick(id);
+ }
+ focusStar(id,notify=true){
+  const star=this.system?.stars?.find(item=>item.id===id);if(!star)return;
+  const center=this.positions.get(id)||star.positionM||[0,0,0];
+  const hosted=(this.system.planets||[]).filter(planet=>planet.hostStarId===id);
+  let extent=star.radiusM*35;
+  for(const planet of hosted){const point=this.positions.get(planet.id)||systemPlanetBarycenterPosition(this.system,planet),distance=Math.hypot(point[0]-center[0],point[1]-center[1],point[2]-center[2]);extent=Math.max(extent,distance+planet.radiusM);}
+  this.selected=id;this.focusedId=null;this.camera.distance=extent*2.3;this.setCameraTarget(center);this.reset();
   if(notify)this.onPick(id);
  }
  beginPlanetDevelopment(id,notify=true){
@@ -320,7 +329,7 @@ class Renderer{
   let closest=22,candidate=null;
   for(const [id,record] of this.bodyRecords){
    if(record.parent){
-    if(record.parent.id!==this.focusedId)continue;
+    if(record.parent.id!==this.focusedId&&Math.hypot(cameraPosition[0]-(this.positions.get(record.parent.id)||[0,0,0])[0],cameraPosition[1]-(this.positions.get(record.parent.id)||[0,0,0])[1],cameraPosition[2]-(this.positions.get(record.parent.id)||[0,0,0])[2])<record.parent.radiusM*25)continue;
     const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
     if(parentDistance<record.parent.radiusM*25)continue;
     const parentRel=sub(parentPosition,cameraPosition),parentDepth=dot(parentRel,forward);if(parentDepth<=0)continue;
@@ -377,7 +386,7 @@ class Renderer{
    const oc=sub(cameraPosition,center),b=oc[0]*ray[0]+oc[1]*ray[1]+oc[2]*ray[2],c=oc[0]*oc[0]+oc[1]*oc[1]+oc[2]*oc[2]-radius*radius,disc=b*b-c;
    if(disc<0)return Infinity;const root=Math.sqrt(disc),near=-b-root,far=-b+root;return near>0?near:(far>0?far:Infinity);
   };
-  for(const star of this.system.stars){const starDistance=intersects(this.positions.get(star.id)||star.positionM||[0,0,0],star.radiusM);if(starDistance<nearest){nearest=starDistance;selected="sun";}}
+  for(const star of this.system.stars){const starDistance=intersects(this.positions.get(star.id)||star.positionM||[0,0,0],star.radiusM);if(starDistance<nearest){nearest=starDistance;selected=star.id;}}
   // Moons are selected through their explicit focused-planet screen markers only.
   // Their tiny physical spheres must not steal clicks intended for distant planets.
   for(const [id,record] of this.bodyRecords){
@@ -400,11 +409,11 @@ class Renderer{
     const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
     return parentDistance>=record.parent.radiusM*25?{id,position:record.position,radius:10}:null;
    }).filter(Boolean)];
-   const bodies=[...(this.system.stars||[]).map(star=>({id:"sun",position:this.positions.get(star.id)||star.positionM||[0,0,0],radius:22})),...visibleBodies];
+   const bodies=[...(this.system.stars||[]).map(star=>({id:star.id,position:this.positions.get(star.id)||star.positionM||[0,0,0],radius:22})),...visibleBodies];
    for(const body of bodies){const point=project(body.position);if(!point)continue;const distance=Math.hypot(point[0]-x,point[1]-y);if(distance<body.radius&&distance<closest){closest=distance;candidate=body.id;}}
    selected=candidate;
   }
-  if(selected==="sun")this.focusSun();
+  if(selected==="sun"||selected==="barycenter")this.focusSun();
   else if(selected)this.focusPlanet(selected);
  }
  resetView(){this.focusSun();}
@@ -566,7 +575,9 @@ class Renderer{
     ctx.strokeStyle="rgba(177,198,211,.22)";ctx.lineWidth=Math.max(.55,w/2200);ctx.beginPath();let drawing=false;
     for(let k=0;k<=120;k++){const phase=k*3,orbitPoint=project(moonSurfacePosition(this.system,planet,moon,phase));if(!orbitPoint){drawing=false;continue;}if(!drawing){ctx.moveTo(orbitPoint[0],orbitPoint[1]);drawing=true;}else ctx.lineTo(orbitPoint[0],orbitPoint[1]);}
     ctx.stroke();
-    if(planet.id!==this.focusedId||parentDistance<planet.radiusM*25)continue;
+    const closestMoonDistance=Math.min(...(planet.moons||[]).map(item=>{const p=this.positions.get(item.id)||parentPosition;return Math.hypot(cameraPos[0]-p[0],cameraPos[1]-p[1],cameraPos[2]-p[2]);}));
+    const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...(planet.moons||[]).map(item=>item.radiusM||1))*18);
+    if(parentDistance<planet.radiusM*25&&!moonZoomedOut)continue;
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
     const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
     ctx.strokeStyle=moon.isHabitableCandidate?"rgba(105,255,145,.98)":selected?"rgba(242,247,250,.98)":hovered?"rgba(219,234,243,.98)":"rgba(177,198,211,.9)";
