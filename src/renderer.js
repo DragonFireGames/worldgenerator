@@ -6,9 +6,20 @@ const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,n)=>a.map(x=>x*n);
 function position(p,meanDegrees){const a=p.semiMajorAxisM,e=p.eccentricity||0,r=Math.PI/180,M=(meanDegrees==null?(p.meanAnomalyAtEpochDeg||0):meanDegrees)*r;let E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));const x=a*(Math.cos(E)-e),y=a*Math.sqrt(1-e*e)*Math.sin(E),w=(p.argumentOfPeriapsisDeg||0)*r,inc=(p.inclinationDeg||0)*r,n=(p.longitudeAscendingNodeDeg||0)*r,px=x*Math.cos(w)-y*Math.sin(w),py=(x*Math.sin(w)+y*Math.cos(w))*Math.cos(inc),pz=(x*Math.sin(w)+y*Math.cos(w))*Math.sin(inc);return[px*Math.cos(n)-py*Math.sin(n),px*Math.sin(n)+py*Math.cos(n),pz];}
+function octaDirection(u,v){
+ let x=u*2-1,y=v*2-1,z=1-Math.abs(x)-Math.abs(y);
+ if(z<0){const oldX=x;x=(1-Math.abs(y))*Math.sign(oldX);y=(1-Math.abs(oldX))*Math.sign(y);}
+ return norm([x,y,z]);
+}
+function octaEncode(direction){
+ const denominator=Math.abs(direction[0])+Math.abs(direction[1])+Math.abs(direction[2])||1;
+ let x=direction[0]/denominator,y=direction[1]/denominator;
+ if(direction[2]<0){const oldX=x;x=(1-Math.abs(y))*Math.sign(oldX);y=(1-Math.abs(oldX))*Math.sign(y);}
+ return[x*.5+.5,y*.5+.5];
+}
 function half(v){const f=new Float32Array([v]),u=new Uint32Array(f.buffer),b=u[0],s=(b>>>16)&32768;let e=((b>>>23)&255)-112,m=b&8388607;if(e<=0){if(e< -10)return s;m=(m|8388608)>>>(1-e);return s|((m+4096)>>>13);}if(e>=31)return s|31744;return s|(e<<10)|((m+4096)>>>13);}
 class Renderer{
- constructor(canvas,status,overlay){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=arguments[3]||(()=>{});this.system=null;this.positions=new Map();this.camera={yaw:0,pitch:0,distance:1,target:[0,0,0]};this.selected=null;this.atmosphere=false;this.frame=0;this.maxSamples=160;this.running=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;}
+ constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.camera={yaw:0,pitch:0,distance:1,target:[0,0,0]};this.selected=null;this.atmosphere=false;this.frame=0;this.maxSamples=160;this.running=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;}
  static async create(canvas,status,overlay,onPick){if(!navigator.gpu)throw new Error("WebGPU is unavailable. Use a current Chromium-based browser with WebGPU enabled.");const r=new Renderer(canvas,status,overlay,onPick);await r.init();return r;}
  async init(){
   const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});if(!adapter)throw new Error("No compatible WebGPU adapter was found.");this.device=await adapter.requestDevice();this.device.lost.then(x=>{if(!this.dead)this.status("GPU device lost: "+(x.message||x.reason));});
@@ -103,11 +114,68 @@ class Renderer{
  async decodeHDR(file){const bytes=new Uint8Array(await file.arrayBuffer());let end=-1;for(let i=0;i<bytes.length-1;i++)if(bytes[i]===10&&bytes[i+1]===10){end=i+2;break;}if(end<0)throw new Error("Invalid Radiance HDR header.");let lineEnd=end;while(bytes[lineEnd]!==10&&lineEnd<bytes.length)lineEnd++;const m=new TextDecoder().decode(bytes.slice(end,lineEnd)).trim().match(/^(-Y|\+Y)\s+(\d+)\s+(\+X|-X)\s+(\d+)$/);if(!m)throw new Error("Expected a Radiance -Y/+X equirectangular panorama.");const h=+m[2],w=+m[4];let off=lineEnd+1;const rgbe=new Uint8Array(w*h*4);for(let y=0;y<h;y++){if(bytes[off]===2&&bytes[off+1]===2&&(bytes[off+2]&128)===0){const sw=(bytes[off+2]<<8)|bytes[off+3];off+=4;if(sw!==w)throw new Error("HDR scanline width mismatch.");const ch=Array.from({length:4},()=>new Uint8Array(w));for(let c=0;c<4;c++){let x=0;while(x<w){const n=bytes[off++];if(n>128){const run=n-128,v=bytes[off++];for(let j=0;j<run;j++)ch[c][x++]=v;}else for(let j=0;j<n;j++)ch[c][x++]=bytes[off++];}}for(let x=0;x<w;x++)for(let c=0;c<4;c++)rgbe[(y*w+x)*4+c]=ch[c][x];}else for(let x=0;x<w;x++){rgbe.set(bytes.subarray(off,off+4),(y*w+x)*4);off+=4;}}const rgb=new Float32Array(w*h*3);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const sy=m[1]==="-Y"?y:h-1-y,sx=m[3]==="+X"?x:w-1-x,s=(y*w+x)*4,d=(sy*w+sx)*3,e=rgbe[s+3],f=e?Math.pow(2,e-136):0;rgb[d]=rgbe[s]*f;rgb[d+1]=rgbe[s+1]*f;rgb[d+2]=rgbe[s+2]*f;}return{width:w,height:h,rgb};}
  resize(){if(!this.device||this.dead)return;const r=this.canvas.getBoundingClientRect();if(!r.width||!r.height)return;const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.min(1800,Math.floor(r.width*dpr))),h=Math.max(1,Math.min(1200,Math.floor(r.height*dpr)));if(this.canvas.width===w&&this.canvas.height===h&&this.accum)return;this.canvas.width=w;this.canvas.height=h;if(this.overlay){this.overlay.width=w;this.overlay.height=h;}this.accum?.destroy();this.pathTexture?.destroy();this.accum=this.device.createBuffer({size:w*h*16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});this.pathTexture=this.device.createTexture({size:[w,h,1],format:"rgba16float",usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING});this.dx=Math.ceil(w/8);this.dy=Math.ceil(h/8);this.reset();}
  reset(){this.frame=0;if(this.running)return;this.running=true;requestAnimationFrame(()=>this.draw());}
- minDistance(){if(!this.system)return 1;if(this.focusedId){const p=this.system.planets.find(x=>x.id===this.focusedId);if(p)return p.radiusM*1.015;}return this.system.stars[0].radiusM*1.015;}
- setSystem(system){this.system=system;this.positions.clear();if(!system){this.selected=null;this.focusedId=null;this.drawOverlay(null);this.reset();return;}for(const p of system.planets)this.positions.set(p.id,position(p));const outer=Math.max(...system.planets.map(p=>p.semiMajorAxisM));this.camera.target=[0,0,0];this.camera.distance=outer*2.3;this.focusedId=null;this.camera.yaw=.7;this.camera.pitch=.34;this.selected=system.planets[0]?.id||null;this.reset();}
- focusPlanet(id){const p=this.system?.planets.find(x=>x.id===id);if(!p)return;this.selected=id;this.focusedId=id;this.camera.target=this.positions.get(id).slice();this.camera.distance=p.radiusM*5.5;this.reset();}
+ minDistance(){
+  if(!this.system)return 1;
+  if(this.focusedId){const p=this.system.planets.find(x=>x.id===this.focusedId);if(p)return p.radiusM*1.015;}
+  return this.system.stars[0].radiusM*1.015;
+ }
+ setSystem(system){
+  this.system=system;this.positions.clear();this.selected=null;this.focusedId=null;
+  if(!system){this.drawOverlay(null);this.reset();this.onPick(null);return;}
+  for(const planet of system.planets)this.positions.set(planet.id,position(planet));
+  const outer=Math.max(...system.planets.map(planet=>planet.semiMajorAxisM));
+  this.camera.target=[0,0,0];this.camera.distance=outer*2.3;this.camera.yaw=0;this.camera.pitch=0;this.reset();this.onPick(null);
+ }
+ focusPlanet(id,notify=true){
+  const planet=this.system?.planets.find(item=>item.id===id);if(!planet)return;
+  this.selected=id;this.focusedId=id;this.camera.target=this.positions.get(id).slice();this.camera.distance=planet.radiusM*5.5;this.reset();
+  if(notify)this.onPick(id);
+ }
+ focusSun(notify=true){
+  if(!this.system)return;
+  this.selected=null;this.focusedId=null;this.camera.target=[0,0,0];
+  this.camera.distance=Math.max(...this.system.planets.map(item=>item.semiMajorAxisM))*2.3;
+  this.camera.yaw=0;this.camera.pitch=0;this.reset();
+  if(notify)this.onPick(null);
+ }
  selectPlanet(id){this.selected=id;if(this.overlay)this.drawOverlay(this.scene());}
- resetView(){if(!this.system)return;this.camera.target=[0,0,0];this.camera.distance=Math.max(...this.system.planets.map(p=>p.semiMajorAxisM))*2.3;this.focusedId=null;this.camera.yaw=.7;this.camera.pitch=.34;this.reset();}
+ pickAt(clientX,clientY){
+  if(!this.system)return;
+  const rect=this.canvas.getBoundingClientRect(),x=clientX-rect.left,y=clientY-rect.top;
+  const width=rect.width,height=rect.height;if(!width||!height)return;
+  const cp=Math.cos(this.camera.pitch),offset=[Math.sin(this.camera.yaw)*cp,Math.sin(this.camera.pitch),Math.cos(this.camera.yaw)*cp];
+  const cameraPosition=add(this.camera.target,mul(offset,this.camera.distance));
+  const forward=norm(mul(offset,-1)),right=norm(cross(forward,[0,1,0])),up=norm(cross(right,forward));
+  const aspect=width/height,tan=Math.tan(55*Math.PI/360),sx=(x/width*2-1)*aspect*tan,sy=(1-y/height*2)*tan;
+  const ray=norm(add(forward,add(mul(right,sx),mul(up,sy))));
+  let nearest=Infinity,selected=null;
+  const intersects=(center,radius)=>{
+   const oc=sub(cameraPosition,center),b=oc[0]*ray[0]+oc[1]*ray[1]+oc[2]*ray[2],c=oc[0]*oc[0]+oc[1]*oc[1]+oc[2]*oc[2]-radius*radius,disc=b*b-c;
+   if(disc<0)return Infinity;const root=Math.sqrt(disc),near=-b-root,far=-b+root;return near>0?near:(far>0?far:Infinity);
+  };
+  const star=this.system.stars[0],starDistance=intersects([0,0,0],star.radiusM);
+  if(starDistance<nearest){nearest=starDistance;selected="sun";}
+  for(const planet of this.system.planets){
+   const distance=intersects(this.positions.get(planet.id),planet.radiusM);
+   if(distance<nearest){nearest=distance;selected=planet.id;}
+  }
+  if(selected===null){
+   const project=point=>{
+    const relative=sub(point,cameraPosition),depth=relative[0]*forward[0]+relative[1]*forward[1]+relative[2]*forward[2];
+    if(depth<=0)return null;
+    const nx=(relative[0]*right[0]+relative[1]*right[1]+relative[2]*right[2])/(depth*aspect*tan);
+    const ny=(relative[0]*up[0]+relative[1]*up[1]+relative[2]*up[2])/(depth*tan);
+    return[(nx*.5+.5)*width,(.5-ny*.5)*height];
+   };
+   let closest=Infinity,candidate=null;
+   const bodies=[{id:"sun",position:[0,0,0],radius:18},...this.system.planets.map(planet=>({id:planet.id,position:this.positions.get(planet.id),radius:13}))];
+   for(const body of bodies){const point=project(body.position);if(!point)continue;const distance=Math.hypot(point[0]-x,point[1]-y);if(distance<body.radius&&distance<closest){closest=distance;candidate=body.id;}}
+   selected=candidate;
+  }
+  if(selected==="sun")this.focusSun();
+  else if(selected)this.focusPlanet(selected);
+ }
+ resetView(){this.focusSun();}
  setAtmospherePreview(v){this.atmosphere=Boolean(v);this.reset();}
  scene(){if(!this.system)return{data:new Float32Array(256),count:0,camera:[0,0,8],right:[1,0,0],up:[0,1,0],forward:[0,0,-1],scale:1,starRay:[0,0,-8],starRadius:0};const t=this.camera.target,cp=Math.cos(this.camera.pitch),dir=[Math.sin(this.camera.yaw)*cp,Math.sin(this.camera.pitch),Math.cos(this.camera.yaw)*cp],cameraPos=add(t,mul(dir,this.camera.distance)),forward=norm(sub(t,cameraPos)),right=norm(cross(forward,[0,1,0])),up=norm(cross(right,forward)),scale=Math.max(this.camera.distance/8,1),camera=mul(sub(cameraPos,t),1/scale),data=new Float32Array(256);let count=0;const star=this.system.stars[0],i=count++*16;data.set([-t[0]/scale,-t[1]/scale,-t[2]/scale,star.radiusM/scale],i);const power=(star.effectiveTemperatureK/5772)**4;data.set([70*power,60*power,48*power,0],i+8);for(const p of this.system.planets){const pos=this.positions.get(p.id),c=mul(sub(pos,t),1/scale),j=count++*16;data.set([c[0],c[1],c[2],p.radiusM/scale],j);let albedo=[.28,.27,.24];if(p.classification==="Super-Earth")albedo=[.35,.31,.25];else if(p.classification==="Mini-Neptune")albedo=[.38,.48,.56];else if(p.classification==="Gas giant")albedo=[.62,.43,.29];else if(p.classification==="Ice giant")albedo=[.27,.47,.62];data.set([...albedo,.9],j+4);const dist=Math.hypot(cameraPos[0]-pos[0],cameraPos[1]-pos[1],cameraPos[2]-pos[2]);data.set(this.atmosphere&&dist<p.radiusM*80?[.014,.0025,.00045,1]:[0,0,0,0],j+12);}return{data,count,camera,right,up,forward,scale,starRay:mul(cameraPos,-1/scale),starRadius:star.radiusM/scale};}
  drawOverlay(scene){
