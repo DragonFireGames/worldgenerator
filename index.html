@@ -4,10 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <title>World Generator</title>
 <link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{"imports":{"delaunator":"https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm"}}
+</script>
 <script defer src="src/storage.js"></script>
 <script defer src="src/world.js"></script>
 <script defer src="src/renderer.js"></script>
-<script defer src="src/app.js"></script>
+<script type="module" src="src/app.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -67,29 +70,84 @@
       <summary><span class="dropdown-icon">02</span><span>Planet development</span><span class="chevron">⌄</span></summary>
       <div class="dropdown-content">
         <div class="development-heading"><div class="eyebrow">PRIMARY PLANET</div><strong id="development-planet-name">Habitable World</strong><small id="development-planet-meta">Earth analogue · planet development</small></div>
+
+        <details class="development-section" open>
+          <summary class="development-section-title">SHAPE YOUR WORLD</summary>
+          <div class="field"><label for="world-detail">Detail <output id="world-detail-value">204,000</output></label><input id="world-detail" type="range" min="5000" max="2560000" step="1000" value="204000"><div class="range-ends"><span>Coarse</span><span>Fine</span></div></div>
+          <div class="field"><label for="world-irregularity">Irregularity <output id="world-irregularity-value">0.75</output></label><input id="world-irregularity" type="range" min="0" max="1" step=".01" value=".75"><div class="range-ends"><span>Uniform</span><span>Scattered</span></div></div>
+          <div class="field"><label for="world-plates">Plates <output id="world-plates-value">80</output></label><input id="world-plates" type="range" min="4" max="120" step="1" value="80"><div class="range-ends"><span>Few</span><span>Many</span></div></div>
+          <div class="field"><label for="world-continents">Continents <output id="world-continents-value">4</output></label><input id="world-continents" type="range" min="1" max="10" step="1" value="4"><div class="range-ends"><span>Supercontinent</span><span>Archipelago</span></div></div>
+          <div class="field"><label for="world-roughness">Roughness <output id="world-roughness-value">0.40</output></label><input id="world-roughness" type="range" min="0" max=".5" step=".01" value=".40"><div class="range-ends"><span>Smooth</span><span>Rugged</span></div></div>
+          <div class="field"><label for="world-variety">Continent size variety <output id="world-variety-value">0.35</output></label><input id="world-variety" type="range" min="0" max="1" step=".01" value=".35"><div class="range-ends"><span>Equal</span><span>Varied</span></div></div>
+          <div class="field"><label for="world-land">Land coverage <output id="world-land-value">30%</output></label><input id="world-land" type="range" min="0" max="1" step=".01" value=".30"><div class="range-ends"><span>Ocean world</span><span>Desert world</span></div></div>
+          <div class="field"><label for="load-planet-code">Planet code</label><div class="inline-control"><input id="load-planet-code" placeholder="Paste a planet code" spellcheck="false"><button class="button small" id="load-planet">⎘ Load</button></div></div>
+          <button class="button primary wide" id="build-new-world">Build new world</button>
+        </details>
+
+        <details class="development-section">
+          <summary class="development-section-title">TERRAIN SCULPTING</summary>
+          <div class="field"><label for="terrain-warp">Terrain warp <output id="terrain-warp-value">0.75</output></label><input id="terrain-warp" type="range" min="0" max="1" step=".01" value=".75"><div class="range-ends"><span>None</span><span>Heavy</span></div></div>
+          <div class="field"><label for="terrain-smoothing">Smoothing <output id="terrain-smoothing-value">0.10</output></label><input id="terrain-smoothing" type="range" min="0" max="1" step=".01" value=".10"><div class="range-ends"><span>None</span><span>Heavy</span></div></div>
+          <div class="field"><label for="terrain-glacial">Glacial erosion <output id="terrain-glacial-value">0.50</output></label><input id="terrain-glacial" type="range" min="0" max="1" step=".01" value=".50"><div class="range-ends"><span>None</span><span>Ice age</span></div></div>
+          <div class="field"><label for="terrain-hydraulic">Hydraulic erosion <output id="terrain-hydraulic-value">0.50</output></label><input id="terrain-hydraulic" type="range" min="0" max="1" step=".01" value=".50"><div class="range-ends"><span>None</span><span>Deep</span></div></div>
+          <div class="field"><label for="terrain-thermal">Thermal erosion <output id="terrain-thermal-value">0.10</output></label><input id="terrain-thermal" type="range" min="0" max="1" step=".01" value=".10"><div class="range-ends"><span>None</span><span>Heavy</span></div></div>
+          <div class="field"><label for="terrain-ridges">Ridge sharpening <output id="terrain-ridges-value">0.50</output></label><input id="terrain-ridges" type="range" min="0" max="1" step=".01" value=".50"><div class="range-ends"><span>None</span><span>Jagged</span></div></div>
+          <button class="button wide" id="reapply-terrain">↻ Reapply</button>
+        </details>
+
+        <details class="development-section">
+          <summary class="development-section-title">CLIMATE</summary>
+          <div class="field"><label for="climate-greenhouse">Temperature <output id="climate-greenhouse-value">±0 W/m²</output></label><input id="climate-greenhouse" type="range" min="-30" max="30" step=".5" value="0"><div class="range-ends"><span>Icehouse</span><span>Hothouse</span></div></div>
+          <div class="field"><label for="climate-precipitation">Precipitation <output id="climate-precipitation-value">±0%</output></label><input id="climate-precipitation" type="range" min="-1" max="1" step=".01" value="0"><div class="range-ends"><span>Drier</span><span>Wetter</span></div></div>
+          <p class="dropdown-note">Changes apply on release — the seasonal climate, satellite view and farmland are recomputed.</p>
+        </details>
+
         <div class="development-section">
-          <div class="development-section-title">ATMOSPHERE · EARTH-LIKE BASELINE</div>
-          <div class="field"><label for="atmosphere-pressure">Surface pressure <output id="atmosphere-pressure-value">1.00 bar</output></label><input id="atmosphere-pressure" type="range" min="0.3" max="2.5" step="0.05" value="1"></div>
-          <div class="field"><label for="surface-temperature">Mean surface temperature <output id="surface-temperature-value">288 K</output></label><input id="surface-temperature" type="range" min="250" max="310" step="1" value="288"></div>
-          <p class="composition-note">N₂ 78.08% · O₂ 20.95% · Ar 0.93% · CO₂ ≈420 ppm</p>
+          <div class="development-section-title">VIEWS</div>
+          <div class="world-view-tabs" role="group" aria-label="Planet views">
+            <button class="active" data-world-view="terrain">Terrain</button><button data-world-view="satellite">Satellite</button><button data-world-view="climate">Climate</button><button data-world-view="geology">Geology</button><button data-world-view="food">Food</button><button data-world-view="heightmap">Heightmap</button><button data-world-view="plates">Plates</button>
+          </div>
+          <div class="view-options" id="satellite-view-options" hidden>
+            <label for="satellite-season">Season</label><select id="satellite-season"><option value="year">Annual</option><option value="jan">January</option><option value="jul">July</option></select>
+            <label class="check-control"><input id="satellite-clouds" type="checkbox" checked> Atmospheric clouds</label>
+          </div>
+          <div class="view-options" id="climate-view-options" hidden>
+            <label for="climate-layer">Climate layer</label><select id="climate-layer"><option value="koppen">Köppen zones</option><option value="temperature">Temperature</option><option value="rain">Precipitation</option><option value="wind">Wind speed</option><option value="currents">Ocean currents</option><option value="pressure">Pressure</option><option value="upwelling">Ocean upwelling</option><option value="ice">Sea ice</option><option value="aridity">Aridity</option><option value="growing">Growing season</option><option value="rainSeason">Rainfall seasonality</option></select>
+            <label for="climate-season">Season</label><select id="climate-season"><option value="year">Annual</option><option value="jan">January</option><option value="jul">July</option></select>
+          </div>
+          <div class="view-options" id="geology-view-options" hidden>
+            <label for="geology-layer">Geology layer</label><select id="geology-layer"><option value="geoRocks">Rock types</option><option value="geoDeposits">Mineral deposits</option><option value="geoAges">Resource ages</option></select>
+          </div>
+          <div class="view-options" id="food-view-options" hidden>
+            <label for="food-layer">Food layer</label><select id="food-layer"><option value="farmLand">Farmland potential</option><option value="farmStaple">Staple foods</option><option value="farmLife">Lifestyle</option><option value="farmPeople">Population potential</option><option value="farmSoil">Soil fertility</option><option value="farmSeason">Growing season</option></select>
+            <div class="food-techniques"><label><input type="checkbox" id="farm-flood" checked> Flood farming</label><label><input type="checkbox" id="farm-canal" checked> Canals</label><label><input type="checkbox" id="farm-terrace" checked> Terraces</label><label><input type="checkbox" id="farm-raised" checked> Raised fields</label><label><input type="checkbox" id="farm-watered"> Water brought</label></div>
+          </div>
+          <div class="view-options" id="plates-view-options" hidden>
+            <label for="tectonic-layer">Inspect (advanced)</label><select id="tectonic-layer"><option value="none">None — plates</option><option value="presentFloorAge">Sea-floor age</option><option value="presentBeltKind">Mountain belts by kind</option><option value="presentBeltAge">Mountain belts by age</option><option value="presentCraton">Cratons</option></select>
+          </div>
+          <div class="orogen-stats" id="orogen-stats">Build a world to calculate its regions, plates, climate, geology and food potential.</div>
+          <div class="orogen-legend" id="orogen-legend"></div>
+          <button class="button small wide" id="export-map" disabled>Export map</button>
         </div>
-        <div class="development-section">
-          <div class="development-section-title">TECTONIC HISTORY · WORLD OROGEN</div>
-          <div class="field"><label for="orogen-quality">Simulation quality</label><select id="orogen-quality"><option value="fast" selected>Fast · 20K plates / 160K terrain</option><option value="balanced">Balanced · 40K plates / 160K terrain</option><option value="best">Detailed · 80K plates / 640K terrain</option></select></div>
+
+        <details class="development-section">
+          <summary class="development-section-title">TECTONIC HISTORY · ADVANCED</summary>
+          <div class="field"><label for="orogen-quality">History quality</label><select id="orogen-quality"><option value="fast" selected>Fast · 20K plates / 160K terrain</option><option value="balanced">Balanced · 40K plates / 160K terrain</option><option value="best">Detailed · 80K plates / 640K terrain</option></select></div>
           <button class="button primary wide" id="start-tectonics">Build 1.2-billion-year history</button>
-          <button class="button small wide" id="cancel-tectonics" disabled>Cancel build</button>
-        </div>
-        <div class="development-section">
-          <div class="development-section-title">VIEW LAYERS</div>
-          <div class="field"><label for="tectonic-layer">Planet data</label><select id="tectonic-layer" disabled><option value="Terrain">Terrain elevation</option></select></div>
+          <button class="button small wide" id="cancel-tectonics" disabled>Cancel history</button>
           <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">0 Myr</output></label><input id="tectonic-time" type="range" min="0" max="1200" step="10" value="0" disabled></div>
           <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
-          <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed"><option value="1">1 Myr / second</option><option value="5" selected>5 Myr / second</option><option value="10">10 Myr / second</option><option value="25">25 Myr / second</option><option value="50">50 Myr / second</option><option value="100">100 Myr / second</option><option value="250">250 Myr / second</option><option value="500">500 Myr / second</option><option value="1000">1 Gyr / second</option><option value="2500">2.5 Gyr / second</option><option value="5000">5 Gyr / second</option><option value="10000">10 Gyr / second</option><option value="25000">25 Gyr / second</option><option value="50000">50 Gyr / second</option><option value="100000">100 Gyr / second</option></select></div>
-        </div>
+          <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed">
+            <option value="1">1 Myr / second</option><option value="5" selected>5 Myr / second</option><option value="10">10 Myr / second</option><option value="25">25 Myr / second</option><option value="50">50 Myr / second</option><option value="100">100 Myr / second</option><option value="250">250 Myr / second</option><option value="500">500 Myr / second</option><option value="1000">1 Gyr / second</option><option value="2500">2.5 Gyr / second</option><option value="5000">5 Gyr / second</option><option value="10000">10 Gyr / second</option><option value="25000">25 Gyr / second</option><option value="50000">50 Gyr / second</option><option value="100000">100 Gyr / second</option>
+          </select></div>
+        </details>
+
+        <div class="generation-progress" role="progressbar" aria-label="Planet generation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="generation-progress-fill"></div></div>
+        <div class="simulation-meta"><span id="generation-status">READY · SHAPE A WORLD</span><span id="generation-percent">0%</span></div>
         <div class="simulation-progress" role="progressbar" aria-label="Tectonic history progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
         <div class="simulation-meta"><span id="tectonic-status">READY · HISTORY NOT BUILT</span><span id="tectonic-percent">0%</span></div>
         <button class="button quiet wide" id="exit-development">Return to solar system</button>
-        <p class="dropdown-note">This history uses plate-frame crust records, subduction, rifting, collisions, hotspots, ocean-floor aging and tectonic terrain synthesis. Switch between terrain, hillshade, mountain belts, ridges, crust type, mantle flow and other available layers. Climate and ecosystems remain a later stage.</p>
+        <p class="dropdown-note">The terrain, seasonal climate, geology and food layers are calculated from the same generated planet. Satellite uses seasonal atmospheric clouds. Food describes what the land could grow, not who would live there.</p>
       </div>
     </details>    <div class="renderer-message" id="renderer-message">Initializing WebGPU renderer…</div>
     <div class="renderer-status" id="renderer-status">WAITING FOR WEBGPU</div>
