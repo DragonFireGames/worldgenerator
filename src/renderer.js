@@ -19,7 +19,8 @@ function planetAppearance(planet,index){
  else if(kind==="Lava world"){feature=21;atmosphereType=12;}
  else if(kind==="Super-puff"){feature=22;atmosphereType=9;}
  else if(kind==="Stripped core"){feature=23;atmosphereType=3;}
- else if(planet.isHabitableCandidate){feature=13;atmosphereType=1;}\n else if(planet.isHabitableMoonHost){feature=28;atmosphereType=4;}
+ else if(planet.isHabitableCandidate){feature=13;atmosphereType=1;}
+ else if(planet.isHabitableMoonHost){feature=28;atmosphereType=4;}
  else if(kind==="Gas giant"){feature=index%2===0?9:10;atmosphereType=4;}
  else if(kind==="Ice giant"){feature=index%2===0?11:12;atmosphereType=5;}
  else if(kind==="Mini-Neptune"){feature=8;atmosphereType=7;}
