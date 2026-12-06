@@ -219,8 +219,8 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  const asteroid=kind==="asteroid",earthMoon=Boolean(planet.isHabitableCandidate&&index===0),earthCompanion=Boolean(planet.isHabitableCandidate&&index>0);
  let massEarth,radiusM,density,material;
  if(titanLike){
-  const maxMoonMass=Math.min(.028,(Number(planet.massEarth)||0)*.00028);
-  massEarth=between(r,Math.max(.010,maxMoonMass*.68),maxMoonMass);
+  const maxMoonMass=Math.min(.028,Math.max(.004,(Number(planet.massEarth)||0)*.045));
+  massEarth=between(r,maxMoonMass*.62,maxMoonMass);
   density=between(r,1750,2050);
   radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));
   material="organic-ice";
@@ -437,7 +437,7 @@ function updatePlanetOrbit(planet,host,totalMassKg,luminositySolar,axisAU,hz){
  planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
  planet.stabilityLimitAU=planet.orbitType==="S-type"?null:null;
 }
-function makeHabitableExomoon(parent,index,r,centralMassKg){
+function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
  const massEarth=between(r,.82,1.08),radiusEarth=between(r,.96,1.04),massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,density=massKg/((4/3)*Math.PI*radiusM**3);
  const hillRadius=parent.semiMajorAxisM*Math.cbrt(parent.massKg/(3*centralMassKg));
  const roche=2.44*parent.radiusM*Math.cbrt(Math.max(parent.meanDensityKgM3,300)/Math.max(density,300));
@@ -445,7 +445,7 @@ function makeHabitableExomoon(parent,index,r,centralMassKg){
  const period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(parent.massKg+massKg)));
  const gravity=C.G*massKg/(radiusM*radiusM),temperature=Math.max(240,Math.min(310,Number(parent.equilibriumTemperatureK)||278));
  const scaleHeight=287.05*temperature/gravity;
- return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.77,oxygen:.21,argon:.018,carbonDioxide:.002},atmospherePressureBar:between(r,.75,1.25),atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
+ return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.77,oxygen:.21,argon:.018,carbonDioxide:.002},atmospherePressureBar:between(r,.75,1.25),atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette:makeHabitableSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r),stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
 }
 function applyHabitableMoonScenario(system){
  const parent=system.planets.find(p=>p.isHabitableCandidate);
@@ -454,7 +454,7 @@ function applyHabitableMoonScenario(system){
  Object.assign(parent,{name:"Habitable Moon Host",classification:"Gas giant",isHabitableCandidate:false,isHabitableMoonHost:true,habitabilityClass:null,massKg,massEarth:round(massEarth,5),radiusM,radiusEarth:round(radiusEarth,5),meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),1),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),composition:makeComposition("Gas giant",rng,parent.equilibriumTemperatureK),surfaceRegime:"deep-atmosphere",thermalRegime:parent.thermalRegime,iceCoverageFraction:0,subsurfaceOceanPossible:false,atmosphereRegime:"hydrogen-helium",atmosphereComposition:{hydrogen:.87,helium:.12,methane:.01},surfacePressureBar:null});
  const host=parent.hostStarId?system.stars.find(star=>star.id===parent.hostStarId):null;
  const centralMass=host?host.massKg:system.stars.reduce((sum,star)=>sum+star.massKg,0);
- const moon=makeHabitableExomoon(parent,0,rng,centralMass);
+ const moon=makeHabitableExomoon(parent,0,rng,centralMass,host?.type||system.stars[0]?.type||"G");
  parent.moons=[...(parent.moons||[]),moon];
  parent.rings=makeRings(parent,rng);
  system.habitableExomoon={parentPlanetId:parent.id,moonId:moon.id,hostStarId:parent.hostStarId||null,orbitType:parent.orbitType||"single-star"};
@@ -567,7 +567,7 @@ function generateSystem(options){
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?true:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
  const baseOptions={...o,habitableWorldMode,habitableMoon:habitableWorldMode==="moon",planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  const system=generateBinarySystem(baseOptions),mode=habitableWorldMode;
- if(mode==="moon")applyHabitableMoonScenario(system);
+ if(mode==="moon"&&!system.habitableExomoon)applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
  if(makeDwarfPairFlag){
   const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
