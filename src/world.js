@@ -238,14 +238,17 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  const icyMoon=["europa","ganymede","callisto","enceladus"].includes(kind);
  const icyMinimum=kind==="europa"?90:kind==="ganymede"?72:kind==="callisto"?60:kind==="enceladus"?62:32;
  const surfaceTemperatureK=titanLike?Math.round(Math.max(78,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):icyMoon?Math.round(Math.max(icyMinimum,Math.min(170,(Number(planet.equilibriumTemperatureK)||130)*.88))):null;
- const atmospherePressureBar=titanLike?between(r,surfaceTemperatureK<90?0.15:1.15,surfaceTemperatureK<90?0.55:1.65):0;
- const atmosphereScaleHeightM=titanLike?296.8*surfaceTemperatureK/surfaceGravityMS2:0;
- const atmosphereTopAltitudeM=titanLike?8*atmosphereScaleHeightM:0;
+ const atmosphericCompanion=kind==="binary-companion"&&r()<.38;
+ const holdsAtmosphere=titanLike||atmosphericCompanion;
+ const atmosphereTemperature=titanLike?surfaceTemperatureK:Math.max(145,Math.min(235,(Number(planet.equilibriumTemperatureK)||260)*.78));
+ const atmospherePressureBar=titanLike?between(r,surfaceTemperatureK<90?0.15:1.15,surfaceTemperatureK<90?0.55:1.65):atmosphericCompanion?between(r,.25,1.4):0;
+ const atmosphereScaleHeightM=holdsAtmosphere?296.8*atmosphereTemperature/surfaceGravityMS2:0;
+ const atmosphereTopAltitudeM=holdsAtmosphere?8*atmosphereScaleHeightM:0;
  const majorAxisR=earthMoon?60.27:earthCompanion?between(r,12,17):kind==="binary-companion"?between(r,15,21):asteroid?between(r,24,42)+index*9:kind==="irregular"?between(r,26,44)+index*5:between(r,5.5,10)+index*4.8;
  const semiMajorAxisM=planet.radiusM*majorAxisR,period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(planet.massKg+massKg))),barycentreDistanceM=semiMajorAxisM*massEarth/(Math.max(1e-12,Number(planet.massEarth)||massEarth)+massEarth),barycentreOutsideParent=barycentreDistanceM>planet.radiusM;
  const roman=["I","II","III","IV","V","VI","VII","VIII","IX","X"][index]||String(index+1),name=earthMoon?"Luna":icyMoon?planet.name+" "+({europa:"Europa-like",ganymede:"Ganymede-like",callisto:"Callisto-like",enceladus:"Enceladus-like"}[kind]):planet.name+" "+roman;
  const eccentricity=earthMoon?.0549:round(between(r,asteroid ? .12 : .001,asteroid ? .48 : kind==="irregular" ? .38 : .09),7);
- return{id:"moon-"+planet.id+"-"+String(index+1).padStart(2,"0"),name,parentPlanetId:planet.id,classification:titanLike?"Titan-like atmosphere moon":kind==="binary-companion"?"Large barycentric icy companion":icyMoon?({europa:"Europa-like icy moon",ganymede:"Ganymede-like icy moon",callisto:"Callisto-like ancient icy moon",enceladus:"Enceladus-like active icy moon"}[kind]):asteroid?"Irregular asteroid moon":kind==="irregular"?"Irregular moon":"Major moon",moonType:titanLike?"titan-like":asteroid?"asteroid":kind,material,isBinaryCompanion:kind==="binary-companion",barycentreDistanceM,barycentreOutsideParent,massKg,massEarth:round(massEarth,12),radiusM,radiusEarth:round(radiusM/C.REARTH,9),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(surfaceGravityMS2,5),surfaceTemperatureK,atmosphereType:titanLike?8:0,atmosphereComposition:titanLike?{nitrogen:0.95,methane:0.05}:kind==="enceladus"?{waterVapor:.92,carbonDioxide:.05,otherVolatiles:.03}:null,atmospherePressureBar,atmosphereScaleHeightM,atmosphereTopAltitudeM,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity,inclinationDeg:round(between(r,asteroid?8:0,asteroid?35:2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),rotationPeriodHours:round(period/3600,4)};
+ return{id:"moon-"+planet.id+"-"+String(index+1).padStart(2,"0"),name,parentPlanetId:planet.id,classification:titanLike?"Titan-like atmosphere moon":kind==="binary-companion"?"Large barycentric icy companion":icyMoon?({europa:"Europa-like icy moon",ganymede:"Ganymede-like icy moon",callisto:"Callisto-like ancient icy moon",enceladus:"Enceladus-like active icy moon"}[kind]):asteroid?"Irregular asteroid moon":kind==="irregular"?"Irregular moon":"Major moon",moonType:titanLike?"titan-like":asteroid?"asteroid":kind,material,isBinaryCompanion:kind==="binary-companion",barycentreDistanceM,barycentreOutsideParent,massKg,massEarth:round(massEarth,12),radiusM,radiusEarth:round(radiusM/C.REARTH,9),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(surfaceGravityMS2,5),surfaceTemperatureK,atmosphereType:holdsAtmosphere?8:0,atmosphereComposition:titanLike?{nitrogen:0.95,methane:0.05}:atmosphericCompanion?{nitrogen:.84,methane:.07,carbonDioxide:.06,argon:.03}:kind==="enceladus"?{waterVapor:.92,carbonDioxide:.05,otherVolatiles:.03}:null,atmospherePressureBar,atmosphereScaleHeightM,atmosphereTopAltitudeM,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity,inclinationDeg:round(between(r,asteroid?8:0,asteroid?35:2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),rotationPeriodHours:round(period/3600,4)};
 }
 function generateMoons(planet,r){
  let count=0,types=[];
@@ -523,7 +526,7 @@ function generateBinarySystem(options){
  const secondaryPlanets=secondarySystem.planets.slice(0,secondaryCount);
  if(secondaryCount>0&&primaryPlanets.some(p=>p.isHabitableCandidate)&&rng()<.42){
   const candidates=primaryPlanets.filter(p=>p.isHabitableCandidate),selected=candidates[Math.floor(rng()*candidates.length)],index=primaryPlanets.indexOf(selected);
-  if(index>=0){primaryPlanets.splice(index,1);secondaryPlanets.pop();secondaryPlanets.unshift(selected);}
+  if(index>=0){primaryPlanets.splice(index,1);secondaryPlanets.push(selected);}
  }
  const hzPrimary=Math.sqrt(primary.luminositySolar),hzSecondary=Math.sqrt(secondary.luminositySolar);
  for(let i=0;i<primaryPlanets.length;i++){
