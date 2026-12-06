@@ -503,12 +503,29 @@ class Renderer{
     ctx.stroke();
    }
   }
-  if(this.system.binary||this.system.stellarHierarchy?.levels?.length){
+  if(this.system.stellarHierarchy?.levels?.length){
+   ctx.strokeStyle="rgba(173,190,201,.28)";ctx.lineWidth=Math.max(.7,w/1600);
+   for(const level of this.system.stellarHierarchy.levels){
+    const innerIds=level.innerStarIds||[];
+    const innerMass=innerIds.reduce((sum,id)=>sum+(this.system.stars.find(star=>star.id===id)?.massKg||0),0);
+    const drawHierarchyPath=pointAt=>{
+     ctx.beginPath();let drawing=false;
+     for(let k=0;k<=240;k++){const point=project(pointAt(k*1.5));if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);}
+     ctx.stroke();
+    };
+    const companion=this.system.stars.find(star=>star.id===level.companionStarId);
+    if(companion)drawHierarchyPath(phase=>hierarchicalStarPositionMap(this.system,phase,level.id)?.[companion.id]||companion.positionM||[0,0,0]);
+    if(innerMass>0)drawHierarchyPath(phase=>{
+     const positions=hierarchicalStarPositionMap(this.system,phase,level.id);let center=[0,0,0];
+     for(const id of innerIds){const star=this.system.stars.find(item=>item.id===id);if(star)center=add(center,mul(positions?.[id]||star.positionM||[0,0,0],star.massKg/innerMass));}
+     return center;
+    });
+   }
+  }else if(this.system.binary){
    ctx.strokeStyle="rgba(173,190,201,.28)";ctx.lineWidth=Math.max(.7,w/1600);
    for(const star of this.system.stars){
     ctx.beginPath();let drawing=false;
-    const starOrbitLevel=this.system.stellarHierarchy?.levels?.find(level=>level.companionStarId===star.id);
-    for(let k=0;k<=240;k++){const point=project(systemStarPosition(this.system,star,k*1.5,starOrbitLevel?.id||null));if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);}
+    for(let k=0;k<=240;k++){const point=project(systemStarPosition(this.system,star,k*1.5));if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);}
     ctx.stroke();
    }
   }
@@ -522,9 +539,11 @@ class Renderer{
   }
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
   for(const planet of this.system.planets){
+   const hierarchy=this.system.stellarHierarchy,host=planet.hostStarId&&this.system.stars.find(star=>star.id===planet.hostStarId);
+   const orbitCenter=planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length?stellarGroupPosition(this.system,hierarchy.centralStarIds):host?systemStarPosition(this.system,host):[0,0,0];
    ctx.beginPath();let drawing=false;
    for(let k=0;k<=240;k++){
-    const point=project(systemPlanetPosition(this.system,planet,k*1.5));
+    const local=add(position(planet,k*1.5),mutualPairOffset(planet,k*1.5)),point=project(add(orbitCenter,local));
     if(!point){drawing=false;continue;}
     if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);
    }
