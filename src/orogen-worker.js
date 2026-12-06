@@ -101,11 +101,29 @@ async function render(data) {
  if(!pixels||token!==renderToken)return;
  postMessage({type:"surface",width,height,pixels,time,layer:layerName},[pixels.buffer]);
 }
+async function exportHeightmap(data) {
+ if(!phase)throw new Error("Build the tectonic history first.");
+ const token=++renderToken,width=Math.max(512,Math.min(4096,Number(data.width)||2048)),height=Math.max(256,Math.floor(width/2));
+ const time=Math.max(0,Math.min(phase.maxTime,Number(data.time)||0)),frame=phase.frameAt(time);
+ if(!frame)throw new Error("No recorded frame at "+time+" Myr.");
+ const terrainLayer=phase.layers.find(item=>item.label==="Terrain");
+ if(!terrainLayer)throw new Error("The tectonic history has no terrain layer.");
+ reportProgress("Sampling evolved terrain at "+Math.round(time)+" Myr…");
+ await phase.prepare(frame,terrainLayer);
+ if(token!==renderToken){postMessage({type:"heightmap-cancelled",requestId:data.requestId});return;}
+ const heightKm=phase.heightmap(frame,width,height);
+ if(token!==renderToken){postMessage({type:"heightmap-cancelled",requestId:data.requestId});return;}
+ postMessage({type:"heightmap",requestId:data.requestId,width,height,time,heightKm},[heightKm.buffer]);
+}
 self.onmessage=async event=>{
  const data=event.data||{};
  try{
   if(data.type==="build"){await build(data);}
   else if(data.type==="render"){await render(data);}
+  else if(data.type==="heightmap"){await exportHeightmap(data);}
   else if(data.type==="cancel"){renderToken++;if(building)close();}
- }catch(error){postMessage({type:"error",message:error&&error.message?error.message:String(error),stack:error&&error.stack?String(error.stack):""});}
+ }catch(error){
+  if(data.type==="heightmap")postMessage({type:"heightmap-error",requestId:data.requestId,message:error&&error.message?error.message:String(error)});
+  else postMessage({type:"error",message:error&&error.message?error.message:String(error),stack:error&&error.stack?String(error.stack):""});
+ }
 };
