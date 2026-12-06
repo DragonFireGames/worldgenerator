@@ -705,7 +705,18 @@ class Renderer{
    const diffraction=approach*closeFade*(1-.18*coronaBlend);
    const bloomRadius=Math.max(15,Math.min(76,(18+12*Math.sqrt(starRadiusSolar)+5*Math.log10(1+luminosity))*classScale));
    const bloomStrength=Math.max(.65,Math.min(1.8,.78+.28*Math.log10(1+luminosity)+.10*Math.sqrt(starRadiusSolar)));
-   ctx.save();ctx.globalCompositeOperation="lighter";
+   ctx.save();
+   // Once the photosphere is resolved, optical overlays must stay outside it.
+   // This overlay is composited above the ray-traced star; exclude the disk so
+   // the fixed-size glow and diffraction never appear painted onto its surface.
+   if(apparentRadius>1.5){
+    ctx.beginPath();
+    ctx.rect(0,0,w,h);
+    ctx.moveTo(starPoint[0]+apparentRadius,starPoint[1]);
+    ctx.arc(starPoint[0],starPoint[1],apparentRadius*1.012,0,Math.PI*2,true);
+    ctx.clip("evenodd");
+   }
+   ctx.globalCompositeOperation="lighter";
    // The point-source halo should yield to diffraction before the stellar disk
    // becomes large enough for the corona transition to begin.
    const distantBloom=1-smooth(2,12,apparentRadius);
