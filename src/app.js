@@ -296,9 +296,10 @@ function updateTectonicUi(development){
  $("tectonic-percent").textContent=percent+"%";
  $("tectonic-status").textContent=development.building?(development.status||"BUILDING TECTONIC HISTORY…"):
   development.ready?"HISTORY READY · "+formatGeologicTime(development.maxTime):
+  development.tectonicHistory?.missing?"SAVED HISTORY FRAMES MISSING · REBUILD REQUIRED":
   development.error?"ERROR · "+development.error:"READY · HISTORY NOT BUILT";
  $("start-tectonics").disabled=Boolean(development.building);
- $("start-tectonics").textContent=development.ready?"Rebuild tectonic history":"Build 1.2-billion-year history";
+ $("start-tectonics").textContent=development.ready?"Rebuild tectonic history":development.tectonicHistory?.missing?"Rebuild missing history":"Build 1.2-billion-year history";
  $("cancel-tectonics").disabled=!development.building;
  $("tectonic-layer").disabled=Boolean(development.buildingWorld)||(!development.ready&&!development.orogenResult);
  $("tectonic-time").disabled=!development.ready||Boolean(development.buildingWorld);
