@@ -10,6 +10,7 @@ Serve the repository root over HTTP(S) and open index.html. IndexedDB and the so
 - styles.css — interface styling
 - src/storage.js — IndexedDB projects, checkpoints, assets, and settings
 - src/world.js — deterministic astronomy and planetary-system initial conditions
+- src/planet.js — deterministic spherical plate motion and evolving planetary surface generation
 - src/renderer.js — progressive WebGPU path tracer, HDR environment loader, and camera controls
 - src/app.js — application state and UI orchestration
 - exporter.html — assembles the development sources into world-generator.html
@@ -20,7 +21,7 @@ Open exporter.html from the same hosted origin as the source files and select Bu
 
 ## Current scope
 
-The first generator creates deterministic single-star system initial conditions. Orbital periods use the two-body Kepler relation and SI constants. Planet classes, masses, and orbit placement are procedural estimates, not a validated protoplanetary-disk formation simulation. Multi-star systems, N-body integration, and planetary geology are future stages. Natural satellites and planetary rings are now included in seeded system generation. The current WebGPU viewport is a progressive spherical-body path tracer, not a complete physically based model of every material or atmospheric interaction.
+The first generator creates deterministic single-star system initial conditions. Orbital periods use the two-body Kepler relation and SI constants. Planet classes, masses, and orbit placement are procedural estimates, not a validated protoplanetary-disk formation simulation. Multi-star systems, N-body integration, and full mantle-convection geology remain future work. The second stage includes a simplified, watchable spherical kinematic plate simulation that produces an evolving surface map. Natural satellites and planetary rings are included in seeded system generation. The WebGPU viewport is a progressive spherical-body path tracer with an approximate atmospheric-scattering pass, not a complete physically based model of every material or atmospheric interaction.
 
 Project metadata and checkpoints are stored locally in IndexedDB. The application's project export creates a separate .world.json data file; this is distinct from the standalone HTML exporter.
 
@@ -47,6 +48,16 @@ Every newly generated system includes one designated Earth analogue, with Earth-
 
 The location of the guaranteed Earth analogue varies among the inner-system orbital slots. Occasional additional candidates occupy adjacent temperate orbits, and roughly 28% of systems with at least two outer-system slots receive an additional non-habitable rocky planet somewhere in the distant outer region. This means the Earth analogue is not necessarily the final rocky planet by orbital distance. Other outer planets remain predominantly gas or ice giants. These are worldbuilding candidates, not proof of biological habitability; atmosphere, oceans, magnetic field, and climate stability are handled by later simulation stages.
 
+
+## Planet development
+
+Select a green habitable-world marker, then choose **Select as primary planet** in its inspector. This saves the primary body and opens stage 02. While this mode is active, the solar-system orbital paths and screen-space body indicators are hidden, unrelated planets are omitted from the focused scene, and the camera is moved to the selected world. Return to the solar-system stage to restore the overview.
+
+The initial atmosphere preset is Earth-like: 1 bar surface pressure, 288 K mean surface temperature, and an illustrative N₂/O₂/Ar/CO₂ composition. Pressure controls the renderer's approximate Rayleigh/Mie scattering strength. Settings also include plate count, ocean coverage, timespan, and playback speed.
+
+Start the tectonic simulation to watch spherical plates drift over a 384 × 192 equirectangular grid. Convergent boundaries build mountain belts and subduction-like relief, divergent boundaries raise ridges, and an elevation histogram sets sea level to the chosen ocean fraction. The resulting elevation, latitude, and moisture fields are converted into ocean, vegetation, desert, tundra, and mountain colors and sampled directly by the focused planet in the path tracer. A completed surface is saved as a planet-stage checkpoint and restored when reopening a project in that stage.
+
+This is a deterministic kinematic plate model for visual worldbuilding, not a geodynamically validated mantle-convection or full geochemistry simulation. Atmospheric scattering is likewise an approximate single-scattering visualization. The surface generation currently produces a global surface map; it does not yet model detailed plate thickness, mantle plumes, subduction chemistry, or terrain erosion.
 
 ## Natural satellites and rings
 
