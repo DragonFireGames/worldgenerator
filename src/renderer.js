@@ -393,7 +393,6 @@ class Renderer{
    const moonEntries=(planet.moons||[]).map(moon=>({moon,position:this.positions.get(moon.id)})).filter(item=>item.position);
    const closestMoonDistance=Math.min(Infinity,...moonEntries.map(item=>Math.hypot(cameraPosition[0]-item.position[0],cameraPosition[1]-item.position[1],cameraPosition[2]-item.position[2])));
    const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...moonEntries.map(item=>item.moon.radiusM||1))*18);
-   if(parentDistance<planet.radiusM*40&&!moonZoomedOut)continue;
    const parentRelative=sub(parentPosition,cameraPosition),parentDepth=dot(parentRelative,forward);
    if(parentDepth>0){
     const parentX=(dot(parentRelative,right)/(parentDepth*aspect*tan)*.5+.5)*width,parentY=(.5-dot(parentRelative,up)/(parentDepth*tan)*.5)*height;
@@ -709,14 +708,11 @@ class Renderer{
    ctx.stroke();
   }
   const moonLabelsZoomedOut=planet=>{
-   const moons=planet.moons||[];
-   if(!moons.length)return false;
+   if(!(planet.moons||[]).length)return false;
    const parentPosition=this.positions.get(planet.id)||planet.positionM||[0,0,0];
-   const closestMoonDistance=Math.min(...moons.map(moon=>{
-    const moonPosition=this.positions.get(moon.id)||parentPosition;
-    return Math.hypot(cameraPos[0]-moonPosition[0],cameraPos[1]-moonPosition[1],cameraPos[2]-moonPosition[2]);
-   }));
-   return closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...moons.map(moon=>moon.radiusM||1))*18);
+   const parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
+   // Match the moon-label detail cutoff: hand off at 40 host-planet radii.
+   return parentDistance>planet.radiusM*40;
   };
   for(const planet of this.system.planets){
    const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25&&!planet.isHabitableMoonHost)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
