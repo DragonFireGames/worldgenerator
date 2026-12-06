@@ -1,6 +1,6 @@
 import { paintFinished } from "../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
 import { heightLutOf } from "../vendor/world-orogen/full/v2/js/evolution/looks.js";
-import { finishedClimateColor, drawLegend as drawClimateLegend, satelliteLegendHTML } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
+import { finishedClimateColor, drawLegend as drawClimateLegend } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
 import { finishedGeologyColor, geologyLegendHTML } from "../vendor/world-orogen/full/v2/js/evolution/geology-view.js";
 import { finishedFarmingColor, farmingLegendHTML, farmOptions } from "../vendor/world-orogen/full/v2/js/evolution/farming-view.js";
 import { prepareSatellite, satelliteReady } from "../vendor/world-orogen/full/v2/js/evolution/sat-style.js";
@@ -67,7 +67,7 @@ export async function paintOrogenView(result,view,options={}){
   await readySatellite(finished,season,options.onProgress);
   layer="satellite";lakes=true;
   colorAt=finishedClimateColor("satellite",season,finished.climate,MAP_WIDTH,heightLutOf("natural"),finished);
-  legend=satelliteLegendHTML(season);
+  const temp=document.createElement("div");drawClimateLegend(temp,"satellite",season,finished.climate,null);legend=temp.innerHTML;
  }else if(view==="climate"){
   layer=options.climateLayer||"koppen";palette="natural";
   colorAt=finishedClimateColor(layer,season,finished.climate,MAP_WIDTH,heightLutOf(palette),finished);
