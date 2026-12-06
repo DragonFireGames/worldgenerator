@@ -16,7 +16,7 @@ function animationSpeedDaysPerSecond(){return Math.pow(10,Number($("animation-sp
 function updateAnimationSpeedLabel(){
  const output=$("animation-speed-value");if(!output)return;
  const speed=animationSpeedDaysPerSecond();
- output.textContent=(speed<1?speed.toFixed(2):speed.toFixed(1))+" days / sec";
+ output.textContent=(speed<1?speed.toFixed(2):speed<100?speed.toFixed(1):Math.round(speed).toLocaleString())+" days / sec";
 }
 function updateAnimationControls(){
  const button=$("animate-system"),speed=$("animation-speed"),rotation=$("object-rotation"),time=$("animation-time");
