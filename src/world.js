@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const C=Object.freeze({G:6.67430e-11,AU:149597870700,YEAR:31557600,MSUN:1.98847e30,RSUN:6.957e8,LSUN:3.828e26,MEARTH:5.9722e24,REARTH:6371000});
-const STARS={A:{name:"A-type main sequence",spectral:"A0 V",mass:2.5,radius:1.8,luminosity:25.0,temp:9700},G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
+const STARS={O:{name:"O-type massive main sequence",spectral:"O5 V",mass:25,radius:9,luminosity:80000,temp:41000},A:{name:"A-type main sequence",spectral:"A0 V",mass:2.5,radius:1.8,luminosity:25.0,temp:9700},G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
 function hashSeed(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
 function between(r,a,b){return a+(b-a)*r();}
@@ -681,11 +681,16 @@ function hierarchyStarPositions(stars,levels,meanDegrees){
  }
  return positions;
 }
+function legacyAccessoryRecipe(mode){
+ const map={"none":[],"red-dwarf":["red-dwarf"],"orange-dwarf":["orange-dwarf"],"two-red-dwarfs":["red-dwarf","red-dwarf"],"brown-dwarf":["brown-dwarf"],"red-dwarf-brown-dwarf":["red-dwarf","brown-dwarf"],"random":[]};
+ return map[mode]||[];
+}
 function applyAccessoryStars(system,requestedMode,seed){
  const rng=randomFrom(seed+"|accessory-star-hierarchy");let mode=requestedMode||"none";
  if(mode==="random"){const q=rng();mode=q<.42?"none":q<.61?"red-dwarf":q<.74?"orange-dwarf":q<.84?"two-red-dwarfs":q<.93?"brown-dwarf":"red-dwarf-brown-dwarf";}
- const recipes={"none":[],"red-dwarf":[{type:"M",name:"Accessory red dwarf"}],"orange-dwarf":[{type:"K",name:"Accessory orange dwarf"}],"two-red-dwarfs":[{type:"M",name:"Accessory red dwarf 1"},{type:"M",name:"Accessory red dwarf 2"}],"brown-dwarf":[{type:"brown-dwarf",name:"Accessory brown dwarf"}],"red-dwarf-brown-dwarf":[{type:"M",name:"Accessory red dwarf"},{type:"brown-dwarf",name:"Accessory brown dwarf"}]};
- const accessories=recipes[mode]||[],stars=system.stars.slice(),centralCount=system.binary?2:1,centralStars=stars.slice(0,centralCount),centralStarIds=centralStars.map(star=>star.id),levels=[],baseOuterAU=Math.max(...system.planets.map(planet=>planet.semiMajorAxisAU||0));
+ const typeFor=value=>value==="brown-dwarf"?"brown-dwarf":value==="red-dwarf"?"M":value==="orange-dwarf"?"K":value==="sun-like"?"G":null;
+ const selected=Array.isArray(system._requestedAccessoryStars)?system._requestedAccessoryStars:[];
+ const accessories=selected.map((value,index)=>({type:typeFor(value),name:["Accessory star one","Accessory star two"][index]})).filter(item=>item.type),stars=system.stars.slice(),centralCount=system.binary?2:1,centralStars=stars.slice(0,centralCount),centralStarIds=centralStars.map(star=>star.id),levels=[],baseOuterAU=Math.max(...system.planets.map(planet=>planet.semiMajorAxisAU||0));
  if(system.binary)levels.push({id:"stellar-orbit-central-binary",role:"central-binary",innerStarIds:[centralStars[0].id],companionStarId:centralStars[1].id,semiMajorAxisAU:system.binary.semiMajorAxisAU,eccentricity:system.binary.eccentricity,meanAnomalyAtEpochDeg:system.binary.meanAnomalyAtEpochDeg||0,orbitalPeriodSeconds:system.binary.orbitalPeriodSeconds});
  let previousAxis=0;
  for(let i=0;i<accessories.length;i++){
@@ -731,7 +736,7 @@ function generateSystem(options){
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount+(generateHabitableMoon?1:0),habitableWorldMode:"count",habitableMoon:generateHabitableMoon,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
- if(o.centralMode!=null||o.accessoryStarMode!=null){const centralRng=randomFrom(seed+"|central-system-mode");let centralMode=o.centralMode||"single";if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}system=generateBinarySystem({...baseOptions,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});applyAccessoryStars(system,o.accessoryStarMode||"none",seed);}
+ if(o.centralMode!=null||o.accessoryStars!=null||o.accessoryStarMode!=null){const centralRng=randomFrom(seed+"|central-system-mode");let centralMode=o.centralMode||"single";if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}system=generateBinarySystem({...baseOptions,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});system._requestedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");applyAccessoryStars(system,o.accessoryStarMode||"none",seed);delete system._requestedAccessoryStars;}
  else system=generateBinarySystem(baseOptions);
  if(generateHabitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
