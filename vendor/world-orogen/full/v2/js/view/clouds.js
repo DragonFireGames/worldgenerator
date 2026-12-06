@@ -29,7 +29,7 @@ export const CLOUDS = {
     edgeLow: 0.08, edgeConv: 0.065, edgeFront: 0.09, edgeCirrus: 0.08, veil: 0.25, veilWidth: 0.1, erosion: 0.45, detail: 7, sharp: 1.2,
     opLow: 0.78, opConv: 0.97, opFront: 0.92, opCirrus: 0.38, greyLow: 0.86, greyCirrus: 0.97, light: 0.3,
     billow: 0.7, relief: 0.55, thick: 0.14, thinOp: 0.68, thinGrey: 0.82, streakLat: [0.25, 18, 38],
-    lowScale: 3.2, convScale: 2.6, cirrusScale: 1.7, streakFrontKm: 260, streakCirrusKm: 700, windFull: 6,
+    lowScale: 3.2, convScale: 3.0, cirrusScale: 1.7, streakFrontKm: 260, streakCirrusKm: 700, windFull: 6,
     shadow: 0.25, shadowKm: 30,
     // (each layer's noise's steepness — its 90 % quantile, noise units a radian, measured — so an edge is at least this × a
     // pixel wide: none sharper than about two pixels, however far out; up close each keeps its own width)
@@ -51,7 +51,7 @@ const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
  */
 export function cloudFields(C, season = 'year') {
     const w = 360, h = 180, G = w * h, f = k => C?.[k]?.[season];
-    const P = f('P'), T = f('T'), Ts = f('Tsea') ?? T, S = f('slp'), U = f('u'), V = f('v'), up = f('upwelling'), sa = f('sstAnom'), ice = f('seaIce'), sea = C?.sea;
+    const P = f('P'), T = f('T'), Ts = f('Tsea') ?? T, S = f('slp'), U = f('u'), V = f('v'), up = f('upwelling'), sa = f('sstAnom'), ice = f('seaIce'), itcz = f('itcz'), sea = C?.sea;
     const L = [0, 1, 2, 3].map(() => new Float32Array(G)), wind = new Uint8Array(4 * G);
     if (P && T && S) {
         for (let j = 0; j < h; j++) {
@@ -63,8 +63,15 @@ export function cloudFields(C, season = 'year') {
             for (let i = 0; i < w; i++) {
                 const c = j * w + i, p = Math.max(0, P[c] || 0), wet = 1 - Math.exp(-p / 100), t = T[c], isSea = sea ? sea[c] === 1 : false;
                 const warm = sm(18, 26, t), highP = sm(1014, 1024, S[c]), lowP = sm(2, -8, S[c] - zm);
-                // convective: the warm wet tropics; fair-weather cumulus over warm summer land
-                const conv = Math.max(0.7 * warm * sm(0.45, 0.92, wet), isSea ? 0 : 0.3 * sm(14, 24, t) * sm(0.1, 0.45, wet));
+                // Deep tropical convection follows the climate model's migrating ITCZ, not every warm,
+                // rainy latitude. This keeps the convergence zone broken into storm clusters instead of
+                // painting a continuous cloud belt across the entire warm tropics.
+                const itczLat = Number.isFinite(itcz?.[i]) ? itcz[i] : 0;
+                const convergence = Math.exp(-0.5 * ((lat - itczLat) / 7.5) ** 2);
+                const conv = Math.max(
+                    0.72 * warm * sm(0.42, 0.90, wet) * (0.08 + 0.92 * convergence),
+                    isSea ? 0 : 0.26 * sm(14, 24, t) * sm(0.1, 0.45, wet) * (0.24 + 0.76 * convergence)
+                );
                 // frontal: the storm tracks (wetter, lower pressure, more), the cool rainy country elsewhere; less under highs
                 const front = Math.max(0, track * (0.15 + 0.5 * wet + 0.45 * lowP) + (1 - track) * (1 - warm) * 0.45 * wet - 0.45 * highP);
                 // low decks: cool upwelling seas under the subtropical highs; polar sea stratus
@@ -88,7 +95,7 @@ export function cloudFields(C, season = 'year') {
             for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) { let t = 0, n = 0; for (let d = -r; d <= r; d++) { const jj = j + d; if (jj < 0 || jj >= h) continue; t += tmp[jj * w + i]; n++; } a[j * w + i] = t / n; }
         }
     };
-    blur(L[0], 3); blur(L[1], 3); blur(L[2], 3); blur(L[3], 5);
+    blur(L[0], 3); blur(L[1], 1); blur(L[2], 3); blur(L[3], 5);
     const cover = new Uint8Array(4 * G);
     for (let c = 0; c < G; c++) for (let k = 0; k < 4; k++) cover[4 * c + k] = Math.round(255 * Math.max(0, Math.min(1, L[k][c])));
     return { w, h, cover, wind, offset: CLOUD_SEASON_OFFSET[season] ?? CLOUD_SEASON_OFFSET.year };
