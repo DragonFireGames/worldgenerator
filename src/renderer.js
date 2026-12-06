@@ -549,7 +549,7 @@ class Renderer{
    const holePosition=hole&&(this.positions.get(hole.id)||hole.positionM||[0,0,0]),donorPosition=donor&&(this.positions.get(donor.id)||donor.positionM||[0,0,0]);
    if(hole&&donor&&holePosition&&donorPosition){
     const delta=sub(holePosition,donorPosition),distance=Math.hypot(...delta),direction=mul(delta,1/Math.max(distance,1)),side=[-direction[1],direction[0],0],sideLength=Math.hypot(...side);
-    const perpendicular=sideLength>1e-8?mul(side,1/sideLength):[0,1,0],diskEnd=Math.max((this.system.blackHole?.accretionDisk?.outerRadiusM||hole.radiusM*28)*2.2,hole.radiusM*8),start=donor.radiusM*.97,available=Math.max(0,distance-start-diskEnd);
+    const perpendicular=sideLength>1e-8?mul(side,1/sideLength):[0,1,0],diskEnd=Math.max((this.system.blackHole?.accretionDisk?.outerRadiusM||hole.radiusM*28)*.82,hole.radiusM*4),start=donor.radiusM*.97,available=Math.max(0,distance-start-diskEnd);
     const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
     for(let i=0;i<18;i++){
      const t=(i+.5)/18,curve=Math.sin(Math.PI*t),along=start+available*t;
