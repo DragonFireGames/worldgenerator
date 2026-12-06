@@ -339,7 +339,7 @@ class Renderer{
    const dist=Math.hypot(cameraPos[0]-pos[0],cameraPos[1]-pos[1],cameraPos[2]-pos[2]);
    let atmosphere=[0,0,0,0];
    if(this.planetModeId===planet.id){atmosphere=[this.planetAtmosphere.topAltitudeM/planet.radiusM,this.planetAtmosphere.scaleHeightM/planet.radiusM,this.planetAtmosphere.pressureBar,0];}
-   else if((this.atmosphere||this.developedPlanetSurfaces?.has(planet.id))&&dist<planet.radiusM*80){const height=287.05*288/Math.max(.1,planet.surfaceGravityMS2),pressure=1;atmosphere=[12*height/planet.radiusM,height/planet.radiusM,pressure,0];}
+   else if(this.developedPlanetSurfaces?.has(planet.id)){const height=287.05*288/Math.max(.1,planet.surfaceGravityMS2);atmosphere=[12*height/planet.radiusM,height/planet.radiusM,1,0];}\n   else if(this.atmosphere&&dist<planet.radiusM*80){const height=287.05*288/Math.max(.1,planet.surfaceGravityMS2),pressure=1;atmosphere=[12*height/planet.radiusM,height/planet.radiusM,pressure,0];}
    const surfaceBody=this.planetModeId===planet.id&&this.surfaceReady;
    const developedSurface=!surfaceBody?this.developedPlanetSurfaces?.get(planet.id):null;
    if(surfaceBody){albedo=[...albedo,0];pushSphere(pos,planet.radiusM,albedo,atmosphere,[0,0,0,1]);}
