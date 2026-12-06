@@ -648,8 +648,8 @@ function hierarchyStarPositions(stars,levels,meanDegrees){
 }
 function applyAccessoryStars(system,requestedMode,seed){
  const rng=randomFrom(seed+"|accessory-star-hierarchy");let mode=requestedMode||"none";
- if(mode==="random"){const q=rng();mode=q<.45?"none":q<.72?"red-dwarf":q<.84?"two-red-dwarfs":q<.94?"brown-dwarf":"red-dwarf-brown-dwarf";}
- const recipes={"none":[],"red-dwarf":[{type:"M",name:"Accessory red dwarf"}],"two-red-dwarfs":[{type:"M",name:"Accessory red dwarf 1"},{type:"M",name:"Accessory red dwarf 2"}],"brown-dwarf":[{type:"brown-dwarf",name:"Accessory brown dwarf"}],"red-dwarf-brown-dwarf":[{type:"M",name:"Accessory red dwarf"},{type:"brown-dwarf",name:"Accessory brown dwarf"}]};
+ if(mode==="random"){const q=rng();mode=q<.42?"none":q<.61?"red-dwarf":q<.74?"orange-dwarf":q<.84?"two-red-dwarfs":q<.93?"brown-dwarf":"red-dwarf-brown-dwarf";}
+ const recipes={"none":[],"red-dwarf":[{type:"M",name:"Accessory red dwarf"}],"orange-dwarf":[{type:"K",name:"Accessory orange dwarf"}],"two-red-dwarfs":[{type:"M",name:"Accessory red dwarf 1"},{type:"M",name:"Accessory red dwarf 2"}],"brown-dwarf":[{type:"brown-dwarf",name:"Accessory brown dwarf"}],"red-dwarf-brown-dwarf":[{type:"M",name:"Accessory red dwarf"},{type:"brown-dwarf",name:"Accessory brown dwarf"}]};
  const accessories=recipes[mode]||[],stars=system.stars.slice(),centralCount=system.binary?2:1,centralStars=stars.slice(0,centralCount),centralStarIds=centralStars.map(star=>star.id),levels=[],baseOuterAU=Math.max(...system.planets.map(planet=>planet.semiMajorAxisAU||0));
  if(system.binary)levels.push({id:"stellar-orbit-central-binary",role:"central-binary",innerStarIds:[centralStars[0].id],companionStarId:centralStars[1].id,semiMajorAxisAU:system.binary.semiMajorAxisAU,eccentricity:system.binary.eccentricity,meanAnomalyAtEpochDeg:system.binary.meanAnomalyAtEpochDeg||0,orbitalPeriodSeconds:system.binary.orbitalPeriodSeconds});
  let previousAxis=0;
