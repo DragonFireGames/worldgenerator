@@ -226,6 +226,24 @@ export function cloudStorms(seed = 0, C = null, season = 'year', K = CLOUDS) {
         out.push([...at(lat, lon), (north ? 1 : -1) * (0.8 + 0.2 * hash(k, 41, 13, s0)), 0.32 + 0.12 * hash(k, 43, 19, s0)]);
         tc++;
     }
+    // If the seeded candidates missed every warm tropical sea, place one cyclone over
+    // the warmest physically eligible ocean cell. This keeps the Satellite view from
+    // looking meteorologically dead on otherwise warm, wet planets.
+    if (tc === 0 && Ts && out.length < MAX_STORMS) {
+        let best = -Infinity, bestLat = 0, bestLon = 0;
+        for (let j = 65; j < 82; j++) {
+            const lat = 90 - (j + 0.5);
+            for (let i = 0; i < w; i++) {
+                const c = j * w + i, lon = i + 0.5 - 180, t = Ts[c];
+                if (!(t >= 26.5) || (sea && sea[c] !== 1)) continue;
+                if (t > best && far(lat, lon, 9)) { best = t; bestLat = lat; bestLon = lon; }
+            }
+        }
+        if (best > -Infinity) {
+            const north = bestLat >= 0;
+            out.push([...at(bestLat, bestLon), north ? 0.98 : -0.98, 0.34]);
+        }
+    }
     return out.slice(0, MAX_STORMS);
 }
 
