@@ -77,7 +77,7 @@ async function build(){
    return "globalThis.__WORLD_GENERATOR_WORKERS__["+JSON.stringify(name)+"]||"+JSON.stringify(path);
   });
   if(/new URL\([^)]*import\.meta\.url/.test(appCode))throw new Error("A module worker URL could not be embedded. No file was downloaded.");
-  const closeScript="<"+"/script>";
+  const closeScript="<"+"/script>",NL=String.fromCharCode(10);
   let html=shell;
   html=html.replace("</body>","<template id=\"third-party-notices\">"+escapeHTML(notices)+"</template></body>");
   const styleRef='<link rel="stylesheet" href="styles.css">';
