@@ -79,6 +79,27 @@ function renderInspector(){
    property("Natural satellites",(planet.moons||[]).length);
   if(planet.rings)html+=property("Ring system",number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
  }
+ if(planet&&planet.composition){
+  const c=planet.composition,parts=[
+   ["Iron core",c.ironMassFraction],["Silicate mantle",c.silicateMassFraction],
+   ["Water and ices",c.waterMassFraction],["Carbon-rich material",c.carbonMassFraction],
+   ["Hydrogen / helium envelope",c.hydrogenHeliumMassFraction]
+  ];
+  html+='</section><section class="info-section"><h3>Estimated composition</h3>';
+  for(const [label,value] of parts)if(Number(value)>0.0005)html+=property(label,number(value*100,1)+"% of mass");
+  html+=property("Surface regime",(planet.surfaceRegime||"unknown").replace(/-/g," "));
+  if(Number.isFinite(planet.iceCoverageFraction))html+=property("Ice coverage",number(planet.iceCoverageFraction*100,1)+"%");
+  if(planet.subsurfaceOceanPossible)html+=property("Subsurface ocean","Possible; not confirmed");
+  html+='</section><section class="info-section"><h3>Atmosphere estimate</h3>';
+  html+=property("Atmosphere type",(planet.atmosphereRegime||"unknown").replace(/-/g," "));
+  if(planet.surfacePressureBar==null)html+=property("Surface pressure","No defined solid surface");
+  else html+=property("Surface pressure",number(planet.surfacePressureBar,3)+" bar");
+  if(planet.atmosphereComposition){
+   const mix=Object.entries(planet.atmosphereComposition).map(([gas,fraction])=>gas+" "+number(fraction*100,1)+"%").join(", ");
+   html+=property("Estimated gases",mix);
+  }
+  html+='</section>';
+ }
  if(planet&&planet.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">Select as primary planet</button><p class="dropdown-note">Enter planet development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
  html+='</section><div class="dropdown-note">Physical sizes and orbital distances are stored at their generated scales.</div>';
  $("inspector").innerHTML=html;
