@@ -20,6 +20,7 @@ async function loadBundler(){
  return esbuild;
 }
 function escapeScript(source){return source.replace(/<\/script/gi,"<\\/script");}
+function escapeHTML(source){return source.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
 async function bundleApplication(esbuild){
  const plugin={
   name:"repository-and-vendor-loader",
@@ -56,7 +57,7 @@ async function build(){
  try{
   const esbuild=await loadBundler();
   status.textContent="Bundling application modules and vendor dependencies…";
-  const [shell,css,bridge,...legacy]=await Promise.all([read("index.html"),read("styles.css"),read("src/orogen-bridge.js"),...legacyScripts.map(read)]);
+  const [shell,css,bridge,notices,...legacy]=await Promise.all([read("index.html"),read("styles.css"),read("src/orogen-bridge.js"),read("THIRD_PARTY_NOTICES.md"),...legacyScripts.map(read)]);
   const result=await bundleApplication(esbuild);
   if(result.errors&&result.errors.length)throw new Error(result.errors.map(e=>e.text).join("\n"));
   const outputs=(result.outputFiles||[]).filter(file=>/\.m?js$/i.test(file.path));
@@ -78,6 +79,7 @@ async function build(){
   if(/new URL\([^)]*import\.meta\.url/.test(appCode))throw new Error("A module worker URL could not be embedded. No file was downloaded.");
   const closeScript="<"+"/script>";
   let html=shell;
+  html=html.replace("</body>","<template id=\"third-party-notices\">"+escapeHTML(notices)+"</template></body>");
   const styleRef='<link rel="stylesheet" href="styles.css">';
   if(!html.includes(styleRef))throw new Error("Stylesheet reference not found in index.html.");
   html=html.replace(styleRef,"<style>\n"+css+"\n</style>");
