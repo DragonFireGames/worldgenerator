@@ -699,10 +699,14 @@ class Renderer{
    const bloomRadius=Math.max(15,Math.min(76,(18+12*Math.sqrt(starRadiusSolar)+5*Math.log10(1+luminosity))*classScale));
    const bloomStrength=Math.max(.45,Math.min(1.5,.62+.22*Math.log10(1+luminosity)+.08*Math.sqrt(starRadiusSolar)));
    ctx.save();ctx.globalCompositeOperation="lighter";
-   if(diffraction>.008){
+   // Keep the distant stellar halo independent from the zoom-sensitive diffraction.
+   const distantBloom=1-smooth(8,30,apparentRadius);
+   if(distantBloom>.002){
     const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],bloomRadius);
-    glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)*diffraction})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength*diffraction})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength*diffraction})`);glow.addColorStop(1,`rgba(${starColor},0)`);
+    glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)*distantBloom})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength*distantBloom})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength*distantBloom})`);glow.addColorStop(1,`rgba(${starColor},0)`);
     ctx.fillStyle=glow;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],bloomRadius,0,Math.PI*2);ctx.fill();
+   }
+   if(diffraction>.008){
     // Six tapered, angled diffraction rays.
     const coreRadius=Math.max(2.2,Math.min(5,1.8+Math.sqrt(starRadiusSolar)));
     const rayAngle=.19,rayLengths=[1,.82,.67],rayAlphas=[.72,.53,.39];
