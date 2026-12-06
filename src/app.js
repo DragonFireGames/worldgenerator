@@ -591,7 +591,7 @@ async function startTectonics(){
  state.renderer?.clearPlanetSurface();state.renderer?.setPlanetAtmosphere(development.settings);updateTectonicUi(development);
  const quality={fast:{simCells:20000,terrainCells:160000},balanced:{simCells:40000,terrainCells:160000},best:{simCells:80000,terrainCells:640000}}[development.settings.quality]||{simCells:20000,terrainCells:160000};
  const seed=String(development.settings.seed??(String(state.system?.seed??"world-001")+"|"+development.planetId));
- development.tectonicHistory={enabled:true,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,currentTime:null,layer:"Terrain",appliedTime:null,ready:false,maxTime:1200,timeStep:10};
+ development.tectonicHistory={enabled:true,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,currentTime:null,layer:"Plates",appliedTime:null,ready:false,maxTime:1200,timeStep:10};
  try{
   await WorldOrogenBridge.start({seed,simCells:quality.simCells,terrainCells:quality.terrainCells},handleOrogenMessage);
   if(state.development!==development)return;
@@ -690,8 +690,9 @@ async function start(){
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
  $("play-tectonics").addEventListener("click",playTectonics);
  $("pause-tectonics").addEventListener("click",pauseTectonics);
- $("tectonic-layer").addEventListener("change",requestOrogenRender);
+ $("tectonic-layer").addEventListener("change",()=>{requestOrogenRender();persistTectonicHistory().catch(error=>console.error(error));});
  $("tectonic-time").addEventListener("input",()=>{const time=Number($("tectonic-time").value);$("tectonic-time-label").textContent=formatGeologicTime(time);if(state.development)state.development.currentTime=time;requestOrogenRender();});
+ $("tectonic-time").addEventListener("change",()=>persistTectonicHistory().catch(error=>console.error(error)));
  $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
  $("exit-development").addEventListener("click",exitPlanetDevelopment);
  $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}});
