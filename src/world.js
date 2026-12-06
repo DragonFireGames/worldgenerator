@@ -328,7 +328,7 @@ function generateSingleSystem(options){
  let configuredHabitableCount;
  if(o.habitableWorldCount!=null)configuredHabitableCount=Math.max(0,Math.round(Number(o.habitableWorldCount)||0));
  else if(legacyMode==="none"||legacyMode==="moon")configuredHabitableCount=0;
- else if(/^\\d+$/.test(legacyMode))configuredHabitableCount=Math.max(0,Math.round(Number(legacyMode)));
+ else if(legacyMode.trim()!==""&&Number.isFinite(Number(legacyMode)))configuredHabitableCount=Math.max(0,Math.round(Number(legacyMode)));
  else{const q=r();configuredHabitableCount=q<.16?0:q<.80?1:q<.95?2:3;}
  const desiredHabitableCount=Math.min(count,configuredHabitableCount);
  const habitableIndex=Math.max(0,Math.min(count-2,count-desiredHabitableCount,Math.round((count-1)*between(r,.24,.43))));
@@ -608,7 +608,7 @@ function generateSystem(options){
  let requestedHabitableWorldCount;
  if(o.habitableWorldCount!=null)requestedHabitableWorldCount=Math.max(0,Math.min(5,Math.round(Number(o.habitableWorldCount)||0)));
  else if(legacyMode==="none"||legacyMode==="moon")requestedHabitableWorldCount=0;
- else if(/^\\d+$/.test(legacyMode))requestedHabitableWorldCount=Math.max(0,Math.min(5,Math.round(Number(legacyMode))));
+ else if(legacyMode.trim()!==""&&Number.isFinite(Number(legacyMode)))requestedHabitableWorldCount=Math.max(0,Math.min(5,Math.round(Number(legacyMode))));
  else{const q=randomFrom(seed+"|habitable-world-count")();requestedHabitableWorldCount=q<.16?0:q<.80?1:q<.95?2:3;}
  const legacyForcedMoon=legacyMode==="moon"||Boolean(o.habitableMoon);
  const habitableMoonEnabled=Boolean(o.habitableMoonEnabled)||legacyForcedMoon;
