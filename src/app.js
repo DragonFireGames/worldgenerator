@@ -92,7 +92,7 @@ function renderInspector(){
    property("Axial tilt",number(planet.axialTiltDeg,2)+"°")+
    property("Rotation period",number(planet.rotationPeriodHours,2)+" h")+
    property("Natural satellites",(planet.moons||[]).length);
-  if(planet.rings)html+=property("Ring system",number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
+  if(planet.rings)html+=property("Ring system",(planet.rings.type||"planetary ring system")+" · "+number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
  }
  if(planet&&planet.composition){
   const c=planet.composition,parts=[
