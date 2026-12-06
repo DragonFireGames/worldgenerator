@@ -119,7 +119,7 @@ class Renderer{
   this.tracePipeline=this.device.createComputePipeline({layout:this.device.createPipelineLayout({bindGroupLayouts:[this.traceLayout]}),compute:{module:tm,entryPoint:"trace"}});
   this.postPipeline=this.device.createComputePipeline({layout:this.device.createPipelineLayout({bindGroupLayouts:[this.postLayout]}),compute:{module:pm,entryPoint:"post"}});
   this.envSampler=this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});this.createDefaultSky();this.createSurfaceTexture();this.createCloudTexture();this.developedPlanetSurfaces=new Map();this.createDevelopedTextureArrays(false);
-  this.canvas.addEventListener("wheel",e=>{e.preventDefault();this.camera.distance*=Math.exp(e.deltaY*.0012);this.camera.distance=Math.max(this.minDistance(),Math.min(5000*149597870700,this.camera.distance));this.updateFraming();this.reset();},{passive:false});
+  this.canvas.addEventListener("wheel",e=>{e.preventDefault();this.camera.distance*=Math.exp(e.deltaY*.0012);this.camera.distance=Math.max(this.minDistance(),Math.min(this.maxDistance(),this.camera.distance));this.updateFraming();this.reset();},{passive:false});
   this.canvas.addEventListener("contextmenu",e=>e.preventDefault());
   this.canvas.addEventListener("pointerdown",e=>{
    if(e.button!==0&&e.button!==2)return;
@@ -282,6 +282,11 @@ class Renderer{
   if(this.focusedId){const record=this.bodyRecords.get(this.focusedId);if(record)return record.body.radiusM*1.015;}
   return Math.max(...this.system.stars.map(star=>star.radiusM))*1.015;
  }
+ maxDistance(){
+  if(!this.system)return 5000*149597870700;
+  const extent=Math.max(1,...(this.system.planets||[]).map(item=>Math.hypot(...(this.positions.get(item.id)||[0,0,0]))+item.radiusM),...(this.system.stars||[]).map(item=>Math.hypot(...(this.positions.get(item.id)||item.positionM||[0,0,0]))+item.radiusM));
+  return Math.max(5000*149597870700,extent*12);
+ }
  setSystem(system){
   this.planetModeId=null;this.planetRotation=0;this.atmosphere=false;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;this.positions.clear();this.bodyRecords.clear();this.selected=null;this.focusedId=null;
   if(!system){this.drawOverlay(null);this.reset();this.onPick(null);return;}
@@ -317,7 +322,8 @@ class Renderer{
   if(!this.system)return;
   this.planetModeId=null;this.atmosphere=false;
   this.selected=null;this.focusedId=null;
-  this.camera.distance=Math.max(...this.system.planets.map(item=>Math.hypot(...(this.positions.get(item.id)||[0,0,0]))+item.radiusM))*2.3;
+  const extent=Math.max(1,...this.system.planets.map(item=>Math.hypot(...(this.positions.get(item.id)||[0,0,0]))+item.radiusM),...(this.system.stars||[]).map(item=>Math.hypot(...(this.positions.get(item.id)||item.positionM||[0,0,0]))+item.radiusM));
+  this.camera.distance=Math.min(this.maxDistance(),extent*2.3);
   this.camera.yaw=Math.PI/2;this.camera.pitch=70*Math.PI/180;this.setCameraTarget([0,0,0]);this.reset();
   if(notify)this.onPick(null);
  }
@@ -352,6 +358,21 @@ class Renderer{
   const cameraPosition=add(this.camera.target,mul(offset,this.camera.distance));
   const aspect=width/height,tan=Math.tan(55*Math.PI/360),sx=(x/width*2-1)*aspect*tan,sy=(1-y/height*2)*tan;
   const ray=norm(add(forward,add(mul(right,sx),mul(up,sy))));
+  // Stellar markers take priority over planet markers when their hit areas overlap.
+  const projectMarker=point=>{
+   const relative=sub(point,cameraPosition),depth=dot(relative,forward);
+   if(depth<=0)return null;
+   return[(dot(relative,right)/(depth*aspect*tan)*.5+.5)*width,(.5-dot(relative,up)/(depth*tan)*.5)*height];
+  };
+  let closestStarMarker=19,starMarkerCandidate=null;
+  for(const star of this.system.stars||[]){
+   const point=projectMarker(this.positions.get(star.id)||star.positionM||[0,0,0]);if(!point)continue;
+   const distance=Math.hypot(point[0]-x,point[1]-y);
+   if(distance<closestStarMarker){closestStarMarker=distance;starMarkerCandidate=star.id;}
+  }
+  if(starMarkerCandidate){this.focusStar(starMarkerCandidate);return;}
+  const barycenter=this.system.stellarHierarchy?.centralBarycenterPositionM;
+  if(barycenter){const point=projectMarker(barycenter);if(point&&Math.hypot(point[0]-x,point[1]-y)<11){this.focusSun();return;}}
   // Give visible planet indicators first refusal on distant clicks.
   let closestPlanetMarker=23,planetMarkerCandidate=null;
   for(const planet of this.system.planets){
@@ -547,6 +568,16 @@ class Renderer{
    ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],6,0,Math.PI*2);ctx.stroke();
    ctx.beginPath();ctx.moveTo(starPoint[0]-10,starPoint[1]);ctx.lineTo(starPoint[0]+10,starPoint[1]);ctx.moveTo(starPoint[0],starPoint[1]-10);ctx.lineTo(starPoint[0],starPoint[1]+10);ctx.stroke();
    ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
+  }
+  const barycenterPosition=this.system.stellarHierarchy?.centralBarycenterPositionM;
+  if(barycenterPosition){
+   const point=project(barycenterPosition);
+   if(point&&point[0]>=0&&point[0]<=w&&point[1]>=0&&point[1]<=h){
+    ctx.strokeStyle="rgba(255,231,151,.98)";ctx.fillStyle="rgba(255,231,151,.20)";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(point[0],point[1],8,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(point[0]-13,point[1]);ctx.lineTo(point[0]+13,point[1]);ctx.moveTo(point[0],point[1]-13);ctx.lineTo(point[0],point[1]+13);ctx.stroke();
+    ctx.font="10px ui-monospace,monospace";ctx.fillStyle="#ffe797";ctx.fillText("CENTRAL BARYCENTER",point[0]+14,point[1]+14);
+   }
   }
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
   for(const planet of this.system.planets){
