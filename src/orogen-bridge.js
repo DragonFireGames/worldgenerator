@@ -2,9 +2,13 @@
 (function(){
  "use strict";
  let worker=null,ready=false,listener=null,requestId=0;
+ let nextHeightmapId=0;
+ const heightmapJobs=new Map();
  function stop(){
   if(worker){worker.terminate();worker=null;}
   ready=false;listener=null;requestId++;
+  for(const job of heightmapJobs.values())job.reject(new DOMException("Tectonic history stopped","AbortError"));
+  heightmapJobs.clear();
  }
  function start(options,onEvent){
   stop();
@@ -16,6 +20,16 @@
    let settled=false;
    worker.onmessage=({data})=>{
     if(current!==requestId)return;
+    if(data.type==="heightmap"||data.type==="heightmap-cancelled"||data.type==="heightmap-error"){
+     const job=heightmapJobs.get(data.requestId);
+     if(job){
+      heightmapJobs.delete(data.requestId);
+      if(data.type==="heightmap")job.resolve(data);
+      else if(data.type==="heightmap-cancelled")job.resolve(null);
+      else job.reject(new Error(data.message||"Could not export tectonic terrain."));
+     }
+     return;
+    }
     if(data.type==="ready"){ready=true;settled=true;resolve(data);}
     else if(data.type==="error"){listener(data);if(!settled){settled=true;reject(new Error(data.message||"Tectonic history failed."));}}
     listener(data);
@@ -33,7 +47,15 @@
   if(!worker||!ready)throw new Error("The tectonic history is not ready.");
   worker.postMessage({type:"render",...(options||{})});
  }
+ function heightmap(options){
+  if(!worker||!ready)return Promise.reject(new Error("The tectonic history is not ready."));
+  const id=++nextHeightmapId;
+  return new Promise((resolve,reject)=>{
+   heightmapJobs.set(id,{resolve,reject});
+   worker.postMessage({type:"heightmap",requestId:id,...(options||{})});
+  });
+ }
  function isReady(){return ready;}
- globalThis.WorldOrogenBridge=Object.freeze({start,render,stop,isReady});
+ globalThis.WorldOrogenBridge=Object.freeze({start,render,heightmap,stop,isReady});
  globalThis.dispatchEvent(new Event("world-orogen-ready"));
 })();
