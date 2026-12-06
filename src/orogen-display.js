@@ -34,7 +34,7 @@ function cloudClimatePayload(C,season){
  const climate={
   P:take("P"),T:take("T"),Tsea:take("Tsea","T"),slp:take("slp"),
   u:take("u"),v:take("v"),upwelling:take("upwelling"),itcz:take("itcz"),
-  sstAnom:take("sstAnom"),sea: C.sea
+  sstAnom:take("sstAnom"),seaIce:take("seaIce"),sea: C.sea
  };
  if(!climate.P||!climate.T||!climate.slp||!climate.u||!climate.v||!climate.sea)
   throw new Error("The seasonal climate is missing fields needed for cloud circulation.");
