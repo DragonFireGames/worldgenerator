@@ -20,7 +20,7 @@ Open exporter.html from the same hosted origin as the source files and select Bu
 
 ## Current scope
 
-The first generator creates deterministic single-star system initial conditions. Orbital periods use the two-body Kepler relation and SI constants. Planet classes, masses, and orbit placement are procedural estimates, not a validated protoplanetary-disk formation simulation. Multi-star systems, moon generation, N-body integration, and planetary geology are future stages. The current WebGPU viewport is a progressive spherical-body path tracer, not a complete physically based model of every material or atmospheric interaction.
+The first generator creates deterministic single-star system initial conditions. Orbital periods use the two-body Kepler relation and SI constants. Planet classes, masses, and orbit placement are procedural estimates, not a validated protoplanetary-disk formation simulation. Multi-star systems, N-body integration, and planetary geology are future stages. Natural satellites and planetary rings are now included in seeded system generation. The current WebGPU viewport is a progressive spherical-body path tracer, not a complete physically based model of every material or atmospheric interaction.
 
 Project metadata and checkpoints are stored locally in IndexedDB. The application's project export creates a separate .world.json data file; this is distinct from the standalone HTML exporter.
 
@@ -44,3 +44,8 @@ Project identity controls (project name, saved-project selector, and open action
 ## Guaranteed Earth analogue
 
 Every newly generated system includes one designated Earth analogue. Its orbit is placed at the one-Earth-insolation distance (\u221a stellar luminosity in AU), and its baseline mass, radius, density, surface gravity, eccentricity, axial tilt, and rotation period are set to near-Earth values. It is highlighted green in the renderer. This is a deliberately guaranteed candidate for worldbuilding, not a claim that the current simplified climate model proves biological habitability; atmospheric composition, oceans, magnetic field, and climate stability remain future simulation stages.
+
+
+## Natural satellites and rings
+
+Generated gas giants always receive a seeded ring system and several moons; ice giants receive multiple moons. Rocky planets have satellites infrequently, including occasional pairs and small groups of irregular asteroid moons. The guaranteed Earth analogue usually receives one large Moon-like satellite, with two-moon and moonless cases also possible. Mini-Neptunes can also receive a small satellite system. Moon records include physical properties and parent-relative orbital elements; moon positions are rendered around their parent planets. Gas-giant rings are modeled as annular surfaces in the path tracer, including lighting and shadows. These are procedural starting configurations, not a long-term stability or tidal-evolution simulation.
