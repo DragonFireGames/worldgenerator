@@ -442,6 +442,7 @@ function generationHooks(){
 async function buildNewWorld(){
  const d=state.development;if(!d||d.buildingWorld)return;
  stopTectonicLoop();cancelGeneration();
+ d.tectonicHistory=null;
  d.settings=currentPlanetSettings();
  // Give each primary planet a stable, independent seed while preserving the system's seed.
  d.settings.seed=String(d.settings.seed??(String(state.system?.seed??"world-001")+"|"+d.planetId));
@@ -625,7 +626,7 @@ function tickTectonics(timestamp){
   development.accumulator-=advance;
   const next=Math.min(development.maxTime,development.currentTime+advance);
   development.currentTime=next;$("tectonic-time").value=String(next);requestOrogenRender();
-  if(next>=development.maxTime){development.playing=false;development.frame=null;updateTectonicUi(development);return;}
+  if(next>=development.maxTime){development.playing=false;development.frame=null;updateTectonicUi(development);persistTectonicHistory(development).catch(error=>console.error(error));return;}
  }
  updateTectonicUi(development);
  development.frame=requestAnimationFrame(tickTectonics);
@@ -640,9 +641,11 @@ function pauseTectonics(){
  const development=state.development;if(!development)return;
  if(development.frame)cancelAnimationFrame(development.frame);
  development.frame=null;development.playing=false;development.lastTimestamp=0;updateTectonicUi(development);
+ persistTectonicHistory(development).catch(error=>console.error(error));
 }
 async function exitPlanetDevelopment(){
  const development=state.development;if(!development)return;
+ try{await persistTectonicHistory(development);}catch(error){console.error(error);}
  stopTectonicLoop();state.development=null;state.selected=null;
  state.renderer?.endPlanetDevelopment();
  try{
