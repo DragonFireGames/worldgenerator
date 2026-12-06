@@ -38,17 +38,17 @@ self.onmessage = ({ data }) => {
             ...CLOUDS,
             storms: 10,
             tropical: 4,
-            weatherAmp: 0.44,
+            weatherAmp: 0.62,
             stormCover: 0.12
         });
         const K = {
             ...CLOUDS,
             storms: 10,
             tropical: 4,
-            weatherAmp: 0.44,
+            weatherAmp: 0.62,
             stormCover: 0.12
         };
-        const result = cloudVolumeGrid(fields, storms, 512, K, 512, progress => {
+        const result = cloudVolumeGrid(fields, storms, 768, K, 768, progress => {
             self.postMessage({ type: "progress", id, progress, message: "Building wind-shaped cloud volumes…" });
         });
         self.postMessage({
