@@ -819,9 +819,9 @@ function generateSystem(options){
  else{const q=randomFrom(seed+"|habitable-world-count")();requestedHabitableWorldCount=q<.16?0:q<.80?1:q<.95?2:3;}
  const legacyForcedMoon=legacyMode==="moon"||Boolean(o.habitableMoon);
  const habitableMoonEnabled=Boolean(o.habitableMoonEnabled)||legacyForcedMoon;
- const generateHabitableMoon=legacyForcedMoon||habitableMoonEnabled;
+ const generateHabitableMoon=(legacyForcedMoon||habitableMoonEnabled)&&requestedHabitableWorldCount>0;
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.65;
- const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount+(generateHabitableMoon?1:0),habitableWorldMode:"count",habitableMoon:generateHabitableMoon,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
+ const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount,habitableWorldMode:"count",habitableMoon:generateHabitableMoon&&requestedHabitableWorldCount>0,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
  if(o.centralMode!=null||o.accessoryStars!=null||o.accessoryStarMode!=null){const centralRng=randomFrom(seed+"|central-system-mode");let centralMode=o.centralMode||"single";if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}system=generateBinarySystem({...baseOptions,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});system._requestedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");applyAccessoryStars(system,o.accessoryStarMode||"none",seed);delete system._requestedAccessoryStars;}
  else system=generateBinarySystem(baseOptions);
