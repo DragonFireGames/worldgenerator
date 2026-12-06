@@ -116,7 +116,7 @@ async function openProject(){
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;
   const primaryId=loaded.world.primaryPlanetId,primary=state.system&&state.system.planets.find(body=>body.id===primaryId&&body.isHabitableCandidate);
   if(primary&&loaded.world.currentStage==="planet"){
-   const saved=planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
+   const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
    const settings=Object.assign(defaultDevelopmentSettings(),saved&&saved.settings||{});
    state.development={planetId:primaryId,settings,sim:null,running:false,completed:Boolean(saved&&saved.completed&&saved.pixels),frame:null,lastTimestamp:0,accumulator:0};
    state.selected=primaryId;
@@ -127,7 +127,7 @@ async function openProject(){
    state.renderer.beginPlanetDevelopment(primaryId,false);
    state.selected=primaryId;
    state.renderer.setPlanetAtmosphere(state.development.settings);
-   const saved=planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
+   const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
    if(saved&&saved.completed&&saved.pixels)state.renderer.uploadPlanetSurface(saved.width||WorldPlanetSimulation.constants.width,saved.height||WorldPlanetSimulation.constants.height,new Uint8Array(saved.pixels));
   }
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
