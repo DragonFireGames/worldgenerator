@@ -338,6 +338,7 @@ function applyHabitableMoonScenario(system){
  const centralMass=host?host.massKg:system.stars.reduce((sum,star)=>sum+star.massKg,0);
  const moon=makeHabitableExomoon(parent,0,rng,centralMass);
  parent.moons=[...(parent.moons||[]),moon];
+ parent.rings=makeRings(parent,rng);
  system.habitableExomoon={parentPlanetId:parent.id,moonId:moon.id,hostStarId:parent.hostStarId||null,orbitType:parent.orbitType||"single-star"};
  system.habitableZone.model+=" A designated gas giant hosts an Earth-sized habitable-moon scenario.";
  return system;
@@ -416,8 +417,8 @@ function generateSystem(options){
  const o=options||{};
  const system=generateBinarySystem(o);
  if(o.habitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
- if(!o.habitableMoon&&system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;}
- if(!o.habitableMoon&&system.stars.length===1){for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
+ if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;}
+ if(system.stars.length===1){for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
  return system;
 }
 
