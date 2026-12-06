@@ -651,6 +651,29 @@ export function cloudGrid(F, storms, W, K = CLOUDS, maxW = 2048) {
     for (let i = 0; i < w * h; i++) small[3 * i + 2] = shade[i];
     return { w, h, small };
 }
+/**
+ * The four physical cloud layers for volumetric rendering. Unlike cloudGrid this does not
+ * pre-composite them into a flat white picture or calculate a separate shadow pass.
+ * Rows are north-to-south and channels are low / convective / frontal / cirrus.
+ */
+export function cloudVolumeGrid(F, storms, W = 768, K = CLOUDS, maxW = 768, onProgress = null) {
+    const w = Math.min(W, maxW), h = w >> 1, px = 2 * Math.PI / w;
+    const layers = new Uint8Array(4 * w * h), p = [0, 0, 0], o = [0, 0, 0, 0, 0, 1, 0];
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const u = (x + 0.5) / w, v = 1 - (y + 0.5) / h, i = 4 * (y * w + x);
+            cloudPoint(u, v, p);
+            cloudLayersAt(p[0], p[1], p[2], u, v, px, F, storms, 0, K, o);
+            layers[i] = Math.round(255 * Math.max(0, Math.min(1, o[0])));
+            layers[i + 1] = Math.round(255 * Math.max(0, Math.min(1, o[1])));
+            layers[i + 2] = Math.round(255 * Math.max(0, Math.min(1, o[2])));
+            layers[i + 3] = Math.round(255 * Math.max(0, Math.min(1, o[3])));
+        }
+        if (onProgress && (y % 8 === 7 || y === h - 1)) onProgress((y + 1) / h);
+    }
+    return { w, h, layers };
+}
+
 /** The cloud grid at pixel (x, y) of a W-wide picture: [premultiplied grey, alpha] (bilinear where the grid is smaller),
  *  the shadow folded in — into o. */
 function gridAt(G, W, x, y, K, o) {
