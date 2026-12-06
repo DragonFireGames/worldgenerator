@@ -525,8 +525,8 @@ class Renderer{
     if(planet.id!==this.focusedId||parentDistance<planet.radiusM*25)continue;
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
     const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
-    ctx.strokeStyle=selected?"rgba(242,247,250,.98)":hovered?"rgba(219,234,243,.98)":"rgba(177,198,211,.9)";
-    ctx.fillStyle=selected?"rgba(224,237,245,.2)":hovered?"rgba(196,218,231,.16)":"rgba(112,137,153,.12)";
+    ctx.strokeStyle=moon.isHabitableCandidate?"rgba(105,255,145,.98)":selected?"rgba(242,247,250,.98)":hovered?"rgba(219,234,243,.98)":"rgba(177,198,211,.9)";
+    ctx.fillStyle=moon.isHabitableCandidate?"rgba(90,235,130,.18)":selected?"rgba(224,237,245,.2)":hovered?"rgba(196,218,231,.16)":"rgba(112,137,153,.12)";
     ctx.lineWidth=selected?1.5:1.15;
     ctx.beginPath();ctx.arc(moonPoint[0],moonPoint[1],markerRadius,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(moonPoint[0]-2.5,moonPoint[1]);ctx.lineTo(moonPoint[0]+2.5,moonPoint[1]);ctx.moveTo(moonPoint[0],moonPoint[1]-2.5);ctx.lineTo(moonPoint[0],moonPoint[1]+2.5);ctx.stroke();
