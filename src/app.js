@@ -121,7 +121,7 @@ function render(){
  planetStage.classList.toggle("locked",!ready);
  planetStage.querySelector("small").textContent=inDevelopment?(completed?"COMPLETE":"IN PROGRESS"):completed?"COMPLETE":ready?"READY":"NOT STARTED";
  renderInspector();
- if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateTectonicUi(state.development);}
+ if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateTectonicUi(state.development);updateGenerationUi(state.development);updateWorldViewControls();}
  updatePlanetViewportFraming();
 }
 async function openProject(){
