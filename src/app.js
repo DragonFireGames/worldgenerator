@@ -32,7 +32,7 @@ async function generate(){
  try{
   const world=await prepareWorld();
   const controlValue=(id,fallback)=>$(id)?.value??fallback;
-  const system=WorldSimulation.generateSystem({seed:controlValue("seed","world-001").trim()||"world-001",starClass:controlValue("star-class","random"),planetCount:Number(controlValue("planet-count",15)),ageGyr:Number(controlValue("age",4.6)),centralMode:controlValue("central-system-mode","random"),accessoryStarMode:controlValue("accessory-star-mode","random"),habitableWorldCount:Number(controlValue("habitable-world-count",1)),habitableMoonEnabled:Boolean($("habitable-moon-possibility")?.checked)});
+  const system=WorldSimulation.generateSystem({seed:controlValue("seed","world-001").trim()||"world-001",starClass:controlValue("star-class","random"),planetCount:Number(controlValue("planet-count",15)),ageGyr:Number(controlValue("age",4.6)),centralMode:controlValue("central-system-mode","random"),accessoryStars:[controlValue("accessory-star-one","none"),controlValue("accessory-star-two","none")],habitableWorldCount:Number(controlValue("habitable-world-count",1)),habitableMoonEnabled:Boolean($("habitable-moon-possibility")?.checked)});
   stopTectonicLoop();state.development=null;
   state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
