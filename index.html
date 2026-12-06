@@ -13,7 +13,10 @@
 <header class="topbar">
   <a class="brand" href="./" aria-label="World Generator home"><span class="brand-mark" aria-hidden="true"></span><span><strong>WORLD GENERATOR</strong><small>PROCEDURAL WORLDBUILDING</small></span></a>
   <div class="spacer"></div>
-  <div class="project-status" id="project-status">No project open</div>
+  <div class="project-tools">
+    <label class="header-field project-name-field"><span>PROJECT</span><input id="project-name" value="Untitled world" maxlength="80" autocomplete="off"></label>
+    <label class="header-field saved-project-field"><span>OPEN PROJECT</span><span class="header-inline"><select id="saved-projects"><option value="">No saved projects</option></select><button class="button small" id="open-project" disabled>Open</button></span></label>
+  </div>
   <button class="button quiet" id="new-project">New project</button>
   <button class="button" id="export-project" disabled>Export data</button>
 </header>
@@ -39,8 +42,6 @@
     <details class="floating-dropdown setup-dropdown" id="setup-dropdown" open>
       <summary><span class="dropdown-icon">01</span><span>System setup</span><span class="chevron">⌄</span></summary>
       <div class="dropdown-content">
-        <div class="field"><label for="project-name">Project name</label><input id="project-name" value="Untitled world" maxlength="80"></div>
-        <div class="field"><label for="saved-projects">Saved projects</label><div class="inline"><select id="saved-projects"><option value="">No saved projects</option></select><button class="button small" id="open-project" disabled>Open</button></div></div>
         <div class="field"><label for="seed">Generation seed <span>DETERMINISTIC</span></label><input id="seed" value="world-001" spellcheck="false"></div>
         <div class="field"><label for="star-class">Primary star</label><select id="star-class"><option value="G">G-type · Sun-like</option><option value="K">K-type · Orange dwarf</option><option value="M">M-type · Red dwarf</option></select></div>
         <div class="field"><label for="planet-count">Planet count <output id="planet-count-value">8</output></label><input id="planet-count" type="range" min="3" max="10" value="8"></div>
