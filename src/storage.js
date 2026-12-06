@@ -40,6 +40,30 @@ async function saveCheckpoint(worldId,stage,data){
  });
 }
 async function loadWorld(id){const db=await open(),tx=db.transaction(["worlds","checkpoints"],"readonly"),wr=tx.objectStore("worlds").get(id),cr=tx.objectStore("checkpoints").index("byWorld").getAll(id),values=await Promise.all([result(wr),result(cr)]);if(!values[0])throw new Error("Project not found.");values[1].sort((a,b)=>a.createdAt.localeCompare(b.createdAt));return{world:values[0],checkpoints:values[1]};}
+async function savePlanetHistory(worldId,planetId,data){
+ const db=await open(),stage="planet-history:"+String(planetId);
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(["worlds","checkpoints"],"readwrite"),worlds=tx.objectStore("worlds"),checkpoints=tx.objectStore("checkpoints");
+  let saved=null,localError=null;
+  worlds.get(worldId).onsuccess=event=>{
+   if(!event.target.result){localError=new Error("Project does not exist.");tx.abort();return;}
+   checkpoints.index("byWorldStage").getAll([worldId,stage]).onsuccess=e=>{
+    const prior=e.target.result||[],version=prior.reduce((n,item)=>Math.max(n,item.version||0),0)+1;
+    saved={id:crypto.randomUUID(),worldId,stage,version,createdAt:new Date().toISOString(),data};
+    checkpoints.add(saved);
+   };
+  };
+  tx.oncomplete=()=>resolve(saved);
+  tx.onerror=()=>reject(localError||tx.error||new Error("Tectonic history save failed."));
+  tx.onabort=()=>reject(localError||tx.error||new Error("Tectonic history save aborted."));
+ });
+}
+async function getPlanetHistory(worldId,planetId){
+ const db=await open(),stage="planet-history:"+String(planetId);
+ const records=await result(db.transaction("checkpoints","readonly").objectStore("checkpoints").index("byWorldStage").getAll([worldId,stage]));
+ records.sort((a,b)=>(b.version||0)-(a.version||0));
+ return records[0]?.data||null;
+}
 async function saveAsset(worldId,kind,name,blob){const db=await open(),record={id:crypto.randomUUID(),worldId,kind,name,blob,createdAt:new Date().toISOString()};await result(db.transaction("assets","readwrite").objectStore("assets").add(record));return record;}
 async function listAssets(worldId){const db=await open();return result(db.transaction("assets","readonly").objectStore("assets").index("byWorld").getAll(worldId));}
 async function setSetting(key,value){const db=await open();await result(db.transaction("settings","readwrite").objectStore("settings").put({key,value}));}
@@ -50,5 +74,5 @@ async function deleteWorld(id){
  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Project deletion failed."));tx.onabort=()=>reject(tx.error||new Error("Project deletion aborted."));
  });
 }
-globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,loadWorld,saveAsset,listAssets,setSetting,getSetting,deleteWorld});
+globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,loadWorld,savePlanetHistory,getPlanetHistory,saveAsset,listAssets,setSetting,getSetting,deleteWorld});
 })();
