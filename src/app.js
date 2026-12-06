@@ -604,7 +604,7 @@ async function startTectonics(){
  try{
   await WorldOrogenBridge.start({seed,simCells:quality.simCells,terrainCells:quality.terrainCells},handleOrogenMessage);
   if(state.development!==development)return;
-  if(development.orogenResult)await ensureTectonicTerrainApplied(development);
+  await ensureTectonicTerrainApplied(development);
   await persistTectonicHistory(development);
   await showOrogenView(development.view||"terrain");
  }catch(error){development.building=false;development.error=error.message||"Tectonic history failed.";updateTectonicUi(development);toast(development.error);}
