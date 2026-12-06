@@ -350,6 +350,35 @@ function planetAnalogueFor(planet){
  // For planets without a useful Solar System analogue, preserve their generated class.
  return kind;
 }
+function applyHabitableCandidateProfile(planet,index,star,r){
+ const axis=planet.semiMajorAxisAU,temperature=planet.equilibriumTemperatureK;
+ let kind="Rocky",massEarth=1,radiusEarth=1,habitabilityClass="Earth analogue";
+ if(index>0){
+  const q=r();
+  if(q<.27){kind="Ocean world";massEarth=between(r,1.25,3.8);radiusEarth=massEarth**.27*between(r,1.12,1.22);habitabilityClass="Temperate ocean-world candidate";}
+  else if(q<.36){kind="Hycean world";massEarth=between(r,2.2,5.8);radiusEarth=between(r,1.65,2.45);habitabilityClass="Temperate Hycean candidate";}
+  else{massEarth=between(r,.82,1.22);radiusEarth=between(r,.91,1.08);habitabilityClass="Temperate terrestrial";}
+ }
+ const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,composition=makeComposition(kind,r,temperature),atmosphere=makeAtmosphere(kind,temperature,r),surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
+ Object.assign(planet,{
+  name:kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":index===0?"Habitable World":"Habitable World "+(index+1),
+  classification:kind,isHabitableCandidate:true,habitabilityClass,
+  massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),
+  meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
+  composition,surfaceRegime,thermalRegime:temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic",
+  iceCoverageFraction:iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible:composition.waterMassFraction>.16&&temperature<225&&r()<.68,
+  atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,
+  orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
+  orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))/C.YEAR),8),
+  eccentricity:index===0?.0167:round(between(r,.005,.055),7),
+  inclinationDeg:index===0?.00005:round(between(r,0,1.4),6),
+  axialTiltDeg:index===0?23.44:round(between(r,8,35),4),
+  rotationPeriodHours:index===0?23.9345:round(between(r,16,38),4),
+  conservativeHabitableZone:true,
+  surfacePalette:makeHabitableSurfaceProfile(star.type||"G",composition,r)
+ });
+ return planet;
+}
 function generateSingleSystem(options){
  const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r);
  const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},habitableAxis=Math.sqrt(star.luminositySolar);
@@ -365,6 +394,9 @@ function generateSingleSystem(options){
  else if(legacyMode.trim()!==""&&Number.isFinite(Number(legacyMode)))configuredHabitableCount=Math.max(0,Math.round(Number(legacyMode)));
  else{const q=r();configuredHabitableCount=q<.16?0:q<.80?1:q<.95?2:3;}
  const desiredHabitableCount=Math.min(count,configuredHabitableCount);
+ if(o.deferPlanetGeneration){
+  return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:10,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],planets:[],totalLuminositySolar:star.luminositySolar,habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},habitableOrbitsAU:[],outerRockyOrbitsAU:[],snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Planetary orbits will be generated after the complete stellar hierarchy and its stable orbital zones are established."},planetGenerationPlan:{count,habitableWorldCount:desiredHabitableCount,allowMutualPairs:o.allowMutualPairs!==false},limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.","Bulk composition and atmosphere mixes are seeded scenario priors; mass and radius alone cannot uniquely determine an exoplanet interior or atmosphere.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
+ }
  const habitableIndex=Math.max(0,Math.min(count-2,count-desiredHabitableCount,Math.round((count-1)*between(r,.24,.43))));
  const extraCapacity=Math.max(0,count-habitableIndex-1);
  const extraHabitableCount=desiredHabitableCount>1?Math.min(desiredHabitableCount-1,extraCapacity):0;
