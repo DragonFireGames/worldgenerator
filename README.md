@@ -39,3 +39,8 @@ Planet orbits use the conventional XY reference plane, with orbital inclination 
 Left-click a planet or its selection ring to focus it and open the right-side physical/orbital inspector. Planet rings are screen-space overlays that always face the camera; hovering enlarges a ring by 1.05%, and the hit target is deliberately larger than the visible planet marker. The ring and label are hidden when the camera is within 25 planetary radii of that planet. Left-click the primary star to return to the complete system. Left-drag orbits, right-drag or Shift+left-drag pans, and the wheel zooms. Double-click also returns to the system overview.
 
 Project identity controls (project name, saved-project selector, and open action) live in the global header. The floating setup panel contains generation parameters only.
+
+
+## Guaranteed Earth analogue
+
+Every newly generated system includes one designated Earth analogue. Its orbit is placed at the one-Earth-insolation distance (\u221a stellar luminosity in AU), and its baseline mass, radius, density, surface gravity, eccentricity, axial tilt, and rotation period are set to near-Earth values. It is highlighted green in the renderer. This is a deliberately guaranteed candidate for worldbuilding, not a claim that the current simplified climate model proves biological habitability; atmospheric composition, oceans, magnetic field, and climate stability remain future simulation stages.
