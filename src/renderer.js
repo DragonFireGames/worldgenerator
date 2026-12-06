@@ -536,8 +536,13 @@ class Renderer{
    const position=this.positions.get(star.id)||star.positionM||[0,0,0],luminosity=Number(star.luminositySolar)||1,temp=Number(star.effectiveTemperatureK)||5772;
    if(star.isBlackHole){
     const rs=star.radiusM,inner=rs*3,outer=rs*28;
-    pushSphere(position,rs,[0,0,0],[0,0,0,0],[0,0,0,0],[14,0,0,0]);
-    pushSphere(position,inner,[1,0.48,0.20,outer/scale],[0,0,1,1],[0,0,0,0],[15,stableBodySeed(star.id),1,1],this.animationPlaying?this.simulationElapsedDays*0.25:0);
+    const projectedLensingDiameter=rs*200*this.canvas.height/(Math.max(this.camera.distance,1e-8)*Math.tan(55*Math.PI/360));
+    const lensingVisible=projectedLensingDiameter>=2;
+    if(lensingVisible){
+     // Keep these adjacent and first in the sphere buffer: lensRay uses slot 0/1.
+     pushSphere(position,rs,[0,0,0],[0,0,0,0],[0,0,0,0],[14,0,0,0]);
+     pushSphere(position,inner,[1,0.48,0.20,outer/scale],[0,0,1,1],[0,0,0,0],[15,stableBodySeed(star.id),1,1],this.animationPlaying?this.simulationElapsedDays*0.25:0);
+    }
    }else{
     const tint=star.isBrownDwarf?[.68,.40,.29]:temp>7500?[.78,.86,1]:temp>6000?[1,1,.91]:temp>4500?[1,.82,.66]:[1,.62,.40];
     pushSphere(position,star.radiusM,tint,[0,0,0,0],[70*luminosity,60*luminosity,48*luminosity,0],[0,0,0,luminosity]);
@@ -620,6 +625,8 @@ class Renderer{
     const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
     const trail=(points,outer,inner,width)=>{
      const visible=points.filter(Boolean);if(visible.length<2)return;
+     const xs=visible.map(point=>point[0]),ys=visible.map(point=>point[1]);
+     if(Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))<1)return;
      ctx.save();ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(visible[0][0],visible[0][1]);
      for(let k=1;k<visible.length;k++)ctx.lineTo(visible[k][0],visible[k][1]);
      ctx.shadowColor=outer;ctx.shadowBlur=width*2.8;ctx.strokeStyle=outer;ctx.lineWidth=width;ctx.stroke();
@@ -810,7 +817,7 @@ class Renderer{
    }
   }
  }
- draw(timestamp=0){this.running=false;if(this.dead||!this.device||!this.canvas.width||!this.canvas.height)return;if(this.frame>=this.maxSamples){this.status("Complete · "+this.frame+"/"+this.maxSamples);return;}const w=this.canvas.width,h=this.canvas.height,s=this.scene();this.drawOverlay(s);this.device.queue.writeBuffer(this.sphereBuffer,0,s.data);const raw=new ArrayBuffer(160),u=new Uint32Array(raw),f=new Float32Array(raw);u[0]=w;u[1]=h;u[2]=this.frame;u[3]=s.count;f.set(s.camera,4);f.set(s.right,8);f.set([...s.up,s.starRadius],12);f.set(s.forward,16);f.set([15,13.7,11.8,this.system?(this.system.totalLuminositySolar||this.system.stars[0].luminositySolar):1],20);f.set([Math.tan(55*Math.PI/360),Math.pow(10,this.exposureModifier),(this.atmosphere||this.developedPlanetSurfaces?.size>0||this.system?.planets?.some((planet,index)=>planetAppearance(planet,index).atmosphereType>0||planet.moons?.some(moon=>moon.atmosphereType>0)))?1:0,this.environmentHDR?1:0],24);f.set([s.scale,...s.starRay],28);f.set([this.planetRotation,this.surfaceSeaLevelNormalized,this.surfaceColorMode?1:0,this.planetModeId?this.planetAtmosphere.surfaceTemperatureK:0],32);f.set([this.nightSideDarkness/100,this.system?.blackHole?1:0,0,0],36);this.device.queue.writeBuffer(this.uniform,0,raw);
+ draw(timestamp=0){this.running=false;if(this.dead||!this.device||!this.canvas.width||!this.canvas.height)return;if(this.frame>=this.maxSamples){this.status("Complete · "+this.frame+"/"+this.maxSamples);return;}const w=this.canvas.width,h=this.canvas.height,s=this.scene();this.drawOverlay(s);this.device.queue.writeBuffer(this.sphereBuffer,0,s.data);const raw=new ArrayBuffer(160),u=new Uint32Array(raw),f=new Float32Array(raw);u[0]=w;u[1]=h;u[2]=this.frame;u[3]=s.count;f.set(s.camera,4);f.set(s.right,8);f.set([...s.up,s.starRadius],12);f.set(s.forward,16);f.set([15,13.7,11.8,this.system?(this.system.totalLuminositySolar||this.system.stars[0].luminositySolar):1],20);f.set([Math.tan(55*Math.PI/360),Math.pow(10,this.exposureModifier),(this.atmosphere||this.developedPlanetSurfaces?.size>0||this.system?.planets?.some((planet,index)=>planetAppearance(planet,index).atmosphereType>0||planet.moons?.some(moon=>moon.atmosphereType>0)))?1:0,this.environmentHDR?1:0],24);f.set([s.scale,...s.starRay],28);f.set([this.planetRotation,this.surfaceSeaLevelNormalized,this.surfaceColorMode?1:0,this.planetModeId?this.planetAtmosphere.surfaceTemperatureK:0],32);const blackHole=this.system?.stars?.find(star=>star.isBlackHole),lensingPixels=blackHole?blackHole.radiusM*200*this.canvas.height/(Math.max(this.camera.distance,1e-8)*Math.tan(55*Math.PI/360)):0;f.set([this.nightSideDarkness/100,lensingPixels>=2?1:0,0,0],36);this.device.queue.writeBuffer(this.uniform,0,raw);
  if(!this.accum||!this.pathTexture)this.resize();
  if(!this.envTexture||!this.envSampler){this.envSampler=this.envSampler||this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});if(!this.envTexture)this.createDefaultSky();}
  if(!this.surfaceTexture||!this.surfaceSampler)this.createSurfaceTexture();
