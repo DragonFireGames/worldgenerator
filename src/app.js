@@ -361,21 +361,40 @@ function setViewTab(view){
  ])$(id).hidden=!visible;
 }
 async function showOrogenView(view=state.development?.view||"terrain"){
- const d=state.development;if(!d?.orogenResult)return;
+ const d=state.development;if(!d)return;
  const token=d.viewToken=(d.viewToken||0)+1;
  d.view=view;setViewTab(view);
- // Atmospheric scattering is a Satellite-view effect, never a permanent overlay on analysis layers.
- state.renderer?.setAtmospherePreview(view==="satellite");
- const options={
-  season:view==="satellite"?$("satellite-season").value:$("climate-season").value,
-  clouds:$("satellite-clouds").checked,
-  climateLayer:$("climate-layer").value,
-  geologyLayer:$("geology-layer").value,
-  foodLayer:$("food-layer").value,
-  inspect:$("tectonic-layer").value,
-  onProgress:(progress,message)=>{if(token===d.viewToken){d.generationStatus=message;updateGenerationUi(d);}}
- };
+ // Advanced history owns the Plate view's frame/layer rendering; all other views
+ // use the regular finish pipeline after its terrain height field has been applied.
+ if(view==="plates"&&d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
+  state.renderer?.setAtmospherePreview(false);
+  const layer=$("tectonic-layer").value||d.tectonicHistory.layer||"Plates";
+  d.tectonicHistory.layer=layer;
+  d.tectonicHistory.currentTime=Number($("tectonic-time").value||d.tectonicHistory.currentTime||1200);
+  try{
+   WorldOrogenBridge.render({time:d.tectonicHistory.currentTime,layer,width:2048});
+   $("renderer-status").textContent="PLATES · "+layer.toUpperCase();
+   await persistTectonicHistory(d);
+  }catch(error){console.error(error);toast(error.message||"Could not draw the tectonic plate view.");}
+  return;
+ }
+ if(!d.orogenResult)return;
  try{
+  if(d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
+   const applied=await ensureTectonicTerrainApplied(d);
+   if(!applied||token!==d.viewToken||state.development!==d)return;
+  }
+  // Atmospheric scattering is a Satellite-view effect, never a permanent overlay on analysis layers.
+  state.renderer?.setAtmospherePreview(view==="satellite");
+  const options={
+   season:view==="satellite"?$("satellite-season").value:$("climate-season").value,
+   clouds:$("satellite-clouds").checked,
+   climateLayer:$("climate-layer").value,
+   geologyLayer:$("geology-layer").value,
+   foodLayer:$("food-layer").value,
+   inspect:$("tectonic-layer").value,
+   onProgress:(progress,message)=>{if(token===d.viewToken){d.generationStatus=message;updateGenerationUi(d);}}
+  };
   const result=await paintOrogenView(d.orogenResult,view,options);
   if(token!==d.viewToken||state.development!==d)return;
   state.renderer?.uploadPlanetColors(result.width,result.height,result.pixels);
@@ -391,7 +410,8 @@ async function showOrogenView(view=state.development?.view||"terrain"){
    "Plates: "+stats.plates,
    "Pieces: "+stats.pieces,
    landShare!==undefined?"Land: "+Math.round(Number(landShare)*100)+"%":null,
-   "Finish: "+number(stats.elapsed/1000,1)+" s"
+   "Finish: "+number(stats.elapsed/1000,1)+" s",
+   d.tectonicHistory?.enabled?"Tectonic history · "+formatGeologicTime(d.tectonicHistory.currentTime||0):null
   ].filter(Boolean).join(" · ");
   $("renderer-status").textContent=view.toUpperCase()+" · "+(result.layer||view).toUpperCase();
   updateGenerationUi(d);
