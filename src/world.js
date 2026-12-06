@@ -254,9 +254,10 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  const atmosphereScaleHeightM=holdsAtmosphere?296.8*atmosphereTemperature/surfaceGravityMS2:0;
  const atmosphereTopAltitudeM=holdsAtmosphere?8*atmosphereScaleHeightM:0;
  const mutual=planet.mutualBinary,majorAxisR=kind==="binary-companion"?between(r,15,21):asteroid?between(r,24,42)+index*9:kind==="irregular"?between(r,26,44)+index*5:between(r,5.5,10)+index*4.8;
- const orbitAroundMutualPair=Boolean(mutual&&r()<.28),pairMass=orbitAroundMutualPair?planet.massKg+mutual.partnerMassKg:planet.massKg;
- const individualAxis=planet.radiusM*majorAxisR,minimumPairAxis=mutual?mutual.semiMajorAxisM*3.2:0;
- const semiMajorAxisM=orbitAroundMutualPair?Math.max(individualAxis,minimumPairAxis):mutual?Math.min(individualAxis,mutual.semiMajorAxisM*.22):individualAxis;
+ const individualAxis=planet.radiusM*majorAxisR,individualMinimum=planet.radiusM*5.5,individualMaximum=mutual?mutual.semiMajorAxisM*.20:Infinity;
+ const orbitAroundMutualPair=Boolean(mutual&&(r()<.28||individualMaximum<individualMinimum||individualAxis>individualMaximum));
+ const pairMass=orbitAroundMutualPair?planet.massKg+mutual.partnerMassKg:planet.massKg;
+ const semiMajorAxisM=orbitAroundMutualPair?Math.max(individualAxis,mutual.semiMajorAxisM*3.2):Math.max(individualMinimum,Math.min(individualAxis,individualMaximum));
  const period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(pairMass+massKg))),barycentreDistanceM=semiMajorAxisM*massKg/(pairMass+massKg),barycentreOutsideParent=barycentreDistanceM>planet.radiusM;
  const roman=["I","II","III","IV","V","VI","VII","VIII","IX","X"][index]||String(index+1),name=icyMoon?planet.name+" "+({europa:"Europa-like",ganymede:"Ganymede-like",callisto:"Callisto-like",enceladus:"Enceladus-like"}[kind]):planet.name+" "+roman,moonSurfaceTemperatureK=Math.round(Math.max(35,Math.min(340,(Number(planet.equilibriumTemperatureK)||180)*.94+(waterMoon?between(r,-8,12):0))));
  const eccentricity=round(between(r,asteroid ? .12 : .001,asteroid ? .48 : kind==="irregular" ? .38 : .09),7);
