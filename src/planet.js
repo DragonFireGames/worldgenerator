@@ -36,7 +36,7 @@ function renderSurface(sim){
   const stress=clamp(Math.abs(closing)/.00055,0,1),edgeStrength=edge*stress;
   const n=sim.noise;
   const noise=.060*Math.sin(px*n[0]+py*n[1]+pz*n[2]+n[3])*Math.cos(px*n[4]*2.1+py*n[5]*2.1+pz*n[6]*2.1+n[7])+.035*Math.sin(px*n[8]*5+py*n[9]*5+pz*n[10]*5+n[11])+.018*Math.sin(px*n[12]*11+py*n[13]*11+pz*n[14]*11+n[15]);
-  let h=(a.continental?.16:-.13)+noise;
+  let h=(a.continental ? 0.16 : -0.13)+noise;
   if(edgeStrength>.015){
    if(closing>.000035){h+=.23*edgeStrength;if(!a.continental)h-=.09*edgeStrength;}
    else if(closing<-.000035)h+=.13*edgeStrength;
