@@ -513,11 +513,30 @@ function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
  return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.77,oxygen:.21,argon:.018,carbonDioxide:.002},atmospherePressureBar:between(r,.75,1.25),atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette:makeHabitableMoonSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r),barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
 }
 function applyHabitableMoonScenario(system){
- const parent=system.planets.find(p=>p.isHabitableCandidate&&!p.mutualBinary);
+ let parent=system.planets.filter(p=>!p.mutualBinary&&!p.isHabitableMoonHost&&!p.isDwarfPlanet).sort((a,b)=>(b.equilibriumTemperatureK||0)-(a.equilibriumTemperatureK||0))[0];
  if(!parent)return system;
- const rng=randomFrom(system.seed+"|habitable-exomoon"),massEarth=between(rng,145,245),radiusEarth=between(rng,10.2,11.8),massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH;
- Object.assign(parent,{name:"Habitable Moon Host",classification:"Gas giant",isHabitableCandidate:false,isHabitableMoonHost:true,habitabilityClass:null,massKg,massEarth:round(massEarth,5),radiusM,radiusEarth:round(radiusEarth,5),meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),1),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),composition:makeComposition("Gas giant",rng,parent.equilibriumTemperatureK),surfaceRegime:"deep-atmosphere",thermalRegime:parent.thermalRegime,iceCoverageFraction:0,subsurfaceOceanPossible:false,atmosphereRegime:"hydrogen-helium",atmosphereComposition:{hydrogen:.87,helium:.12,methane:.01},surfacePressureBar:null});
+ // The checkbox is an explicit scenario request: reserve one world for a hot giant host,
+ // even when the normal habitable-world allocation produced no eligible candidate.
+ const rng=randomFrom(system.seed+"|habitable-exomoon");
+ parent.isHabitableCandidate=false;parent.habitabilityClass=null;
  const host=parent.hostStarId?system.stars.find(star=>star.id===parent.hostStarId):null;
+ const hostLuminosity=host?.luminositySolar||system.totalLuminositySolar||1;
+ const targetFlux=2.2,targetTemperature=Math.round(278.5*targetFlux**.25);
+ const targetAxis=Math.sqrt(hostLuminosity/targetFlux);
+ if(Number.isFinite(targetAxis)&&targetAxis>0){
+  const stableLimit=Number(parent.stabilityLimitAU)||Infinity,axis=Math.min(targetAxis,stableLimit*.78);
+  if(axis>0){
+   parent.semiMajorAxisAU=round(axis,9);parent.semiMajorAxisM=axis*C.AU;
+   const massForOrbit=host?.massKg||system.stellarHierarchy?.totalMassKg||system.stars.reduce((sum,star)=>sum+star.massKg,0);
+   parent.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(parent.semiMajorAxisM**3/(C.G*massForOrbit));
+   parent.orbitalPeriodYears=round(parent.orbitalPeriodSeconds/C.YEAR,8);
+   parent.incidentFluxEarth=round(hostLuminosity/(axis*axis),6);
+   parent.equilibriumTemperatureK=Math.max(targetTemperature,Math.round(278.5*parent.incidentFluxEarth**.25));
+   parent.thermalRegime="hot";
+  }
+ }
+ const massEarth=between(rng,145,245),radiusEarth=between(rng,10.2,11.8),massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH;
+ Object.assign(parent,{name:"Habitable Moon Host",classification:"Gas giant",isHabitableCandidate:false,isHabitableMoonHost:true,habitabilityClass:null,massKg,massEarth:round(massEarth,5),radiusM,radiusEarth:round(radiusEarth,5),meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),1),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),composition:makeComposition("Gas giant",rng,parent.equilibriumTemperatureK),surfaceRegime:"deep-atmosphere",thermalRegime:parent.thermalRegime,iceCoverageFraction:0,subsurfaceOceanPossible:false,atmosphereRegime:"hydrogen-helium",atmosphereComposition:{hydrogen:.87,helium:.12,methane:.01},surfacePressureBar:null});
  const centralMass=host?host.massKg:system.stars.reduce((sum,star)=>sum+star.massKg,0);
  // Rebuild the normal satellite system after changing the former terrestrial planet into a giant.
  // This prevents its moons from retaining Earth-sized orbital distances around a Jupiter-sized host.
