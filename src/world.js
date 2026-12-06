@@ -266,12 +266,14 @@ function generateMoons(planet,r){
   }
  }else if(planet.classification==="Rocky"||["Super-Earth","Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){
   const q=r();count=q<.10?0:q<.68?1:q<.88?2:Math.floor(between(r,3,5));
-  for(let i=0;i<count;i++){const mix=r();types.push(mix<.18?"binary-companion":mix<.40?"major":mix<.64?"asteroid":mix<.80?"europa":"irregular");}
+  const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
+  for(let i=0;i<count;i++){const mix=r();types.push(mix<.18?"binary-companion":mix<.40?"major":mix<.64?"asteroid":coldSatelliteRegime&&mix<.80?"europa":"irregular");}
  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
-  const q=r();count=q<.37?1:q<.67?2:q<.86?3:0;for(let i=0;i<count;i++)types.push(i===0?"major":r()<.3?"europa":r()<.5?"irregular":"major");
+  const q=r(),coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;count=q<.37?1:q<.67?2:q<.86?3:0;for(let i=0;i<count;i++)types.push(i===0?"major":coldSatelliteRegime&&r()<.3?"europa":r()<.5?"irregular":"major");
  }else if(planet.classification==="Gas giant"){
-  count=Math.floor(between(r,5,10));const regular=["major","europa","ganymede","callisto"];
-  for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:i%3===0?"enceladus":r()<.60?"europa":"irregular");
+  const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<260;
+  count=Math.floor(between(r,5,10));const regular=coldSatelliteRegime?["major","europa","ganymede","callisto"]:["major","major","major","irregular"];
+  for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:coldSatelliteRegime?(i%3===0?"enceladus":r()<.60?"europa":"irregular"):(r()<.58?"major":r()<.5?"irregular":"asteroid"));
  }else if(planet.classification==="Ice giant"){
   count=Math.floor(between(r,3,7));const regular=["ganymede","callisto","europa","enceladus"];
   for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:r()<.60?"enceladus":"irregular");
