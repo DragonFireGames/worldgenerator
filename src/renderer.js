@@ -551,12 +551,26 @@ class Renderer{
     const delta=sub(holePosition,donorPosition),distance=Math.hypot(...delta),direction=mul(delta,1/Math.max(distance,1)),side=[-direction[1],direction[0],0],sideLength=Math.hypot(...side);
     const perpendicular=sideLength>1e-8?mul(side,1/sideLength):[0,1,0],diskEnd=Math.max((this.system.blackHole?.accretionDisk?.outerRadiusM||hole.radiusM*28)*.82,hole.radiusM*4),start=donor.radiusM*.97,available=Math.max(0,distance-start-diskEnd);
     const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
-    for(let i=0;i<18;i++){
-     const t=(i+.5)/18,curve=Math.sin(Math.PI*t),along=start+available*t;
-     const bend=donor.radiusM*(.12*curve+.035*Math.sin(phase+t*5)*curve);
+    // Persistent Roche-lobe overflow stream: bright at the donor's inner Lagrange point and hotter near the disk.
+    for(let i=0;i<30;i++){
+     const t=(i+.5)/30,curve=Math.sin(Math.PI*t),along=start+available*t;
+     const bend=donor.radiusM*(.16*curve+.045*Math.sin(phase+t*5)*curve);
      const point=add(add(donorPosition,mul(direction,along)),mul(perpendicular,bend));
-     const radius=donor.radiusM*(.026*(1-t)+.008);
-     pushSphere(point,radius,[1,.34,.12],[0,0,0,0],[2.8*(1-.35*t),.46*(1-.4*t),.12*(1-.3*t),0],[0,stableBodySeed(donor.id),0,0]);
+     const radius=donor.radiusM*(.032*(1-t)+.006);
+     const pulse=.88+.12*Math.sin(phase*2+t*18);
+     pushSphere(point,radius,[1,.30+.22*t,.09],[0,0,0,0],[3.2*pulse*(1-.35*t),.62*pulse*(1-.45*t),.16*pulse,0],[0,stableBodySeed(donor.id),0,0]);
+    }
+    // Bipolar, collimated relativistic outflows perpendicular to the binary's orbital plane.
+    const jetLength=Math.max(distance*1.8,donor.radiusM*14);
+    for(const sign of [-1,1]){
+     for(let i=0;i<28;i++){
+      const t=(i+.5)/28,z=sign*(diskEnd+jetLength*t),wobble=Math.sin(phase*1.7+t*13)*donor.radiusM*.018*t;
+      const point=add(holePosition,[wobble,Math.cos(phase+t*9)*donor.radiusM*.012*t,z]);
+      const pulse=.72+.28*Math.sin(phase*2.2-t*11);
+      const radius=donor.radiusM*(.018*(1-.78*t)+.0025);
+      pushSphere(point,radius*1.8,[.18,.48,1],[0,0,0,0],[.28*pulse,.95*pulse,3.8*pulse,0],[0,stableBodySeed(hole.id)+i,0,0]);
+      pushSphere(point,radius,[.62,.82,1],[0,0,0,0],[.7*pulse,1.5*pulse,5.5*pulse,0],[0,stableBodySeed(donor.id)+i,0,0]);
+     }
     }
    }
   }
