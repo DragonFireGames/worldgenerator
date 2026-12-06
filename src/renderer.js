@@ -392,7 +392,7 @@ class Renderer{
    const moonEntries=(planet.moons||[]).map(moon=>({moon,position:this.positions.get(moon.id)})).filter(item=>item.position);
    const closestMoonDistance=Math.min(Infinity,...moonEntries.map(item=>Math.hypot(cameraPosition[0]-item.position[0],cameraPosition[1]-item.position[1],cameraPosition[2]-item.position[2])));
    const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...moonEntries.map(item=>item.moon.radiusM||1))*18);
-   if(parentDistance<planet.radiusM*25&&!moonZoomedOut)continue;
+   if(parentDistance<planet.radiusM*22&&!moonZoomedOut)continue;
    const parentRelative=sub(parentPosition,cameraPosition),parentDepth=dot(parentRelative,forward);
    if(parentDepth>0){
     const parentX=(dot(parentRelative,right)/(parentDepth*aspect*tan)*.5+.5)*width,parentY=(.5-dot(parentRelative,up)/(parentDepth*tan)*.5)*height;
@@ -704,7 +704,7 @@ class Renderer{
   }
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
-   if(parentDistance>planet.radiusM*120)continue;
+   if(parentDistance>planet.radiusM*140)continue;
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);
    const satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
    let satelliteWeighted=[0,0,0];
@@ -724,7 +724,7 @@ class Renderer{
     ctx.stroke();
     const closestMoonDistance=Math.min(...(planet.moons||[]).map(item=>{const p=this.positions.get(item.id)||parentPosition;return Math.hypot(cameraPos[0]-p[0],cameraPos[1]-p[1],cameraPos[2]-p[2]);}));
     const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...(planet.moons||[]).map(item=>item.radiusM||1))*18);
-    if(parentDistance<planet.radiusM*25&&!moonZoomedOut)continue;
+    if(parentDistance<planet.radiusM*22&&!moonZoomedOut)continue;
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
     const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
     const habitableMoonVisible=moon.isHabitableCandidate&&!moonZoomedOut;
