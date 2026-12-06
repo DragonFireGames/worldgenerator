@@ -9,8 +9,8 @@ function between(r,a,b){return a+(b-a)*r();}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function round(n,p=7){const f=10**p;return Math.round(n*f)/f;}
 function weightedStarType(r){const q=r();return q<.36?"G":q<.68?"K":q<.94?"M":"A";}
-function makeStar(type,r){
- const resolved=type==="random"?weightedStarType(r):type,m=STARS[resolved]||STARS.G,mass=m.mass*between(r,.99,1.01),radius=resolved==="black-hole"?mass*0.000004246:m.radius*between(r,.99,1.01),lum=m.luminosity*between(r,.97,1.03);
+function makeStar(type,r,massOverride){
+ const resolved=type==="random"?weightedStarType(r):type,m=STARS[resolved]||STARS.G,mass=resolved==="black-hole"?clamp(Number.isFinite(Number(massOverride))?Number(massOverride):m.mass,3,120):m.mass*between(r,.99,1.01),radius=resolved==="black-hole"?mass*0.000004246:m.radius*between(r,.99,1.01),lum=m.luminosity*between(r,.97,1.03);
  return{id:"star-01",name:resolved==="black-hole"?"Central black hole":"Primary",type:resolved,isBlackHole:resolved==="black-hole",stellarClass:m.name,spectralType:m.spectral,massSolar:round(mass,8),massKg:mass*C.MSUN,radiusSolar:round(radius,8),radiusM:radius*C.RSUN,luminositySolar:round(lum,8),luminosityW:lum*C.LSUN,effectiveTemperatureK:resolved==="black-hole"?0:Math.round(m.temp*between(r,.995,1.005))};
 }
 function makeBrownDwarf(r){
@@ -381,7 +381,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
  return planet;
 }
 function generateSingleSystem(options){
- const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r);
+ const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r,o.blackHoleMassSolar);
  const hz=star.isBlackHole?{innerAU:0,outerAU:0}:{innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},habitableAxis=star.isBlackHole?1:Math.sqrt(star.luminositySolar);
  // Compact inner system, a temperate orbital band, then a wide outer system.
  const innerStart=.035*habitableAxis,innerEnd=.72*habitableAxis;
