@@ -66,8 +66,23 @@ Generated gas giants always receive a seeded ring system and several moons; ice 
 
 ## Orbital architecture
 
-Planet orbits are generated in three broad regions scaled to stellar luminosity: a compact inner region from 0.12 to 0.72 times the Earth-equivalent-flux distance, the guaranteed Earth analogue at that distance, and a widely spaced outer region beginning at 3.2 times that distance and extending to 30 times it. The nominal snow line is recorded at 2.7 times the Earth-equivalent-flux distance, leaving a deliberate gap between the inner rocky planets and the outer system. Semi-major axes, orbital periods, and orbital velocities' initial Keplerian scale all follow the generated distances. These zones are a stylized architecture for varied worldbuilding systems, not a claim that every real planetary system forms this way.
+Planet orbits are generated in three broad regions scaled to stellar luminosity: a compact inner region from 0.035 to 0.72 times the Earth-equivalent-flux distance (with a chance of a very close-in orbit), the guaranteed Earth analogue at that distance, and a widely spaced outer region beginning at 3.2 times that distance and extending to 30 times it. Close-in planets can become molten lava worlds, and rare hot gas giants can occupy short-period orbits. The nominal snow line is recorded at 2.7 times the Earth-equivalent-flux distance; beyond it, volatile-rich and ice-dominated planets become more likely. Semi-major axes and orbital periods follow the generated distances using the two-body Kepler relation. These zones are a stylized architecture for varied worldbuilding systems, not a claim that every real planetary system forms this way.
 
+
+## Exoplanet composition scenarios
+
+The seeded system generator now assigns more than a broad size class. Each planet receives estimated bulk mass fractions for iron-rich material, silicates, water/ices, carbon-rich material, and hydrogen/helium, plus a surface/thermal regime and a seeded atmospheric mixture. The inspector shows these scenario estimates alongside incident stellar flux and equilibrium temperature.
+
+The additional procedural classes include:
+
+- **Ice worlds and icy super-Earths:** water-rich interiors, global ice or ice-covered crusts, fractured/glacier-like surface patterns, and thin cold atmospheres.
+- **Ocean worlds:** high water fractions, either a liquid global ocean in warm cases or a frozen surface over a possible subsurface ocean in cold cases.
+- **Hycean candidates:** a modeled hydrogen-rich atmosphere above a global ocean. These are candidates for a proposed planet scenario, not automatically habitable worlds.
+- **Carbon-rich rocky planets:** low-water, carbon-enriched rocky compositions with dark graphite-like mineral regions.
+- **Lava worlds:** close-in rocky planets with molten channels, cooled crust, and a thin silicate-vapor atmosphere.
+- **Super-puffs and stripped cores:** low-density hydrogen/helium-rich planets and compact remnants with a depleted envelope, respectively.
+
+These names are scenario labels, not composition measurements. Super-Earth is a mass/size category rather than a unique composition, and measured mass/radius combinations can admit multiple interior and atmosphere solutions. A Hycean-like label cannot be established from bulk mass, radius, and orbit alone; atmospheric spectra and additional observations would be required. The generator therefore records seeded priors to create coherent and visibly distinct systems, not inferred properties of a specific confirmed exoplanet.
 
 ## Procedural planetary appearance
 
@@ -81,4 +96,4 @@ The system-view renderer now assigns seeded procedural materials to bodies rathe
 
 The crater profile approach is adapted to the existing spherical path tracer from [moon-surface](https://github.com/TarasShyn/moon-surface); gas-giant band and storm techniques are adapted from [Cosmos Explorer](https://github.com/beevr-labs/Cosmos). Both upstream projects are MIT licensed; notices and full license texts are in `THIRD_PARTY_NOTICES.md`. The standalone exporter embeds the same notices in the exported HTML.
 
-These are screen-space procedural material and normal effects over the existing sphere intersections, not a new high-resolution displaced terrain mesh or a solved atmospheric fluid simulation. Planet types and atmospheric regimes are inferred from the generated body class and equilibrium temperature. They are designed to provide detailed, deterministic system-view appearances at low memory cost; they do not claim the scientific accuracy of a validated climate, cloud microphysics, or planetary geology model.
+These are screen-space procedural material and normal effects over the existing sphere intersections, not a new high-resolution displaced terrain mesh or a solved atmospheric fluid simulation. The new bulk-composition and atmosphere values are seeded scenario priors; there is no coupled interior-structure, equilibrium-chemistry, cloud-microphysics, atmospheric-escape, ocean/ice phase, or climate solver behind them. They are designed to provide detailed, deterministic system-view appearances at low memory cost, not to claim the scientific accuracy of an observed exoplanet characterization or validated formation/climate model.
