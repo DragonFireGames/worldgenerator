@@ -149,8 +149,13 @@ class Renderer{
   const {offset,forward,right,up}=cameraFrame(this.camera),cameraPosition=add(this.camera.target,mul(offset,this.camera.distance)),aspect=w/h,tan=Math.tan(55*Math.PI/360);
   let closest=22,candidate=null;
   for(const [id,record] of this.bodyRecords){
+   if(record.parent){
+    if(record.parent.id!==this.focusedId)continue;
+    const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
+    if(parentDistance<record.parent.radiusM*25)continue;
+   }
    const rel=sub(record.position,cameraPosition),depth=dot(rel,forward);if(depth<=0)continue;
-   const nx=dot(rel,right)/(depth*aspect*tan),ny=dot(rel,up)/(depth*tan),px=(nx*.5+.5)*w,py=(.5-ny*.5)*h,d=Math.hypot(px-x,py-y),target=record.parent?7:22;
+   const nx=dot(rel,right)/(depth*aspect*tan),ny=dot(rel,up)/(depth*tan),px=(nx*.5+.5)*w,py=(.5-ny*.5)*h,d=Math.hypot(px-x,py-y),target=record.parent?10:22;
    if(d<Math.min(closest,target)){closest=d;candidate=id;}
   }
   if(this.hovered!==candidate){this.hovered=candidate;this.canvas.style.cursor=candidate?"pointer":"crosshair";this.drawOverlay(this.scene());}
@@ -163,6 +168,21 @@ class Renderer{
   const cameraPosition=add(this.camera.target,mul(offset,this.camera.distance));
   const aspect=width/height,tan=Math.tan(55*Math.PI/360),sx=(x/width*2-1)*aspect*tan,sy=(1-y/height*2)*tan;
   const ray=norm(add(forward,add(mul(right,sx),mul(up,sy))));
+  if(this.focusedId){
+   const focused=this.system.planets.find(planet=>planet.id===this.focusedId);
+   if(focused){
+    const parentPosition=this.positions.get(focused.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
+    if(parentDistance>=focused.radiusM*25){
+     let closest=10,moonCandidate=null;
+     for(const moon of focused.moons||[]){
+      const relative=sub(this.positions.get(moon.id),cameraPosition),depth=dot(relative,forward);if(depth<=0)continue;
+      const nx=dot(relative,right)/(depth*aspect*tan),ny=dot(relative,up)/(depth*tan),px=(nx*.5+.5)*width,py=(.5-ny*.5)*height,distance=Math.hypot(px-x,py-y);
+      if(distance<closest){closest=distance;moonCandidate=moon.id;}
+     }
+     if(moonCandidate){this.focusPlanet(moonCandidate);return;}
+    }
+   }
+  }
   let nearest=Infinity,selected=null;
   const intersects=(center,radius)=>{
    const oc=sub(cameraPosition,center),b=oc[0]*ray[0]+oc[1]*ray[1]+oc[2]*ray[2],c=oc[0]*oc[0]+oc[1]*oc[1]+oc[2]*oc[2]-radius*radius,disc=b*b-c;
@@ -265,9 +285,15 @@ class Renderer{
     ctx.strokeStyle="rgba(177,198,211,.22)";ctx.lineWidth=Math.max(.55,w/2200);ctx.beginPath();let drawing=false;
     for(let k=0;k<=120;k++){const orbitPoint=project(add(parentPosition,moonOffset(planet,moon,k*3)));if(!orbitPoint){drawing=false;continue;}if(!drawing){ctx.moveTo(orbitPoint[0],orbitPoint[1]);drawing=true;}else ctx.lineTo(orbitPoint[0],orbitPoint[1]);}
     ctx.stroke();
+    if(planet.id!==this.focusedId||parentDistance<planet.radiusM*25)continue;
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
-    ctx.fillStyle=moon.id===this.selected?"#f2f7fa":"#b9c8d1";ctx.strokeStyle="rgba(16,25,32,.9)";ctx.lineWidth=1;
-    ctx.beginPath();ctx.arc(moonPoint[0],moonPoint[1],moon.id===this.selected?4.5:3,0,Math.PI*2);ctx.fill();ctx.stroke();
+    const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
+    ctx.strokeStyle=selected?"rgba(242,247,250,.98)":hovered?"rgba(219,234,243,.98)":"rgba(177,198,211,.9)";
+    ctx.fillStyle=selected?"rgba(224,237,245,.2)":hovered?"rgba(196,218,231,.16)":"rgba(112,137,153,.12)";
+    ctx.lineWidth=selected?1.5:1.15;
+    ctx.beginPath();ctx.arc(moonPoint[0],moonPoint[1],markerRadius,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(moonPoint[0]-2.5,moonPoint[1]);ctx.lineTo(moonPoint[0]+2.5,moonPoint[1]);ctx.moveTo(moonPoint[0],moonPoint[1]-2.5);ctx.lineTo(moonPoint[0],moonPoint[1]+2.5);ctx.stroke();
+    ctx.font="9px ui-monospace,monospace";ctx.fillStyle=selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(moon.name,moonPoint[0]+markerRadius+4,moonPoint[1]-markerRadius-1);
    }
   }
  }
