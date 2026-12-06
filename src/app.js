@@ -705,7 +705,14 @@ async function startTectonics(){
   await ensureTectonicTerrainApplied(development);
   await persistTectonicHistory(development);
   await showOrogenView(development.view||"terrain");
- }catch(error){development.building=false;development.error=error.message||"Tectonic history failed.";updateTectonicUi(development);toast(development.error);}
+ }catch(error){
+  development.building=false;development.error=error.message||"Tectonic history failed.";
+  if(development.tectonicHistory&&!development.tectonicHistory.persisted&&development.ready){
+   development.tectonicHistory.persistError=true;
+   development.status="HISTORY BUILT IN MEMORY · SAVE FAILED";
+  }
+  updateTectonicUi(development);toast(development.error);
+ }
 }
 function cancelTectonics(){
  const development=state.development;if(!development)return;
