@@ -124,10 +124,10 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margi
 }
 
 .scene-workspace.has-selection .planet-info{top:12px}
-.scene-workspace.has-selection .view-dropdown{top:auto;right:auto;bottom:12px;left:12px}
+.scene-workspace.has-selection:not(.has-development-mode) .view-dropdown{top:auto;right:auto;bottom:12px;left:12px}
 @media(max-width:900px){
  .scene-workspace.has-selection .planet-info{top:auto}
- .scene-workspace.has-selection .view-dropdown{top:8px;right:8px;bottom:auto;left:auto}
+ .scene-workspace.has-selection:not(.has-development-mode) .view-dropdown{top:8px;right:8px;bottom:auto;left:auto}
 }
 
 /* Canvas-first: the stage heading is intentionally omitted. */
