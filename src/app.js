@@ -163,8 +163,9 @@ async function openProject(){
   const primaryId=loaded.world.primaryPlanetId,primary=state.system&&state.system.planets.find(body=>body.id===primaryId&&body.isHabitableCandidate);
   if(primary&&loaded.world.currentStage==="planet"){
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
-   const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
-   const history=saved?saved.tectonicHistory:loaded.world.tectonicHistory||null;
+   const planetState=loaded.world.planetStates?.[primaryId]||{};
+   const settings=Object.assign(defaultDevelopmentSettings(),planetState.settings||loaded.world.planetSettings||{},saved&&saved.settings||{});
+   const history=planetState.tectonicHistory||saved?.tectonicHistory||(loaded.world.tectonicHistory||null);
    state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:history&&history.view||saved&&saved.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
@@ -319,8 +320,9 @@ async function selectPrimaryPlanet(id){
   const samePrimary=loaded.world.primaryPlanetId===id;
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="planet"&&item.data?.planetId===id).sort((x,y)=>y.version-x.version)[0]||null;
   const saved=checkpoint?.data||null;
-  const settings=Object.assign(defaultDevelopmentSettings(),samePrimary?loaded.world.planetSettings||{}:{},saved?.settings||{});
-  const history=saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
+  const planetState=loaded.world.planetStates?.[id]||{};
+  const settings=Object.assign(defaultDevelopmentSettings(),planetState.settings||(samePrimary?loaded.world.planetSettings||{}:{}),saved?.settings||{});
+  const history=planetState.tectonicHistory||saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
   state.development={
@@ -367,7 +369,11 @@ function tectonicHistorySnapshot(d){
 async function persistTectonicHistory(d=state.development){
  if(!state.world||!d?.tectonicHistory?.enabled)return;
  const snapshot=tectonicHistorySnapshot(d);
- state.world=await WorldStorage.updateWorld(state.world.id,{tectonicHistory:snapshot,planetSettings:d.settings});
+ const planetStates=Object.assign({},state.world.planetStates||{});
+ planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:snapshot});
+ const changes={planetStates};
+ if(state.world.primaryPlanetId===d.planetId){changes.tectonicHistory=snapshot;changes.planetSettings=d.settings;}
+ state.world=await WorldStorage.updateWorld(state.world.id,changes);
 }
 async function ensureTectonicTerrainApplied(d=state.development){
  const h=d?.tectonicHistory;
