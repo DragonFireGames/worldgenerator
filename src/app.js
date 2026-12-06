@@ -929,7 +929,7 @@ async function start(){
   const speed=animationSpeedDaysPerSecond();state.renderer?.setAnimationSpeed(speed);updateAnimationSpeedLabel();
  });
  $("object-rotation").addEventListener("change",event=>state.renderer?.setObjectRotation(event.target.checked));
- const updateCentralObjectControls=()=>{const blackHole=$("central-system-mode").value==="black-hole";$("star-class").disabled=blackHole;$("accessory-star-one").disabled=false;$("accessory-star-two").disabled=false;$("habitable-world-count").disabled=false;$("habitable-moon-possibility").disabled=blackHole;};
+ const updateCentralObjectControls=()=>{const blackHole=$("central-system-mode").value.startsWith("black-hole");$("star-class").disabled=blackHole;$("accessory-star-one").disabled=false;$("accessory-star-two").disabled=false;$("habitable-world-count").disabled=false;$("habitable-moon-possibility").disabled=blackHole;};
  $("central-system-mode").addEventListener("change",updateCentralObjectControls);updateCentralObjectControls();
  $("reset-view").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
