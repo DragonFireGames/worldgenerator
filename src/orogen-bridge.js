@@ -12,6 +12,17 @@
   for(const job of snapshotJobs.values())job.reject(new DOMException("Tectonic history stopped","AbortError"));
   snapshotJobs.clear();
  }
+ function collectTransferables(value,seen=new Set(),out=new Set()){
+  if(!value||typeof value!=="object"||seen.has(value))return out;
+  seen.add(value);
+  if(ArrayBuffer.isView(value)){
+   if(value.buffer instanceof ArrayBuffer)out.add(value.buffer);
+   return out;
+  }
+  if(value instanceof ArrayBuffer){out.add(value);return out;}
+  for(const child of Object.values(value))collectTransferables(child,seen,out);
+  return out;
+ }
  function launch(type,options,onEvent,history=null){
   stop();
   if(typeof Worker==="undefined")return Promise.reject(new Error("Web Workers are unavailable."));
@@ -57,7 +68,9 @@
     if(worker){worker.terminate();worker=null;}
     if(!settled){settled=true;reject(error);}
    };
-   worker.postMessage(type==="restore"?{type, ...(options||{}), history}:{type, ...(options||{})});
+   const message=type==="restore"?{type, ...(options||{}), history}:{type, ...(options||{})};
+   if(type==="restore")worker.postMessage(message,[...collectTransferables(history)]);
+   else worker.postMessage(message);
   });
  }
  function start(options,onEvent){return launch("build",options,onEvent);}
