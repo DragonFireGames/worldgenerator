@@ -423,11 +423,11 @@ async function showOrogenView(view=state.development?.view||"terrain"){
 async function persistPlanetResult(){
  const d=state.development;if(!state.world||!d?.orogenResult)return;
  try{
-  const data={planetId:d.planetId,settings:d.settings,view:d.view||"terrain",result:d.orogenResult,savedAt:new Date().toISOString()};
+  const data={planetId:d.planetId,settings:d.settings,view:d.view||"terrain",result:d.orogenResult,tectonicHistory:tectonicHistorySnapshot(d),savedAt:new Date().toISOString()};
   await WorldStorage.saveCheckpoint(state.world.id,"planet",data);
   state.world=await WorldStorage.getWorld(state.world.id);
   const stageStates=Object.assign({},state.world.stageStates||{},{planet:"complete"});
-  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,stageStates});
+  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,stageStates,tectonicHistory:tectonicHistorySnapshot(d)});
   render();
  }catch(error){console.error(error);toast("Planet calculated, but its large data checkpoint could not be saved: "+(error.message||"storage quota"));}
 }
