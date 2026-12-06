@@ -345,7 +345,7 @@ async function ensureTectonicTerrainApplied(d=state.development){
  const h=d?.tectonicHistory;
  if(!h?.enabled||!h.ready)return false;
  const time=Number(h.currentTime??h.maxTime??1200);
- if(h.appliedTime!=null&&Math.abs(Number(h.appliedTime)-time)<1e-6)return true;
+ if(d.orogenResult&&h.appliedTime!=null&&Math.abs(Number(h.appliedTime)-time)<1e-6)return true;
  if(h.applyPromise)return h.applyPromise;
  if(d.playing)pauseTectonics();
  h.applyPromise=(async()=>{
