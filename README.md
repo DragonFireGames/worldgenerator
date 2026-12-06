@@ -75,7 +75,7 @@ The seeded system generator now assigns more than a broad size class. Each plane
 
 The additional procedural classes include:
 
-- **Ice worlds and icy super-Earths:** water-rich interiors, global ice or ice-covered crusts, fractured/glacier-like surface patterns, and thin cold atmospheres.
+- **Ice worlds and icy super-Earths:** water-rich interiors, global ice or ice-covered crusts, fractured/glacier-like surface patterns, and thin cold atmospheres. Generated ice-coverage fractions also influence the balance of ice and exposed rock in the system-view material.
 - **Ocean worlds:** high water fractions, either a liquid global ocean in warm cases or a frozen surface over a possible subsurface ocean in cold cases.
 - **Hycean candidates:** a modeled hydrogen-rich atmosphere above a global ocean. These are candidates for a proposed planet scenario, not automatically habitable worlds.
 - **Carbon-rich rocky planets:** low-water, carbon-enriched rocky compositions with dark graphite-like mineral regions.
