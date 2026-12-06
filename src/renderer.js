@@ -23,9 +23,9 @@ class Renderer{
    {binding:3,visibility:GPUShaderStage.COMPUTE,storageTexture:{access:"write-only",format:"rgba16float"}},{binding:4,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float"}},{binding:5,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}},{binding:6,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float"}},{binding:7,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}},{binding:8,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float"}},{binding:9,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}}
   ]});
   this.postLayout=this.device.createBindGroupLayout({entries:[
-   {binding:0,visibility:GPUShaderStage.COMPUTE,buffer:{type:"uniform"}},{binding:1,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"unfilterable-float"}},{binding:2,visibility:GPUShaderStage.COMPUTE,storageTexture:{access:"write-only",format:"rgba8unorm"}}
+   {binding:0,visibility:GPUShaderStage.COMPUTE,buffer:{type:"uniform"}},{binding:1,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"unfilterable-float"}},{binding:2,visibility:GPUShaderStage.COMPUTE,storageTexture:{access:"write-only",format:this.canvasFormat}}
   ]});
-  const tm=this.device.createShaderModule({code:TRACE}),pm=this.device.createShaderModule({code:POST});
+  const tm=this.device.createShaderModule({code:TRACE}),pm=this.device.createShaderModule({code:POST.replace("rgba8unorm",this.canvasFormat)});
   this.tracePipeline=this.device.createComputePipeline({layout:this.device.createPipelineLayout({bindGroupLayouts:[this.traceLayout]}),compute:{module:tm,entryPoint:"trace"}});
   this.postPipeline=this.device.createComputePipeline({layout:this.device.createPipelineLayout({bindGroupLayouts:[this.postLayout]}),compute:{module:pm,entryPoint:"post"}});
   this.envSampler=this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});this.createDefaultSky();this.createSurfaceTexture();this.createCloudTexture();
