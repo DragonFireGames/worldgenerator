@@ -83,11 +83,11 @@ async function build(data) {
 async function restore(data) {
  if(building)throw new Error("A tectonic history is already building.");
  building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
- const saved=data.history;
- if(!saved?.mesh||!Array.isArray(saved.frames)||!saved.frames.length)throw new Error("The saved tectonic history is incomplete.");
- const simCells=Number(saved.mesh.numCells)||Number(data.simCells)||20000;
- const terrainCells=TERRAIN_QUALITY.has(Number(data.terrainCells))?Number(data.terrainCells):160000;
  try {
+  const saved=data.history;
+  if(!saved?.mesh||!Array.isArray(saved.frames)||!saved.frames.length)throw new Error("The saved tectonic history is incomplete.");
+  const simCells=Number(saved.mesh.numCells)||Number(data.simCells)||20000;
+  const terrainCells=TERRAIN_QUALITY.has(Number(data.terrainCells))?Number(data.terrainCells):160000;
   reportProgress("Restoring saved tectonic frames…");
   simMesh=meshFromArrays(saved.mesh);
   const frames=saved.frames.map(frame=>new PackedFrame(frame));
