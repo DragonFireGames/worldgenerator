@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <title>World Generator</title>
 <link rel="stylesheet" href="styles.css">
-<script defer src="src/storage.js"></script><script defer src="src/world.js"></script><script defer src="src/app.js"></script>
+<script defer src="src/storage.js"></script><script defer src="src/world.js"></script><script defer src="src/renderer.js"></script><script defer src="src/app.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -39,7 +39,19 @@
     </section>
     <section class="panel results-panel">
       <div class="panel-heading"><span>System overview</span><span id="system-reference">NO DATA</span></div>
-      <div class="empty-state" id="empty-state"><div class="crosshair"><i></i></div><strong>Awaiting system generation</strong><p>Generate a seeded system to inspect its stellar properties, planetary bodies, and orbital data.</p><small>THE SCALE-ACCURATE WEBGPU VIEWPORT WILL USE THE SAME PHYSICAL DATA</small></div>
+      <div class="render-toolbar">
+<div class="renderer-label"><i></i>WEBGPU PATH TRACER</div>
+<label class="file-control">Load skybox<input id="skybox-file" type="file" accept=".hdr,image/png,image/jpeg,image/webp"></label>
+<label class="check-control"><input id="atmosphere-preview" type="checkbox"> Atmosphere preview</label>
+<button class="button small" id="focus-selected" disabled>Focus selected</button>
+<button class="button small" id="reset-view">Reset view</button>
+</div>
+<div class="viewport">
+<canvas id="solar-view" aria-label="Path-traced solar system. Drag to orbit and scroll to zoom."></canvas>
+<div class="renderer-message" id="renderer-message">Initializing WebGPU renderer…</div>
+<div class="renderer-status" id="renderer-status">WAITING FOR WEBGPU</div>
+<div class="viewport-hint">DRAG · ORBIT &nbsp; SCROLL · ZOOM &nbsp; DOUBLE CLICK · RESET</div>
+</div>
       <div id="results" class="hidden">
         <div class="summary" id="summary"></div>
         <div class="table-heading"><strong>Planetary bodies</strong><span id="body-count">0 OBJECTS</span></div>
