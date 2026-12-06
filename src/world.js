@@ -206,7 +206,7 @@ function makeDwarfPlanetPair(system,r){
  if(system.stellarHierarchy?.accessoryStarIds?.length){const hierarchy=system.stellarHierarchy,outerLevel=hierarchy.levels?.filter(level=>level.role==="accessory").slice(-1)[0],outerAxis=outerLevel?.semiMajorAxisAU||1;stabilityLimitAU=hierarchy.systemInnerStableAU||outerAxis*2.5;orbitType="P-type";hostStarId=null;axis=Math.max(baseA*1.25,outerAxis*between(r,14,24));}
  else if(system.binary?.type==="equal-mass"||system.binary?.type==="central-primary-red-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.25,system.binary.circumbinaryCriticalAU*1.35);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
  else if(system.binary?.type==="massive-primary-dwarf"||system.binary?.type==="stellar-brown-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.15,system.binary.circumbinaryCriticalAU*1.25);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
- else axis=Math.max(baseA*1.25,35*Math.sqrt(totalL));
+ else axis=Math.max(baseA*between(r,2.5,5),35*Math.sqrt(totalL));
  const make=(index,mass,radius,density)=>({
   id:"dwarf-"+binaryId+"-"+(index+1),name:"Dwarf Planet "+(index+1),classification:"Dwarf planet",isDwarfPlanet:true,
   massKg:mass,massEarth:round(mass/C.MEARTH,8),radiusM:radius,radiusEarth:round(radius/C.REARTH,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:C.G*mass/(radius*radius),
@@ -811,7 +811,7 @@ function generateSystem(options){
  const habitableMoonEnabled=Boolean(o.habitableMoonEnabled)||legacyForcedMoon;
  const moonRng=randomFrom(seed+"|habitable-moon-possibility");
  const generateHabitableMoon=legacyForcedMoon||(habitableMoonEnabled&&moonRng()<.95);
- const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
+ const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.65;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount+(generateHabitableMoon?1:0),habitableWorldMode:"count",habitableMoon:generateHabitableMoon,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
  if(o.centralMode!=null||o.accessoryStars!=null||o.accessoryStarMode!=null){const centralRng=randomFrom(seed+"|central-system-mode");let centralMode=o.centralMode||"single";if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}system=generateBinarySystem({...baseOptions,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});system._requestedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");applyAccessoryStars(system,o.accessoryStarMode||"none",seed);delete system._requestedAccessoryStars;}
