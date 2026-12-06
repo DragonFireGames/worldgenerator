@@ -282,7 +282,10 @@ class Renderer{
  minDistance(){
   if(!this.system)return 1;
   const targetId=this.followTargetId||this.focusedId;
-  if(targetId){const record=this.bodyRecords.get(targetId);if(record)return record.body.radiusM*1.015;}
+  if(targetId){
+   const record=this.bodyRecords.get(targetId);if(record)return record.body.radiusM*1.015;
+   const star=(this.system.stars||[]).find(item=>item.id===targetId);if(star)return Math.max(1,star.radiusM||0)*1.015;
+  }
   return Math.max(1,...(this.system.stars||[]).map(star=>star.radiusM||0))*1.015;
  }
  maxDistance(){
