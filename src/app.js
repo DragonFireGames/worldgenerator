@@ -8,7 +8,6 @@ let toastTimer;
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));}
 function toast(message){$("toast").textContent=message;$("toast").classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.add("hidden"),2600);}
 function header(){
- $("project-status").textContent=state.world?state.world.name:"No project open";
  $("export-project").disabled=!state.world;
  $("generation-state").textContent=state.system?"SYSTEM CHECKPOINT SAVED":"NO SYSTEM GENERATED";
 }
@@ -109,6 +108,12 @@ async function start(){
  $("generate").addEventListener("click",generate);
  $("open-project").addEventListener("click",openProject);
  $("saved-projects").addEventListener("change",()=>$("open-project").disabled=!$("saved-projects").value);
+ $("project-name").addEventListener("change",async()=>{
+  const name=$("project-name").value.trim()||"Untitled world";$("project-name").value=name;
+  if(!state.world)return;
+  try{state.world=await WorldStorage.updateWorld(state.world.id,{name});await refreshList();header();toast("Project name saved.");}
+  catch(error){console.error(error);toast(error.message||"Could not save project name.");}
+ });
  $("new-project").addEventListener("click",newProject);
  $("export-project").addEventListener("click",exportProject);
  $("reset-view").addEventListener("click",()=>state.renderer?.focusSun());
