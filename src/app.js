@@ -934,6 +934,7 @@ async function start(){
  $("central-system-mode").addEventListener("change",updateCentralObjectControls);updateCentralObjectControls();
  $("reset-view").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
+ $("show-orbital-guides").addEventListener("change",event=>state.renderer?.setOrbitalGuidesVisible(event.target.checked));
  $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
  $("volumetric-accretion-disk").addEventListener("change",event=>state.renderer?.setVolumetricAccretionDisk(event.target.checked));
   $("night-darkness").addEventListener("input",event=>{
