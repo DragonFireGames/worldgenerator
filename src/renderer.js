@@ -1,11 +1,11 @@
 /* Progressive WebGPU compute path tracer with adaptive, scale-preserving scene normalization. */
 (function(){
 "use strict";
-const TRACE="\nstruct P{resolution:vec2<u32>,frame:u32,count:u32,camera:vec4<f32>,right:vec4<f32>,up:vec4<f32>,forward:vec4<f32>,sun:vec4<f32>,settings:vec4<f32>,scale:vec4<f32>};\nstruct S{cr:vec4<f32>,albedo:vec4<f32>,emission:vec4<f32>,atmos:vec4<f32>};\nstruct H{t:f32,index:i32,n:vec3<f32>};struct V{scatter:vec3<f32>,transmittance:vec3<f32>};\n@group(0) @binding(0) var<uniform> p:P;\n@group(0) @binding(1) var<storage,read_write> accumulation:array<vec4<f32>>;\n@group(0) @binding(2) var<storage,read> spheres:array<S>;\n@group(0) @binding(3) var output:texture_storage_2d<rgba16float,write>;\n@group(0) @binding(4) var sky:texture_2d<f32>;\n@group(0) @binding(5) var skySampler:sampler;\nfn rnd(s:ptr<function,u32>)->f32{*s=*s^(*s<<13u);*s=*s^(*s>>17u);*s=*s^(*s<<5u);return f32(*s)/4294967295.0;}\nfn roots(ro:vec3<f32>,rd:vec3<f32>,c:vec3<f32>,r:f32)->vec2<f32>{let o=ro-c;let b=dot(o,rd);let h=b*b-dot(o,o)+r*r;if(h<0.0){return vec2<f32>(-1.0);}let q=sqrt(h);return vec2<f32>(-b-q,-b+q);}\nfn hit(ro:vec3<f32>,rd:vec3<f32>)->H{var best=H(1.0e30,-1,vec3<f32>(0.0));for(var i=0u;i<p.count;i=i+1u){let s=spheres[i];let t=roots(ro,rd,s.cr.xyz,s.cr.w);var d=t.x;if(d<0.000001){d=t.y;}if(d>0.000001&&d<best.t){best=H(d,i32(i),normalize(ro+rd*d-s.cr.xyz));}}return best;}\nfn shadow(ro:vec3<f32>,rd:vec3<f32>,maximum:f32)->bool{for(var i=1u;i<p.count;i=i+1u){let t=roots(ro,rd,spheres[i].cr.xyz,spheres[i].cr.w);if((t.x>0.00001&&t.x<maximum)||(t.y>0.00001&&t.y<maximum)){return true;}}return false;}\nfn environment(rd:vec3<f32>)->vec3<f32>{var q=rd/(abs(rd.x)+abs(rd.y)+abs(rd.z));var oct=q.xy;if(q.z<0.0){oct=(vec2<f32>(1.0)-abs(oct.yx))*sign(oct.xy);}let uv=oct*0.5+vec2<f32>(0.5);let c=textureSampleLevel(sky,skySampler,uv,0.0).rgb;if(p.settings.w<0.5){return pow(max(c,vec3<f32>(0.0)),vec3<f32>(2.2))*2.0;}return c;}\nfn volume(ro:vec3<f32>,rd:vec3<f32>,limit:f32)->V{\n var sum=vec3<f32>(0.0);var trans=vec3<f32>(1.0);\n for(var j=1u;j<p.count;j=j+1u){\n  let s=spheres[j];let r=s.cr.w;let thickness=s.atmos.x;if(thickness<=0.0){continue;}\n  let t=roots(ro,rd,s.cr.xyz,r*(1.0+thickness));let a=max(t.x,0.0);let b=min(t.y,limit);if(b<=a){continue;}\n  let ds=(b-a)/12.0;let sh=max(r*0.0015,1e-8);let br=vec3<f32>(0.18,0.42,1.0)*s.atmos.y;let bm=vec3<f32>(1.0)*s.atmos.z;\n  for(var k=0u;k<12u;k=k+1u){\n   let pos=ro+rd*(a+(f32(k)+0.5)*ds);let h=max(length(pos-s.cr.xyz)-r,0.0);let den=exp(-h/sh);\n   let toStar=normalize(spheres[0].cr.xyz-pos);let cosine=dot(toStar,rd);let pr=0.0596831*(1.0+cosine*cosine);let g=0.76;\n   let pm=0.017*(1.0-g*g)/pow(max(1.0+g*g-2.0*g*cosine,0.001),1.5);\n   let optical=den*ds/sh;let att=exp(-(br+bm)*optical);\n   let dAU=length(pos-spheres[0].cr.xyz)*p.scale.x/149597870700.0;let light=p.sun.rgb*p.sun.a/max(dAU*dAU,0.0001);\n   sum+=trans*(br*pr+bm*pm)*light*optical;trans*=att;\n  }\n }\n return V(sum,trans);\n}\nfn diffuse(n:vec3<f32>,s:ptr<function,u32>)->vec3<f32>{let a=rnd(s);let b=rnd(s);let r=sqrt(a);let phi=6.2831853*b;let local=vec3<f32>(r*cos(phi),r*sin(phi),sqrt(max(1.0-a,0.0)));var t=cross(vec3<f32>(0.0,1.0,0.0),n);if(dot(t,t)<0.0001){t=cross(vec3<f32>(1.0,0.0,0.0),n);}t=normalize(t);return normalize(t*local.x+cross(n,t)*local.y+n*local.z);}\nfn path(ro:vec3<f32>,rd:vec3<f32>,s:ptr<function,u32>)->vec3<f32>{let first=hit(ro,rd);let atm=volume(ro,rd,first.t);var sum=atm.scatter;var origin=ro;var direction=rd;var throughput=atm.transmittance;for(var bounce=0u;bounce<3u;bounce=bounce+1u){let h=hit(origin,direction);if(h.index<0){sum+=throughput*environment(direction);break;}let obj=spheres[u32(h.index)];let pos=origin+direction*h.t;if(max(obj.emission.r,max(obj.emission.g,obj.emission.b))>0.001){sum+=throughput*obj.emission.rgb;break;}let toSun=normalize(spheres[0].cr.xyz-pos);let dAU=length(pos-spheres[0].cr.xyz)*p.scale.x/149597870700.0;let light=p.sun.rgb*p.sun.a/max(dAU*dAU,0.0001);let nl=max(dot(h.n,toSun),0.0);let eps=max(obj.cr.w*0.0001,1e-7);if(nl>0.0&&!shadow(pos+h.n*eps,toSun,length(pos-spheres[0].cr.xyz))){sum+=throughput*obj.albedo.rgb*light*(nl/3.14159265);}if(bounce==2u){break;}throughput*=obj.albedo.rgb;direction=diffuse(h.n,s);origin=pos+h.n*eps;}return sum;}\n@compute @workgroup_size(8,8) fn trace(@builtin(global_invocation_id) id:vec3<u32>){if(id.x>=p.resolution.x||id.y>=p.resolution.y){return;}let ix=id.y*p.resolution.x+id.x;var seed=(ix+p.frame*1973u+89173u)|1u;let jitter=vec2<f32>(rnd(&seed),rnd(&seed));let uv=(vec2<f32>(id.xy)+jitter)/vec2<f32>(p.resolution);let aspect=f32(p.resolution.x)/f32(p.resolution.y);let x=(uv.x*2.0-1.0)*aspect*p.settings.x;let y=(1.0-uv.y*2.0)*p.settings.x;let rd=normalize(p.forward.xyz+p.right.xyz*x+p.up.xyz*y);let sampleColor=path(p.camera.xyz,rd,&seed);var avg=sampleColor;if(p.frame>0u){avg=(accumulation[ix].rgb*f32(p.frame)+sampleColor)/f32(p.frame+1u);}accumulation[ix]=vec4<f32>(avg,1.0);textureStore(output,vec2<i32>(id.xy),vec4<f32>(avg,1.0));}\n",POST="\nstruct P{resolution:vec2<u32>,frame:u32,count:u32,camera:vec4<f32>,right:vec4<f32>,up:vec4<f32>,forward:vec4<f32>,sun:vec4<f32>,settings:vec4<f32>,scale:vec4<f32>};\n@group(0) @binding(0) var<uniform> p:P;\n@group(0) @binding(1) var source:texture_2d<f32>;\n@group(0) @binding(2) var destination:texture_storage_2d<rgba8unorm,write>;\n@compute @workgroup_size(8,8) fn post(@builtin(global_invocation_id) id:vec3<u32>){\n if(id.x>=p.resolution.x||id.y>=p.resolution.y){return;}\n let dims=vec2<i32>(p.resolution);let pixel=vec2<i32>(id.xy);\n var base=textureLoad(source,pixel,0).rgb;\n var bloom=max(base-vec3<f32>(1.0),vec3<f32>(0.0))*0.2;\n let offsets=array<vec2<i32>,4>(vec2<i32>(-3,0),vec2<i32>(3,0),vec2<i32>(0,-3),vec2<i32>(0,3));\n for(var j=0u;j<4u;j=j+1u){let q=clamp(pixel+offsets[j],vec2<i32>(0),dims-vec2<i32>(1));let c=textureLoad(source,q,0).rgb;bloom+=max(c-vec3<f32>(1.0),vec3<f32>(0.0))*0.2;}\n let star= p.scale.yzw;let depth=dot(star,p.forward.xyz);\n if(depth>0.0&&length(star)>0.0){\n  let aspect=f32(p.resolution.x)/f32(p.resolution.y);let tanFov=p.settings.x;\n  let ndc=vec2<f32>(dot(star,p.right.xyz)/(depth*aspect*tanFov),dot(star,p.up.xyz)/(depth*tanFov));\n  let center=vec2<f32>((ndc.x*0.5+0.5)*f32(p.resolution.x),(0.5-ndc.y*0.5)*f32(p.resolution.y));\n  let radiusPx=p.up.w/length(star)*f32(p.resolution.y)/(2.0*tanFov);\n  let distance=length(vec2<f32>(pixel)+vec2<f32>(0.5)-center);\n  if(distance<max(0.8,radiusPx+0.55)){\n   let coverage=select(1.0,clamp(3.14159265*radiusPx*radiusPx,0.002,1.0),radiusPx<0.5);\n   base+=p.sun.rgb*4.6*coverage;\n   bloom+=p.sun.rgb*coverage*0.8;\n  }\n }\n let hdr=(base+bloom*1.4)*p.settings.y;let mapped=vec3<f32>(1.0)-exp(-hdr);\n let gamma=pow(max(mapped,vec3<f32>(0.0)),vec3<f32>(1.0/2.2));\n textureStore(destination,pixel,vec4<f32>(gamma,1.0));\n}";
+const TRACE="\nstruct P{resolution:vec2<u32>,frame:u32,count:u32,camera:vec4<f32>,right:vec4<f32>,up:vec4<f32>,forward:vec4<f32>,sun:vec4<f32>,settings:vec4<f32>,scale:vec4<f32>};\nstruct S{cr:vec4<f32>,albedo:vec4<f32>,emission:vec4<f32>,atmos:vec4<f32>};\nstruct H{t:f32,index:i32,n:vec3<f32>};struct V{scatter:vec3<f32>,transmittance:vec3<f32>};\n@group(0) @binding(0) var<uniform> p:P;\n@group(0) @binding(1) var<storage,read_write> accumulation:array<vec4<f32>>;\n@group(0) @binding(2) var<storage,read> spheres:array<S>;\n@group(0) @binding(3) var output:texture_storage_2d<rgba16float,write>;\n@group(0) @binding(4) var sky:texture_2d<f32>;\n@group(0) @binding(5) var skySampler:sampler;\nfn rnd(s:ptr<function,u32>)->f32{*s=*s^(*s<<13u);*s=*s^(*s>>17u);*s=*s^(*s<<5u);return f32(*s)/4294967295.0;}\nfn roots(ro:vec3<f32>,rd:vec3<f32>,c:vec3<f32>,r:f32)->vec2<f32>{let o=ro-c;let b=dot(o,rd);let h=b*b-dot(o,o)+r*r;if(h<0.0){return vec2<f32>(-1.0);}let q=sqrt(h);return vec2<f32>(-b-q,-b+q);}\nfn hit(ro:vec3<f32>,rd:vec3<f32>)->H{var best=H(1.0e30,-1,vec3<f32>(0.0));for(var i=0u;i<p.count;i=i+1u){let s=spheres[i];let t=roots(ro,rd,s.cr.xyz,s.cr.w);var d=t.x;if(d<0.000001){d=t.y;}if(d>0.000001&&d<best.t){best=H(d,i32(i),normalize(ro+rd*d-s.cr.xyz));}}return best;}\nfn shadow(ro:vec3<f32>,rd:vec3<f32>,maximum:f32)->bool{for(var i=1u;i<p.count;i=i+1u){let t=roots(ro,rd,spheres[i].cr.xyz,spheres[i].cr.w);if((t.x>0.00001&&t.x<maximum)||(t.y>0.00001&&t.y<maximum)){return true;}}return false;}\nfn environment(rd:vec3<f32>)->vec3<f32>{let u=atan2(rd.z,rd.x)/6.28318530718+0.5;let v=acos(clamp(rd.y,-1.0,1.0))/3.14159265359;let c=textureSampleLevel(sky,skySampler,vec2<f32>(u,v),0.0).rgb;if(p.settings.w<0.5){return pow(max(c,vec3<f32>(0.0)),vec3<f32>(2.2))*2.0;}return c;}\nfn volume(ro:vec3<f32>,rd:vec3<f32>,limit:f32)->V{\n var sum=vec3<f32>(0.0);var trans=vec3<f32>(1.0);\n for(var j=1u;j<p.count;j=j+1u){\n  let s=spheres[j];let r=s.cr.w;let thickness=s.atmos.x;if(thickness<=0.0){continue;}\n  let t=roots(ro,rd,s.cr.xyz,r*(1.0+thickness));let a=max(t.x,0.0);let b=min(t.y,limit);if(b<=a){continue;}\n  let ds=(b-a)/12.0;let sh=max(r*0.0015,1e-8);let br=vec3<f32>(0.18,0.42,1.0)*s.atmos.y;let bm=vec3<f32>(1.0)*s.atmos.z;\n  for(var k=0u;k<12u;k=k+1u){\n   let pos=ro+rd*(a+(f32(k)+0.5)*ds);let h=max(length(pos-s.cr.xyz)-r,0.0);let den=exp(-h/sh);\n   let toStar=normalize(spheres[0].cr.xyz-pos);let cosine=dot(toStar,rd);let pr=0.0596831*(1.0+cosine*cosine);let g=0.76;\n   let pm=0.017*(1.0-g*g)/pow(max(1.0+g*g-2.0*g*cosine,0.001),1.5);\n   let optical=den*ds/sh;let att=exp(-(br+bm)*optical);\n   let dAU=length(pos-spheres[0].cr.xyz)*p.scale.x/149597870700.0;let light=p.sun.rgb*p.sun.a/max(dAU*dAU,0.0001);\n   sum+=trans*(br*pr+bm*pm)*light*optical;trans*=att;\n  }\n }\n return V(sum,trans);\n}\nfn diffuse(n:vec3<f32>,s:ptr<function,u32>)->vec3<f32>{let a=rnd(s);let b=rnd(s);let r=sqrt(a);let phi=6.2831853*b;let local=vec3<f32>(r*cos(phi),r*sin(phi),sqrt(max(1.0-a,0.0)));var t=cross(vec3<f32>(0.0,1.0,0.0),n);if(dot(t,t)<0.0001){t=cross(vec3<f32>(1.0,0.0,0.0),n);}t=normalize(t);return normalize(t*local.x+cross(n,t)*local.y+n*local.z);}\nfn path(ro:vec3<f32>,rd:vec3<f32>,s:ptr<function,u32>)->vec3<f32>{let first=hit(ro,rd);let atm=volume(ro,rd,first.t);var sum=atm.scatter;var origin=ro;var direction=rd;var throughput=atm.transmittance;for(var bounce=0u;bounce<3u;bounce=bounce+1u){let h=hit(origin,direction);if(h.index<0){sum+=throughput*environment(direction);break;}let obj=spheres[u32(h.index)];let pos=origin+direction*h.t;if(max(obj.emission.r,max(obj.emission.g,obj.emission.b))>0.001){sum+=throughput*obj.emission.rgb;break;}let toSun=normalize(spheres[0].cr.xyz-pos);let dAU=length(pos-spheres[0].cr.xyz)*p.scale.x/149597870700.0;let light=p.sun.rgb*p.sun.a/max(dAU*dAU,0.0001);let nl=max(dot(h.n,toSun),0.0);let eps=max(obj.cr.w*0.0001,1e-7);if(nl>0.0&&!shadow(pos+h.n*eps,toSun,length(pos-spheres[0].cr.xyz))){sum+=throughput*obj.albedo.rgb*light*(nl/3.14159265);}if(bounce==2u){break;}throughput*=obj.albedo.rgb;direction=diffuse(h.n,s);origin=pos+h.n*eps;}return sum;}\n@compute @workgroup_size(8,8) fn trace(@builtin(global_invocation_id) id:vec3<u32>){if(id.x>=p.resolution.x||id.y>=p.resolution.y){return;}let ix=id.y*p.resolution.x+id.x;var seed=(ix+p.frame*1973u+89173u)|1u;let jitter=vec2<f32>(rnd(&seed),rnd(&seed));let uv=(vec2<f32>(id.xy)+jitter)/vec2<f32>(p.resolution);let aspect=f32(p.resolution.x)/f32(p.resolution.y);let x=(uv.x*2.0-1.0)*aspect*p.settings.x;let y=(1.0-uv.y*2.0)*p.settings.x;let rd=normalize(p.forward.xyz+p.right.xyz*x+p.up.xyz*y);let sampleColor=path(p.camera.xyz,rd,&seed);var avg=sampleColor;if(p.frame>0u){avg=(accumulation[ix].rgb*f32(p.frame)+sampleColor)/f32(p.frame+1u);}accumulation[ix]=vec4<f32>(avg,1.0);textureStore(output,vec2<i32>(id.xy),vec4<f32>(avg,1.0));}\n",POST="\nstruct P{resolution:vec2<u32>,frame:u32,count:u32,camera:vec4<f32>,right:vec4<f32>,up:vec4<f32>,forward:vec4<f32>,sun:vec4<f32>,settings:vec4<f32>,scale:vec4<f32>};\n@group(0) @binding(0) var<uniform> p:P;\n@group(0) @binding(1) var source:texture_2d<f32>;\n@group(0) @binding(2) var destination:texture_storage_2d<rgba8unorm,write>;\n@compute @workgroup_size(8,8) fn post(@builtin(global_invocation_id) id:vec3<u32>){\n if(id.x>=p.resolution.x||id.y>=p.resolution.y){return;}\n let dims=vec2<i32>(p.resolution);let pixel=vec2<i32>(id.xy);\n var base=textureLoad(source,pixel,0).rgb;\n var bloom=max(base-vec3<f32>(1.0),vec3<f32>(0.0))*0.2;\n let offsets=array<vec2<i32>,4>(vec2<i32>(-3,0),vec2<i32>(3,0),vec2<i32>(0,-3),vec2<i32>(0,3));\n for(var j=0u;j<4u;j=j+1u){let q=clamp(pixel+offsets[j],vec2<i32>(0),dims-vec2<i32>(1));let c=textureLoad(source,q,0).rgb;bloom+=max(c-vec3<f32>(1.0),vec3<f32>(0.0))*0.2;}\n let star= p.scale.yzw;let depth=dot(star,p.forward.xyz);\n if(depth>0.0&&length(star)>0.0){\n  let aspect=f32(p.resolution.x)/f32(p.resolution.y);let tanFov=p.settings.x;\n  let ndc=vec2<f32>(dot(star,p.right.xyz)/(depth*aspect*tanFov),dot(star,p.up.xyz)/(depth*tanFov));\n  let center=vec2<f32>((ndc.x*0.5+0.5)*f32(p.resolution.x),(0.5-ndc.y*0.5)*f32(p.resolution.y));\n  let radiusPx=p.up.w/length(star)*f32(p.resolution.y)/(2.0*tanFov);\n  let distance=length(vec2<f32>(pixel)+vec2<f32>(0.5)-center);\n  if(distance<max(0.8,radiusPx+0.55)){\n   let coverage=select(1.0,clamp(3.14159265*radiusPx*radiusPx,0.002,1.0),radiusPx<0.5);\n   base+=p.sun.rgb*4.6*coverage;\n   bloom+=p.sun.rgb*coverage*0.8;\n  }\n }\n let hdr=(base+bloom*1.4)*p.settings.y;let mapped=vec3<f32>(1.0)-exp(-hdr);\n let gamma=pow(max(mapped,vec3<f32>(0.0)),vec3<f32>(1.0/2.2));\n textureStore(destination,pixel,vec4<f32>(gamma,1.0));\n}";
 const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,n)=>a.map(x=>x*n);
-function position(p,meanDegrees){const a=p.semiMajorAxisM,e=p.eccentricity||0,r=Math.PI/180,M=(meanDegrees==null?(p.meanAnomalyAtEpochDeg||0):meanDegrees)*r;let E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));const x=a*(Math.cos(E)-e),y=a*Math.sqrt(1-e*e)*Math.sin(E),w=(p.argumentOfPeriapsisDeg||0)*r,inc=(p.inclinationDeg||0)*r,n=(p.longitudeAscendingNodeDeg||0)*r,px=x*Math.cos(w)-y*Math.sin(w),py=(x*Math.sin(w)+y*Math.cos(w))*Math.cos(inc),pz=(x*Math.sin(w)+y*Math.cos(w))*Math.sin(inc);return[px*Math.cos(n)-py*Math.sin(n),px*Math.sin(n)+py*Math.cos(n),pz];}
+function position(p,meanDegrees){const a=p.semiMajorAxisM,e=p.eccentricity||0,r=Math.PI/180,M=(meanDegrees==null?(p.meanAnomalyAtEpochDeg||0):meanDegrees)*r;let E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));const x=a*(Math.cos(E)-e),y=a*Math.sqrt(1-e*e)*Math.sin(E),w=(p.argumentOfPeriapsisDeg||0)*r,inc=(p.inclinationDeg||0)*r,n=(p.longitudeAscendingNodeDeg||0)*r,px=x*Math.cos(w)-y*Math.sin(w),py=(x*Math.sin(w)+y*Math.cos(w))*Math.cos(inc),pz=(x*Math.sin(w)+y*Math.cos(w))*Math.sin(inc);const orbitalX=px*Math.cos(n)-py*Math.sin(n),orbitalY=px*Math.sin(n)+py*Math.cos(n);return[orbitalX,pz,-orbitalY];}
 function octaDirection(u,v){
  let x=u*2-1,y=v*2-1,z=1-Math.abs(x)-Math.abs(y);
  if(z<0){const oldX=x;x=(1-Math.abs(y))*Math.sign(oldX);y=(1-Math.abs(oldX))*Math.sign(y);}
@@ -19,7 +19,7 @@ function octaEncode(direction){
 }
 function half(v){const f=new Float32Array([v]),u=new Uint32Array(f.buffer),b=u[0],s=(b>>>16)&32768;let e=((b>>>23)&255)-112,m=b&8388607;if(e<=0){if(e< -10)return s;m=(m|8388608)>>>(1-e);return s|((m+4096)>>>13);}if(e>=31)return s|31744;return s|(e<<10)|((m+4096)>>>13);}
 class Renderer{
- constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.camera={yaw:0,pitch:0,distance:1,target:[0,0,0]};this.selected=null;this.atmosphere=false;this.frame=0;this.maxSamples=160;this.running=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;}
+ constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.camera={yaw:0,pitch:0,distance:1,target:[0,0,0]};this.selected=null;this.hovered=null;this.atmosphere=false;this.frame=0;this.maxSamples=160;this.running=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;}
  static async create(canvas,status,overlay,onPick){if(!navigator.gpu)throw new Error("WebGPU is unavailable. Use a current Chromium-based browser with WebGPU enabled.");const r=new Renderer(canvas,status,overlay,onPick);await r.init();return r;}
  async init(){
   const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});if(!adapter)throw new Error("No compatible WebGPU adapter was found.");this.device=await adapter.requestDevice();this.device.lost.then(x=>{if(!this.dead)this.status("GPU device lost: "+(x.message||x.reason));});
@@ -35,23 +35,23 @@ class Renderer{
   const tm=this.device.createShaderModule({code:TRACE}),pm=this.device.createShaderModule({code:POST});
   this.tracePipeline=this.device.createComputePipeline({layout:this.device.createPipelineLayout({bindGroupLayouts:[this.traceLayout]}),compute:{module:tm,entryPoint:"trace"}});
   this.postPipeline=this.device.createComputePipeline({layout:this.device.createPipelineLayout({bindGroupLayouts:[this.postLayout]}),compute:{module:pm,entryPoint:"post"}});
-  this.envSampler=this.device.createSampler({addressModeU:"clamp-to-edge",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});this.createDefaultSky();
+  this.envSampler=this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});this.createDefaultSky();
   this.canvas.addEventListener("wheel",e=>{e.preventDefault();this.camera.distance*=Math.exp(e.deltaY*.0012);this.camera.distance=Math.max(this.minDistance(),Math.min(5000*149597870700,this.camera.distance));this.reset();},{passive:false});
   this.canvas.addEventListener("contextmenu",e=>e.preventDefault());
   this.canvas.addEventListener("pointerdown",e=>{
    if(e.button!==0&&e.button!==2)return;
-   const mode=(e.button===2||e.shiftKey)?"pan":"click";
+   const mode=(e.button===2||e.shiftKey)?"pan":"click";this.hovered=null;
    this.pointer={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,id:e.pointerId,mode,moved:false};
    this.canvas.setPointerCapture(e.pointerId);
   });
   this.canvas.addEventListener("pointermove",e=>{
-   const p=this.pointer;if(!p||p.id!==e.pointerId)return;
+   const p=this.pointer;if(!p){this.updateHover(e.clientX,e.clientY);return;}if(p.id!==e.pointerId)return;
    const dx=e.clientX-p.lastX,dy=e.clientY-p.lastY;p.lastX=e.clientX;p.lastY=e.clientY;
    if(!p.moved&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>4){p.moved=true;if(p.mode==="click")p.mode="orbit";}
    if(!p.moved)return;
    if(p.mode==="pan"){
-    const cp=Math.cos(this.camera.pitch),direction=[Math.sin(this.camera.yaw)*cp,Math.sin(this.camera.pitch),Math.cos(this.camera.yaw)*cp];
-    const forward=norm(mul(direction,-1)),right=norm(cross(forward,[0,1,0])),up=norm(cross(right,forward));
+    const cp=Math.cos(this.camera.pitch),direction=[Math.sin(this.camera.yaw)*cp,Math.cos(this.camera.pitch),Math.sin(this.camera.pitch)*cp];
+    const forward=norm(mul(direction,-1)),right=norm(cross(forward,[0,0,1])),up=norm(cross(right,forward));
     const rect=this.canvas.getBoundingClientRect(),worldPerPixel=2*this.camera.distance*Math.tan(55*Math.PI/360)/Math.max(1,rect.height);
     this.camera.target=add(this.camera.target,add(mul(right,-dx*worldPerPixel),mul(up,dy*worldPerPixel)));
    }else if(p.mode==="orbit"){
@@ -64,51 +64,46 @@ class Renderer{
    const p=this.pointer;if(!p||p.id!==e.pointerId)return;this.pointer=null;
    if(p.mode==="click"&&!p.moved)this.pickAt(e.clientX,e.clientY);
   });
-  this.canvas.addEventListener("pointercancel",()=>this.pointer=null);
+  this.canvas.addEventListener("pointercancel",()=>this.pointer=null);this.canvas.addEventListener("pointerleave",()=>{this.hovered=null;this.canvas.style.cursor="crosshair";this.drawOverlay(this.scene());});
   this.canvas.addEventListener("dblclick",()=>this.focusSun());
   this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(this.canvas);this.resize();this.status("WebGPU path tracer ready · 0 samples");
  }
  createDefaultSky(){
-  const size=512,pixels=new Uint8Array(size*size*4);let seed=0x6712ac;
+  const width=2048,height=1024,pixels=new Uint8Array(width*height*4);let seed=0x6712ac;
   const rnd=()=>{seed=(Math.imul(seed^(seed>>>15),1|seed)+0x6d2b79f5)|0;return((seed^(seed>>>14))>>>0)/4294967296;};
-  const galacticPole=[0.32,0.71,0.62];
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-   const d=octaDirection((x+.5)/size,(y+.5)/size),band=Math.exp(-Math.pow((d[0]*galacticPole[0]+d[1]*galacticPole[1]+d[2]*galacticPole[2])/.105,2));
-   const cloud=.5+.5*Math.sin(d[0]*31+d[1]*17)*Math.sin(d[2]*23+d[0]*9),base=(1.1+band*(3.8+cloud*5.5)),i=(y*size+x)*4,n=rnd()*1.1;
-   pixels[i]=Math.min(255,base*.76+n);pixels[i+1]=Math.min(255,base*.86+n);pixels[i+2]=Math.min(255,base*1.45+n*1.6);pixels[i+3]=255;
+  const pole=[0.32,0.71,0.62];
+  for(let y=0;y<height;y++){
+   const v=(y+.5)/height,lat=Math.PI*(.5-v),cy=Math.cos(lat),sy=Math.sin(lat);
+   for(let x=0;x<width;x++){
+    const lon=((x+.5)/width-.5)*Math.PI*2,dx=cy*Math.cos(lon),dz=cy*Math.sin(lon),band=Math.exp(-Math.pow((dx*pole[0]+sy*pole[1]+dz*pole[2])/.105,2));
+    const cloud=.5+.5*Math.sin(dx*31+sy*17)*Math.sin(dz*23+dx*9),base=1.5+band*(4+cloud*6),i=(y*width+x)*4,n=rnd()*1.2;
+    pixels[i]=Math.min(255,base*.76+n);pixels[i+1]=Math.min(255,base*.86+n);pixels[i+2]=Math.min(255,base*1.45+n*1.6);pixels[i+3]=255;
+   }
   }
-  for(let i=0;i<5200;i++){
-   const z=rnd()*2-1,phi=rnd()*Math.PI*2,rad=Math.sqrt(1-z*z),dir=[rad*Math.cos(phi),rad*Math.sin(phi),z],uv=octaEncode(dir);
-   const x=Math.min(size-1,Math.max(0,Math.floor(uv[0]*size))),y=Math.min(size-1,Math.max(0,Math.floor(uv[1]*size))),p=(y*size+x)*4,b=Math.pow(rnd(),2.4)*215+27;
-   pixels[p]=Math.min(255,b);pixels[p+1]=Math.min(255,b*(.86+rnd()*.14));pixels[p+2]=Math.min(255,b*(.78+rnd()*.22));
-   if(b>185&&x+1<size&&y+1<size){const q=((y+1)*size+x+1)*4;pixels[q]=Math.min(255,b*.24);pixels[q+1]=Math.min(255,b*.24);pixels[q+2]=Math.min(255,b*.3);}
+  // Stars are sampled uniformly on the sphere, then rasterized into the native 2:1 map.
+  for(let i=0;i<11000;i++){
+   const yy=rnd()*2-1,phi=rnd()*Math.PI*2,rr=Math.sqrt(1-yy*yy),u=((phi/(Math.PI*2)+.5)%1),v=Math.acos(yy)/Math.PI;
+   const cx=Math.floor(u*width),cy=Math.floor(v*height),brightness=35+Math.pow(rnd(),2.2)*220,temperature=rnd(),rgb=[brightness*(.78+.22*temperature),brightness*(.84+.16*temperature),brightness*(1.04-.22*temperature)];
+   const radius=brightness>210?2:1;
+   for(let oy=-radius;oy<=radius;oy++)for(let ox=-radius;ox<=radius;ox++){
+    const d2=ox*ox+oy*oy;if(d2>radius*radius+0.5)continue;
+    const px=(cx+ox+width)%width,py=Math.max(0,Math.min(height-1,cy+oy)),index=(py*width+px)*4,falloff=Math.exp(-d2/(radius*radius*.7));
+    for(let c=0;c<3;c++)pixels[index+c]=Math.min(255,pixels[index+c]+rgb[c]*falloff);
+   }
   }
-  this.uploadOctaLDR(size,size,pixels);this.environmentName="Procedural starfield · octahedral";
- }
- uploadOctaLDR(w,h,pixels){
-  this.envTexture?.destroy();this.envTexture=this.device.createTexture({size:[w,h,1],format:"rgba8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
-  this.device.queue.writeTexture({texture:this.envTexture},pixels,{bytesPerRow:w*4},[w,h,1]);this.environmentHDR=false;this.reset();
+  this.uploadLDR(width,height,pixels);this.environmentName="Procedural starfield · equirectangular 2048×1024";
  }
  uploadLDR(sourceWidth,sourceHeight,pixels){
-  const size=Math.min(1024,Math.max(256,Math.max(sourceWidth,sourceHeight))),octa=new Uint8Array(size*size*4);
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-   const d=octaDirection((x+.5)/size,(y+.5)/size),u=((Math.atan2(d[2],d[0])/(Math.PI*2)+.5)%1+1)%1,v=Math.acos(Math.max(-1,Math.min(1,d[1])))/Math.PI;
-   const sx=Math.min(sourceWidth-1,Math.floor(u*sourceWidth)),sy=Math.min(sourceHeight-1,Math.floor(v*sourceHeight)),s=(sy*sourceWidth+sx)*4,t=(y*size+x)*4;
-   octa[t]=pixels[s];octa[t+1]=pixels[s+1];octa[t+2]=pixels[s+2];octa[t+3]=255;
-  }
-  this.uploadOctaLDR(size,size,octa);
+  const limit=this.device.limits.maxTextureDimension2D,scale=Math.min(1,limit/sourceWidth,limit/sourceHeight),width=Math.max(1,Math.floor(sourceWidth*scale)),height=Math.max(1,Math.floor(sourceHeight*scale)),row=Math.ceil(width*4/256)*256,data=new Uint8Array(row*height);
+  for(let y=0;y<height;y++){const sy=Math.min(sourceHeight-1,Math.floor(y/scale));for(let x=0;x<width;x++){const sx=Math.min(sourceWidth-1,Math.floor(x/scale)),src=(sy*sourceWidth+sx)*4,dst=y*row+x*4;data[dst]=pixels[src];data[dst+1]=pixels[src+1];data[dst+2]=pixels[src+2];data[dst+3]=255;}}
+  this.envTexture?.destroy();this.envTexture=this.device.createTexture({size:[width,height,1],format:"rgba8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+  this.device.queue.writeTexture({texture:this.envTexture},data,{bytesPerRow:row,rowsPerImage:height},[width,height,1]);this.environmentHDR=false;this.reset();
  }
  uploadHDR(sourceWidth,sourceHeight,rgb){
-  const size=Math.min(1024,Math.max(256,Math.max(sourceWidth,sourceHeight))),octa=new Float32Array(size*size*3);
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-   const d=octaDirection((x+.5)/size,(y+.5)/size),u=((Math.atan2(d[2],d[0])/(Math.PI*2)+.5)%1+1)%1,v=Math.acos(Math.max(-1,Math.min(1,d[1])))/Math.PI;
-   const sx=Math.min(sourceWidth-1,Math.floor(u*sourceWidth)),sy=Math.min(sourceHeight-1,Math.floor(v*sourceHeight)),s=(sy*sourceWidth+sx)*3,t=(y*size+x)*3;
-   octa[t]=rgb[s];octa[t+1]=rgb[s+1];octa[t+2]=rgb[s+2];
-  }
-  this.envTexture?.destroy();this.envTexture=this.device.createTexture({size:[size,size,1],format:"rgba16float",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
-  const row=Math.ceil(size*8/256)*256,data=new Uint16Array(row/2*size);
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const s=(y*size+x)*3,t=y*(row/2)+x*4;data[t]=half(octa[s]);data[t+1]=half(octa[s+1]);data[t+2]=half(octa[s+2]);data[t+3]=half(1);}
-  this.device.queue.writeTexture({texture:this.envTexture},data,{bytesPerRow:row,rowsPerImage:size},[size,size,1]);this.environmentHDR=true;this.reset();
+  const limit=this.device.limits.maxTextureDimension2D,scale=Math.min(1,limit/sourceWidth,limit/sourceHeight),width=Math.max(1,Math.floor(sourceWidth*scale)),height=Math.max(1,Math.floor(sourceHeight*scale)),row=Math.ceil(width*8/256)*256,data=new Uint16Array(row/2*height);
+  for(let y=0;y<height;y++){const sy=Math.min(sourceHeight-1,Math.floor(y/scale));for(let x=0;x<width;x++){const sx=Math.min(sourceWidth-1,Math.floor(x/scale)),src=(sy*sourceWidth+sx)*3,dst=y*(row/2)+x*4;data[dst]=half(rgb[src]);data[dst+1]=half(rgb[src+1]);data[dst+2]=half(rgb[src+2]);data[dst+3]=half(1);}}
+  this.envTexture?.destroy();this.envTexture=this.device.createTexture({size:[width,height,1],format:"rgba16float",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+  this.device.queue.writeTexture({texture:this.envTexture},data,{bytesPerRow:row,rowsPerImage:height},[width,height,1]);this.environmentHDR=true;this.reset();
  }
  async loadEnvironment(file){if(/\.hdr$/i.test(file.name)){const d=await this.decodeHDR(file);this.uploadHDR(d.width,d.height,d.rgb);}else{const bitmap=await createImageBitmap(file),c=document.createElement("canvas");c.width=bitmap.width;c.height=bitmap.height;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(bitmap,0,0);this.uploadLDR(c.width,c.height,ctx.getImageData(0,0,c.width,c.height).data);bitmap.close();}this.environmentName=file.name;this.status("Environment loaded · "+file.name);}
  async decodeHDR(file){const bytes=new Uint8Array(await file.arrayBuffer());let end=-1;for(let i=0;i<bytes.length-1;i++)if(bytes[i]===10&&bytes[i+1]===10){end=i+2;break;}if(end<0)throw new Error("Invalid Radiance HDR header.");let lineEnd=end;while(bytes[lineEnd]!==10&&lineEnd<bytes.length)lineEnd++;const m=new TextDecoder().decode(bytes.slice(end,lineEnd)).trim().match(/^(-Y|\+Y)\s+(\d+)\s+(\+X|-X)\s+(\d+)$/);if(!m)throw new Error("Expected a Radiance -Y/+X equirectangular panorama.");const h=+m[2],w=+m[4];let off=lineEnd+1;const rgbe=new Uint8Array(w*h*4);for(let y=0;y<h;y++){if(bytes[off]===2&&bytes[off+1]===2&&(bytes[off+2]&128)===0){const sw=(bytes[off+2]<<8)|bytes[off+3];off+=4;if(sw!==w)throw new Error("HDR scanline width mismatch.");const ch=Array.from({length:4},()=>new Uint8Array(w));for(let c=0;c<4;c++){let x=0;while(x<w){const n=bytes[off++];if(n>128){const run=n-128,v=bytes[off++];for(let j=0;j<run;j++)ch[c][x++]=v;}else for(let j=0;j<n;j++)ch[c][x++]=bytes[off++];}}for(let x=0;x<w;x++)for(let c=0;c<4;c++)rgbe[(y*w+x)*4+c]=ch[c][x];}else for(let x=0;x<w;x++){rgbe.set(bytes.subarray(off,off+4),(y*w+x)*4);off+=4;}}const rgb=new Float32Array(w*h*3);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const sy=m[1]==="-Y"?y:h-1-y,sx=m[3]==="+X"?x:w-1-x,s=(y*w+x)*4,d=(sy*w+sx)*3,e=rgbe[s+3],f=e?Math.pow(2,e-136):0;rgb[d]=rgbe[s]*f;rgb[d+1]=rgbe[s+1]*f;rgb[d+2]=rgbe[s+2]*f;}return{width:w,height:h,rgb};}
@@ -139,13 +134,25 @@ class Renderer{
   if(notify)this.onPick(null);
  }
  selectPlanet(id){this.selected=id;if(this.overlay)this.drawOverlay(this.scene());}
+ updateHover(clientX,clientY){
+  if(!this.system||!this.overlay)return;
+  const rect=this.canvas.getBoundingClientRect(),x=clientX-rect.left,y=clientY-rect.top,w=rect.width,h=rect.height;
+  const cp=Math.cos(this.camera.pitch),offset=[Math.sin(this.camera.yaw)*cp,Math.cos(this.camera.pitch),Math.sin(this.camera.pitch)*cp],cameraPosition=add(this.camera.target,mul(offset,this.camera.distance)),forward=norm(mul(offset,-1)),right=norm(cross(forward,[0,0,1])),up=norm(cross(right,forward)),aspect=w/h,tan=Math.tan(55*Math.PI/360);
+  let closest=22,candidate=null;
+  for(const planet of this.system.planets){
+   const rel=sub(this.positions.get(planet.id),cameraPosition),depth=dot(rel,forward);if(depth<=0)continue;
+   const nx=dot(rel,right)/(depth*aspect*tan),ny=dot(rel,up)/(depth*tan),px=(nx*.5+.5)*w,py=(.5-ny*.5)*h,d=Math.hypot(px-x,py-y);
+   if(d<closest){closest=d;candidate=planet.id;}
+  }
+  if(this.hovered!==candidate){this.hovered=candidate;this.canvas.style.cursor=candidate?"pointer":"crosshair";this.drawOverlay(this.scene());}
+ }
  pickAt(clientX,clientY){
   if(!this.system)return;
   const rect=this.canvas.getBoundingClientRect(),x=clientX-rect.left,y=clientY-rect.top;
   const width=rect.width,height=rect.height;if(!width||!height)return;
   const cp=Math.cos(this.camera.pitch),offset=[Math.sin(this.camera.yaw)*cp,Math.sin(this.camera.pitch),Math.cos(this.camera.yaw)*cp];
   const cameraPosition=add(this.camera.target,mul(offset,this.camera.distance));
-  const forward=norm(mul(offset,-1)),right=norm(cross(forward,[0,1,0])),up=norm(cross(right,forward));
+  const forward=norm(mul(offset,-1)),right=norm(cross(forward,[0,0,1])),up=norm(cross(right,forward));
   const aspect=width/height,tan=Math.tan(55*Math.PI/360),sx=(x/width*2-1)*aspect*tan,sy=(1-y/height*2)*tan;
   const ray=norm(add(forward,add(mul(right,sx),mul(up,sy))));
   let nearest=Infinity,selected=null;
@@ -168,7 +175,7 @@ class Renderer{
     return[(nx*.5+.5)*width,(.5-ny*.5)*height];
    };
    let closest=Infinity,candidate=null;
-   const bodies=[{id:"sun",position:[0,0,0],radius:18},...this.system.planets.map(planet=>({id:planet.id,position:this.positions.get(planet.id),radius:13}))];
+   const bodies=[{id:"sun",position:[0,0,0],radius:22},...this.system.planets.map(planet=>({id:planet.id,position:this.positions.get(planet.id),radius:23}))];
    for(const body of bodies){const point=project(body.position);if(!point)continue;const distance=Math.hypot(point[0]-x,point[1]-y);if(distance<body.radius&&distance<closest){closest=distance;candidate=body.id;}}
    selected=candidate;
   }
@@ -177,7 +184,7 @@ class Renderer{
  }
  resetView(){this.focusSun();}
  setAtmospherePreview(v){this.atmosphere=Boolean(v);this.reset();}
- scene(){if(!this.system)return{data:new Float32Array(256),count:0,camera:[0,0,8],right:[1,0,0],up:[0,1,0],forward:[0,0,-1],scale:1,starRay:[0,0,-8],starRadius:0};const t=this.camera.target,cp=Math.cos(this.camera.pitch),dir=[Math.sin(this.camera.yaw)*cp,Math.sin(this.camera.pitch),Math.cos(this.camera.yaw)*cp],cameraPos=add(t,mul(dir,this.camera.distance)),forward=norm(sub(t,cameraPos)),right=norm(cross(forward,[0,1,0])),up=norm(cross(right,forward)),scale=Math.max(this.camera.distance/8,1),camera=mul(sub(cameraPos,t),1/scale),data=new Float32Array(256);let count=0;const star=this.system.stars[0],i=count++*16;data.set([-t[0]/scale,-t[1]/scale,-t[2]/scale,star.radiusM/scale],i);const power=(star.effectiveTemperatureK/5772)**4;data.set([70*power,60*power,48*power,0],i+8);for(const p of this.system.planets){const pos=this.positions.get(p.id),c=mul(sub(pos,t),1/scale),j=count++*16;data.set([c[0],c[1],c[2],p.radiusM/scale],j);let albedo=[.28,.27,.24];if(p.classification==="Super-Earth")albedo=[.35,.31,.25];else if(p.classification==="Mini-Neptune")albedo=[.38,.48,.56];else if(p.classification==="Gas giant")albedo=[.62,.43,.29];else if(p.classification==="Ice giant")albedo=[.27,.47,.62];data.set([...albedo,.9],j+4);const dist=Math.hypot(cameraPos[0]-pos[0],cameraPos[1]-pos[1],cameraPos[2]-pos[2]);data.set(this.atmosphere&&dist<p.radiusM*80?[.014,.0025,.00045,1]:[0,0,0,0],j+12);}return{data,count,camera,right,up,forward,scale,starRay:mul(cameraPos,-1/scale),starRadius:star.radiusM/scale};}
+ scene(){if(!this.system)return{data:new Float32Array(256),count:0,camera:[0,0,8],right:[1,0,0],up:[0,1,0],forward:[0,0,-1],scale:1,starRay:[0,0,-8],starRadius:0};const t=this.camera.target,cp=Math.cos(this.camera.pitch),dir=[Math.sin(this.camera.yaw)*cp,Math.cos(this.camera.pitch),Math.sin(this.camera.pitch)*cp],cameraPos=add(t,mul(dir,this.camera.distance)),forward=norm(sub(t,cameraPos)),right=norm(cross(forward,[0,1,0])),up=norm(cross(right,forward)),scale=Math.max(this.camera.distance/8,1),camera=mul(sub(cameraPos,t),1/scale),data=new Float32Array(256);let count=0;const star=this.system.stars[0],i=count++*16;data.set([-t[0]/scale,-t[1]/scale,-t[2]/scale,star.radiusM/scale],i);const power=(star.effectiveTemperatureK/5772)**4;data.set([70*power,60*power,48*power,0],i+8);for(const p of this.system.planets){const pos=this.positions.get(p.id),c=mul(sub(pos,t),1/scale),j=count++*16;data.set([c[0],c[1],c[2],p.radiusM/scale],j);let albedo=[.28,.27,.24];if(p.classification==="Super-Earth")albedo=[.35,.31,.25];else if(p.classification==="Mini-Neptune")albedo=[.38,.48,.56];else if(p.classification==="Gas giant")albedo=[.62,.43,.29];else if(p.classification==="Ice giant")albedo=[.27,.47,.62];data.set([...albedo,.9],j+4);const dist=Math.hypot(cameraPos[0]-pos[0],cameraPos[1]-pos[1],cameraPos[2]-pos[2]);data.set(this.atmosphere&&dist<p.radiusM*80?[.014,.0025,.00045,1]:[0,0,0,0],j+12);}return{data,count,camera,right,up,forward,scale,starRay:mul(cameraPos,-1/scale),starRadius:star.radiusM/scale};}
  drawOverlay(scene){
   if(!this.overlay)return;
   const canvas=this.overlay,ctx=canvas.getContext("2d");
@@ -212,11 +219,13 @@ class Renderer{
   }
   for(const planet of this.system.planets){
    const point=project(this.positions.get(planet.id));if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
-   const selected=planet.id===this.selected;
-   ctx.strokeStyle=selected?"rgba(210,226,235,.95)":"rgba(151,174,188,.65)";
-   ctx.fillStyle=selected?"#e4edf1":"#a8bac4";
-   ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(point[0]-4,point[1]);ctx.lineTo(point[0]+4,point[1]);ctx.moveTo(point[0],point[1]-4);ctx.lineTo(point[0],point[1]+4);ctx.stroke();
-   ctx.font="10px ui-monospace,monospace";ctx.fillText(planet.name,point[0]+7,point[1]-7);
+   const selected=planet.id===this.selected,hovered=planet.id===this.hovered,radius=selected?15:(hovered?13.65:13);
+   ctx.strokeStyle=selected?"rgba(225,239,246,.98)":hovered?"rgba(211,229,239,.98)":"rgba(151,174,188,.72)";
+   ctx.fillStyle=selected?"#e4edf1":hovered?"#d8e5eb":"#a8bac4";ctx.lineWidth=selected?1.5:1.1;
+   // This ring is drawn in screen space, so it always faces the camera.
+   ctx.beginPath();ctx.arc(point[0],point[1],radius,0,Math.PI*2);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(point[0]-3,point[1]);ctx.lineTo(point[0]+3,point[1]);ctx.moveTo(point[0],point[1]-3);ctx.lineTo(point[0],point[1]+3);ctx.stroke();
+   ctx.font="10px ui-monospace,monospace";ctx.fillText(planet.name,point[0]+radius+5,point[1]-radius-2);
   }
  }
  draw(){this.running=false;if(this.dead||!this.device||!this.canvas.width||!this.canvas.height)return;if(this.frame>=this.maxSamples){this.status("Path traced · "+this.frame+" samples · "+this.environmentName);return;}const w=this.canvas.width,h=this.canvas.height,s=this.scene();this.drawOverlay(s);this.device.queue.writeBuffer(this.sphereBuffer,0,s.data);const raw=new ArrayBuffer(128),u=new Uint32Array(raw),f=new Float32Array(raw);u[0]=w;u[1]=h;u[2]=this.frame;u[3]=s.count;f.set(s.camera,4);f.set(s.right,8);f.set([...s.up,s.starRadius],12);f.set(s.forward,16);f.set([15,13.7,11.8,this.system?this.system.stars[0].luminositySolar:1],20);f.set([Math.tan(55*Math.PI/360),1,this.atmosphere?1:0,this.environmentHDR?1:0],24);f.set([s.scale,...s.starRay],28);this.device.queue.writeBuffer(this.uniform,0,raw);
