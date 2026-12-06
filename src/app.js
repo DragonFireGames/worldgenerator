@@ -88,10 +88,17 @@ function renderInspector(){
  $("scene-workspace").classList.toggle("has-selection",Boolean(body||star));
  if(state.development||(!body&&!star)){panel.classList.add("hidden");return;}
  if(star){
-  $("inspector-kind").textContent="SELECTED STAR · "+star.id.toUpperCase();
-  $("inspector-title").textContent=star.name;
-  $("inspector-subtitle").textContent=(star.spectralType||star.stellarClass||"Star")+" · "+number(star.massSolar,3)+" M☉";
-  $("inspector").innerHTML='<section class="info-section"><h3>Stellar properties</h3>'+property("Spectral class",star.spectralType||"Unknown")+property("Stellar type",star.stellarClass||"Unknown")+property("Mass",number(star.massSolar,3)+" M☉")+property("Radius",number(star.radiusSolar,3)+" R☉")+property("Luminosity",number(star.luminositySolar,3)+" L☉")+property("Effective temperature",number(star.effectiveTemperatureK,0)+" K")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+  if(star.isBlackHole){
+   $("inspector-kind").textContent="SELECTED BLACK HOLE · "+star.id.toUpperCase();
+   $("inspector-title").textContent="Stellar-mass black hole";
+   $("inspector-subtitle").textContent=number(star.massSolar,2)+" M☉ · event horizon";
+   $("inspector").innerHTML='<section class="info-section"><h3>Black hole properties</h3>'+property("Mass",number(star.massSolar,3)+" M☉")+property("Schwarzschild radius",number(star.radiusM/1000,2)+" km")+property("Accretion disk",number(star.radiusM*3/1000,2)+"–"+number(star.radiusM*28/1000,2)+" km")+property("Lensing","Raymarched Schwarzschild approximation")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+  }else{
+   $("inspector-kind").textContent="SELECTED STAR · "+star.id.toUpperCase();
+   $("inspector-title").textContent=star.name;
+   $("inspector-subtitle").textContent=(star.spectralType||star.stellarClass||"Star")+" · "+number(star.massSolar,3)+" M☉";
+   $("inspector").innerHTML='<section class="info-section"><h3>Stellar properties</h3>'+property("Spectral class",star.spectralType||"Unknown")+property("Stellar type",star.stellarClass||"Unknown")+property("Mass",number(star.massSolar,3)+" M☉")+property("Radius",number(star.radiusSolar,3)+" R☉")+property("Luminosity",number(star.luminositySolar,3)+" L☉")+property("Effective temperature",number(star.effectiveTemperatureK,0)+" K")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+  }
   panel.classList.remove("hidden");
   $("focus-barycenter").addEventListener("click",()=>state.renderer?.focusSun());
   return;
@@ -922,6 +929,8 @@ async function start(){
   const speed=animationSpeedDaysPerSecond();state.renderer?.setAnimationSpeed(speed);updateAnimationSpeedLabel();
  });
  $("object-rotation").addEventListener("change",event=>state.renderer?.setObjectRotation(event.target.checked));
+ const updateCentralObjectControls=()=>{const blackHole=$("central-system-mode").value==="black-hole";$("star-class").disabled=blackHole;$("accessory-star-one").disabled=blackHole;$("accessory-star-two").disabled=blackHole;};
+ $("central-system-mode").addEventListener("change",updateCentralObjectControls);updateCentralObjectControls();
  $("reset-view").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
