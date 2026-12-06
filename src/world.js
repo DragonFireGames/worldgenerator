@@ -382,7 +382,11 @@ function applyHabitableCandidateProfile(planet,index,star,r){
 }
 function generateSingleSystem(options){
  const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r,o.blackHoleMassSolar);
- const hz=star.isBlackHole?{innerAU:0,outerAU:0}:{innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},habitableAxis=star.isBlackHole?1:Math.sqrt(star.luminositySolar);
+ // A black hole contributes no stellar light, but a mass-transferring donor does.
+ // Keep the physical star record dark while using the donor luminosity for climate generation.
+ const thermalLuminositySolar=star.isBlackHole&&Number.isFinite(Number(o.thermalLuminositySolar))?Math.max(0,Number(o.thermalLuminositySolar)):Math.max(0,Number(star.luminositySolar)||0);
+ const thermalStar=thermalLuminositySolar===star.luminositySolar?star:{...star,luminositySolar:thermalLuminositySolar,type:star.isBlackHole&&thermalLuminositySolar>0?"K":star.type};
+ const hz=star.isBlackHole?{innerAU:0,outerAU:0}:{innerAU:Math.sqrt(thermalLuminositySolar/1.1),outerAU:Math.sqrt(thermalLuminositySolar/.53)},habitableAxis=thermalLuminositySolar>0?Math.sqrt(thermalLuminositySolar):star.isBlackHole?1:Math.sqrt(thermalLuminositySolar);
  // Compact inner system, a temperate orbital band, then a wide outer system.
  const innerStart=.035*habitableAxis,innerEnd=.72*habitableAxis;
  const snowLineAU=2.7*habitableAxis,outerStart=3.2*habitableAxis,outerEnd=30*habitableAxis;
@@ -428,10 +432,10 @@ function generateSingleSystem(options){
   }
   axes[i]=axis;
  }
- const planets=axes.map((a,i)=>makePlanet(i,count,a,star,r,hz,habitableIndexSet.has(i)||i===outerRockyIndex?"Rocky":null));
+ const planets=axes.map((a,i)=>makePlanet(i,count,a,thermalStar,r,hz,habitableIndexSet.has(i)||i===outerRockyIndex?"Rocky":null));
  const earthMassKg=C.MEARTH,earthRadiusM=C.REARTH;
  const makeHabitableCandidate=(planet,index)=>{
-  const axis=planet.semiMajorAxisAU,temperature=Math.round(278.5*star.luminositySolar**.25/Math.sqrt(axis));
+  const axis=planet.semiMajorAxisAU,temperature=Math.round(278.5*thermalStar.luminositySolar**.25/Math.sqrt(axis));
   let kind="Rocky",massEarth=1,radiusEarth=1,habitabilityClass="Earth analogue";
   if(index>0){
    const q=r();
@@ -459,9 +463,9 @@ function generateSingleSystem(options){
    inclinationDeg:index===0?.00005:round(between(r,0,1.4),6),
    axialTiltDeg:index===0?23.44:round(between(r,8,35),4),
    rotationPeriodHours:index===0?23.9345:round(between(r,16,38),4),
-   equilibriumTemperatureK:temperature,incidentFluxEarth:round(star.luminositySolar/(axis*axis),6),
+   equilibriumTemperatureK:temperature,incidentFluxEarth:round(thermalStar.luminositySolar/(axis*axis),6),
    conservativeHabitableZone:axis>=hz.innerAU&&axis<=hz.outerAU,
-   surfacePalette:makeHabitableSurfaceProfile(star.type,composition,r)
+   surfacePalette:makeHabitableSurfaceProfile(thermalStar.type,composition,r)
   });
  };
  habitableIndices.forEach((planetIndex,index)=>makeHabitableCandidate(planets[planetIndex],index));
@@ -480,9 +484,9 @@ function generateSingleSystem(options){
   const pairIndex=habitableIndices.length?habitableIndex:Math.max(0,Math.min(count-2,1)),partnerIndex=pairIndex+1;
   if(partnerIndex<count){
    if(!habitableIndices.includes(partnerIndex)){
-    const partner=planets[partnerIndex],axis=planets[pairIndex].semiMajorAxisAU,temp=Math.round(278.5*star.luminositySolar**.25/Math.sqrt(axis));
+    const partner=planets[partnerIndex],axis=planets[pairIndex].semiMajorAxisAU,temp=Math.round(278.5*thermalStar.luminositySolar**.25/Math.sqrt(axis));
     const massEarth=between(r,.65,1.05),radiusEarth=massEarth**.27*between(r,.97,1.04),massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH;
-    Object.assign(partner,{classification:"Rocky",isHabitableCandidate:false,habitabilityClass:null,massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),semiMajorAxisAU:round(axis,9),semiMajorAxisM:axis*C.AU,equilibriumTemperatureK:temp,incidentFluxEarth:round(star.luminositySolar/(axis*axis),6),composition:makeComposition("Rocky",r,temp),surfaceRegime:"rocky",thermalRegime:"temperate",iceCoverageFraction:0,subsurfaceOceanPossible:false,atmosphereRegime:"secondary-atmosphere",atmosphereComposition:{nitrogen:.78,carbonDioxide:.18,argon:.04},surfacePressureBar:between(r,.45,1.3),conservativeHabitableZone:true});
+    Object.assign(partner,{classification:"Rocky",isHabitableCandidate:false,habitabilityClass:null,massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),semiMajorAxisAU:round(axis,9),semiMajorAxisM:axis*C.AU,equilibriumTemperatureK:temp,incidentFluxEarth:round(thermalStar.luminositySolar/(axis*axis),6),composition:makeComposition("Rocky",r,temp),surfaceRegime:"rocky",thermalRegime:"temperate",iceCoverageFraction:0,subsurfaceOceanPossible:false,atmosphereRegime:"secondary-atmosphere",atmosphereComposition:{nitrogen:.78,carbonDioxide:.18,argon:.04},surfacePressureBar:between(r,.45,1.3),conservativeHabitableZone:true});
    }
    const a=planets[pairIndex],b=planets[partnerIndex];
    b.semiMajorAxisAU=a.semiMajorAxisAU;b.semiMajorAxisM=a.semiMajorAxisM;b.orbitalPeriodSeconds=a.orbitalPeriodSeconds;b.orbitalPeriodYears=a.orbitalPeriodYears;b.eccentricity=a.eccentricity;b.inclinationDeg=a.inclinationDeg;b.longitudeAscendingNodeDeg=a.longitudeAscendingNodeDeg;b.argumentOfPeriapsisDeg=a.argumentOfPeriapsisDeg;b.meanAnomalyAtEpochDeg=a.meanAnomalyAtEpochDeg;
@@ -516,8 +520,20 @@ function binaryOrbit(stars,semiMajorAxisAU,eccentricity,phaseDeg){
 function updatePlanetOrbit(planet,host,totalMassKg,luminositySolar,axisAU,hz){
  planet.semiMajorAxisAU=round(axisAU,9);planet.semiMajorAxisM=axisAU*C.AU;
  planet.hostStarId=host?host.id:null;planet.orbitType=host?"S-type":"P-type";
- planet.equilibriumTemperatureK=Math.round(278.5*luminositySolar**.25/Math.sqrt(axisAU));
- planet.incidentFluxEarth=round(luminositySolar/(axisAU*axisAU),6);
+ const temperature=Math.round(278.5*Math.max(0,luminositySolar)**.25/Math.sqrt(axisAU));
+ const flux=luminositySolar/(axisAU*axisAU);
+ planet.equilibriumTemperatureK=temperature;
+ planet.incidentFluxEarth=round(flux,6);
+ planet.thermalRegime=temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic";
+ const composition=planet.composition||{};
+ planet.surfaceRegime=surfaceRegimeFor(planet.classification,temperature,composition);
+ const thermalRng=randomFrom(String(planet.id||planet.name||"planet")+"|thermal|"+temperature);
+ planet.iceCoverageFraction=iceCoverageFor(planet.surfaceRegime,thermalRng);
+ planet.subsurfaceOceanPossible=Number(composition.waterMassFraction)>.16&&temperature<225&&thermalRng()<.68;
+ const atmosphere=makeAtmosphere(planet.classification||"Rocky",temperature,thermalRng);
+ planet.atmosphereRegime=atmosphere.regime;
+ planet.atmosphereComposition=atmosphere.composition;
+ planet.surfacePressureBar=atmosphere.surfacePressureBar;
  planet.conservativeHabitableZone=axisAU>=hz.innerAU&&axisAU<=hz.outerAU;
  planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*totalMassKg));
  planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
@@ -631,13 +647,14 @@ function generateBinarySystem(options){
  }
 
  if(mode==="black-hole-siphon"){
-  const system=generateSingleSystem({...o,binaryMode:"single",starClass:"black-hole"}),hole=system.stars[0],rng=randomFrom(seed+"|black-hole-donor"),donor=makeStar("K",rng);
+  const rng=randomFrom(seed+"|black-hole-donor"),donor=makeStar("K",rng);
   donor.id="star-02";donor.name="Mass-transferring donor star";donor.type="mass-transfer-donor";donor.isMassTransferDonor=true;
   donor.stellarClass="Roche-lobe-filling low-mass K-type main-sequence star";donor.spectralType="K-type main-sequence donor";
   donor.massSolar=round(between(rng,.75,.9),6);donor.massKg=donor.massSolar*C.MSUN;
   donor.radiusSolar=round(between(rng,.72,.9),6);donor.radiusM=donor.radiusSolar*C.RSUN;
   donor.luminositySolar=round(between(rng,.22,.55),6);donor.luminosityW=donor.luminositySolar*C.LSUN;
   donor.effectiveTemperatureK=Math.round(between(rng,3900,4700));
+  const system=generateSingleSystem({...o,binaryMode:"single",starClass:"black-hole",thermalLuminositySolar:donor.luminositySolar}),hole=system.stars[0];
   const stars=[hole,donor],totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
   const q=donor.massKg/hole.massKg,q13=Math.cbrt(q),rocheLobeFraction=.49*q13*q13/(.6*q13*q13+Math.log(1+q13));
   const separation=donor.radiusM/(rocheLobeFraction*1.01)/C.AU,eccentricity=between(rng,.0001,.002),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
