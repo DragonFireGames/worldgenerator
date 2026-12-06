@@ -24,3 +24,77 @@ main{max-width:1780px;margin:auto;padding:21px 22px 28px}.page-heading{display:f
 .renderer-status{position:absolute;top:10px;left:11px;padding:5px 7px;background:#090e12b8;color:#b9c9d1;font:9px var(--mono);letter-spacing:.04em;pointer-events:none}
 .viewport-hint{position:absolute;right:10px;bottom:9px;padding:5px 7px;background:#090e12a8;color:#72838c;font:8px var(--mono);letter-spacing:.06em;pointer-events:none}
 @media(max-width:760px){.render-toolbar{gap:6px}.renderer-label{width:100%;margin-bottom:2px}.viewport{height:52vh;min-height:290px}.viewport-hint{font-size:7px}}
+
+/* Full-bleed planetary workspace */
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
+.topbar,.pipeline{flex:0 0 auto}
+main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margin:0;padding:0 18px 14px}
+.page-heading{flex:0 0 auto;min-height:76px;align-items:center;margin:0;padding:10px 4px}
+.page-heading h1{font-size:20px}
+.page-heading p{font-size:10px}
+.generation-state{align-self:center}
+.scene-workspace{position:relative;isolation:isolate;flex:1;min-height:360px;overflow:hidden;border:1px solid #303a40;background:#020407}
+#solar-view,#orbit-overlay{position:absolute;inset:0;display:block;width:100%;height:100%}
+#solar-view{touch-action:none;cursor:crosshair}
+#orbit-overlay{pointer-events:none}
+.floating-dropdown{position:absolute;z-index:3;top:12px;width:280px;border:1px solid #354149;background:rgba(15,21,25,.94);box-shadow:0 6px 22px #0008;backdrop-filter:blur(8px)}
+.setup-dropdown{left:12px}
+.view-dropdown{right:12px;width:224px}
+.floating-dropdown>summary{display:flex;align-items:center;gap:9px;min-height:40px;padding:0 11px;color:#d3dce0;font-size:10px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;list-style:none;user-select:none}
+.floating-dropdown>summary::-webkit-details-marker{display:none}
+.dropdown-icon{display:grid;place-items:center;width:21px;height:21px;border:1px solid #56636a;color:#aebdc4;font:9px var(--mono)}
+.chevron{margin-left:auto;color:#87969d;font-size:14px;transition:transform .15s}
+.floating-dropdown[open] .chevron{transform:rotate(180deg)}
+.dropdown-content{max-height:min(64vh,580px);overflow:auto;padding:12px;border-top:1px solid #2d383e}
+.dropdown-content .field{margin-bottom:11px}
+.dropdown-content .field label{color:#b9c4c9;font-size:9px}
+.dropdown-content input,.dropdown-content select{min-height:31px;font-size:10px}
+.dropdown-content input[type=range]{min-height:18px}
+.dropdown-content hr{margin:10px 0}
+.dropdown-note{margin:9px 0 1px;color:#829097;font-size:9px;line-height:1.5}
+.dropdown-content .button.primary{min-height:34px;font-size:10px}
+.dropdown-content .inline{gap:5px}
+.file-control{position:relative;display:flex;align-items:center;min-height:31px;margin-bottom:10px;padding:6px 8px;border:1px solid #354149;background:#1b252a;color:#c5d0d5;font-size:10px;cursor:pointer}
+.file-control:hover{background:#263238}
+.file-control input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.check-control{display:flex;align-items:center;gap:7px;margin:10px 0;color:#b6c1c6;font-size:10px}
+.check-control input{width:13px;height:13px;min-height:0;margin:0;accent-color:#91adbf}
+.planet-info{position:absolute;z-index:4;top:12px;right:12px;bottom:12px;width:min(340px,calc(100% - 24px));overflow:auto;border:1px solid #45545c;background:rgba(15,21,25,.96);box-shadow:0 8px 28px #000a;backdrop-filter:blur(10px)}
+.info-heading{position:sticky;top:0;z-index:1;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:15px 15px 12px;border-bottom:1px solid #303b41;background:rgba(18,25,29,.97)}
+.info-heading h2{margin:5px 0 2px;color:#e2e9ec;font-size:18px;font-weight:560}
+.info-subtitle{color:#98a7ae;font-size:10px}
+.icon-button{width:27px;min-height:27px;padding:0;border:1px solid #3d4a50;background:#1c252a;color:#bdc8cd;font-size:18px;line-height:1}
+.info-content{padding:13px 15px 16px}
+.info-section{margin-top:16px}
+.info-section:first-child{margin-top:0}
+.info-section h3{margin:0 0 7px;color:#93a2aa;font-size:9px;font-weight:650;letter-spacing:.12em;text-transform:uppercase}
+.property{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #283238}
+.property span:first-child{color:#87969d;font-size:9px}
+.property span:last-child{color:#d0d9dd;font:10px var(--mono);text-align:right}
+.renderer-message{position:absolute;z-index:2;inset:0;display:grid;place-items:center;padding:30px;background:#020407d9;color:#b5c2c8;text-align:center;font-size:12px;line-height:1.7;pointer-events:none}
+.renderer-status,.viewport-hint,.scale-indicator{position:absolute;z-index:2;padding:5px 7px;background:rgba(7,12,15,.72);color:#a6b5bd;font:9px var(--mono);letter-spacing:.045em;pointer-events:none}
+.renderer-status{left:12px;bottom:12px}
+.viewport-hint{left:50%;bottom:12px;transform:translateX(-50%);color:#85959d;white-space:nowrap}
+.scale-indicator{right:12px;bottom:12px;color:#788890}
+.hidden{display:none!important}
+.toast{z-index:8}
+@media(max-width:900px){
+ main{padding:0 10px 10px}.page-heading{min-height:69px}
+ .setup-dropdown{width:250px}.view-dropdown{width:210px}
+ .planet-info{top:auto;bottom:42px;max-height:58%;width:min(320px,calc(100% - 24px))}
+ .viewport-hint{bottom:10px;font-size:7px}
+}
+@media(max-width:620px){
+ .topbar{padding:0 10px;gap:6px}.brand strong{font-size:10px}.brand small{font-size:8px}.project-status{display:none}
+ .pipeline{padding:0 10px}.stage{min-width:112px;padding-right:13px}
+ main{padding:0 6px 6px}.page-heading{min-height:65px;padding:8px 2px}.page-heading p{max-width:80vw}
+ .scene-workspace{min-height:300px}
+ .setup-dropdown{top:8px;left:8px;width:min(260px,calc(100% - 16px))}
+ .view-dropdown{top:8px;right:8px;width:auto}
+ .view-dropdown>summary{width:41px;justify-content:center;padding:0}.view-dropdown>summary>span:not(.dropdown-icon):not(.chevron){display:none}
+ .view-dropdown .dropdown-content{width:220px}
+ .planet-info{right:8px;bottom:38px;width:min(310px,calc(100% - 16px));max-height:58%}
+ .renderer-status{left:7px;bottom:7px;font-size:7px}.scale-indicator{display:none}
+ .viewport-hint{bottom:7px;left:auto;right:7px;transform:none;font-size:6px}
+}
