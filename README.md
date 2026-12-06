@@ -34,7 +34,7 @@ The solar-system viewport uses a progressive WebGPU compute path tracer. It trac
 
 The workspace is a full-bleed WebGPU path-traced canvas with floating system-setup and view controls. Its procedural starfield is generated at 2048 × 1024 in a native equirectangular (2:1) map. Imported equirectangular HDR panoramas are uploaded in their original projection and resolution where supported; HDR values remain linear instead of being warped through an intermediate projection.
 
-The orbital plane is aligned with the camera's azimuth-rotation plane. The system is viewed face-on from above that plane, with the world-up axis aligned to the screen's vertical direction.
+Planet orbits use the conventional XY reference plane, with orbital inclination along +Z. The default camera looks down the +Z axis, with +Y as screen-up; the camera basis, picking, orbit paths, pan controls, surface-lighting basis, and equirectangular sky all use this same coordinate convention.
 
 Left-click a planet or its selection ring to focus it and open the right-side physical/orbital inspector. Planet rings are screen-space overlays that always face the camera; hovering enlarges a ring by 1.05%, and the hit target is deliberately larger than the visible planet marker. Left-click the primary star to return to the complete system. Left-drag orbits, right-drag or Shift+left-drag pans, and the wheel zooms. Double-click also returns to the system overview.
 
