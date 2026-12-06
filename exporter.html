@@ -87,15 +87,15 @@ async function build(){
   for(let i=0;i<legacyScripts.length;i++){
    const path=legacyScripts[i],reference='<script defer src="'+path+'">'+closeScript;
    if(!html.includes(reference))throw new Error("Legacy script reference not found: "+path);
-   html=html.replace(reference,"<script>\n/* Embedded from "+path+" */\n"+escapeScript(legacy[i])+ "\n"+closeScript);
+   html=html.replace(reference,()=>"<script>"+NL+"/* Embedded from "+path+" */"+NL+escapeScript(legacy[i])+NL+closeScript);
   }
   const moduleRef='<script type="module" src="src/app.js">'+closeScript;
   if(!html.includes(moduleRef))throw new Error("Application module reference not found: src/app.js");
-  const workerBootstrap=`globalThis.__WORLD_GENERATOR_WORKERS__=Object.fromEntries(Object.entries(${JSON.stringify(workerSources)}).map(([name,source])=>[name,URL.createObjectURL(new Blob([source],{type:"text/javascript"}))]));\n`;
-  html=html.replace(moduleRef,`<script type="module">\n${workerBootstrap}${escapeScript(appCode)}\n${closeScript}`);
+  const workerBootstrap="globalThis.__WORLD_GENERATOR_WORKERS__=Object.fromEntries(Object.entries("+JSON.stringify(workerSources)+").map(([name,source])=>[name,URL.createObjectURL(new Blob([source],{type:\"text/javascript\"}))]));"+NL;
+  html=html.replace(moduleRef,()=>"<script type=\"module\">"+NL+workerBootstrap+escapeScript(appCode)+NL+closeScript);
   const bridgeRef='<script type="module" src="src/orogen-bridge.js">'+closeScript;
   if(!html.includes(bridgeRef))throw new Error("Module reference not found: src/orogen-bridge.js");
-  html=html.replace(bridgeRef,`<script>\n/* Embedded from src/orogen-bridge.js */\n${escapeScript(bridge)}\n${closeScript}`);
+  html=html.replace(bridgeRef,()=>"<script type=\"module\">"+NL+"/* Embedded from src/orogen-bridge.js */"+NL+escapeScript(bridge)+NL+closeScript);
     if(/(?:href|src)=["'](?:styles\.css|src\/)/.test(html))throw new Error("External application references remain in the output.");
   const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download="world-generator.html";document.body.appendChild(link);link.click();link.remove();
