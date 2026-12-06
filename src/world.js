@@ -308,9 +308,12 @@ function planetAnalogueFor(planet){
  if(planet.isHabitableCandidate&&kind==="Rocky")return "Earth-like";
  if(kind==="Rocky"){
   const mass=Number(planet.massEarth)||0,temp=Number(planet.equilibriumTemperatureK)||0,pressure=Number(planet.surfacePressureBar)||0;
-  if(mass<=.62&&temp>=430)return "Mercury-like";
-  if(temp>=430||pressure>=3.5)return "Venus-like";
-  if(temp<=245&&mass<=.9)return "Mars-like";
+  // Mercury-like: small, strongly heated rocky worlds with little atmosphere.
+  if(mass<=.3&&temp>=350&&pressure<=.2)return "Mercury-like";
+  // Venus-like: a hot rocky world retained under a substantial greenhouse atmosphere.
+  if(temp>=330&&pressure>=2)return "Venus-like";
+  // Mars-like: relatively small, cold rocky worlds.
+  if(temp<=270&&mass<=.9)return "Mars-like";
   if(mass>=.75&&mass<=1.3&&temp>=245&&temp<=330&&pressure>=.2&&pressure<=2.5)return "Earth-like";
  }
  // For planets without a useful Solar System analogue, preserve their generated class.
