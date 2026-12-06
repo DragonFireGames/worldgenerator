@@ -18,12 +18,13 @@ function makePlanet(i,total,a,star,r,hz){
 }
 
 function makeMoon(planet,index,total,r,kind){
- const asteroid=kind==="asteroid",earthMoon=Boolean(planet.isHabitableCandidate&&index===0);
+ const asteroid=kind==="asteroid",earthMoon=Boolean(planet.isHabitableCandidate&&index===0),earthCompanion=Boolean(planet.isHabitableCandidate&&index>0);
  let massEarth,radiusM,density,material;
  if(earthMoon){massEarth=.0123;radiusM=.2727*C.REARTH;density=3344;material="rocky";}
+ else if(earthCompanion){massEarth=between(r,.000005,.00008);const radiusEarth=massEarth**.29;radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material="rocky";}
  else if(asteroid){radiusM=between(r,2500,35000);density=between(r,1800,3300);const massKg=(4/3)*Math.PI*radiusM**3*density;massEarth=massKg/C.MEARTH;material="rocky";}
  else{const range=planet.classification==="Gas giant"?[.00008,.018]:planet.classification==="Ice giant"?[.000015,.004]:[.00002,.006];massEarth=between(r,range[0],range[1]);const densityFactor=planet.classification==="Ice giant"?.88:1;const radiusEarth=massEarth**.29*between(r,.94,1.08)*densityFactor**(-1/3);radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material=planet.classification==="Ice giant"&&r()<.7?"icy":"rocky";}
- const massKg=massEarth*C.MEARTH,majorAxisR=earthMoon?60.27:asteroid?between(r,24,42)+index*9:kind==="irregular"?between(r,26,44)+index*5:between(r,5.5,10)+index*4.8;
+ const massKg=massEarth*C.MEARTH,majorAxisR=earthMoon?60.27:earthCompanion?between(r,12,17):asteroid?between(r,24,42)+index*9:kind==="irregular"?between(r,26,44)+index*5:between(r,5.5,10)+index*4.8;
  const semiMajorAxisM=planet.radiusM*majorAxisR,period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(planet.massKg+massKg)));
  const roman=["I","II","III","IV","V","VI","VII","VIII","IX","X"][index]||String(index+1),name=earthMoon?"Luna":planet.name+" "+roman;
  const eccentricity=earthMoon?.0549:round(between(r,asteroid ? .12 : .001,asteroid ? .48 : kind==="irregular" ? .38 : .09),7);
