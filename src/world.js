@@ -254,17 +254,25 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
 function generateMoons(planet,r){
  let count=0,types=[];
  if(planet.isHabitableCandidate){
-  const q=r();count=q<.13?0:q<.52?1:q<.80?2:q<.94?3:4;
+  // Earth-like worlds: 10% moonless, 70% one moon, 15% two, 5% three.
+  const q=r();count=q<.10?0:q<.80?1:q<.95?2:3;
   for(let i=0;i<count;i++){
    if(i===0){types.push("major");continue;}
    const mix=r();
-   if(mix<.18&&(Number(planet.massEarth)||1)>=.8)types.push("binary-companion");
-   else if(mix<.39)types.push("major");
-   else if(mix<.57)types.push(r()<.5?"europa":"ganymede");
-   else if(mix<.75)types.push("asteroid");
+   if(mix<.25&&(Number(planet.massEarth)||1)>=.8)types.push("binary-companion");
+   else if(mix<.43)types.push("major");
+   else if(mix<.61)types.push(r()<.5?"europa":"ganymede");
+   else if(mix<.80)types.push("asteroid");
    else types.push("irregular");
   }
- }else if(planet.classification==="Rocky"||["Super-Earth","Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){
+ }else if(planet.classification==="Super-Earth"){
+  // Super-Earths retain satellites more often and favor richer multi-moon systems.
+  const q=r();count=q<.05?0:q<.60?1:q<.85?2:3;
+  for(let i=0;i<count;i++){
+   const mix=r();
+   types.push(mix<.15?"binary-companion":mix<.48?"major":mix<.70?"asteroid":mix<.86?"irregular":r()<.5?"europa":"ganymede");
+  }
+ }else if(planet.classification==="Rocky"||["Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){
   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
   // Warm inner terrestrial planets generally retain only one small satellite, if any.
   // Larger multi-moon systems are more plausible for colder outer rocky worlds.
