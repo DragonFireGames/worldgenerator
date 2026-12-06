@@ -25,7 +25,7 @@ async function bundleApplication(esbuild){
   name:"repository-and-vendor-loader",
   setup(build){
    build.onResolve({filter:/.*/},args=>{
-    if(args.kind==="entry-point")return{path:new URL("src/app.js",location.href).href,namespace:"repo"};
+    if(args.kind==="entry-point")return{path:new URL(args.path,location.href).href,namespace:"repo"};
     if(args.path==="delaunator")return{path:"delaunator",namespace:"cdn"};
     if(args.path.startsWith(".")||args.path.startsWith("/")){
      const base=args.importer&&args.importer.startsWith("http")?args.importer:location.href;
@@ -46,7 +46,7 @@ async function bundleApplication(esbuild){
    });
   }
  };
- return esbuild.build({entryPoints:["src/app.js"],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,metafile:true,sourcemap:false,plugins:[plugin],entryNames:"app",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
+ return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
 }
 async function build(){
  button.disabled=true;status.textContent="Loading build tools…";
@@ -56,10 +56,12 @@ async function build(){
   const [shell,css,...legacy]=await Promise.all([read("index.html"),read("styles.css"),...legacyScripts.map(read)]);
   const result=await bundleApplication(esbuild);
   if(result.errors&&result.errors.length)throw new Error(result.errors.map(e=>e.text).join("\n"));
-  const outputs=result.outputFiles.filter(file=>file.path.endsWith(".js"));
-  const main=outputs.find(file=>file.path.endsWith("/app.js")||file.path==="app.js")||outputs.find(file=>result.metafile.outputs[file.path.replace(/^\//,"")]?.entryPoint);
-  if(!main)throw new Error("The application bundle was not generated.");
-  const workerFiles=outputs.filter(file=>file!==main);
+  const outputs=(result.outputFiles||[]).filter(file=>/\.m?js$/i.test(file.path));
+  const outputEntries=Object.entries(result.metafile?.outputs||{});
+  const mainEntry=outputEntries.find(([path,info])=>info.entryPoint&&/src\/app\.js$/.test(info.entryPoint));
+  const main=outputs.find(file=>file.path.replace(/^\//,"")===mainEntry?.[0])||outputs.find(file=>/(^|\/)app\.js$/i.test(file.path))||outputs[0];
+  if(!main)throw new Error("The application bundle was not generated. esbuild returned: "+(result.outputFiles||[]).map(file=>file.path).join(", ")+"; entries: "+outputEntries.map(([path,info])=>path+" ← "+(info.entryPoint||"chunk")).join(", "));
+  const workerFiles=outputs.filter(file=>file!==main && /(?:cloud-worker|planet-worker)\.js$/i.test(file.path));
   const workerSources={};
   for(const file of workerFiles){
    const name=file.path.split("/").pop();
