@@ -56,7 +56,7 @@ async function build(){
  try{
   const esbuild=await loadBundler();
   status.textContent="Bundling application modules and vendor dependencies…";
-  const [shell,css,...legacy]=await Promise.all([read("index.html"),read("styles.css"),...legacyScripts.map(read)]);
+  const [shell,css,bridge,...legacy]=await Promise.all([read("index.html"),read("styles.css"),read("src/orogen-bridge.js"),...legacyScripts.map(read)]);
   const result=await bundleApplication(esbuild);
   if(result.errors&&result.errors.length)throw new Error(result.errors.map(e=>e.text).join("\n"));
   const outputs=(result.outputFiles||[]).filter(file=>/\.m?js$/i.test(file.path));
@@ -89,8 +89,11 @@ async function build(){
   }
   const moduleRef='<script type="module" src="src/app.js">'+closeScript;
   if(!html.includes(moduleRef))throw new Error("Application module reference not found: src/app.js");
-  const workerBootstrap="globalThis.__WORLD_GENERATOR_WORKERS__=Object.fromEntries(Object.entries("+JSON.stringify(workerSources)+").map(([name,source])=>[name,URL.createObjectURL(new Blob([source],{type:\"text/javascript\"}))]));\n";
-  html=html.replace(moduleRef,"<script type=\"module\">\n"+workerBootstrap+escapeScript(appCode)+"\n"+closeScript);
+  const workerBootstrap="globalThis.__WORLD_GENERATOR_WORKERS__=Object.fromEntries(Object.entries("+JSON.stringify(workerSources)+").map(([name,source])=>[name,URL.createObjectURL(new Blob([source],{type:\"text/javascript\"}))]));\\n";
+  html=html.replace(moduleRef,"<script type=\"module\">\\n"+workerBootstrap+escapeScript(appCode)+"\\n"+closeScript);
+  const bridgeRef='<script type="module" src="src/orogen-bridge.js">'+closeScript;
+  if(!html.includes(bridgeRef))throw new Error("Module reference not found: src/orogen-bridge.js");
+  html=html.replace(bridgeRef,"<script>\\n/* Embedded from src/orogen-bridge.js */\\n"+escapeScript(bridge)+"\\n"+closeScript);
   if(/(?:href|src)=["'](?:styles\.css|src\/)/.test(html))throw new Error("External application references remain in the output.");
   const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download="world-generator.html";document.body.appendChild(link);link.click();link.remove();
