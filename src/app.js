@@ -319,7 +319,7 @@ async function selectPrimaryPlanet(id){
   const samePrimary=loaded.world.primaryPlanetId===id;
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="planet"&&item.data?.planetId===id).sort((x,y)=>y.version-x.version)[0]||null;
   const saved=checkpoint?.data||null;
-  const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved?.settings||{});
+  const settings=Object.assign(defaultDevelopmentSettings(),samePrimary?loaded.world.planetSettings||{}:{},saved?.settings||{});
   const history=saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
