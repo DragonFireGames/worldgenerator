@@ -663,7 +663,7 @@ function handleOrogenMessage(data){
    const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.orogenResult?"complete":"ready"});
    WorldStorage.updateWorld(state.world.id,{currentStage:"planet",stageStates,planetSettings:development.settings,tectonicHistory:tectonicHistorySnapshot(development)}).then(world=>{state.world=world;render();}).catch(error=>console.error(error));
   }
-  toast("Tectonic history built. Choose a layer or scrub through time.");
+  toast(data.restored?"Saved tectonic history restored.":"Tectonic history built and saved.");
  }else if(data.type==="render-progress"){
   development.status="RENDERING "+(development.activeLayer||$("tectonic-layer").value).toUpperCase()+" · "+Math.round(data.progress*100)+"%";
   updateTectonicUi(development);
@@ -684,6 +684,14 @@ async function startTectonics(){
  try{
   await WorldOrogenBridge.start({seed,simCells:quality.simCells,terrainCells:quality.terrainCells},handleOrogenMessage);
   if(state.development!==development)return;
+  const historyData=await WorldOrogenBridge.snapshot();
+  if(state.development!==development)return;
+  await WorldStorage.savePlanetHistory(state.world.id,development.planetId,{
+   formatVersion:1,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,
+   mesh:historyData.mesh,frames:historyData.frames,steps:historyData.steps,
+   maxTime:historyData.maxTime,timeStep:historyData.timeStep,initialTime:historyData.initialTime
+  });
+  development.tectonicHistory.missing=false;development.tectonicHistory.persisted=true;
   await ensureTectonicTerrainApplied(development);
   await persistTectonicHistory(development);
   await showOrogenView(development.view||"terrain");
