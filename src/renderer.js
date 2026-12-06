@@ -575,7 +575,8 @@ class Renderer{
   const centralStars=centralIds.map(id=>this.system.stars.find(star=>star.id===id)).filter(Boolean);
   const centralMass=centralStars.reduce((sum,star)=>sum+star.massKg,0);
   const calculatedBarycenter=centralMass>0?centralStars.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/centralMass)),[0,0,0]):null;
-  const barycenterPosition=hierarchy?.centralBarycenterPositionM||calculatedBarycenter;
+  const allStars=this.system.stars||[],totalStarMass=allStars.reduce((sum,star)=>sum+star.massKg,0),calculatedSystemBarycenter=totalStarMass>0?allStars.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/totalStarMass)),[0,0,0]):null;
+  const barycenterPosition=hierarchy?.systemBarycenterPositionM||calculatedSystemBarycenter||hierarchy?.centralBarycenterPositionM||calculatedBarycenter;
   if(barycenterPosition){
    const point=project(barycenterPosition);
    if(point&&point[0]>=-180&&point[0]<=w+180&&point[1]>=-30&&point[1]<=h+30){
@@ -585,7 +586,7 @@ class Renderer{
     ctx.beginPath();ctx.moveTo(point[0]-15,point[1]);ctx.lineTo(point[0]+15,point[1]);ctx.moveTo(point[0],point[1]-15);ctx.lineTo(point[0],point[1]+15);ctx.stroke();
     ctx.beginPath();ctx.moveTo(point[0],point[1]-6);ctx.lineTo(point[0]+6,point[1]);ctx.lineTo(point[0],point[1]+6);ctx.lineTo(point[0]-6,point[1]);ctx.closePath();ctx.fillStyle="#ffe797";ctx.fill();
     ctx.font="bold 10px ui-monospace,monospace";ctx.textBaseline="middle";
-    const label="CENTRAL BARYCENTER",labelWidth=ctx.measureText(label).width;
+    const label="SYSTEM BARYCENTER",labelWidth=ctx.measureText(label).width;
     const lx=point[0]+18,ly=point[1]+15;
     ctx.fillStyle="rgba(10,15,22,.92)";ctx.fillRect(lx-4,ly-8,labelWidth+8,16);
     ctx.fillStyle="#ffe797";ctx.fillText(label,lx,ly);
