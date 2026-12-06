@@ -9,7 +9,7 @@ function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"
 function toast(message){$("toast").textContent=message;$("toast").classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.add("hidden"),2600);}
 function header(){
  $("export-project").disabled=!state.world;
-
+ $("delete-project").disabled=!state.world;
 }
 async function refreshList(){
  const projects=await WorldStorage.listWorlds(),select=$("saved-projects");
@@ -88,6 +88,24 @@ function newProject(){
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
  $("saved-projects").value="";$("setup-dropdown").open=true;render();
 }
+async function deleteCurrentWorld(){
+ if(!state.world)return;
+ const world=state.world;
+ const confirmed=window.confirm('Delete "'+world.name+'" permanently? This will remove the saved world and all of its checkpoints and assets. This cannot be undone.');
+ if(!confirmed)return;
+ try{
+  await WorldStorage.deleteWorld(world.id);
+  if(await WorldStorage.getSetting("lastOpenedWorldId")===world.id)await WorldStorage.setSetting("lastOpenedWorldId",null);
+  state.world=null;state.system=null;state.selected=null;
+  state.renderer?.setSystem(null);
+  $("project-name").value="Untitled world";
+  $("seed").value="world-"+Math.random().toString(36).slice(2,8);
+  $("saved-projects").value="";
+  $("setup-dropdown").open=true;
+  await refreshList();render();
+  toast("World deleted.");
+ }catch(error){console.error(error);toast(error.message||"Could not delete world.");}
+}
 async function exportProject(){
  if(!state.world)return;
  try{
@@ -117,6 +135,7 @@ async function start(){
   catch(error){console.error(error);toast(error.message||"Could not save project name.");}
  });
  $("new-project").addEventListener("click",newProject);
+ $("delete-project").addEventListener("click",deleteCurrentWorld);
  $("export-project").addEventListener("click",exportProject);
  $("reset-view").addEventListener("click",()=>state.renderer?.focusSun());
  $("close-inspector").addEventListener("click",()=>state.renderer?.focusSun());
