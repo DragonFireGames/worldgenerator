@@ -50,13 +50,13 @@ function mutualPairOffset(body,meanDegrees){
  const sign=pair.componentIndex===0?-1:1,fraction=pair.partnerMassKg/Math.max(total,1);
  return[x*fraction*sign,y*fraction*sign,0];
 }
-function hierarchicalStarPositionMap(system,meanDegrees){
+function hierarchicalStarPositionMap(system,meanDegrees,activeLevelId){
  const hierarchy=system.stellarHierarchy;if(!hierarchy?.levels?.length)return null;
  const stars=system.stars||[],positions=Object.fromEntries(stars.map(star=>[star.id,[0,0,0]]));
  for(const level of hierarchy.levels){
   const ids=level.innerStarIds||[],companion=stars.find(star=>star.id===level.companionStarId);if(!ids.length||!companion)continue;
   const innerMass=ids.reduce((sum,id)=>sum+(stars.find(star=>star.id===id)?.massKg||0),0),companionMass=companion.massKg,total=innerMass+companionMass;if(!(innerMass>0&&total>0))continue;
-  const mean=(meanDegrees==null?(Number(level.meanAnomalyAtEpochDeg)||0):(Number(level.meanAnomalyAtEpochDeg)||0)+meanDegrees)*DEG,e=Math.max(0,Math.min(.95,Number(level.eccentricity)||0));let E=mean;
+  const phaseOffset=activeLevelId==null||activeLevelId===level.id?(Number(meanDegrees)||0):0,mean=((Number(level.meanAnomalyAtEpochDeg)||0)+phaseOffset)*DEG,e=Math.max(0,Math.min(.95,Number(level.eccentricity)||0));let E=mean;
   for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-mean)/(1-e*Math.cos(E));
   const axis=(Number(level.semiMajorAxisAU)||0)*149597870700,x=axis*(Math.cos(E)-e),y=axis*Math.sqrt(1-e*e)*Math.sin(E),relative=[x,y,0],innerShift=relative.map(v=>-v*companionMass/total);
   for(const id of ids)positions[id]=(positions[id]||[0,0,0]).map((v,i)=>v+innerShift[i]);
@@ -91,8 +91,8 @@ function planetSurfacePosition(system,planet,meanDegrees){
 function moonSurfacePosition(system,planet,moon,meanDegrees){
  return add(systemPlanetPosition(system,planet),moonOffset(planet,moon,meanDegrees));
 }
-function systemStarPosition(system,star,meanDegrees){
- const hierarchyPositions=hierarchicalStarPositionMap(system,meanDegrees);
+function systemStarPosition(system,star,meanDegrees,activeLevelId){
+ const hierarchyPositions=hierarchicalStarPositionMap(system,meanDegrees,activeLevelId);
  if(hierarchyPositions)return hierarchyPositions[star.id]||star.positionM||[0,0,0];
  const binary=system.binary;if(!binary||system.stars.length<2)return star.positionM||[0,0,0];
  const [a,b]=system.stars,total=a.massKg+b.massKg,phase=(meanDegrees==null?binary.meanAnomalyAtEpochDeg||0:meanDegrees)*Math.PI/180,e=binary.eccentricity||0;
@@ -507,7 +507,8 @@ class Renderer{
    ctx.strokeStyle="rgba(173,190,201,.28)";ctx.lineWidth=Math.max(.7,w/1600);
    for(const star of this.system.stars){
     ctx.beginPath();let drawing=false;
-    for(let k=0;k<=240;k++){const point=project(systemStarPosition(this.system,star,k*1.5));if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);}
+    const starOrbitLevel=this.system.stellarHierarchy?.levels?.find(level=>level.companionStarId===star.id);
+    for(let k=0;k<=240;k++){const point=project(systemStarPosition(this.system,star,k*1.5,starOrbitLevel?.id||null));if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);}
     ctx.stroke();
    }
   }
