@@ -59,31 +59,43 @@ class Renderer{
   this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(this.canvas);this.resize();this.status("WebGPU path tracer ready · 0 samples");
  }
  createDefaultSky(){
-  const width=2048,height=1024,pixels=new Uint8Array(width*height*4);let seed=0x6712ac;
+  const width=Math.min(4096,this.device.limits.maxTextureDimension2D),height=Math.floor(width/2),pixels=new Uint8Array(width*height*4);let seed=0x6712ac;
   const rnd=()=>{seed=(Math.imul(seed^(seed>>>15),1|seed)+0x6d2b79f5)|0;return((seed^(seed>>>14))>>>0)/4294967296;};
-  // A clean, dark equirectangular sky. World +Z is the pole; the orbital plane is XY.
-  for(let y=0;y<height;y++){
-   const v=(y+.5)/height,lat=Math.PI*(.5-v),cy=Math.cos(lat),sy=Math.sin(lat);
-   for(let x=0;x<width;x++){
-    const i=(y*width+x)*4,n=rnd()*1.1;
-    pixels[i]=1.2+n*.45;pixels[i+1]=1.5+n*.55;pixels[i+2]=2.2+n*.8;pixels[i+3]=255;
-   }
+  // Dark equirectangular background. Stars are generated as angular discs on a unit sphere,
+  // then each spherical sample is projected into the +Z-pole equirectangular image.
+  for(let i=0;i<width*height;i++){
+   const n=rnd()*1.1,k=i*4;
+   pixels[k]=1.2+n*.45;pixels[k+1]=1.5+n*.55;pixels[k+2]=2.2+n*.8;pixels[k+3]=255;
   }
-  // Uniform directions on the sphere, rasterized with +Z as the equirectangular pole.
+  const pixelAngle=Math.min(Math.PI/height,Math.PI*2/width),sampleStep=pixelAngle*.42;
+  const TAU=Math.PI*2,DEG=Math.PI/180;
   for(let i=0;i<16000;i++){
-   const zz=rnd()*2-1,phi=rnd()*Math.PI*2;
-   const u=phi/(Math.PI*2)+.5,v=Math.acos(zz)/Math.PI;
-   const cx=Math.floor((u%1)*width),cy=Math.floor(v*height);
+   // Uniform spherical distribution: uniform longitude and uniform sin(latitude).
+   const z=rnd()*2-1,phi=rnd()*TAU,radial=Math.sqrt(Math.max(0,1-z*z));
+   const center=[radial*Math.cos(phi),radial*Math.sin(phi),z];
+   const reference=Math.abs(z)<.88?[0,0,1]:[1,0,0];
+   const tx0=reference[1]*center[2]-reference[2]*center[1];
+   const ty0=reference[2]*center[0]-reference[0]*center[2];
+   const tz0=reference[0]*center[1]-reference[1]*center[0];
+   const tl=Math.hypot(tx0,ty0,tz0)||1,tx=[tx0/tl,ty0/tl,tz0/tl];
+   const ty=[center[1]*tx[2]-center[2]*tx[1],center[2]*tx[0]-center[0]*tx[2],center[0]*tx[1]-center[1]*tx[0]];
    const brightness=28+Math.pow(rnd(),2.6)*220,temperature=rnd();
    const rgb=[brightness*(.82+.18*temperature),brightness*(.88+.12*temperature),brightness*(1.08-.28*temperature)];
-   const radius=brightness>225?1:0;
-   for(let oy=-radius;oy<=radius;oy++)for(let ox=-radius;ox<=radius;ox++){
-    if(ox*ox+oy*oy>radius*radius+.2)continue;
-    const px=(cx+ox+width)%width,py=Math.max(0,Math.min(height-1,cy+oy)),index=(py*width+px)*4,falloff=radius?Math.exp(-(ox*ox+oy*oy)*.8):1;
-    for(let c=0;c<3;c++)pixels[index+c]=Math.min(255,pixels[index+c]+rgb[c]*falloff);
+   const angularRadius=(.018+Math.pow(brightness/248,4)*.16)*DEG;
+   const steps=Math.max(0,Math.ceil(angularRadius/sampleStep));
+   for(let sy=-steps;sy<=steps;sy++)for(let sx=-steps;sx<=steps;sx++){
+    const a=sx*sampleStep,b=sy*sampleStep,r=Math.hypot(a,b);
+    if(r>angularRadius)continue;
+    const angleCos=Math.cos(r),angleSin=r>0?Math.sin(r)/r:1;
+    const dx=(tx[0]*a+ty[0]*b)*angleSin,dy=(tx[1]*a+ty[1]*b)*angleSin,dz=(tx[2]*a+ty[2]*b)*angleSin;
+    const px3=center[0]*angleCos+dx,py3=center[1]*angleCos+dy,pz3=Math.max(-1,Math.min(1,center[2]*angleCos+dz));
+    const u=(Math.atan2(py3,px3)/TAU+.5+1)%1,v=Math.acos(pz3)/Math.PI;
+    const px=Math.floor(u*width)%width,py=Math.max(0,Math.min(height-1,Math.floor(v*height))),index=(py*width+px)*4;
+    const falloff=.16+.84*Math.exp(-2.8*(r/angularRadius)**2);
+    for(let c=0;c<3;c++)pixels[index+c]=Math.max(pixels[index+c],Math.min(255,rgb[c]*falloff));
    }
   }
-  this.uploadLDR(width,height,pixels);this.environmentName="Procedural starfield · equirectangular 2048×1024";
+  this.uploadLDR(width,height,pixels);this.environmentName="Procedural starfield · equirectangular "+width+"×"+height;
  }
  uploadLDR(sourceWidth,sourceHeight,pixels){
   const limit=this.device.limits.maxTextureDimension2D,scale=Math.min(1,limit/sourceWidth,limit/sourceHeight),width=Math.max(1,Math.floor(sourceWidth*scale)),height=Math.max(1,Math.floor(sourceHeight*scale)),row=Math.ceil(width*4/256)*256,data=new Uint8Array(row*height);
