@@ -5,7 +5,8 @@ const C=Object.freeze({G:6.67430e-11,AU:149597870700,YEAR:31557600,MSUN:1.98847e
 const STARS={A:{name:"A-type main sequence",spectral:"A5 V",mass:2.0,radius:1.7,luminosity:15.0,temp:8500},G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
 function hashSeed(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
-function between(r,a,b){return a+(b-a)*r();}\nfunction clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function between(r,a,b){return a+(b-a)*r();}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function round(n,p=7){const f=10**p;return Math.round(n*f)/f;}
 function makeStar(type,r){const m=STARS[type]||STARS.G,mass=m.mass*between(r,.99,1.01),radius=m.radius*between(r,.99,1.01),lum=m.luminosity*between(r,.97,1.03);return{id:"star-01",name:"Primary",type,stellarClass:m.name,spectralType:m.spectral,massSolar:round(mass,8),massKg:mass*C.MSUN,radiusSolar:round(radius,8),radiusM:radius*C.RSUN,luminositySolar:round(lum,8),luminosityW:lum*C.LSUN,effectiveTemperatureK:Math.round(m.temp*between(r,.995,1.005))};}
 function sizeFor(kind,r){
