@@ -372,7 +372,7 @@ class Renderer{
    if(distance<closestStarMarker){closestStarMarker=distance;starMarkerCandidate=star.id;}
   }
   if(starMarkerCandidate){this.focusStar(starMarkerCandidate);return;}
-  const barycenter=this.system.stellarHierarchy?.centralBarycenterPositionM;
+  const barycenter=this.system.stellarHierarchy?.systemBarycenterPositionM||this.system.stellarHierarchy?.centralBarycenterPositionM;
   if(barycenter){const point=projectMarker(barycenter);if(point&&Math.hypot(point[0]-x,point[1]-y)<11){this.focusSun();return;}}
   // Give visible planet indicators first refusal on distant clicks.
   let closestPlanetMarker=23,planetMarkerCandidate=null;
@@ -576,7 +576,7 @@ class Renderer{
   const centralMass=centralStars.reduce((sum,star)=>sum+star.massKg,0);
   const calculatedBarycenter=centralMass>0?centralStars.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/centralMass)),[0,0,0]):null;
   const allStars=this.system.stars||[],totalStarMass=allStars.reduce((sum,star)=>sum+star.massKg,0),calculatedSystemBarycenter=totalStarMass>0?allStars.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/totalStarMass)),[0,0,0]):null;
-  const barycenterPosition=hierarchy?.systemBarycenterPositionM||calculatedSystemBarycenter||hierarchy?.centralBarycenterPositionM||calculatedBarycenter;
+  const barycenterPosition=calculatedSystemBarycenter||hierarchy?.systemBarycenterPositionM||hierarchy?.centralBarycenterPositionM||calculatedBarycenter;
   if(barycenterPosition){
    const point=project(barycenterPosition);
    if(point&&point[0]>=-180&&point[0]<=w+180&&point[1]>=-30&&point[1]<=h+30){
