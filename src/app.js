@@ -313,8 +313,11 @@ async function selectPrimaryPlanet(id){
   if(saved?.result)restoreOrogenWorld(saved.result);
   render();
   if(state.development.tectonicHistory?.enabled){
-   await restoreTectonicHistory(state.development);
-   await showOrogenView(state.development.view||"terrain");
+   try{await restoreTectonicHistory(state.development);await showOrogenView(state.development.view||"terrain");}
+   catch(historyError){
+    console.error(historyError);toast("Saved planet restored, but tectonic history could not be loaded: "+(historyError.message||"worker unavailable"));
+    if(state.development.orogenResult)await showOrogenView(state.development.view||"terrain");
+   }
   }else if(state.development.orogenResult)await showOrogenView(state.development.view||"terrain");
   toast(saved?.result?"Planet development restored.":planet.name+" selected as the primary world.");
  }catch(error){console.error(error);state.development=null;render();toast(error.message||"Could not select the primary planet.");}
