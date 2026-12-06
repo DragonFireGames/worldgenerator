@@ -322,7 +322,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   const result=await paintOrogenView(d.orogenResult,view,options);
   if(token!==d.viewToken||state.development!==d)return;
   state.renderer?.uploadPlanetColors(result.width,result.height,result.pixels);
-  if(result.cloudOpacity)state.renderer?.uploadPlanetClouds(result.cloudWidth,result.cloudHeight,result.cloudOpacity);
+  if(result.cloudLayers)state.renderer?.uploadPlanetClouds(result.cloudWidth,result.cloudHeight,result.cloudLayers);
   else state.renderer?.uploadPlanetClouds(1,1,new Uint8Array([0]));
   d.currentPixels=result.pixels;d.currentPixelsWidth=result.width;d.currentPixelsHeight=result.height;
   $("orogen-legend").innerHTML=result.legend||"";
