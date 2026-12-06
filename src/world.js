@@ -784,7 +784,10 @@ function applyAccessoryStars(system,requestedMode,seed){
    for(let i=0;i<systemPlanets.length;i++){
     const planet=systemPlanets[i],fraction=(i+1)/(systemPlanets.length+1),axis=systemInnerStableAU*(outerLimitAU/systemInnerStableAU)**fraction,regenerated=makePlanet(i,systemPlanets.length,axis,synthetic,rng,{innerAU:Math.sqrt(totalLuminositySolar/1.1),outerAU:Math.sqrt(totalLuminositySolar/.53)});
     const id=planet.id,name=planet.name,moons=planet.moons||[];
-    Object.assign(planet,regenerated,{id,name,moons,hostStarId:null,orbitType:"P-type",orbitingGroup:"system",stabilityLimitAU:systemInnerStableAU});
+    Object.assign(planet,regenerated,{id,name,moons,hostStarId:null,orbitType:"P-type",orbitingGroup:"system",stabilityLimitAU:systemInnerStableAU,isHabitableCandidate:false,habitabilityClass:null,conservativeHabitableZone:false});
+    // These outer circumsystem worlds orbit the full stellar hierarchy, not an individual habitable-zone host.
+    // Clear any habitability metadata retained from the original planet before it was reassigned here.
+    delete planet.surfacePalette;delete planet.habitability;delete planet.habitabilityScore;
    }
   }
  }
