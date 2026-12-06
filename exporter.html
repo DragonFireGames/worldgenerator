@@ -43,7 +43,9 @@ async function bundleApplication(esbuild){
    build.onLoad({filter:/.*/,namespace:"cdn"},async args=>{
     const response=await fetch(args.path);
     if(!response.ok)throw new Error("Could not load CDN dependency "+args.path+" ("+response.status+").");
-    return{contents:await response.text(),loader:"js",resolveDir:"https://cdn.jsdelivr.net/"};
+    const source=await response.text();
+    const normalized=source.replace(/(["'])\/npm\//g,"$1https://cdn.jsdelivr.net/npm/");
+    return{contents:normalized,loader:"js",resolveDir:"https://cdn.jsdelivr.net/"};
    });
   }
  };
