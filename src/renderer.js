@@ -5,28 +5,28 @@ const TRACE="\nstruct P{resolution:vec2<u32>,frame:u32,count:u32,camera:vec4<f32
  if(p.transferAxis.w<0.5){return V(vec3<f32>(0.0),vec3<f32>(1.0));}
  let donor=p.transferDonor.xyz;let hole=p.transferHole.xyz;let axis=normalize(p.transferAxis.xyz);
  let separation=length(hole-donor);let donorRadius=p.transferDonor.w;
- let center=(donor+hole)*0.5;let bound=max(separation*2.7,donorRadius*4.0);
+ let center=(donor+hole)*0.5;let bound=max(separation*3.0,donorRadius*4.0);
  let interval=roots(ro,rd,center,bound);if(interval.y<=0.0){return V(vec3<f32>(0.0),vec3<f32>(1.0));}
  let begin=max(interval.x,0.0);let finish=min(interval.y,maximum);if(finish<=begin){return V(vec3<f32>(0.0),vec3<f32>(1.0));}
  let stepLength=(finish-begin)/64.0;let side=normalize(cross(axis,vec3<f32>(0.0,0.0,1.0))+vec3<f32>(0.0001,0.0,0.0));
  var radiance=vec3<f32>(0.0);var transmittance=vec3<f32>(1.0);
  for(var i=0u;i<64u;i=i+1u){
-  let t=begin+(f32(i)+0.5)*stepLength;let point=ro+rd*t;
+  let t=begin+(f32(i)+0.5)*stepLength*p.transferAxis.w;let point=ro+rd*t;
   let fromDonor=point-donor;let along=clamp(dot(fromDonor,axis)/max(separation,1e-8),0.0,1.0);
   let streamCenter=donor+axis*(along*separation)+side*(sin(3.14159265*along)*donorRadius*(0.19+0.035*sin(p.transferMeta.x+along*9.0)));
   let streamWidth=donorRadius*(0.045+0.025*along);
   let streamRadius=length(point-streamCenter);
   let streamNoise=valueNoise3(point*vec3<f32>(31.0,37.0,29.0),p.transferMeta.y+along*17.0);
   let streamDensity=exp(-pow(streamRadius/max(streamWidth,1e-8),2.0)*1.8)*smoothstep(0.0,0.08,along)*(0.72+0.55*streamNoise);
-  let jetVector=point-hole;let jetU=abs(jetVector.z)/max(separation*2.25,1e-8);
+  let jetVector=point-hole;let jetU=(abs(jetVector.z)-p.transferHole.w*28.0)/max(separation*2.25,1e-8);
   let jetRadius=length(jetVector.xy);let jetWidth=separation*(0.009+0.052*clamp(jetU,0.0,1.0));
   let jetNoise=valueNoise3(vec3<f32>(jetVector.x*19.0,jetVector.y*19.0,jetVector.z*5.0),p.transferMeta.y+4.7);
   let jetEnvelope=exp(-pow(jetRadius/max(jetWidth,1e-8),2.0)*1.6)*smoothstep(0.0,0.035,jetU)*(1.0-smoothstep(1.8,2.25,jetU));
   let jetDensity=jetEnvelope*(0.52+0.72*jetNoise);
   let streamColor=mix(vec3<f32>(1.0,0.20,0.025),vec3<f32>(1.0,0.91,0.70),pow(along,2.2));
   let jetColor=mix(vec3<f32>(0.025,0.20,0.92),vec3<f32>(0.55,0.83,1.0),pow(clamp(jetU,0.0,1.0),0.45));
-  let density=streamDensity*11.0+jetDensity*5.0;
-  radiance+=transmittance*(streamColor*streamDensity*7.5+jetColor*jetDensity*4.2)*stepLength;
+  let impactPoint=hole-axis*(p.transferHole.w*28.0);let impactDensity=exp(-pow(length(point-impactPoint)/max(donorRadius*0.16,1e-8),2.0)*2.0);let density=streamDensity*11.0+jetDensity*5.0+impactDensity*3.0;
+  radiance+=transmittance*(streamColor*streamDensity*7.5+jetColor*jetDensity*4.2+vec3<f32>(1.0,0.82,0.56)*impactDensity*8.0)*stepLength;
   transmittance*=exp(-density*stepLength*0.16);
  }
  return V(radiance,transmittance);
@@ -139,7 +139,7 @@ class Renderer{
  async init(){
   const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});if(!adapter)throw new Error("No compatible WebGPU adapter was found.");const optionalFeatures=adapter.features.has("bgra8unorm-storage")?["bgra8unorm-storage"]:[];this.device=await adapter.requestDevice({requiredFeatures:optionalFeatures});this.device.lost.then(x=>{if(!this.dead)this.status("GPU device lost: "+(x.message||x.reason));});
   this.context=this.canvas.getContext("webgpu");if(!this.context)throw new Error("Could not create a WebGPU canvas context.");this.canvasFormat=navigator.gpu.getPreferredCanvasFormat();if(this.canvasFormat==="bgra8unorm"&&!this.device.features.has("bgra8unorm-storage"))this.canvasFormat="rgba8unorm";this.context.configure({device:this.device,format:this.canvasFormat,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.STORAGE_BINDING,alphaMode:"opaque"});
-  this.uniform=this.device.createBuffer({size:160,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});this.sphereBuffer=this.device.createBuffer({size:this.maxBodies*96,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+  this.uniform=this.device.createBuffer({size:224,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});this.sphereBuffer=this.device.createBuffer({size:this.maxBodies*96,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
   this.traceLayout=this.device.createBindGroupLayout({entries:[
    {binding:0,visibility:GPUShaderStage.COMPUTE,buffer:{type:"uniform"}},{binding:1,visibility:GPUShaderStage.COMPUTE,buffer:{type:"storage"}},{binding:2,visibility:GPUShaderStage.COMPUTE,buffer:{type:"read-only-storage"}},
    {binding:3,visibility:GPUShaderStage.COMPUTE,storageTexture:{access:"write-only",format:"rgba16float"}},{binding:4,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float"}},{binding:5,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}},{binding:6,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float"}},{binding:7,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}},{binding:8,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float"}},{binding:9,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}},{binding:10,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float",viewDimension:"2d-array"}},{binding:11,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}},{binding:12,visibility:GPUShaderStage.COMPUTE,texture:{sampleType:"float",viewDimension:"2d-array"}},{binding:13,visibility:GPUShaderStage.COMPUTE,sampler:{type:"filtering"}}
@@ -826,10 +826,10 @@ class Renderer{
    const delta=sub(holeWorld,donorWorld),separation=Math.hypot(...delta),cameraDistance=Math.hypot(cameraWorld[0]-holeWorld[0],cameraWorld[1]-holeWorld[1],cameraWorld[2]-holeWorld[2]);
    const projectedExtent=Math.max(separation*2.25,(donor.radiusM||0)*3)*this.canvas.height/(Math.max(cameraDistance,1e-8)*2*Math.tan(55*Math.PI/360));
    if(projectedExtent>=3){
-    transferActive=1;
+    transferActive=Math.max(0,Math.min(1,(projectedExtent-3)/9));
     const donorLocal=mul(sub(donorWorld,this.camera.target),1/s.scale),holeLocal=mul(sub(holeWorld,this.camera.target),1/s.scale);
     donorUniform=[...donorLocal,donor.radiusM/s.scale];holeUniform=[...holeLocal,hole.radiusM/s.scale];
-    axisUniform=[...norm(delta),1];
+    axisUniform=[...norm(delta),transferActive];
     const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
     metaUniform=[phase,stableBodySeed(transfer.blackHoleId),separation/s.scale,projectedExtent];
    }
