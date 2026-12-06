@@ -26,7 +26,7 @@ async function bundleApplication(esbuild){
   setup(build){
    build.onResolve({filter:/.*/},args=>{
     if(args.kind==="entry-point")return{path:new URL(args.path,location.href).href,namespace:"repo"};
-    if(args.path==="delaunator")return{path:"delaunator",namespace:"cdn"};
+    if(args.path==="delaunator"||args.path==="https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm")return{path:"delaunator",namespace:"cdn"};
     if(args.path.startsWith(".")||args.path.startsWith("/")){
      const base=args.importer&&args.importer.startsWith("http")?args.importer:location.href;
      return{path:new URL(args.path,base).href,namespace:"repo"};
