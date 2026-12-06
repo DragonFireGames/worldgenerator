@@ -180,7 +180,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  else{const range=planet.classification==="Gas giant"?[.00008,.018]:planet.classification==="Ice giant"?[.000015,.004]:[.00002,.006];massEarth=between(r,range[0],range[1]);const densityFactor=planet.classification==="Ice giant"?.88:1;const radiusEarth=massEarth**.29*between(r,.94,1.08)*densityFactor**(-1/3);radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material=planet.classification==="Ice giant"&&r()<.7?"icy":"rocky";}
  const massKg=massEarth*C.MEARTH,surfaceGravityMS2=C.G*massKg/radiusM**2;
  const icyMoon=["europa","ganymede","callisto","enceladus"].includes(kind);
- const surfaceTemperatureK=titanLike?Math.round(Math.max(78,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):icyMoon?Math.round(Math.max(32,Math.min(170,(Number(planet.equilibriumTemperatureK)||130)*.88))):null;
+ const icyMinimum=kind==="europa"?90:kind==="ganymede"?72:kind==="callisto"?60:kind==="enceladus"?62:32;\n const surfaceTemperatureK=titanLike?Math.round(Math.max(78,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):icyMoon?Math.round(Math.max(icyMinimum,Math.min(170,(Number(planet.equilibriumTemperatureK)||130)*.88))):null;
  const atmospherePressureBar=titanLike?between(r,surfaceTemperatureK<90?0.15:1.15,surfaceTemperatureK<90?0.55:1.65):0;
  const atmosphereScaleHeightM=titanLike?296.8*surfaceTemperatureK/surfaceGravityMS2:0;
  const atmosphereTopAltitudeM=titanLike?8*atmosphereScaleHeightM:0;
@@ -350,7 +350,7 @@ function generateBinarySystem(options){
   const system=generateSingleSystem({...o,binaryMode:"single"}),primary=system.stars[0],rng=randomFrom(seed+"|equal-binary"),secondary=makeStar(primary.type||o.starClass||"G",rng);
   secondary.id="star-02";secondary.name="Companion";secondary.massSolar=round(primary.massSolar*between(rng,.94,1.06),8);secondary.massKg=secondary.massSolar*C.MSUN;secondary.radiusSolar=round(primary.radiusSolar*between(rng,.96,1.04),8);secondary.radiusM=secondary.radiusSolar*C.RSUN;secondary.luminositySolar=round(primary.luminositySolar*between(rng,.90,1.10),8);secondary.luminosityW=secondary.luminositySolar*C.LSUN;
   const stars=[primary,secondary],totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0),totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),hzAxis=Math.sqrt(totalLum);
-  const e=between(rng,.005,.10),separation=.024*hzAxis,phase=between(rng,0,360),binaryOrbitData=binaryOrbit(stars,separation,e,phase);
+  const e=between(rng,.005,.10),minDetachedSeparation=4.5*(primary.radiusM+secondary.radiusM)/((1-e)*C.AU),separation=Math.max(.024*hzAxis,minDetachedSeparation),phase=between(rng,0,360),binaryOrbitData=binaryOrbit(stars,separation,e,phase);
   const binary={type:"equal-mass",label:"Near-equal binary",semiMajorAxisAU:separation,eccentricity:e,primaryMassRatio:primary.massKg/totalMass,stabilityModel:"Holman-Wiegert empirical coplanar S/P-type critical-orbit fit",circumbinaryCriticalAU:0};
   binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
   const oldHZ=Math.sqrt(primary.luminositySolar),minStable=binary.circumbinaryCriticalAU*1.18,innerMin=Math.max(.085*hzAxis,minStable);
