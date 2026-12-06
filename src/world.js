@@ -905,8 +905,19 @@ function generateSystem(options){
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.65;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount,habitableWorldMode:"count",habitableMoon:generateHabitableMoon&&requestedHabitableWorldCount>0,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
- if(o.centralMode!=null||o.accessoryStars!=null||o.accessoryStarMode!=null){const centralRng=randomFrom(seed+"|central-system-mode");let centralMode=o.centralMode||"single";if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}system=generateBinarySystem({...baseOptions,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});system._requestedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");applyAccessoryStars(system,o.accessoryStarMode||"none",seed);delete system._requestedAccessoryStars;}
- else system=generateBinarySystem(baseOptions);
+ const selectedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");
+ const hasAccessoryStars=selectedAccessoryStars.some(value=>Boolean(value&&value!=="none"&&value!==""));
+ if(o.centralMode!=null||hasAccessoryStars||o.accessoryStarMode!=null){
+  const centralRng=randomFrom(seed+"|central-system-mode");
+  let centralMode=o.centralMode||"single";
+  if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}
+  system=generateBinarySystem({...baseOptions,deferPlanetGeneration:hasAccessoryStars,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});
+  if(hasAccessoryStars){
+   system._requestedAccessoryStars=selectedAccessoryStars;
+   applyAccessoryStars(system,o.accessoryStarMode||"none",seed);
+   delete system._requestedAccessoryStars;
+  }
+ }else system=generateBinarySystem(baseOptions);
  if(generateHabitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
  if(makeDwarfPairFlag){
