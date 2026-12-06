@@ -287,7 +287,7 @@ function generateMoons(planet,r){
   const q=r();
   count=coldSatelliteRegime
    ?(q<.10?0:q<.68?1:q<.88?2:Math.floor(between(r,3,5)))
-   :(q<.45?0:q<.95?1:2);
+   :(q<.60?0:q<.85?1:q<.95?2:3);
   for(let i=0;i<count;i++){
    const mix=r();
    types.push(mix<(coldSatelliteRegime?.18:.025)?"binary-companion":mix<.34?"major":mix<.55?"asteroid":coldSatelliteRegime&&mix<.72?"europa":"irregular");
