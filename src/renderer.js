@@ -249,11 +249,11 @@ class Renderer{
   if(notify)this.onPick(id);
  }
  beginPlanetDevelopment(id,notify=true){
-  const record=this.bodyRecords.get(id);if(!record||record.parent||!record.body.isHabitableCandidate)return false;
+  const record=this.bodyRecords.get(id);if(!record||!record.body.isHabitableCandidate)return false;
   this.planetModeId=id;this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.selected=id;this.focusedId=id;this.camera.distance=record.body.radiusM*3.7;this.setCameraTarget(record.position);this.atmosphere=false;this.reset();this.drawOverlay(this.scene());if(notify)this.onPick(id);return true;
  }
  endPlanetDevelopment(notify=true){this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.atmosphere=false;this.focusSun(notify);}
- setPlanetAtmosphere(settings){const pressure=Number(settings&&settings.pressureBar),temperature=Number(settings&&settings.surfaceTemperatureK),planet=this.system&&this.system.planets.find(body=>body.id===this.planetModeId),gravity=planet&&planet.surfaceGravityMS2>0?planet.surfaceGravityMS2:9.81,temp=Math.max(230,Math.min(330,Number.isFinite(temperature)?temperature:288)),scaleHeightM=287.05*temp/gravity;this.planetAtmosphere={pressureBar:Math.max(.1,Math.min(5,Number.isFinite(pressure)?pressure:1)),surfaceTemperatureK:temp,scaleHeightM,topAltitudeM:12*scaleHeightM};this.reset();}
+ setPlanetAtmosphere(settings){const pressure=Number(settings&&settings.pressureBar),temperature=Number(settings&&settings.surfaceTemperatureK),body=this.bodyRecords.get(this.planetModeId)?.body,gravity=body&&body.surfaceGravityMS2>0?body.surfaceGravityMS2:9.81,temp=Math.max(230,Math.min(330,Number.isFinite(temperature)?temperature:288)),scaleHeightM=287.05*temp/gravity;this.planetAtmosphere={pressureBar:Math.max(.1,Math.min(5,Number.isFinite(pressure)?pressure:1)),surfaceTemperatureK:temp,scaleHeightM,topAltitudeM:12*scaleHeightM};this.reset();}
  focusSun(notify=true){
   if(!this.system)return;
   this.planetModeId=null;this.atmosphere=false;
@@ -374,8 +374,11 @@ class Renderer{
    const tint=temp>7500?[.78,.86,1]:temp>6000?[1,1,.91]:temp>4500?[1,.82,.66]:[1,.62,.40];
    pushSphere(position,star.radiusM,tint,[0,0,0,0],[70*luminosity,60*luminosity,48*luminosity,0],[0,0,0,luminosity]);
   }
+  const developmentRecord=this.planetModeId?this.bodyRecords.get(this.planetModeId):null;
+  const developmentMoon=developmentRecord?.parent?developmentRecord.body:null;
   for(let planetIndex=0;planetIndex<this.system.planets.length;planetIndex++){
    const planet=this.system.planets[planetIndex];
+   if(developmentMoon)continue;
    if(this.planetModeId&&planet.id!==this.planetModeId)continue;
    const appearance=planetAppearance(planet,planetIndex);
    const pos=this.positions.get(planet.id);let albedo=planet.isHabitableCandidate?[.12,.48,.2]:[.28,.27,.24];
@@ -404,6 +407,15 @@ class Renderer{
     const ring=planet.rings,center=mul(sub(pos,t),1/scale),normal=ringNormal(planet,ring),j=count++*20;
     data.set([center[0],center[1],center[2],ring.innerRadiusM/scale],j);data.set([ring.albedo[0],ring.albedo[1],ring.albedo[2],ring.outerRadiusM/scale],j+4);data.set([0,0,0,0],j+8);data.set([normal[0],normal[1],normal[2],1],j+12);data.set([appearance.feature,appearance.seed,ring.opticalDepth,ring.opacity],j+16);
    }
+  }
+  if(developmentMoon){
+   const moon=developmentMoon,pos=this.positions.get(moon.id),surfaceBody=this.surfaceReady;
+   const developedSurface=!surfaceBody?this.developedPlanetSurfaces?.get(moon.id):null;
+   const atmosphere=[this.planetAtmosphere.topAltitudeM/moon.radiusM,this.planetAtmosphere.scaleHeightM/moon.radiusM,this.planetAtmosphere.pressureBar,0];
+   const material=[surfaceBody||developedSurface?0:13,stableBodySeed(moon.id),1,0];
+   const albedo=surfaceBody?[.12,.48,.20,0]:developedSurface?[.12,.48,.20,developedSurface.slot+1]:[.12,.48,.20];
+   if(surfaceBody||developedSurface)pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,1],material);
+   else pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,0],material);
   }
   return{data,count,camera,right,up,forward,scale,starRay:mul(cameraPos,-1/scale),starRadius:Math.max(...this.system.stars.map(star=>star.radiusM))/scale};
  }
