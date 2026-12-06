@@ -30,7 +30,7 @@ export function terrainMesh(numCells) {
  */
 export function terrainMeshAsync(numCells) {
     if (meshes.has(numCells)) return Promise.resolve(meshes.get(numCells));
-    if (typeof Worker === 'undefined' || typeof import.meta.resolve !== 'function') return Promise.resolve(terrainMesh(numCells));
+    if (typeof Worker === 'undefined' || globalThis.__OROGEN_DISABLE_NESTED_WORKERS || typeof import.meta.resolve !== 'function') return Promise.resolve(terrainMesh(numCells));
     const pending = building.get(numCells) ?? new Promise((resolve, reject) => {
         const worker = new Worker(new URL('./mesh-worker.js', import.meta.url), { type: 'module' });
         worker.onmessage = ({ data }) => {
