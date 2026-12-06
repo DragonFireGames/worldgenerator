@@ -34,7 +34,7 @@ function planetAppearance(planet,index){
  }
  const profiles={1:[0.018,0.0014,1.0],2:[0.035,0.0040,0.42],3:[0.024,0.0032,0.085],4:[0.035,0.0060,0.24],5:[0.030,0.0050,0.20],6:[0.030,0.0040,0.32],7:[0.040,0.0060,0.28],8:[0.035,0.0060,0.85],9:[0.052,0.0080,0.78],10:[0.022,0.0018,0.34],11:[0.042,0.0055,0.82],12:[0.018,0.0016,0.45]};
  const atmosphere=profiles[atmosphereType]||[0,0,0];
- const surfaceParameter=feature>=40&&feature<=43?clamp(Number(planet.surfacePalette?.ironOxideFraction)||.35,.06,.92):(feature===16||feature===18?Math.max(0,Math.min(1,Number(planet.iceCoverageFraction)||0)):0);
+ const surfaceParameter=feature>=40&&feature<=43?Math.max(.06,Math.min(.92,Number(planet.surfacePalette?.ironOxideFraction)||.35)):(feature===16||feature===18?Math.max(0,Math.min(1,Number(planet.iceCoverageFraction)||0)):0);
  return{feature,seed:stableBodySeed(planet.id),atmosphere:[atmosphere[0],atmosphere[1],atmosphere[2],0],atmosphereType,surfaceParameter};
 }
 function ringNormal(planet,ring){const tilt=(ring.tiltDeg==null?planet.axialTiltDeg||0:ring.tiltDeg)*Math.PI/180,node=(ring.nodeDeg||0)*Math.PI/180,local=[Math.sin(tilt)*Math.cos(node),Math.sin(tilt)*Math.sin(node),Math.cos(tilt)],inc=(planet.inclinationDeg||0)*Math.PI/180,parentNode=(planet.longitudeAscendingNodeDeg||0)*Math.PI/180,yy=local[1]*Math.cos(inc)-local[2]*Math.sin(inc),zz=local[1]*Math.sin(inc)+local[2]*Math.cos(inc);return norm([local[0]*Math.cos(parentNode)-yy*Math.sin(parentNode),local[0]*Math.sin(parentNode)+yy*Math.cos(parentNode),zz]);}
