@@ -90,14 +90,17 @@ export async function paintOrogenView(result,view,options={}){
  });
  texture.ctx.putImageData(texture.image,0,0);
  const pixels=new Uint8Array(texture.image.data);
+ let cloudOpacity=null;
  if(view==="satellite"&&options.clouds!==false){
   const fields=cloudFields(finished.climate,season),storms=cloudStorms(result.world.seed,finished.climate,season);
   const grid=cloudGrid(fields,storms,MAP_WIDTH);
   cloudOver(grid,pixels,MAP_WIDTH);
+  cloudOpacity=new Uint8Array(grid.w*grid.h);
+  for(let i=0;i<cloudOpacity.length;i++)cloudOpacity[i]=Math.round(255*Math.max(0,Math.min(1,grid.small[3*i])));
  }
  if(!legend&&view==="terrain")legend="Terrain · elevation, rivers, lakes and landform shading";
  if(view==="heightmap")legend="Heightmap · sea level black, land elevation 0–6 km in greyscale";
- return{pixels,width:MAP_WIDTH,height:MAP_HEIGHT,legend,layer,season};
+ return{pixels,width:MAP_WIDTH,height:MAP_HEIGHT,legend,layer,season,cloudOpacity,cloudWidth:cloudOpacity?MAP_WIDTH:0,cloudHeight:cloudOpacity?MAP_HEIGHT:0};
 }
 export function getOrogenStats(result){
  const shared=result?.world?.shared,finished=result?.finished;
