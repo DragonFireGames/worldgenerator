@@ -720,8 +720,8 @@ class Renderer{
    if(!(planet.moons||[]).length)return false;
    const parentPosition=this.positions.get(planet.id)||planet.positionM||[0,0,0];
    const parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
-   // Match the moon-label detail cutoff: hand off at 40 host-planet radii.
-   return parentDistance>planet.radiusM*40;
+   // Keep the host green until moon labels reach their outer visibility limit.
+   return parentDistance>planet.radiusM*140;
   };
   for(const planet of this.system.planets){
    const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25&&!planet.isHabitableMoonHost)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
@@ -739,7 +739,7 @@ class Renderer{
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
    if(parentDistance>planet.radiusM*140)continue;
    const moonZoomedOut=moonLabelsZoomedOut(planet);
-   if(parentDistance<planet.radiusM*40&&!moonZoomedOut)continue;
+   if(parentDistance<planet.radiusM*22&&!moonZoomedOut)continue;
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);
    const satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
    let satelliteWeighted=[0,0,0];
