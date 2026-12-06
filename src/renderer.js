@@ -57,7 +57,7 @@ class Renderer{
    if(p.mode==="click"&&!p.moved)this.pickAt(e.clientX,e.clientY);
   });
   this.canvas.addEventListener("pointercancel",()=>this.pointer=null);this.canvas.addEventListener("pointerleave",()=>{this.hovered=null;this.canvas.style.cursor="crosshair";this.drawOverlay(this.scene());});
-  this.canvas.addEventListener("dblclick",()=>this.focusSun());
+  this.canvas.addEventListener("dblclick",()=>{if(!this.planetModeId)this.focusSun();});
   this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(this.canvas);this.resize();this.status("WebGPU path tracer ready · 0 samples");
  }
  createDefaultSky(){
