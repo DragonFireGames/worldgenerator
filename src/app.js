@@ -220,8 +220,11 @@ function handleOrogenMessage(data){
  const development=state.development;if(!development)return;
  if(data.type==="progress"){
   development.status=data.message||"BUILDING TECTONIC HISTORY…";
-  const match=String(data.message||"").match(/([\d.]+) Myr/);
-  if(match)development.progress=Math.max(development.progress||0,Math.min(.99,Number(match[1])/1200));
+  const message=String(data.message||"");
+  const history=message.match(/history…\s*([\d.]+) of ([\d.]+) Myr/);
+  const elapsed=message.match(/Tectonic history · ([\d.]+) Myr/);
+  if(history)development.progress=Math.max(development.progress||0,Math.min(.99,Number(history[1])/Math.max(1,Number(history[2]))));
+  else if(elapsed)development.progress=Math.max(development.progress||0,Math.min(.99,Number(elapsed[1])/1200));
   updateTectonicUi(development);
  }else if(data.type==="preview"||data.type==="surface"){
   state.renderer?.uploadPlanetColors(data.width,data.height,new Uint8Array(data.pixels));
