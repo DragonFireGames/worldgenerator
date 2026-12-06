@@ -153,6 +153,9 @@ class Renderer{
     if(record.parent.id!==this.focusedId)continue;
     const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
     if(parentDistance<record.parent.radiusM*25)continue;
+    const parentRel=sub(parentPosition,cameraPosition),parentDepth=dot(parentRel,forward);if(parentDepth<=0)continue;
+    const parentX=(dot(parentRel,right)/(parentDepth*aspect*tan)*.5+.5)*w,parentY=(.5-dot(parentRel,up)/(parentDepth*tan)*.5)*h;
+    if(Math.hypot(parentX-x,parentY-y)<=23)continue;
    }
    const rel=sub(record.position,cameraPosition),depth=dot(rel,forward);if(depth<=0)continue;
    const nx=dot(rel,right)/(depth*aspect*tan),ny=dot(rel,up)/(depth*tan),px=(nx*.5+.5)*w,py=(.5-ny*.5)*h,d=Math.hypot(px-x,py-y),target=record.parent?10:22;
@@ -173,13 +176,18 @@ class Renderer{
    if(focused){
     const parentPosition=this.positions.get(focused.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
     if(parentDistance>=focused.radiusM*25){
-     let closest=10,moonCandidate=null;
-     for(const moon of focused.moons||[]){
-      const relative=sub(this.positions.get(moon.id),cameraPosition),depth=dot(relative,forward);if(depth<=0)continue;
-      const nx=dot(relative,right)/(depth*aspect*tan),ny=dot(relative,up)/(depth*tan),px=(nx*.5+.5)*width,py=(.5-ny*.5)*height,distance=Math.hypot(px-x,py-y);
-      if(distance<closest){closest=distance;moonCandidate=moon.id;}
+     const parentRelative=sub(parentPosition,cameraPosition),parentDepth=dot(parentRelative,forward);
+     const parentX=(dot(parentRelative,right)/(parentDepth*aspect*tan)*.5+.5)*width,parentY=(.5-dot(parentRelative,up)/(parentDepth*tan)*.5)*height;
+     // The visible planet indicator has priority over nearby moon indicators.
+     if(Math.hypot(parentX-x,parentY-y)>23){
+      let closest=10,moonCandidate=null;
+      for(const moon of focused.moons||[]){
+       const relative=sub(this.positions.get(moon.id),cameraPosition),depth=dot(relative,forward);if(depth<=0)continue;
+       const nx=dot(relative,right)/(depth*aspect*tan),ny=dot(relative,up)/(depth*tan),px=(nx*.5+.5)*width,py=(.5-ny*.5)*height,distance=Math.hypot(px-x,py-y);
+       if(distance<closest){closest=distance;moonCandidate=moon.id;}
+      }
+      if(moonCandidate){this.focusPlanet(moonCandidate);return;}
      }
-     if(moonCandidate){this.focusPlanet(moonCandidate);return;}
     }
    }
   }
@@ -190,7 +198,10 @@ class Renderer{
   };
   const star=this.system.stars[0],starDistance=intersects([0,0,0],star.radiusM);
   if(starDistance<nearest){nearest=starDistance;selected="sun";}
+  // Moons are selected through their explicit focused-planet screen markers only.
+  // Their tiny physical spheres must not steal clicks intended for distant planets.
   for(const [id,record] of this.bodyRecords){
+   if(record.parent)continue;
    const distance=intersects(record.position,record.body.radiusM);
    if(distance<nearest){nearest=distance;selected=id;}
   }
@@ -203,7 +214,13 @@ class Renderer{
     return[(nx*.5+.5)*width,(.5-ny*.5)*height];
    };
    let closest=Infinity,candidate=null;
-   const bodies=[{id:"sun",position:[0,0,0],radius:22},...Array.from(this.bodyRecords,([id,record])=>({id,position:record.position,radius:record.parent?7:23}))];
+   const visibleBodies=[...Array.from(this.bodyRecords,([id,record])=>{
+    if(!record.parent)return{id,position:record.position,radius:23};
+    if(record.parent.id!==this.focusedId)return null;
+    const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
+    return parentDistance>=record.parent.radiusM*25?{id,position:record.position,radius:10}:null;
+   }).filter(Boolean)];
+   const bodies=[{id:"sun",position:[0,0,0],radius:22},...visibleBodies];
    for(const body of bodies){const point=project(body.position);if(!point)continue;const distance=Math.hypot(point[0]-x,point[1]-y);if(distance<body.radius&&distance<closest){closest=distance;candidate=body.id;}}
    selected=candidate;
   }
