@@ -447,6 +447,9 @@ async function showOrogenView(view=state.development?.view||"terrain"){
  }
  // Advanced history owns the Plate view's frame/layer rendering; all other views
  // use the regular finish pipeline after its terrain height field has been applied.
+ if(view==="plates"&&d.tectonicHistory?.enabled&&!d.tectonicHistory.ready){
+  view="terrain";d.view=view;setViewTab(view);
+ }
  if(view==="plates"&&d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
   state.renderer?.setAtmospherePreview(false);
   const layer=$("tectonic-layer").value||d.tectonicHistory.layer||"Plates";
