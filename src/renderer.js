@@ -284,7 +284,7 @@ class Renderer{
   const targetId=this.followTargetId||this.focusedId;
   if(targetId){
    const record=this.bodyRecords.get(targetId);if(record)return record.body.radiusM*1.015;
-   const star=(this.system.stars||[]).find(item=>item.id===targetId);if(star)return Math.max(1,star.radiusM||0)*1.015;
+   const star=(this.system.stars||[]).find(item=>item.id===targetId);if(star)return Math.max(1,star.radiusM||0)*0.08;
   }
   return Math.max(1,...(this.system.stars||[]).map(star=>star.radiusM||0))*1.015;
  }
@@ -680,15 +680,21 @@ class Renderer{
   for(let starIndex=0;starIndex<this.system.stars.length;starIndex++){
    const star=this.system.stars[starIndex],starPoint=project(this.positions.get(star.id)||systemStarPosition(this.system,star));
    if(!starPoint||starPoint[0]<0||starPoint[0]>w||starPoint[1]<0||starPoint[1]>h)continue;
-   const warmStar=starIndex===0,glowColor=warmStar?"255,205,125":"155,205,255";
-   // Screen-space stellar bloom: the world-space star can become sub-pixel at
-   // system scale, so give it a soft halo and a sharp luminous point in the overlay.
-   const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],30);
-   glow.addColorStop(0,`rgba(${glowColor},.82)`);glow.addColorStop(.12,`rgba(${glowColor},.48)`);glow.addColorStop(.38,`rgba(${glowColor},.16)`);glow.addColorStop(1,`rgba(${glowColor},0)`);
-   ctx.save();ctx.globalCompositeOperation="lighter";ctx.fillStyle=glow;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],30,0,Math.PI*2);ctx.fill();
-   ctx.strokeStyle=warmStar?"rgba(255,224,174,.72)":"rgba(205,232,255,.72)";ctx.lineWidth=1.15;
-   ctx.beginPath();ctx.moveTo(starPoint[0]-17,starPoint[1]);ctx.lineTo(starPoint[0]+17,starPoint[1]);ctx.moveTo(starPoint[0],starPoint[1]-17);ctx.lineTo(starPoint[0],starPoint[1]+17);ctx.stroke();
-   ctx.fillStyle=warmStar?"#fff0cf":"#e4f4ff";ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],2.7,0,Math.PI*2);ctx.fill();ctx.restore();
+   const spectral=String(star.spectralType||star.stellarClass||star.stellarType||"").toUpperCase();
+   const spectralClass=spectral.match(/[OBAFGKM]/)?.[0]||"G";
+   const starRadiusSolar=Math.max(.01,(star.radiusM||6.957e8)/6.957e8);
+   const luminosity=Math.max(.001,Number(star.luminositySolar)||1);
+   const classScale={O:1.8,B:1.55,A:1.3,F:1.12,G:1,M:.78,K:.88}[spectralClass]||1;
+   const bloomRadius=Math.max(15,Math.min(76,(18+12*Math.sqrt(starRadiusSolar)+5*Math.log10(1+luminosity))*classScale));
+   const bloomStrength=Math.max(.45,Math.min(1.5,.62+.22*Math.log10(1+luminosity)+.08*Math.sqrt(starRadiusSolar)));
+   const starColor={O:"170,205,255",B:"190,218,255",A:"220,232,255",F:"255,244,220",G:"255,211,145",K:"255,165,105",M:"255,105,85"}[spectralClass]||"255,211,145";
+   // Larger and hotter/more luminous stellar types receive broader, stronger halos.
+   const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],bloomRadius);
+   glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength})`);glow.addColorStop(1,`rgba(${starColor},0)`);
+   ctx.save();ctx.globalCompositeOperation="lighter";ctx.fillStyle=glow;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],bloomRadius,0,Math.PI*2);ctx.fill();
+   ctx.strokeStyle=`rgba(${starColor},${Math.min(.95,.45*bloomStrength)})`;ctx.lineWidth=Math.max(1,Math.min(2.4,starRadiusSolar*.45));
+   const spike=bloomRadius*.62;ctx.beginPath();ctx.moveTo(starPoint[0]-spike,starPoint[1]);ctx.lineTo(starPoint[0]+spike,starPoint[1]);ctx.moveTo(starPoint[0],starPoint[1]-spike);ctx.lineTo(starPoint[0],starPoint[1]+spike);ctx.stroke();
+   ctx.fillStyle="#fff8e8";ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],Math.max(2.2,Math.min(5,1.8+Math.sqrt(starRadiusSolar))),0,Math.PI*2);ctx.fill();ctx.restore();
    ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
   }
   const hierarchy=this.system.stellarHierarchy;
