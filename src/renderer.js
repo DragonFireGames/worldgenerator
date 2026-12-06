@@ -433,7 +433,9 @@ class Renderer{
     if(!record.parent)return{id,position:record.position,radius:23};
     if(record.parent.id!==this.focusedId)return null;
     const parentPosition=this.positions.get(record.parent.id),parentDistance=Math.hypot(cameraPosition[0]-parentPosition[0],cameraPosition[1]-parentPosition[1],cameraPosition[2]-parentPosition[2]);
-    return parentDistance>=record.parent.radiusM*40?{id,position:record.position,radius:10}:null;
+    const moonDistance=Math.hypot(cameraPosition[0]-record.position[0],cameraPosition[1]-record.position[1],cameraPosition[2]-record.position[2]);
+    const moonZoomedOut=moonDistance>Math.max(record.parent.radiusM*8,record.body.radiusM*18);
+    return parentDistance>=record.parent.radiusM*40||moonZoomedOut?{id,position:record.position,radius:10}:null;
    }).filter(Boolean)];
    const bodies=[...(this.system.stars||[]).map(star=>({id:star.id,position:this.positions.get(star.id)||star.positionM||[0,0,0],radius:22})),...visibleBodies];
    for(const body of bodies){const point=project(body.position);if(!point)continue;const distance=Math.hypot(point[0]-x,point[1]-y);if(distance<body.radius&&distance<closest){closest=distance;candidate=body.id;}}
@@ -715,6 +717,8 @@ class Renderer{
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
    if(parentDistance>planet.radiusM*140)continue;
+   const moonZoomedOut=moonLabelsZoomedOut(planet);
+   if(parentDistance<planet.radiusM*40&&!moonZoomedOut)continue;
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);
    const satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
    let satelliteWeighted=[0,0,0];
@@ -732,7 +736,6 @@ class Renderer{
     ctx.strokeStyle="rgba(177,198,211,.22)";ctx.lineWidth=Math.max(.55,w/2200);ctx.beginPath();let drawing=false;
     for(let k=0;k<=120;k++){const phase=k*3,orbitPoint=project(add(orbitCenter,moonOffset(planet,moon,phase)));if(!orbitPoint){drawing=false;continue;}if(!drawing){ctx.moveTo(orbitPoint[0],orbitPoint[1]);drawing=true;}else ctx.lineTo(orbitPoint[0],orbitPoint[1]);}
     ctx.stroke();
-    const moonZoomedOut=moonLabelsZoomedOut(planet);
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
     const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
     const habitableMoonVisible=moon.isHabitableCandidate&&!moonZoomedOut;
