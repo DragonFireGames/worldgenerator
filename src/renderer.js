@@ -627,34 +627,67 @@ class Renderer{
     const diskEnd=Math.max((this.system.blackHole?.accretionDisk?.outerRadiusM||hole.radiusM*28)*.82,hole.radiusM*4);
     const start=donor.radiusM*.97,available=Math.max(0,distance-start-diskEnd);
     const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
-    const trail=(points,outer,inner,width)=>{
+    const trail=(points,outer,inner,width,alpha=1)=>{
      const visible=points.filter(Boolean);if(visible.length<2)return;
      const xs=visible.map(point=>point[0]),ys=visible.map(point=>point[1]);
      if(Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))<1)return;
-     ctx.save();ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(visible[0][0],visible[0][1]);
+     ctx.save();ctx.lineCap="round";ctx.lineJoin="round";ctx.globalAlpha=alpha;
+     ctx.beginPath();ctx.moveTo(visible[0][0],visible[0][1]);
      for(let k=1;k<visible.length;k++)ctx.lineTo(visible[k][0],visible[k][1]);
-     ctx.shadowColor=outer;ctx.shadowBlur=width*2.8;ctx.strokeStyle=outer;ctx.lineWidth=width;ctx.stroke();
-     ctx.shadowBlur=width*.8;ctx.strokeStyle=inner;ctx.lineWidth=Math.max(1,width*.27);ctx.stroke();ctx.restore();
+     ctx.shadowColor=outer;ctx.shadowBlur=width*4.2;ctx.strokeStyle=outer;ctx.lineWidth=width*2.2;ctx.stroke();
+     ctx.shadowBlur=width*1.5;ctx.strokeStyle=outer;ctx.lineWidth=width;ctx.stroke();
+     ctx.shadowBlur=width*.65;ctx.strokeStyle=inner;ctx.lineWidth=Math.max(.8,width*.22);ctx.stroke();ctx.restore();
     };
-    const stream=[];
-    for(let k=0;k<=100;k++){
-     const u=k/100,curve=Math.sin(Math.PI*u),along=start+available*u;
-     const bend=donor.radiusM*(.16*curve+.045*Math.sin(phase+u*5)*curve);
-     const p3=add(add(dp,mul(direction,along)),mul(perpendicular,bend));
-     stream.push(project(p3));
+    // A broad, curved Roche-lobe stream with several turbulent filaments.
+    const streamPoint=(u,offset=0)=>{
+     const curve=Math.sin(Math.PI*u),along=start+available*u;
+     const bend=donor.radiusM*(.2*curve+.065*Math.sin(phase+u*7)*curve);
+     const spread=donor.radiusM*(.018+.085*u)*offset;
+     return project(add(add(add(dp,mul(direction,along)),mul(perpendicular,bend+spread)),[0,0,donor.radiusM*.035*Math.sin(phase*.7+u*11)*curve*offset]));
+    };
+    const stream=[],streamA=[],streamB=[];
+    for(let k=0;k<=144;k++){const u=k/144;stream.push(streamPoint(u));streamA.push(streamPoint(u,1));streamB.push(streamPoint(u,-1));}
+    const streamWidth=Math.max(2.8,Math.min(11,w*.0045));
+    trail(stream,"rgba(255,91,18,.88)","rgba(255,239,190,.98)",streamWidth);
+    trail(streamA,"rgba(255,116,35,.72)","rgba(255,205,128,.94)",streamWidth*.48,.9);
+    trail(streamB,"rgba(255,116,35,.72)","rgba(255,205,128,.94)",streamWidth*.48,.9);
+    // The stream impacts the outer disk in a hot, asymmetric splash.
+    const impactWorld=add(hp,mul(direction,-diskEnd));
+    const impact=project(impactWorld);
+    if(impact){
+     const radius=Math.max(13,Math.min(48,w*.022));
+     const glow=ctx.createRadialGradient(impact[0],impact[1],1,impact[0],impact[1],radius);
+     glow.addColorStop(0,"rgba(255,255,245,.98)");glow.addColorStop(.16,"rgba(255,221,160,.92)");
+     glow.addColorStop(.42,"rgba(255,119,43,.48)");glow.addColorStop(1,"rgba(255,80,20,0)");
+     ctx.fillStyle=glow;ctx.beginPath();ctx.arc(impact[0],impact[1],radius,0,Math.PI*2);ctx.fill();
     }
-    const streamWidth=Math.max(2.2,Math.min(8,w*.0032));
-    trail(stream,"rgba(255,91,24,.92)","rgba(255,224,157,.98)",streamWidth);
-    // Two continuous, tapered polar jets, with a bright spine and broad blue plasma halo.
-    const jetLength=Math.max(distance*1.8,donor.radiusM*14);
+    // Opposing relativistic jets: broad blue plasma sheaths with several bright,
+    // gently precessing filaments. They remain continuous rather than particle dots.
+    const jetLength=Math.max(distance*2.25,donor.radiusM*22);
+    const jetWidth=Math.max(3,Math.min(13,w*.004));
     for(const sign of [-1,1]){
-     const points=[];
-     for(let k=0;k<=120;k++){
-      const u=k/120,z=sign*(diskEnd+jetLength*u);
-      const wobble=Math.sin(phase*1.7+u*13)*donor.radiusM*.018*u;
-      points.push(project(add(hp,[wobble,Math.cos(phase+u*9)*donor.radiusM*.012*u,z])));
+     for(let strand=-2;strand<=2;strand++){
+      const points=[];
+      for(let k=0;k<=160;k++){
+       const u=k/160,z=sign*(diskEnd+jetLength*u);
+       const envelope=donor.radiusM*(.012+u*.16);
+       const precession=phase*.42+u*5.2+strand*.72;
+       const x=Math.sin(precession)*envelope+strand*envelope*.24;
+       const y=Math.cos(precession*1.13)*envelope*.72+strand*envelope*.18;
+       points.push(project(add(hp,[x,y,z])));
+      }
+      const outer=strand===0?"rgba(42,139,255,.82)":"rgba(24,91,205,.46)";
+      const core=strand===0?"rgba(205,237,255,.98)":"rgba(102,184,255,.78)";
+      trail(points,outer,core,jetWidth*(strand===0?1:.42),strand===0?1:.82);
      }
-     trail(points,"rgba(38,111,255,.78)","rgba(190,226,255,.98)",Math.max(2,Math.min(7,w*.0025)));
+     // Diffuse sheath gives each jet a substantial visible body, not just a hairline.
+     const sheath=[];
+     for(let k=0;k<=80;k++){
+      const u=k/80,z=sign*(diskEnd+jetLength*u);
+      const wobble=Math.sin(phase*.42+u*5.2)*donor.radiusM*.025*u;
+      sheath.push(project(add(hp,[wobble,Math.cos(phase*.5+u*4)*donor.radiusM*.018*u,z])));
+     }
+     trail(sheath,"rgba(27,111,255,.34)","rgba(104,184,255,.36)",jetWidth*2.8,.72);
     }
    }
   }
