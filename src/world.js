@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const C=Object.freeze({G:6.67430e-11,AU:149597870700,YEAR:31557600,MSUN:1.98847e30,RSUN:6.957e8,LSUN:3.828e26,MEARTH:5.9722e24,REARTH:6371000});
-const STARS={O:{name:"O-type massive main sequence",spectral:"O5 V",mass:25,radius:9,luminosity:80000,temp:41000},A:{name:"A-type main sequence",spectral:"A0 V",mass:2.5,radius:1.8,luminosity:25.0,temp:9700},G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
+const STARS={hypergiant:{name:"Very massive O-type supergiant",spectral:"O2 Ia",mass:80,radius:24,luminosity:1200000,temp:50000},O:{name:"O-type massive main sequence",spectral:"O5 V",mass:25,radius:9,luminosity:80000,temp:41000},A:{name:"A-type main sequence",spectral:"A0 V",mass:2.5,radius:1.8,luminosity:25.0,temp:9700},G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
 function hashSeed(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
 function between(r,a,b){return a+(b-a)*r();}
@@ -686,39 +686,76 @@ function legacyAccessoryRecipe(mode){
  return map[mode]||[];
 }
 function applyAccessoryStars(system,requestedMode,seed){
- const rng=randomFrom(seed+"|accessory-star-hierarchy");let mode=requestedMode||"none";
- if(mode==="random"){const q=rng();mode=q<.42?"none":q<.61?"red-dwarf":q<.74?"orange-dwarf":q<.84?"two-red-dwarfs":q<.93?"brown-dwarf":"red-dwarf-brown-dwarf";}
+ const rng=randomFrom(seed+"|accessory-star-hierarchy");
  const typeFor=value=>value==="brown-dwarf"?"brown-dwarf":value==="red-dwarf"?"M":value==="orange-dwarf"?"K":value==="sun-like"?"G":null;
  const selected=Array.isArray(system._requestedAccessoryStars)?system._requestedAccessoryStars:[];
- const accessories=selected.map((value,index)=>({type:typeFor(value),name:["Accessory star one","Accessory star two"][index]})).filter(item=>item.type),stars=system.stars.slice(),centralCount=system.binary?2:1,centralStars=stars.slice(0,centralCount),centralStarIds=centralStars.map(star=>star.id),levels=[],baseOuterAU=Math.max(...system.planets.map(planet=>planet.semiMajorAxisAU||0));
+ const accessories=selected.map((value,index)=>({type:typeFor(value),name:["Accessory star one","Accessory star two"][index]})).filter(item=>item.type);
+ const stars=system.stars.slice(),centralCount=system.binary?2:1,centralStars=stars.slice(0,centralCount),centralStarIds=centralStars.map(star=>star.id),levels=[];
+ const baseOuterAU=Math.max(...system.planets.map(planet=>planet.semiMajorAxisAU||0));
  if(system.binary)levels.push({id:"stellar-orbit-central-binary",role:"central-binary",innerStarIds:[centralStars[0].id],companionStarId:centralStars[1].id,semiMajorAxisAU:system.binary.semiMajorAxisAU,eccentricity:system.binary.eccentricity,meanAnomalyAtEpochDeg:system.binary.meanAnomalyAtEpochDeg||0,orbitalPeriodSeconds:system.binary.orbitalPeriodSeconds});
  let previousAxis=0;
  for(let i=0;i<accessories.length;i++){
-  const recipe=accessories[i],star=recipe.type==="brown-dwarf"?makeBrownDwarf(rng):makeStar(recipe.type,rng);star.id="star-"+String(stars.length+1).padStart(2,"0");star.name=recipe.name;star.role="accessory";
+  const recipe=accessories[i],star=recipe.type==="brown-dwarf"?makeBrownDwarf(rng):makeStar(recipe.type,rng);
+  star.id="star-"+String(stars.length+1).padStart(2,"0");star.name=recipe.name;star.role="accessory";
   const innerMass=stars.reduce((sum,item)=>sum+item.massKg,0),eccentricity=between(rng,.025,.085),mu=star.massKg/(innerMass+star.massKg),factor=.464-.38*mu-.631*eccentricity+.586*mu*eccentricity+.15*eccentricity**2-.198*mu*eccentricity**2;
   const minimumAxis=baseOuterAU/Math.max(.04,factor*.78*.82)*1.10,axis=i===0?Math.max(between(rng,125,165),minimumAxis):previousAxis*between(rng,2.8,3.35),meanAnomalyAtEpochDeg=between(rng,0,360),period=2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(innerMass+star.massKg)));
-  levels.push({id:"stellar-orbit-accessory-"+(i+1),role:"accessory",innerStarIds:stars.map(item=>item.id),companionStarId:star.id,semiMajorAxisAU:round(axis,7),eccentricity,meanAnomalyAtEpochDeg,orbitalPeriodSeconds:period});stars.push(star);previousAxis=axis;
+  levels.push({id:"stellar-orbit-accessory-"+(i+1),role:"accessory",innerStarIds:stars.map(item=>item.id),companionStarId:star.id,semiMajorAxisAU:round(axis,7),eccentricity,meanAnomalyAtEpochDeg,orbitalPeriodSeconds:period});
+  stars.push(star);previousAxis=axis;
  }
  if(!levels.length&&!accessories.length)return system;
- const positions=hierarchyStarPositions(stars,levels);for(const star of stars)star.positionM=positions[star.id]||[0,0,0];
+ const positions=hierarchyStarPositions(stars,levels);
+ for(const star of stars)star.positionM=positions[star.id]||[0,0,0];
  const centralMassKg=centralStars.reduce((sum,star)=>sum+star.massKg,0),centralLuminositySolar=centralStars.reduce((sum,star)=>sum+star.luminositySolar,0),totalMassKg=stars.reduce((sum,star)=>sum+star.massKg,0),totalLuminositySolar=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
- const centralBarycenterPositionM=[0,0,0];for(const star of centralStars)for(let axis=0;axis<3;axis++)centralBarycenterPositionM[axis]+=star.positionM[axis]*star.massKg/centralMassKg;
- let criticalOuterAU=Infinity,planetOuterAU=Infinity;const accessoryLevels=levels.filter(level=>level.role==="accessory");
+ const centralBarycenterPositionM=[0,0,0];
+ for(const star of centralStars)for(let axis=0;axis<3;axis++)centralBarycenterPositionM[axis]+=star.positionM[axis]*star.massKg/centralMassKg;
+ let criticalOuterAU=Infinity,planetOuterAU=Infinity;
+ const accessoryLevels=levels.filter(level=>level.role==="accessory"),accessoryAssignments=new Map(),eligible=system.planets.filter(planet=>!planet.isHabitableCandidate&&!planet.isHabitableMoonHost&&!planet.mutualBinary);
+ eligible.sort((a,b)=>(b.semiMajorAxisAU||0)-(a.semiMajorAxisAU||0));
+ let nextEligible=0;
+ for(const level of accessoryLevels){
+  const star=stars.find(item=>item.id===level.companionStarId);
+  const innerMass=level.innerStarIds.reduce((sum,id)=>sum+(stars.find(item=>item.id===id)?.massKg||0),0);
+  const stableAU=criticalSTypeAU({stars:[star,{massKg:innerMass}],semiMajorAxisAU:level.semiMajorAxisAU,eccentricity:level.eccentricity},0);
+  const count=Math.min(Math.max(0,eligible.length-nextEligible),Math.max(1,Math.floor(system.planets.length*.15)));
+  const assigned=eligible.slice(nextEligible,nextEligible+count);nextEligible+=count;
+  if(assigned.length)accessoryAssignments.set(star.id,{star,level,innerMass,stableAU,planets:assigned});
+ }
  if(accessoryLevels.length){
   const firstLevel=accessoryLevels[0],firstCompanion=stars.find(star=>star.id===firstLevel.companionStarId),mu=firstCompanion.massKg/(centralMassKg+firstCompanion.massKg),e=firstLevel.eccentricity;
-  const factor=.464-.38*mu-.631*e+.586*mu*e+.15*e*e-.198*mu*e*e;criticalOuterAU=Math.max(.01,factor*firstLevel.semiMajorAxisAU);planetOuterAU=criticalOuterAU*.78*.82;
+  const factor=.464-.38*mu-.631*e+.586*mu*e+.15*e*e-.198*mu*e*e;
+  criticalOuterAU=Math.max(.01,factor*firstLevel.semiMajorAxisAU);planetOuterAU=criticalOuterAU*.78*.82;
   const hzInner=Math.sqrt(centralLuminositySolar/1.1),hzOuter=Math.sqrt(centralLuminositySolar/.53);
+  const assignedIds=new Set([...accessoryAssignments.values()].flatMap(group=>group.planets.map(planet=>planet.id)));
   for(const planet of system.planets){
+   if(assignedIds.has(planet.id))continue;
    if(planet.semiMajorAxisAU>planetOuterAU)planet.semiMajorAxisAU=planetOuterAU;
    const axis=planet.semiMajorAxisAU,flux=centralLuminositySolar/(axis*axis)+accessoryLevels.reduce((sum,level)=>{const companion=stars.find(star=>star.id===level.companionStarId),distance=Math.max(1,Math.abs(level.semiMajorAxisAU-axis));return sum+(companion?.luminositySolar||0)/(distance*distance);},0);
    planet.semiMajorAxisM=axis*C.AU;planet.hostStarId=centralCount===1?centralStars[0].id:null;planet.orbitType=centralCount===1?"S-type":"P-type";planet.orbitingGroup="central";planet.stabilityLimitAU=criticalOuterAU;
-   planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*centralMassKg));planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);planet.equilibriumTemperatureK=Math.round(278.5*flux**.25);planet.incidentFluxEarth=round(flux,6);planet.conservativeHabitableZone=axis>=hzInner&&axis<=hzOuter;
+   planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*centralMassKg));planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
+   planet.equilibriumTemperatureK=Math.round(278.5*flux**.25);planet.incidentFluxEarth=round(flux,6);planet.conservativeHabitableZone=axis>=hzInner&&axis<=hzOuter;
+  }
+  for(const {star,level,innerMass,stableAU,planets} of accessoryAssignments.values()){
+   const lowerAU=Math.max(.006,star.radiusM/C.AU*8,.025*Math.sqrt(Math.max(star.luminositySolar,1e-8)));
+   const upperAU=Math.max(lowerAU*1.8,Math.min(stableAU*.72,18*Math.sqrt(Math.max(star.luminositySolar,1e-8))));
+   const usableOuter=Math.max(lowerAU*1.8,upperAU);
+   planets.sort((a,b)=>(a.semiMajorAxisAU||0)-(b.semiMajorAxisAU||0));
+   for(let i=0;i<planets.length;i++){
+    const planet=planets[i],fraction=(i+1)/(planets.length+1),axis=lowerAU*(usableOuter/lowerAU)**fraction*between(rng,.96,1.04);
+    updatePlanetOrbit(planet,star,star.massKg,star.luminositySolar,axis,{innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)});
+    planet.orbitingGroup="accessory";planet.stabilityLimitAU=stableAU;planet.hostStarId=star.id;planet.orbitType="S-type";
+    const hostPosition=star.positionM||[0,0,0],backgroundFlux=stars.filter(other=>other.id!==star.id).reduce((sum,other)=>{const otherPosition=other.positionM||[0,0,0],distance=Math.max(1,Math.hypot(hostPosition[0]-otherPosition[0],hostPosition[1]-otherPosition[1],hostPosition[2]-otherPosition[2])/C.AU);return sum+other.luminositySolar/(distance*distance);},0);
+    const flux=star.luminositySolar/(axis*axis)+backgroundFlux;
+    planet.equilibriumTemperatureK=Math.round(278.5*flux**.25);planet.incidentFluxEarth=round(flux,6);
+    planet.conservativeHabitableZone=axis>=Math.sqrt(star.luminositySolar/1.1)&&axis<=Math.sqrt(star.luminositySolar/.53);
+   }
   }
  }
  system.stars=stars;system.totalLuminositySolar=totalLuminositySolar;
- system.stellarHierarchy={model:"Nested Jacobi hierarchy: central stellar group with progressively wider accessory-star orbits",centralStarIds,accessoryStarIds:stars.slice(centralCount).map(star=>star.id),levels,centralMassKg,centralLuminositySolar,totalMassKg,totalLuminositySolar,centralBarycenterPositionM,criticalOuterAU:Number.isFinite(criticalOuterAU)?criticalOuterAU:null,centralStableOuterAU:Number.isFinite(criticalOuterAU)?criticalOuterAU*.78:null,planetOuterAU:Number.isFinite(planetOuterAU)?planetOuterAU:null,stabilityModel:"Buffered hierarchical two-body/Jacobi placement with a Holman–Wiegert circumprimary screen; not an N-body stability proof"};
- system.architecture={...(system.architecture||{}),type:accessories.length?"hierarchical-stellar-multiple":system.binary?"central-binary":"single-star",centralSystemType:system.binary?"close-binary":"single",starCount:stars.length,accessoryStarCount:accessories.length,planetaryOrbit:centralCount===1?"circumstellar around central star":"circumbinary around central pair"};
- if(accessories.length){system.habitableZones=(system.habitableZones||[{starId:centralStars[0].id,innerAU:round(Math.sqrt(centralLuminositySolar/1.1),6),outerAU:round(Math.sqrt(centralLuminositySolar/.53),6)}]).concat(stars.slice(centralCount).map(star=>({starId:star.id,innerAU:round(Math.sqrt(star.luminositySolar/1.1),6),outerAU:round(Math.sqrt(star.luminositySolar/.53),6)})));system.habitableZone.model=(system.habitableZone.model||"Central stellar flux estimate")+" Accessory stars are distant illumination sources; planets remain inside the buffered stable zone of the central group.";system.orbitalArchitecture.model=(system.orbitalArchitecture.model||"")+" Accessory stars occupy progressively wider hierarchical orbits; planets are restricted to the central group's circumstellar/circumbinary stable region.";}
+ const planetaryGroups={central:system.planets.filter(planet=>planet.orbitingGroup==="central").map(planet=>planet.id)};
+ for(const [starId,group] of accessoryAssignments)planetaryGroups[starId]=group.planets.map(planet=>planet.id);
+ system.stellarHierarchy={model:"Nested Jacobi hierarchy: central stellar group and accessory-star planetary subsystems",centralStarIds,accessoryStarIds:stars.slice(centralCount).map(star=>star.id),levels,centralMassKg,centralLuminositySolar,totalMassKg,totalLuminositySolar,centralBarycenterPositionM,criticalOuterAU:Number.isFinite(criticalOuterAU)?criticalOuterAU:null,centralStableOuterAU:Number.isFinite(criticalOuterAU)?criticalOuterAU*.78:null,planetOuterAU:Number.isFinite(planetOuterAU)?planetOuterAU:null,planetaryGroups,stabilityModel:"Nested Jacobi stellar orbits with circumstellar planetary stability screened by the Holman–Wiegert S-type critical-orbit fit"};
+ system.architecture={...(system.architecture||{}),type:accessories.length?"hierarchical-stellar-multiple":system.binary?"central-binary":"single-star",centralSystemType:system.binary?"close-binary":"single",starCount:stars.length,accessoryStarCount:accessories.length,planetaryOrbit:centralCount===1?"circumstellar planets around the central and accessory stars":"circumbinary central planets plus accessory-star circumstellar systems"};
+ if(accessories.length){system.habitableZones=(system.habitableZones||[{starId:centralStars[0].id,innerAU:round(Math.sqrt(centralLuminositySolar/1.1),6),outerAU:round(Math.sqrt(centralLuminositySolar/.53),6)}]).concat(stars.slice(centralCount).map(star=>({starId:star.id,innerAU:round(Math.sqrt(star.luminositySolar/1.1),6),outerAU:round(Math.sqrt(star.luminositySolar/.53),6)})));system.habitableZone.model=(system.habitableZone.model||"Central stellar flux estimate")+" Accessory stars host their own circumstellar planets where stable orbits are available.";system.orbitalArchitecture.model=(system.orbitalArchitecture.model||"")+" Accessory stars occupy progressively wider hierarchical orbits and host separate, dynamically buffered planetary systems.";}
  return system;
 }
 function generateSystem(options){
