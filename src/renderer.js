@@ -724,7 +724,6 @@ class Renderer{
     ctx.stroke();
     const closestMoonDistance=Math.min(...(planet.moons||[]).map(item=>{const p=this.positions.get(item.id)||parentPosition;return Math.hypot(cameraPos[0]-p[0],cameraPos[1]-p[1],cameraPos[2]-p[2]);}));
     const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...(planet.moons||[]).map(item=>item.radiusM||1))*18);
-    if(parentDistance<planet.radiusM*22&&!moonZoomedOut)continue;
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
     const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
     const habitableMoonVisible=moon.isHabitableCandidate&&!moonZoomedOut;
