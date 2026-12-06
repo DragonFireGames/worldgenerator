@@ -779,6 +779,7 @@ function applyAccessoryStars(system,requestedMode,seed){
     const regenerated=isHabitable?planet:makePlanet(i,planets.length,axis,star,rng,hz);
     const id=planet.id,name=planet.name,moons=planet.moons||[],mutualBinary=planet.mutualBinary;
     Object.assign(planet,regenerated,{id,name,moons,mutualBinary,orbitingGroup:"accessory",stabilityLimitAU:stableAU,hostStarId:star.id,orbitType:"S-type"});
+    planet.rings=makeRings(planet,rng);
     planet.semiMajorAxisAU=round(axis,9);planet.semiMajorAxisM=axis*C.AU;
     planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*(star.massKg+planet.massKg)));planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
     const flux=star.luminositySolar/(axis*axis)+backgroundFlux;
@@ -795,6 +796,7 @@ function applyAccessoryStars(system,requestedMode,seed){
     const planet=systemPlanets[i],fraction=(i+1)/(systemPlanets.length+1),axis=systemInnerStableAU*(outerLimitAU/systemInnerStableAU)**fraction,regenerated=makePlanet(i,systemPlanets.length,axis,synthetic,rng,{innerAU:Math.sqrt(totalLuminositySolar/1.1),outerAU:Math.sqrt(totalLuminositySolar/.53)});
     const id=planet.id,name=planet.name,moons=planet.moons||[];
     Object.assign(planet,regenerated,{id,name,moons,hostStarId:null,orbitType:"P-type",orbitingGroup:"system",stabilityLimitAU:systemInnerStableAU,isHabitableCandidate:false,habitabilityClass:null,conservativeHabitableZone:false});
+    planet.rings=makeRings(planet,rng);
     // These outer circumsystem worlds orbit the full stellar hierarchy, not an individual habitable-zone host.
     // Clear any habitability metadata retained from the original planet before it was reassigned here.
     delete planet.surfacePalette;delete planet.habitability;delete planet.habitabilityScore;
