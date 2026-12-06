@@ -19,9 +19,29 @@ function makePlanet(i,total,a,star,r,hz){
 function generateSystem(options){
  const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(10,Math.round(Number(o.planetCount)||8))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r);
  const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},inner=Math.max(.035,.1*Math.sqrt(star.luminositySolar)),outer=Math.max(inner*1.55,8*Math.sqrt(star.luminositySolar));
- const axes=[];let previous=0;
- for(let i=0;i<count;i++){const f=i/Math.max(1,count-1),base=inner*(outer/inner)**f,next=Math.max(base*between(r,.94,1.06),previous*1.18);axes.push(next);previous=next;}
+ const axes=[],habitableIndex=Math.floor((count-1)*.45),habitableAxis=Math.sqrt(star.luminositySolar);
+ for(let i=0;i<count;i++){
+  const f=i/Math.max(1,count-1),base=inner*(outer/inner)**f;
+  let axis;
+  if(i===habitableIndex)axis=habitableAxis;
+  else if(i<habitableIndex){const t=(i+1)/(habitableIndex+1);axis=inner*(habitableAxis/inner)**t;}
+  else{const t=(i-habitableIndex)/(count-1-habitableIndex);axis=habitableAxis*(outer/habitableAxis)**t;}
+  axes.push(axis*between(r,.985,1.015));
+ }
+ axes[habitableIndex]=habitableAxis;
  const planets=axes.map((a,i)=>makePlanet(i,count,a,star,r,hz));
+ const habitable=planets[habitableIndex],earthMass=1,earthRadius=1,earthMassKg=C.MEARTH,earthRadiusM=C.REARTH;
+ Object.assign(habitable,{
+  name:"Habitable World",classification:"Rocky",isHabitableCandidate:true,habitabilityClass:"Earth analogue",
+  massKg:earthMassKg,massEarth:earthMass,radiusM:earthRadiusM,radiusEarth:earthRadius,
+  meanDensityKgM3:round(earthMassKg/((4/3)*Math.PI*earthRadiusM**3),2),
+  surfaceGravityMS2:round(C.G*earthMassKg/earthRadiusM**2,4),
+  semiMajorAxisM:habitableAxis*C.AU,semiMajorAxisAU:round(habitableAxis,9),
+  orbitalPeriodSeconds:2*Math.PI*Math.sqrt((habitableAxis*C.AU)**3/(C.G*(star.massKg+earthMassKg))),
+  orbitalPeriodYears:round(2*Math.PI*Math.sqrt((habitableAxis*C.AU)**3/(C.G*(star.massKg+earthMassKg))/C.YEAR),8),
+  eccentricity:.0167,inclinationDeg:.00005,axialTiltDeg:23.44,rotationPeriodHours:23.9345,
+  equilibriumTemperatureK:255,conservativeHabitableZone:true
+ });
  return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:1,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon systems, multi-star dynamics, resonances, and long-term N-body integration are not implemented."]};
 }
 globalThis.WorldSimulation=Object.freeze({constants:C,hashSeed,generateSystem});
