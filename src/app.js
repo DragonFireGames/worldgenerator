@@ -935,6 +935,7 @@ async function start(){
  $("reset-view").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
+ $("volumetric-accretion-disk").addEventListener("change",event=>state.renderer?.setVolumetricAccretionDisk(event.target.checked));
   $("night-darkness").addEventListener("input",event=>{
    const value=Number(event.target.value);$("night-darkness-value").textContent=value+"%";
    state.renderer?.setNightSideDarkness(value);
