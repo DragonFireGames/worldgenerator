@@ -1,4 +1,4 @@
-import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration } from "./orogen-services.js";
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld } from "./orogen-services.js";
 import { paintOrogenView, getOrogenStats, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
@@ -146,6 +146,7 @@ async function openProject(){
    state.selected=primaryId;
    state.renderer.setPlanetAtmosphere(state.development.settings);
    state.renderer.clearPlanetSurface();
+   if(state.development.orogenResult)restoreOrogenWorld(state.development.orogenResult);
   }
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
   $("setup-dropdown").open=false;render();
