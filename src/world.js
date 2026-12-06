@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const C=Object.freeze({G:6.67430e-11,AU:149597870700,YEAR:31557600,MSUN:1.98847e30,RSUN:6.957e8,LSUN:3.828e26,MEARTH:5.9722e24,REARTH:6371000});
-const STARS={hypergiant:{name:"Very massive O-type supergiant",spectral:"O2 Ia",mass:80,radius:24,luminosity:1200000,temp:50000},O:{name:"O-type massive main sequence",spectral:"O5 V",mass:25,radius:9,luminosity:80000,temp:41000},A:{name:"A-type main sequence",spectral:"A0 V",mass:2.5,radius:1.8,luminosity:25.0,temp:9700},G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
+const STARS={"black-hole":{name:"Stellar-mass black hole",spectral:"Black hole",mass:8,radius:0.00003397,luminosity:.004,temp:0},hypergiant:{name:"Very massive O-type supergiant",spectral:"O2 Ia",mass:80,radius:24,luminosity:1200000,temp:50000},O:{name:"O-type massive main sequence",spectral:"O5 V",mass:25,radius:9,luminosity:80000,temp:41000},A:{name:"A-type main sequence",spectral:"A0 V",mass:2.5,radius:1.8,luminosity:25.0,temp:9700},G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
 function hashSeed(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
 function between(r,a,b){return a+(b-a)*r();}
@@ -10,8 +10,8 @@ function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function round(n,p=7){const f=10**p;return Math.round(n*f)/f;}
 function weightedStarType(r){const q=r();return q<.36?"G":q<.68?"K":q<.94?"M":"A";}
 function makeStar(type,r){
- const resolved=type==="random"?weightedStarType(r):type,m=STARS[resolved]||STARS.G,mass=m.mass*between(r,.99,1.01),radius=m.radius*between(r,.99,1.01),lum=m.luminosity*between(r,.97,1.03);
- return{id:"star-01",name:"Primary",type:resolved,stellarClass:m.name,spectralType:m.spectral,massSolar:round(mass,8),massKg:mass*C.MSUN,radiusSolar:round(radius,8),radiusM:radius*C.RSUN,luminositySolar:round(lum,8),luminosityW:lum*C.LSUN,effectiveTemperatureK:Math.round(m.temp*between(r,.995,1.005))};
+ const resolved=type==="random"?weightedStarType(r):type,m=STARS[resolved]||STARS.G,mass=m.mass*between(r,.99,1.01),radius=resolved==="black-hole"?mass*0.000004246:m.radius*between(r,.99,1.01),lum=m.luminosity*between(r,.97,1.03);
+ return{id:"star-01",name:resolved==="black-hole"?"Central black hole":"Primary",type:resolved,isBlackHole:resolved==="black-hole",stellarClass:m.name,spectralType:m.spectral,massSolar:round(mass,8),massKg:mass*C.MSUN,radiusSolar:round(radius,8),radiusM:radius*C.RSUN,luminositySolar:round(lum,8),luminosityW:lum*C.LSUN,effectiveTemperatureK:resolved==="black-hole"?0:Math.round(m.temp*between(r,.995,1.005))};
 }
 function makeBrownDwarf(r){
  const massSolar=between(r,.013,.075),radiusSolar=between(r,.082,.105),temperature=between(r,450,1900),luminositySolar=between(r,.000015,.00055);
@@ -382,7 +382,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
 }
 function generateSingleSystem(options){
  const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r);
- const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},habitableAxis=Math.sqrt(star.luminositySolar);
+ const hz=star.isBlackHole?{innerAU:0,outerAU:0}:{innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},habitableAxis=star.isBlackHole?1:Math.sqrt(star.luminositySolar);
  // Compact inner system, a temperate orbital band, then a wide outer system.
  const innerStart=.035*habitableAxis,innerEnd=.72*habitableAxis;
  const snowLineAU=2.7*habitableAxis,outerStart=3.2*habitableAxis,outerEnd=30*habitableAxis;
@@ -903,26 +903,27 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
  return system;
 }
 function generateSystem(options){
- const o=options||{},seed=String(o.seed||"world-001"),requestedCount=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15)));
+ const o=options||{},seed=String(o.seed||"world-001"),requestedCount=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15))),isBlackHoleSystem=o.centralMode==="black-hole";
  const legacyMode=String(o.habitableWorldMode||"random");
  let requestedHabitableWorldCount;
  if(o.habitableWorldCount!=null)requestedHabitableWorldCount=Math.max(0,Math.min(5,Math.round(Number(o.habitableWorldCount)||0)));
  else if(legacyMode==="none"||legacyMode==="moon")requestedHabitableWorldCount=0;
  else if(legacyMode.trim()!==""&&Number.isFinite(Number(legacyMode)))requestedHabitableWorldCount=Math.max(0,Math.min(5,Math.round(Number(legacyMode))));
  else{const q=randomFrom(seed+"|habitable-world-count")();requestedHabitableWorldCount=q<.16?0:q<.80?1:q<.95?2:3;}
+ if(isBlackHoleSystem)requestedHabitableWorldCount=0;
  const legacyForcedMoon=legacyMode==="moon"||Boolean(o.habitableMoon);
- const habitableMoonEnabled=Boolean(o.habitableMoonEnabled)||legacyForcedMoon;
- const generateHabitableMoon=(legacyForcedMoon||habitableMoonEnabled)&&requestedHabitableWorldCount>0;
+ const habitableMoonEnabled=!isBlackHoleSystem&&(Boolean(o.habitableMoonEnabled)||legacyForcedMoon);
+ const generateHabitableMoon=!isBlackHoleSystem&&(legacyForcedMoon||habitableMoonEnabled)&&requestedHabitableWorldCount>0;
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.65;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount,habitableWorldMode:"count",habitableMoon:generateHabitableMoon&&requestedHabitableWorldCount>0,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
  const selectedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");
- const hasAccessoryStars=selectedAccessoryStars.some(value=>Boolean(value&&value!=="none"&&value!==""));
+ const hasAccessoryStars=!isBlackHoleSystem&&selectedAccessoryStars.some(value=>Boolean(value&&value!=="none"&&value!==""));
  if(o.centralMode!=null||hasAccessoryStars||o.accessoryStarMode!=null){
   const centralRng=randomFrom(seed+"|central-system-mode");
   let centralMode=o.centralMode||"single";
   if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}
-  system=generateBinarySystem({...baseOptions,deferPlanetGeneration:hasAccessoryStars,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});
+  system=generateBinarySystem({...baseOptions,starClass:isBlackHoleSystem?"black-hole":baseOptions.starClass,deferPlanetGeneration:hasAccessoryStars,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});
   if(hasAccessoryStars){
    system._requestedAccessoryStars=selectedAccessoryStars;
    generateHierarchicalPlanetarySystem(system,o.accessoryStarMode||"none",seed);
@@ -931,6 +932,7 @@ function generateSystem(options){
  }else system=generateBinarySystem(baseOptions);
  if(generateHabitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
+ if(isBlackHoleSystem){const hole=system.stars[0];system.architecture={...(system.architecture||{}),type:"stellar-mass-black-hole",centralObject:"stellar-mass black hole",starCount:1};system.blackHole={id:hole.id,massKg:hole.massKg,schwarzschildRadiusM:hole.radiusM,accretionDisk:{innerRadiusM:hole.radiusM*3,outerRadiusM:hole.radiusM*28},lensingModel:"Raymarched Schwarzschild light bending"};system.habitableZone={innerAU:0,outerAU:0,model:"No stellar habitable zone: the central object is a black hole; the accretion disk is not treated as a stable main-sequence star."};}
  if(makeDwarfPairFlag){
   const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
   const pairGroup=pair[0].orbitingGroup;
