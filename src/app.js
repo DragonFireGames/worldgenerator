@@ -658,13 +658,20 @@ function handleOrogenMessage(data){
   development.currentTime=h?.enabled?h.currentTime:development.currentTime;
   $("tectonic-time").min="0";$("tectonic-time").max=String(development.maxTime);$("tectonic-time").step=String(development.timeStep);
   $("tectonic-time").value=String(development.currentTime);
+  if(h){h.missing=false;h.persisted=Boolean(data.restored)||Boolean(h.persisted);}
   development.status="HISTORY READY · "+formatGeologicTime(development.maxTime);
   updateTectonicUi(development);
   try{WorldOrogenBridge.render({time:development.currentTime,layer:layer.value,width:2048});}
   catch(error){console.error(error);toast(error.message||"Could not render terrain layer.");}
   if(state.world){
    const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.orogenResult?"complete":"ready"});
-   WorldStorage.updateWorld(state.world.id,{currentStage:"planet",stageStates,planetSettings:development.settings,tectonicHistory:tectonicHistorySnapshot(development)}).then(world=>{state.world=world;render();}).catch(error=>console.error(error));
+   const snapshot=tectonicHistorySnapshot(development),planetStates=Object.assign({},state.world.planetStates||{});
+   planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{settings:development.settings,tectonicHistory:snapshot});
+   WorldStorage.updateWorld(state.world.id,{
+    currentStage:"planet",stageStates,planetStates,
+    planetSettings:development.settings,
+    tectonicHistory:snapshot
+   }).then(world=>{state.world=world;render();}).catch(error=>console.error(error));
   }
   toast(data.restored?"Saved tectonic history restored.":"Tectonic history built and saved.");
  }else if(data.type==="render-progress"){
