@@ -40,17 +40,20 @@ function ringNormal(planet,ring){const tilt=(ring.tiltDeg==null?planet.axialTilt
 function cameraFrame(camera){const yaw=camera.yaw,pitch=camera.pitch,cp=Math.cos(pitch),offset=[cp*Math.cos(yaw),cp*Math.sin(yaw),Math.sin(pitch)],forward=mul(offset,-1),right=[Math.sin(yaw),-Math.cos(yaw),0],up=norm(cross(right,forward));return{offset,forward,right,up};}
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,n)=>a.map(x=>x*n);
 function position(p,meanDegrees){const a=p.semiMajorAxisM,e=p.eccentricity||0,r=Math.PI/180,M=(meanDegrees==null?(p.meanAnomalyAtEpochDeg||0):meanDegrees)*r;let E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));const x=a*(Math.cos(E)-e),y=a*Math.sqrt(1-e*e)*Math.sin(E),w=(p.argumentOfPeriapsisDeg||0)*r,inc=(p.inclinationDeg||0)*r,n=(p.longitudeAscendingNodeDeg||0)*r,px=x*Math.cos(w)-y*Math.sin(w),py=(x*Math.sin(w)+y*Math.cos(w))*Math.cos(inc),pz=(x*Math.sin(w)+y*Math.cos(w))*Math.sin(inc);const orbitalX=px*Math.cos(n)-py*Math.sin(n),orbitalY=px*Math.sin(n)+py*Math.cos(n);return[orbitalX,orbitalY,pz];}
-function mutualPairOffset(body){
+function mutualPairOffset(body,meanDegrees){
  const pair=body.mutualBinary;if(!pair)return[0,0,0];
- const e=pair.eccentricity||0,M=(pair.meanAnomalyAtEpochDeg||0)*Math.PI/180;let E=M;
+ const e=pair.eccentricity||0,M=(meanDegrees==null?pair.meanAnomalyAtEpochDeg||0:meanDegrees)*Math.PI/180;let E=M;
  for(let i=0;i<7;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
  const a=pair.semiMajorAxisM,x=a*(Math.cos(E)-e),y=a*Math.sqrt(1-e*e)*Math.sin(E),total=body.massKg+pair.partnerMassKg;
  const sign=pair.componentIndex===0?-1:1,fraction=pair.partnerMassKg/Math.max(total,1);
  return[x*fraction*sign,y*fraction*sign,0];
 }
-function systemPlanetPosition(system,planet,meanDegrees){
+function systemPlanetBarycenterPosition(system,planet,meanDegrees){
  const local=position(planet,meanDegrees),host=planet.hostStarId&&system.stars.find(star=>star.id===planet.hostStarId);
- return add(host?add(local,host.positionM||[0,0,0]):local,mutualPairOffset(planet));
+ return host?add(local,host.positionM||[0,0,0]):local;
+}
+function systemPlanetPosition(system,planet,meanDegrees){
+ return add(systemPlanetBarycenterPosition(system,planet,meanDegrees),mutualPairOffset(planet));
 }
 function satelliteBarycenterOffset(planet,meanDegrees){
  const moons=planet.moons||[];if(!moons.length)return[0,0,0];
@@ -63,7 +66,7 @@ function planetSurfacePosition(system,planet,meanDegrees){
  return add(systemPlanetPosition(system,planet,meanDegrees),satelliteBarycenterOffset(planet,meanDegrees));
 }
 function moonSurfacePosition(system,planet,moon,meanDegrees){
- return add(add(systemPlanetPosition(system,planet),satelliteBarycenterOffset(planet,meanDegrees)),moonOffset(planet,moon,meanDegrees));
+ return add(systemPlanetPosition(system,planet),moonOffset(planet,moon,meanDegrees));
 }
 function systemStarPosition(system,star,meanDegrees){
  const binary=system.binary;if(!binary||system.stars.length<2)return star.positionM||[0,0,0];
@@ -395,7 +398,7 @@ class Renderer{
   };
   for(const star of this.system.stars){
    const position=this.positions.get(star.id)||star.positionM||[0,0,0],luminosity=Number(star.luminositySolar)||1,temp=Number(star.effectiveTemperatureK)||5772;
-   const tint=temp>7500?[.78,.86,1]:temp>6000?[1,1,.91]:temp>4500?[1,.82,.66]:[1,.62,.40];
+   const tint=star.isBrownDwarf?[.68,.40,.29]:temp>7500?[.78,.86,1]:temp>6000?[1,1,.91]:temp>4500?[1,.82,.66]:[1,.62,.40];
    pushSphere(position,star.radiusM,tint,[0,0,0,0],[70*luminosity,60*luminosity,48*luminosity,0],[0,0,0,luminosity]);
   }
   const developmentRecord=this.planetModeId?this.bodyRecords.get(this.planetModeId):null;
@@ -422,8 +425,8 @@ class Renderer{
    for(const moon of planet.moons||[]){
     const titanLike=moon.moonType==="titan-like",habitableMoon=moon.moonType==="habitable-terrestrial";
     const moonPos=this.positions.get(moon.id);
-    let moonAlbedo=titanLike?[.28,.16,.075]:habitableMoon?[.12,.48,.20]:moon.moonType==="europa"?[.67,.76,.82]:moon.moonType==="ganymede"?[.48,.56,.61]:moon.moonType==="callisto"?[.34,.39,.43]:moon.moonType==="enceladus"?[.86,.90,.94]:moon.material==="icy"?[.55,.67,.78]:moon.moonType==="asteroid"?[.38,.35,.3]:[.48,.45,.4];
-    const moonFeature=titanLike?15:habitableMoon?13:moon.moonType==="europa"?24:moon.moonType==="ganymede"?25:moon.moonType==="callisto"?26:moon.moonType==="enceladus"?27:moon.material==="icy"?2:moon.moonType==="asteroid"?3:1;
+    let moonAlbedo=titanLike?[.28,.16,.075]:habitableMoon?moon.surfacePalette?.renderClass===1?[.34,.12,.36]:moon.surfacePalette?.renderClass===2?[.24,.27,.22]:moon.surfacePalette?.renderClass===3?[.26,.25,.21]:[.12,.48,.20]:moon.moonType==="europa"?[.67,.76,.82]:moon.moonType==="ganymede"?[.48,.56,.61]:moon.moonType==="callisto"?[.34,.39,.43]:moon.moonType==="enceladus"?[.86,.90,.94]:moon.material==="icy"?[.55,.67,.78]:moon.moonType==="asteroid"?[.38,.35,.3]:[.48,.45,.4];
+    const moonFeature=titanLike?15:habitableMoon?40+Math.max(0,Math.min(3,Number(moon.surfacePalette?.renderClass)||0)):moon.moonType==="europa"?24:moon.moonType==="ganymede"?25:moon.moonType==="callisto"?26:moon.moonType==="enceladus"?27:moon.material==="icy"?2:moon.moonType==="asteroid"?3:1;
     const moonAtmosphere=(Number(moon.atmospherePressureBar)>0&&Number(moon.atmosphereScaleHeightM)>0)||habitableMoon?[moon.atmosphereTopAltitudeM/moon.radiusM,moon.atmosphereScaleHeightM/moon.radiusM,moon.atmospherePressureBar,0]:[0,0,0,0];
     pushSphere(moonPos,moon.radiusM,moonAlbedo,moonAtmosphere,[0,0,0,0],[moonFeature,stableBodySeed(moon.id),moon.atmosphereType||0,0]);
    }
@@ -436,7 +439,7 @@ class Renderer{
    const moon=developmentMoon,pos=this.positions.get(moon.id),surfaceBody=this.surfaceReady;
    const developedSurface=!surfaceBody?this.developedPlanetSurfaces?.get(moon.id):null;
    const atmosphere=[this.planetAtmosphere.topAltitudeM/moon.radiusM,this.planetAtmosphere.scaleHeightM/moon.radiusM,this.planetAtmosphere.pressureBar,0];
-   const material=[surfaceBody||developedSurface?0:13,stableBodySeed(moon.id),1,0];
+   const material=[surfaceBody||developedSurface?0:40+Math.max(0,Math.min(3,Number(moon.surfacePalette?.renderClass)||0)),stableBodySeed(moon.id),1,0];
    const albedo=surfaceBody?[.12,.48,.20,0]:developedSurface?[.12,.48,.20,developedSurface.slot+1]:[.12,.48,.20];
    if(surfaceBody||developedSurface)pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,1],material);
    else pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,0],material);
@@ -458,6 +461,23 @@ class Renderer{
    const ny=(rel[0]*up[0]+rel[1]*up[1]+rel[2]*up[2])/(depth*tan);
    return[(nx*.5+.5)*w,(.5-ny*.5)*h];
   };
+  const seenPairs=new Set();
+  for(const planet of this.system.planets){
+   const pair=planet.mutualBinary;if(!pair||seenPairs.has(pair.id))continue;seenPairs.add(pair.id);
+   const center=project(systemPlanetBarycenterPosition(this.system,planet));
+   if(!center)continue;
+   const partner=this.system.planets.find(item=>item.id===pair.partnerId);
+   for(const body of [planet,partner].filter(Boolean)){
+    ctx.strokeStyle=pair.type==="dwarf-planet-binary"?"rgba(124,190,214,.46)":"rgba(201,171,128,.48)";
+    ctx.lineWidth=Math.max(.8,w/1800);ctx.beginPath();let drawing=false;
+    for(let k=0;k<=120;k++){
+     const phase=(pair.meanAnomalyAtEpochDeg||0)+k*3;
+     const point=project(add(systemPlanetBarycenterPosition(this.system,planet),mutualPairOffset(body,phase)));
+     if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);
+    }
+    ctx.stroke();
+   }
+  }
   if(this.system.binary){
    ctx.strokeStyle="rgba(173,190,201,.28)";ctx.lineWidth=Math.max(.7,w/1600);
    for(const star of this.system.stars){
