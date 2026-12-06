@@ -60,7 +60,7 @@ function renderInspector(){
   property("Mean radius",radiusLabel)+
   property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³")+
   property("Surface gravity",number(body.surfaceGravityMS2,3)+" m/s²");
- if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K");
+ if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K")+(planet.thermalRegime?property("Thermal regime",planet.thermalRegime):"")+(Number.isFinite(planet.incidentFluxEarth)?property("Incident stellar flux",number(planet.incidentFluxEarth,3)+" Earth flux"):"");
  html+='</section><section class="info-section"><h3>Orbital properties</h3>';
  if(moon){
   html+=property("Parent body",parentPlanet.name)+
@@ -81,7 +81,7 @@ function renderInspector(){
  }
  if(planet&&planet.composition){
   const c=planet.composition,parts=[
-   ["Iron core",c.ironMassFraction],["Silicate mantle",c.silicateMassFraction],
+   ["Iron-rich material",c.ironMassFraction],["Silicate material",c.silicateMassFraction],
    ["Water and ices",c.waterMassFraction],["Carbon-rich material",c.carbonMassFraction],
    ["Hydrogen / helium envelope",c.hydrogenHeliumMassFraction]
   ];
