@@ -171,6 +171,17 @@ class Renderer{
   const cameraPosition=add(this.camera.target,mul(offset,this.camera.distance));
   const aspect=width/height,tan=Math.tan(55*Math.PI/360),sx=(x/width*2-1)*aspect*tan,sy=(1-y/height*2)*tan;
   const ray=norm(add(forward,add(mul(right,sx),mul(up,sy))));
+  // Give visible planet indicators first refusal on distant clicks.
+  let closestPlanetMarker=23,planetMarkerCandidate=null;
+  for(const planet of this.system.planets){
+   const planetPosition=this.positions.get(planet.id),distanceToPlanet=Math.hypot(cameraPosition[0]-planetPosition[0],cameraPosition[1]-planetPosition[1],cameraPosition[2]-planetPosition[2]);
+   if(distanceToPlanet<planet.radiusM*25)continue;
+   const relative=sub(planetPosition,cameraPosition),depth=dot(relative,forward);if(depth<=0)continue;
+   const px=(dot(relative,right)/(depth*aspect*tan)*.5+.5)*width,py=(.5-dot(relative,up)/(depth*tan)*.5)*height;
+   const markerDistance=Math.hypot(px-x,py-y);
+   if(markerDistance<closestPlanetMarker){closestPlanetMarker=markerDistance;planetMarkerCandidate=planet.id;}
+  }
+  if(planetMarkerCandidate){this.focusPlanet(planetMarkerCandidate);return;}
   if(this.focusedId){
    const focused=this.system.planets.find(planet=>planet.id===this.focusedId);
    if(focused){
