@@ -329,7 +329,7 @@ async function ensureTectonicTerrainApplied(d=state.development){
    applyTectonicHeightmap(sampled.heightKm,sampled.width,sampled.height);
    const finished=await recomputeClimate(d.settings,generationHooks());
    if(state.development!==d)return false;
-   d.orogenResult=finished;h.appliedTime=time;d.completed=true;d.ready=false;
+   d.orogenResult=finished;h.appliedTime=time;d.completed=true;
    d.generationProgress=1;d.generationStatus="TECTONIC TERRAIN APPLIED";
    await persistPlanetResult();
    return true;
