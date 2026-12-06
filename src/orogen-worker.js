@@ -108,7 +108,7 @@ function historySnapshot() {
    : packFrame(frame).packed;
   return structuredClone(packed);
  });
- const mesh={numCells:simMesh.numCells,xyz:simMesh.xyz,adjOffset:simMesh.adjOffset,adjList:simMesh.adjList};
+ const mesh={numCells:simMesh.numCells,xyz:simMesh.xyz.slice(),adjOffset:simMesh.adjOffset.slice(),adjList:simMesh.adjList.slice()};
  const data={mesh,frames,steps:phase.historySteps||0,maxTime:phase.maxTime,timeStep:phase.timeStep,initialTime:phase.initialTime};
  const transfers=new Set();
  const visit=value=>{
