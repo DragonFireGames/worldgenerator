@@ -125,6 +125,7 @@ async function openProject(){
   state.renderer?.setSystem(state.system);
   if(state.development&&state.renderer){
    state.renderer.beginPlanetDevelopment(primaryId,false);
+   state.selected=primaryId;
    state.renderer.setPlanetAtmosphere(state.development.settings);
    const saved=planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
    if(saved&&saved.completed&&saved.pixels)state.renderer.uploadPlanetSurface(saved.width||WorldPlanetSimulation.constants.width,saved.height||WorldPlanetSimulation.constants.height,new Uint8Array(saved.pixels));
@@ -176,7 +177,7 @@ function applyDevelopmentSettings(settings){
 }
 function updateTectonicUi(development){
  if(!development)return;
- const sim=development.sim,progress=sim?sim.step/sim.totalSteps:0,percent=Math.round(progress*100),fill=$("tectonic-progress-fill"),bar=$("tectonic-progress-fill").parentElement;
+ const sim=development.sim,progress=sim?sim.step/sim.totalSteps:development.completed?1:0,percent=Math.round(progress*100),fill=$("tectonic-progress-fill"),bar=$("tectonic-progress-fill").parentElement;
  fill.style.width=percent+"%";bar.setAttribute("aria-valuenow",String(percent));
  $("tectonic-percent").textContent=percent+"%";
  if(development.completed)$("tectonic-status").textContent="COMPLETE · "+number(sim?sim.durationMyr:development.settings.durationMyr,0)+" MYR";
@@ -231,10 +232,11 @@ function tickTectonics(timestamp){
  }
  development.frame=requestAnimationFrame(tickTectonics);
 }
-function startTectonics(){
+async function startTectonics(){
  const development=state.development;if(!development)return;
  const planet=state.system&&state.system.planets.find(body=>body.id===development.planetId);if(!planet)return;
  if(!development.sim||development.sim.step>=development.sim.totalSteps){
+  if(development.completed&&state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:"in-progress"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet",stageStates});}
   development.settings=readDevelopmentSettings();
   development.sim=WorldPlanetSimulation.create(planet,Object.assign({},development.settings,{seed:state.system.seed}));
   development.completed=false;development.accumulator=0;development.lastTimestamp=0;
@@ -249,9 +251,11 @@ function pauseTectonics(){
  const development=state.development;if(!development)return;
  stopTectonicLoop();development.lastTimestamp=0;updateTectonicUi(development);
 }
-function resetTectonics(){
+async function resetTectonics(){
  const development=state.development;if(!development)return;
- pauseTectonics();development.sim=null;development.completed=false;state.renderer?.clearPlanetSurface();updateTectonicUi(development);
+ pauseTectonics();development.sim=null;development.completed=false;state.renderer?.clearPlanetSurface();
+ if(state.world){try{const stageStates=Object.assign({},state.world.stageStates||{},{planet:"in-progress"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet",stageStates});}catch(error){console.error(error);}}
+ updateTectonicUi(development);render();
 }
 async function exitPlanetDevelopment(){
  const development=state.development;if(!development)return;
