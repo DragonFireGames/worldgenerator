@@ -697,16 +697,18 @@ class Renderer{
    const depth=rel[0]*forward[0]+rel[1]*forward[1]+rel[2]*forward[2];
    const apparentRadius=depth>0?(star.radiusM/scene.scale)/(depth*tan)*h*.5:0;
    const smooth=(edge0,edge1,value)=>{const t=Math.max(0,Math.min(1,(value-edge0)/(edge1-edge0)));return t*t*(3-2*t);};
-   // Rays grow more prominent as the stellar disk becomes resolvable, then
-   // disappear as the camera approaches the photosphere.
+   // Treat the optical effects as one continuous zoom transition:
+   // unresolved halo -> resolved diffraction -> a subtle photospheric corona.
    const approach=smooth(.8,10,apparentRadius);
    const closeFade=1-smooth(18,68,apparentRadius);
-   const diffraction=approach*closeFade;
+   const coronaBlend=smooth(22,64,apparentRadius);
+   const diffraction=approach*closeFade*(1-.18*coronaBlend);
    const bloomRadius=Math.max(15,Math.min(76,(18+12*Math.sqrt(starRadiusSolar)+5*Math.log10(1+luminosity))*classScale));
    const bloomStrength=Math.max(.65,Math.min(1.8,.78+.28*Math.log10(1+luminosity)+.10*Math.sqrt(starRadiusSolar)));
    ctx.save();ctx.globalCompositeOperation="lighter";
-   // Keep the distant stellar halo independent from the zoom-sensitive diffraction.
-   const distantBloom=1-smooth(22,72,apparentRadius);
+   // The point-source halo should yield to diffraction before the stellar disk
+   // becomes large enough for the corona transition to begin.
+   const distantBloom=1-smooth(2,12,apparentRadius);
    if(distantBloom>.002){
     const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],bloomRadius);
     glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)*distantBloom})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength*distantBloom})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength*distantBloom})`);glow.addColorStop(1,`rgba(${starColor},0)`);
@@ -737,11 +739,11 @@ class Renderer{
     core.addColorStop(0,`rgba(255,255,255,${diffraction})`);core.addColorStop(.35,`rgba(255,255,245,${.95*diffraction})`);core.addColorStop(1,"rgba(255,255,255,0)");
     ctx.fillStyle=core;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coreRadius*2.4,0,Math.PI*2);ctx.fill();
    }
-   // At close range, replace the camera diffraction with a restrained edge corona.
-   if(apparentRadius>5){
+   // Fade the edge corona in across the same range that diffraction fades out.
+   if(coronaBlend>.002){
     const coronaInner=apparentRadius*.96,coronaOuter=apparentRadius*(1.16+Math.min(.08,starRadiusSolar*.008));
     const corona=ctx.createRadialGradient(starPoint[0],starPoint[1],coronaInner,starPoint[0],starPoint[1],coronaOuter);
-    const coronaAlpha=Math.min(.24,.09+apparentRadius*.0018);
+    const coronaAlpha=Math.min(.24,.09+apparentRadius*.0018)*coronaBlend;
     corona.addColorStop(0,`rgba(${starColor},0)`);corona.addColorStop(.28,`rgba(${starColor},${coronaAlpha})`);corona.addColorStop(.68,`rgba(${starColor},${coronaAlpha*.42})`);corona.addColorStop(1,`rgba(${starColor},0)`);
     ctx.fillStyle=corona;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coronaOuter,0,Math.PI*2);ctx.fill();
    }
