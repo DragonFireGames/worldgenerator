@@ -75,27 +75,30 @@
           <p class="composition-note">N₂ 78.08% · O₂ 20.95% · Ar 0.93% · CO₂ ≈420 ppm</p>
         </div>
         <div class="development-section">
-          <div class="development-section-title">TECTONIC INITIAL CONDITIONS</div>
-          <div class="field"><label for="plate-count">Major plates</label><select id="plate-count"><option value="8">8 plates</option><option value="12" selected>12 plates</option><option value="16">16 plates</option><option value="20">20 plates</option></select></div>
-          <div class="field"><label for="ocean-coverage">Ocean coverage <output id="ocean-coverage-value">71%</output></label><input id="ocean-coverage" type="range" min="50" max="85" step="1" value="71"></div>
-          <div class="field"><label for="tectonic-duration">Simulation timespan</label><select id="tectonic-duration"><option value="250" selected>250 million years</option><option value="500">500 million years</option><option value="1000">1 billion years</option><option value="2500">2.5 billion years</option><option value="4500">4.5 billion years</option></select></div>
-          <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+          <div class="development-section-title">TECTONIC HISTORY · WORLD OROGEN</div>
+          <div class="field"><label for="orogen-quality">Simulation quality</label><select id="orogen-quality"><option value="fast" selected>Fast · 20K plates / 160K terrain</option><option value="balanced">Balanced · 40K plates / 160K terrain</option><option value="best">Detailed · 80K plates / 640K terrain</option></select></div>
+          <button class="button primary wide" id="start-tectonics">Build 1.2-billion-year history</button>
+          <button class="button small wide" id="cancel-tectonics" disabled>Cancel build</button>
         </div>
-        <div class="simulation-progress" role="progressbar" aria-label="Tectonic simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
-        <div class="simulation-meta"><span id="tectonic-status">READY · INITIAL CONDITIONS NOT SIMULATED</span><span id="tectonic-percent">0%</span></div>
-        <div class="simulation-actions"><button class="button primary" id="start-tectonics">Start tectonic simulation</button><button class="button small" id="pause-tectonics" disabled>Pause</button><button class="button small" id="reset-tectonics" disabled>Reset</button></div>
-        <button class="button small wide continue-tectonics" id="continue-tectonics" disabled>Continue +500 MYR</button>
+        <div class="development-section">
+          <div class="development-section-title">VIEW LAYERS</div>
+          <div class="field"><label for="tectonic-layer">Planet data</label><select id="tectonic-layer" disabled><option value="Terrain">Terrain elevation</option></select></div>
+          <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">0 Myr</output></label><input id="tectonic-time" type="range" min="0" max="1200" step="10" value="0" disabled></div>
+          <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
+          <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed"><option value="1">1 Myr / second</option><option value="5" selected>5 Myr / second</option><option value="10">10 Myr / second</option><option value="25">25 Myr / second</option></select></div>
+        </div>
+        <div class="simulation-progress" role="progressbar" aria-label="Tectonic history progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
+        <div class="simulation-meta"><span id="tectonic-status">READY · HISTORY NOT BUILT</span><span id="tectonic-percent">0%</span></div>
         <button class="button quiet wide" id="exit-development">Return to solar system</button>
-        <p class="dropdown-note">The globe updates as drifting continental masses collide, separate, and reshape. Color displays elevation only: blue below sea level, brown lowlands, and grey mountain ranges. Run up to 4.5 billion years per epoch, then continue in additional 500-million-year epochs. Climate and ecosystems are a separate later pass.</p>
+        <p class="dropdown-note">This history uses plate-frame crust records, subduction, rifting, collisions, hotspots, ocean-floor aging and tectonic terrain synthesis. Switch between terrain, hillshade, mountain belts, ridges, crust type, mantle flow and other available layers. Climate and ecosystems remain a later stage.</p>
       </div>
-    </details>
-
-    <div class="renderer-message" id="renderer-message">Initializing WebGPU renderer…</div>
+    </details>    <div class="renderer-message" id="renderer-message">Initializing WebGPU renderer…</div>
     <div class="renderer-status" id="renderer-status">WAITING FOR WEBGPU</div>
     <div class="viewport-hint">LEFT CLICK · FOCUS &nbsp; DRAG · ORBIT &nbsp; RIGHT / SHIFT DRAG · PAN &nbsp; SCROLL · ZOOM</div>
     <div class="scale-indicator" id="scale-indicator">NORMALIZED PHYSICAL SCALE</div>
   </section>
 </main>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="src/orogen-bridge.js"></script>
 </body>
 </html>
