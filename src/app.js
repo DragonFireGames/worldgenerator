@@ -1,35 +1,125 @@
-/* User interface and orchestration only. */
+/* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
-const $=id=>document.getElementById(id),state={world:null,system:null,selected:null,renderer:null},number=(v,d=3)=>Number.isFinite(v)?Number(v).toLocaleString(undefined,{maximumFractionDigits:d}):"—";let toastTimer;
-function escapeHTML(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+const $=id=>document.getElementById(id);
+const state={world:null,system:null,selected:null,renderer:null};
+const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
+let toastTimer;
+function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));}
 function toast(message){$("toast").textContent=message;$("toast").classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.add("hidden"),2600);}
-function header(){ $("project-status").textContent=state.world?state.world.name:"No project open";$("export-project").disabled=!state.world;$("generation-state").textContent=state.system?"SYSTEM CHECKPOINT SAVED":"NO SYSTEM GENERATED";$("system-reference").textContent=state.system?"SEEDED SYSTEM":"NO DATA";}
-async function refreshList(){const list=await WorldStorage.listWorlds(),select=$("saved-projects");select.replaceChildren();if(!list.length){select.add(new Option("No saved projects",""));$("open-project").disabled=true;return;}select.add(new Option("Select a saved project",""));list.forEach(w=>select.add(new Option(w.name+" · "+new Date(w.updatedAt).toLocaleDateString(),w.id)));if(state.world)select.value=state.world.id;$("open-project").disabled=!select.value;}
-async function prepareWorld(){const name=$("project-name").value.trim()||"Untitled world",seed=$("seed").value.trim()||"world-001";state.world=state.world?await WorldStorage.updateWorld(state.world.id,{name,seed}):await WorldStorage.createWorld({name,seed});return state.world;}
-async function generate(){const button=$("generate");button.disabled=true;button.textContent="Generating…";try{const world=await prepareWorld(),system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value)});await WorldStorage.saveCheckpoint(world.id,"system",system);state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=system.planets[0]?.id||null;state.renderer?.setSystem(system);$("focus-selected").disabled=!state.selected;await refreshList();render();toast("System generated and checkpoint saved.");}catch(error){console.error(error);toast(error.message||"Generation failed.");}finally{button.disabled=false;button.textContent="Generate system";}}
-function renderSummary(){const star=state.system.stars[0],hz=state.system.habitableZone,items=[["Primary star",star.spectralType],["Planets",String(state.system.planets.length)],["Conservative HZ",number(hz.innerAU,2)+"–"+number(hz.outerAU,2)+" AU"],["System age",number(state.system.ageGyr,2)+" Gyr"]];$("summary").innerHTML=items.map(x=>'<div class="summary-item"><div class="summary-label">'+x[0]+'</div><div class="summary-value">'+escapeHTML(x[1])+"</div></div>").join("");}
-function prop(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
-function renderInspector(){const p=state.system&&state.system.planets.find(x=>x.id===state.selected);$("inspector-kind").textContent=p?"PLANET":"—";$("focus-selected").disabled=!p;if(!p){$("inspector").innerHTML='<div class="placeholder">Select a planetary body to inspect its generated physical and orbital properties.</div>';return;}
- $("inspector").innerHTML='<div class="eyebrow">'+p.id.toUpperCase()+'</div><div class="inspector-title">'+escapeHTML(p.name)+'</div><div class="inspector-subtitle">'+escapeHTML(p.classification)+'</div><section class="inspector-section"><h3>Physical properties</h3>'+prop("Mass",number(p.massEarth,4)+" M⊕")+prop("Mean radius",number(p.radiusEarth,4)+" R⊕")+prop("Mean density",number(p.meanDensityKgM3,0)+" kg/m³")+prop("Surface gravity",number(p.surfaceGravityMS2,3)+" m/s²")+prop("Equilibrium temperature",number(p.equilibriumTemperatureK,0)+" K")+'</section><section class="inspector-section"><h3>Orbital properties</h3>'+prop("Semi-major axis",number(p.semiMajorAxisAU,6)+" AU")+prop("Orbital period",number(p.orbitalPeriodYears,5)+" yr")+prop("Eccentricity",number(p.eccentricity,5))+prop("Inclination",number(p.inclinationDeg,3)+"°")+prop("Axial tilt",number(p.axialTiltDeg,2)+"°")+prop("Rotation period",number(p.rotationPeriodHours,2)+" h")+"</section>";
+function header(){
+ $("project-status").textContent=state.world?state.world.name:"No project open";
+ $("export-project").disabled=!state.world;
+ $("generation-state").textContent=state.system?"SYSTEM CHECKPOINT SAVED":"NO SYSTEM GENERATED";
 }
-function renderTable(){const body=$("planet-table");$("body-count").textContent=state.system.planets.length+" PLANETS";body.innerHTML=state.system.planets.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===state.selected?"selected":"")+'"><td class="body-name">'+escapeHTML(p.name)+'</td><td><span class="type-tag">'+escapeHTML(p.classification)+'</span></td><td class="numeric">'+number(p.semiMajorAxisAU,4)+'</td><td class="numeric">'+number(p.orbitalPeriodYears,3)+'</td><td class="numeric">'+number(p.massEarth,3)+'</td><td class="numeric">'+number(p.radiusEarth,3)+'</td><td class="'+(p.conservativeHabitableZone?"hz-yes":"")+'">'+(p.conservativeHabitableZone?"YES":"—")+"</td></tr>").join("");body.querySelectorAll("tr[data-id]").forEach(row=>row.addEventListener("click",()=>{state.selected=row.dataset.id;state.renderer?.selectPlanet(state.selected);renderTable();renderInspector();}));}
-function render(){header();const exists=Boolean(state.system);$("results").classList.toggle("hidden",!exists);document.querySelector('[data-stage="system"]').classList.toggle("complete",exists);if(exists){renderSummary();renderTable();renderInspector();}}
-async function openProject(){const id=$("saved-projects").value;if(!id)return;try{const loaded=await WorldStorage.loadWorld(id),cp=loaded.checkpoints.filter(x=>x.stage==="system").sort((a,b)=>b.version-a.version)[0];state.world=loaded.world;state.system=cp?cp.data:null;state.selected=state.system?.planets[0]?.id||null;state.renderer?.setSystem(state.system);$("project-name").value=state.world.name;$("seed").value=state.world.seed;render();toast("Project loaded.");}catch(e){console.error(e);toast(e.message||"Could not open project.");}}
-function newProject(){state.world=null;state.system=null;state.selected=null;state.renderer?.setSystem(null);$("focus-selected").disabled=true;$("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);$("saved-projects").value="";render();}
-async function exportProject(){if(!state.world)return;try{const loaded=await WorldStorage.loadWorld(state.world.id),data={format:"world-generator-project",formatVersion:1,exportedAt:new Date().toISOString(),world:loaded.world,checkpoints:loaded.checkpoints},blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(loaded.world.name||"world").replace(/[^a-z0-9-_]+/gi,"-")+".world.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1200);toast("Project data exported.");}catch(e){console.error(e);toast(e.message||"Export failed.");}}
+async function refreshList(){
+ const projects=await WorldStorage.listWorlds(),select=$("saved-projects");
+ select.replaceChildren();
+ if(!projects.length){select.add(new Option("No saved projects",""));$("open-project").disabled=true;return;}
+ select.add(new Option("Select a saved project",""));
+ projects.forEach(world=>select.add(new Option(world.name+" · "+new Date(world.updatedAt).toLocaleDateString(),world.id)));
+ if(state.world)select.value=state.world.id;
+ $("open-project").disabled=!select.value;
+}
+async function prepareWorld(){
+ const name=$("project-name").value.trim()||"Untitled world",seed=$("seed").value.trim()||"world-001";
+ state.world=state.world?await WorldStorage.updateWorld(state.world.id,{name,seed}):await WorldStorage.createWorld({name,seed});
+ return state.world;
+}
+async function generate(){
+ const button=$("generate");button.disabled=true;button.textContent="Generating…";
+ try{
+  const world=await prepareWorld();
+  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value)});
+  await WorldStorage.saveCheckpoint(world.id,"system",system);
+  state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=null;
+  state.renderer?.setSystem(system);$("setup-dropdown").open=false;
+  render();await refreshList();toast("System generated and checkpoint saved.");
+ }catch(error){console.error(error);toast(error.message||"Generation failed.");}
+ finally{button.disabled=false;button.textContent="Generate system";}
+}
+function property(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
+function renderInspector(){
+ const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
+ const panel=$("planet-info");
+ if(!planet){panel.classList.add("hidden");return;}
+ $("inspector-kind").textContent="SELECTED BODY · "+planet.id.toUpperCase();
+ $("inspector-title").textContent=planet.name;
+ $("inspector-subtitle").textContent=planet.classification;
+ $("inspector").innerHTML=
+  '<section class="info-section"><h3>Physical properties</h3>'+
+  property("Mass",number(planet.massEarth,4)+" M⊕")+
+  property("Mean radius",number(planet.radiusEarth,4)+" R⊕")+
+  property("Mean density",number(planet.meanDensityKgM3,0)+" kg/m³")+
+  property("Surface gravity",number(planet.surfaceGravityMS2,3)+" m/s²")+
+  property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K")+
+  '</section><section class="info-section"><h3>Orbital properties</h3>'+
+  property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
+  property("Orbital period",number(planet.orbitalPeriodYears,5)+" yr")+
+  property("Eccentricity",number(planet.eccentricity,5))+
+  property("Inclination",number(planet.inclinationDeg,3)+"°")+
+  property("Axial tilt",number(planet.axialTiltDeg,2)+"°")+
+  property("Rotation period",number(planet.rotationPeriodHours,2)+" h")+
+  '</section><div class="dropdown-note">Physical radius and orbital distance are unchanged by camera focus.</div>';
+ panel.classList.remove("hidden");
+}
+function handlePicked(id){state.selected=id;renderInspector();}
+function render(){
+ header();
+ document.querySelector('[data-stage="system"]').classList.toggle("complete",Boolean(state.system));
+ document.querySelector('[data-stage="system"] .stage-copy small').textContent=state.system?"CHECKPOINT SAVED":"START HERE";
+ renderInspector();
+}
+async function openProject(){
+ const id=$("saved-projects").value;if(!id)return;
+ try{
+  const loaded=await WorldStorage.loadWorld(id);
+  const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
+  state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;
+  state.renderer?.setSystem(state.system);
+  $("project-name").value=state.world.name;$("seed").value=state.world.seed;
+  $("setup-dropdown").open=false;render();toast("Project loaded.");
+ }catch(error){console.error(error);toast(error.message||"Could not open project.");}
+}
+function newProject(){
+ state.world=null;state.system=null;state.selected=null;
+ state.renderer?.setSystem(null);
+ $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
+ $("saved-projects").value="";$("setup-dropdown").open=true;render();
+}
+async function exportProject(){
+ if(!state.world)return;
+ try{
+  const loaded=await WorldStorage.loadWorld(state.world.id);
+  const data={format:"world-generator-project",formatVersion:1,exportedAt:new Date().toISOString(),world:loaded.world,checkpoints:loaded.checkpoints};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),anchor=document.createElement("a");
+  anchor.href=url;anchor.download=(loaded.world.name||"world").replace(/[^a-z0-9-_]+/gi,"-")+".world.json";anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1200);toast("Project data exported.");
+ }catch(error){console.error(error);toast(error.message||"Export failed.");}
+}
 function updateRanges(){$("planet-count-value").textContent=$("planet-count").value;$("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";}
 async function start(){
- try{await WorldStorage.open();await refreshList();state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"));$("renderer-message").classList.add("hidden");}
- catch(e){console.error(e);$("renderer-message").textContent=e.message||"WebGPU renderer initialization failed.";$("renderer-status").textContent="RENDERER UNAVAILABLE";}
- $("generate").addEventListener("click",generate);$("open-project").addEventListener("click",openProject);
+ try{
+  await WorldStorage.open();await refreshList();
+  state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"),handlePicked);
+  $("renderer-message").classList.add("hidden");
+ }catch(error){
+  console.error(error);$("renderer-message").textContent=error.message||"WebGPU renderer initialization failed.";$("renderer-status").textContent="RENDERER UNAVAILABLE";
+ }
+ $("generate").addEventListener("click",generate);
+ $("open-project").addEventListener("click",openProject);
  $("saved-projects").addEventListener("change",()=>$("open-project").disabled=!$("saved-projects").value);
- $("new-project").addEventListener("click",newProject);$("export-project").addEventListener("click",exportProject);
- $("focus-selected").addEventListener("click",()=>{if(state.selected)state.renderer?.focusPlanet(state.selected);});
- $("reset-view").addEventListener("click",()=>state.renderer?.resetView());
- $("atmosphere-preview").addEventListener("change",e=>state.renderer?.setAtmospherePreview(e.target.checked));
- $("skybox-file").addEventListener("change",async e=>{const file=e.target.files&&e.target.files[0];if(!file||!state.renderer)return;try{await state.renderer.loadEnvironment(file);}catch(error){console.error(error);toast(error.message||"Could not load skybox.");}e.target.value="";});
- $("planet-count").addEventListener("input",updateRanges);$("age").addEventListener("input",updateRanges);updateRanges();header();
+ $("new-project").addEventListener("click",newProject);
+ $("export-project").addEventListener("click",exportProject);
+ $("reset-view").addEventListener("click",()=>state.renderer?.focusSun());
+ $("close-inspector").addEventListener("click",()=>state.renderer?.focusSun());
+ $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
+ $("skybox-file").addEventListener("change",async event=>{
+  const file=event.target.files&&event.target.files[0];if(!file||!state.renderer)return;
+  try{await state.renderer.loadEnvironment(file);}catch(error){console.error(error);toast(error.message||"Could not load skybox.");}
+  event.target.value="";
+ });
+ $("planet-count").addEventListener("input",updateRanges);$("age").addEventListener("input",updateRanges);
+ updateRanges();header();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
 })();
