@@ -720,8 +720,12 @@ function applyAccessoryStars(system,requestedMode,seed){
   // tend to collect larger systems, without making the relationship deterministic.
   const massSolar=Number(star.massSolar)||.1;
   const massBias=clamp((Math.log10(Math.max(.013,massSolar))+.35)/2.15,.12,.88);
-  const desiredCount=Array.from({length:5},()=>rng()<(.20+.62*massBias)).filter(Boolean).length;
-  const count=Math.min(Math.max(0,eligible.length-nextEligible),desiredCount,5);
+  const remainingGroups=accessoryLevels.length-accessoryLevels.indexOf(level);
+  const remainingEligible=eligible.length-nextEligible;
+  const reserveForLater=Math.max(0,(remainingGroups-1)*5);
+  const availableNow=Math.max(0,remainingEligible-reserveForLater);
+  const desiredCount=5+Array.from({length:5},()=>rng()<(.55+.30*massBias)).filter(Boolean).length;
+  const count=Math.min(availableNow,desiredCount);
   const assigned=eligible.slice(nextEligible,nextEligible+count);nextEligible+=count;
   if(assigned.length)accessoryAssignments.set(star.id,{star,level,innerMass,stableAU,planets:assigned});
  }
@@ -774,7 +778,7 @@ function generateSystem(options){
  const legacyForcedMoon=legacyMode==="moon"||Boolean(o.habitableMoon);
  const habitableMoonEnabled=Boolean(o.habitableMoonEnabled)||legacyForcedMoon;
  const moonRng=randomFrom(seed+"|habitable-moon-possibility");
- const generateHabitableMoon=legacyForcedMoon||(habitableMoonEnabled&&moonRng()<.60);
+ const generateHabitableMoon=legacyForcedMoon||(habitableMoonEnabled&&moonRng()<.85);
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount+(generateHabitableMoon?1:0),habitableWorldMode:"count",habitableMoon:generateHabitableMoon,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
