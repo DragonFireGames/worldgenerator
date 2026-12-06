@@ -21,7 +21,7 @@ function updateAnimationSpeedLabel(){
 function updateAnimationControls(){
  const button=$("animate-system"),speed=$("animation-speed"),rotation=$("object-rotation"),time=$("animation-time");
  if(!button)return;
- const available=Boolean(state.system)&&!state.development,status=state.renderer?.animationStatus();
+ const available=Boolean(state.system)&&Boolean(state.renderer)&&!state.development,status=state.renderer?.animationStatus();
  button.disabled=!available;speed.disabled=!available;rotation.disabled=!available;
  const playing=Boolean(status?.playing);
  button.textContent=playing?"Pause":"Animate";button.setAttribute("aria-pressed",String(playing));
