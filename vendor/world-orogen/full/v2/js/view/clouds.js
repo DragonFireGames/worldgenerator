@@ -231,10 +231,10 @@ export function cloudStorms(seed = 0, C = null, season = 'year', K = CLOUDS) {
     // looking meteorologically dead on otherwise warm, wet planets.
     if (tc === 0 && Ts && out.length < MAX_STORMS) {
         let best = -Infinity, bestLat = 0, bestLon = 0;
-        for (let j = 65; j < 82; j++) {
-            const lat = 90 - (j + 0.5);
+        for (let band = 0; band < 2; band++) for (let j = 65; j < 82; j++) {
+            const row = band === 0 ? j : 179 - j, lat = 90 - (row + 0.5);
             for (let i = 0; i < w; i++) {
-                const c = j * w + i, lon = i + 0.5 - 180, t = Ts[c];
+                const c = row * w + i, lon = i + 0.5 - 180, t = Ts[c];
                 if (!(t >= 26.5) || (sea && sea[c] !== 1)) continue;
                 if (t > best && far(lat, lon, 9)) { best = t; bestLat = lat; bestLon = lon; }
             }
