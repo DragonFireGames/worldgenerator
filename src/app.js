@@ -594,6 +594,45 @@ async function start(){
   try{await state.renderer.loadEnvironment(file);}catch(error){console.error(error);toast(error.message||"Could not load skybox.");}
   event.target.value="";
  });
+ $("build-new-world").addEventListener("click",()=>buildNewWorld().catch(error=>{console.error(error);toast(error.message||"Could not build the world.");}));
+ $("reapply-terrain").addEventListener("click",()=>reapplyWorldTerrain().catch(error=>{console.error(error);toast(error.message||"Could not reapply terrain.");}));
+ $("load-planet").addEventListener("click",()=>loadPlanetCode().catch(error=>{console.error(error);toast(error.message||"Could not load this planet code.");}));
+ document.querySelectorAll("[data-world-view]").forEach(button=>button.addEventListener("click",()=>showOrogenView(button.dataset.worldView)));
+ $("satellite-season").addEventListener("change",()=>state.development?.orogenResult&&showOrogenView("satellite"));
+ $("satellite-clouds").addEventListener("change",()=>state.development?.orogenResult&&showOrogenView("satellite"));
+ $("climate-layer").addEventListener("change",()=>state.development?.orogenResult&&showOrogenView("climate"));
+ $("climate-season").addEventListener("change",()=>state.development?.orogenResult&&showOrogenView("climate"));
+ $("geology-layer").addEventListener("change",()=>state.development?.orogenResult&&showOrogenView("geology"));
+ $("food-layer").addEventListener("change",()=>state.development?.orogenResult&&showOrogenView("food"));
+ $("tectonic-layer").addEventListener("change",()=>{
+  if(state.development?.orogenResult)showOrogenView("plates");
+  else requestOrogenRender();
+ });
+ $("export-map").addEventListener("click",()=>exportCurrentMap().catch(error=>{console.error(error);toast(error.message||"Map export failed.");}));
+ const farmControlMap={ "farm-flood":"flood","farm-canal":"canal","farm-terrace":"terrace","farm-raised":"raised","farm-watered":"watered" };
+ for(const [id,key] of Object.entries(farmControlMap))$(id).addEventListener("change",()=>{
+  const options={};options[key]=$(id).checked;setFarmingTechniques(options);
+  if(state.development){state.development.settings.farmingTechniques=farmingTechniques();if(state.development.orogenResult)showOrogenView("food");}
+ });
+ const rangeLabels={
+  "world-detail":v=>number(v,0),"world-irregularity":v=>number(v,2),"world-plates":v=>number(v,0),
+  "world-continents":v=>number(v,0),"world-roughness":v=>number(v,2),"world-variety":v=>number(v,2),
+  "world-land":v=>Math.round(v*100)+"%","terrain-warp":v=>number(v,2),"terrain-smoothing":v=>number(v,2),
+  "terrain-glacial":v=>number(v,2),"terrain-hydraulic":v=>number(v,2),"terrain-thermal":v=>number(v,2),
+  "terrain-ridges":v=>number(v,2),"climate-greenhouse":v=>(v>0?"+":"")+number(v,1)+" W/m²",
+  "climate-precipitation":v=>(v>0?"+":"")+Math.round(v*100)+"%"
+ };
+ for(const [id,format] of Object.entries(rangeLabels))$(id).addEventListener("input",()=>$(id+"-value").textContent=format(Number($(id).value)));
+ $("atmosphere-pressure").addEventListener("input",()=>{
+  const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=number(value,2)+" bar";
+  if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}
+ });
+ $("surface-temperature").addEventListener("input",()=>{
+  const value=Number($("surface-temperature").value);$("surface-temperature-value").textContent=Math.round(value)+" K";
+  if(state.development){state.development.settings.surfaceTemperatureK=value;state.renderer?.setPlanetAtmosphere({pressureBar:Number($("atmosphere-pressure").value),surfaceTemperatureK:value});}
+ });
+ $("climate-greenhouse").addEventListener("change",()=>{if(state.development?.orogenResult)recomputeWorldClimate();});
+ $("climate-precipitation").addEventListener("change",()=>{if(state.development?.orogenResult)recomputeWorldClimate();});
  $("planet-count").addEventListener("input",updateRanges);$("age").addEventListener("input",updateRanges);
  updateRanges();header();
  try{
