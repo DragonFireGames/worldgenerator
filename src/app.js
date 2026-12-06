@@ -6,6 +6,29 @@ import { paintOrogenView, getOrogenStats, setFarmingTechniques, farmingTechnique
 const $=id=>document.getElementById(id);
 const state={world:null,system:null,selected:null,renderer:null,development:null};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
+function formatSimulationTime(days){
+ const value=Math.max(0,Number(days)||0);
+ if(value<365.25)return"T+"+value.toFixed(value<10?2:1)+" d";
+ const years=value/365.25;
+ return"T+"+years.toFixed(years<10?2:1)+" yr";
+}
+function animationSpeedDaysPerSecond(){return Math.pow(10,Number($("animation-speed")?.value??-0.6));}
+function updateAnimationSpeedLabel(){
+ const output=$("animation-speed-value");if(!output)return;
+ const speed=animationSpeedDaysPerSecond();
+ output.textContent=(speed<1?speed.toFixed(2):speed.toFixed(1))+" days / sec";
+}
+function updateAnimationControls(){
+ const button=$("animate-system"),speed=$("animation-speed"),rotation=$("object-rotation"),time=$("animation-time");
+ if(!button)return;
+ const available=Boolean(state.system)&&!state.development,status=state.renderer?.animationStatus();
+ button.disabled=!available;speed.disabled=!available;rotation.disabled=!available;
+ const playing=Boolean(status?.playing);
+ button.textContent=playing?"Pause":"Animate";button.setAttribute("aria-pressed",String(playing));
+ if(rotation)rotation.checked=status?.objectRotation??true;
+ if(time)time.textContent=formatSimulationTime(status?.elapsedDays||0);
+ updateAnimationSpeedLabel();
+}
 let toastTimer;
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));}
 function toast(message){$("toast").textContent=message;$("toast").classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.add("hidden"),2600);}
@@ -210,6 +233,7 @@ function render(){
  planetStage.querySelector("small").textContent=inDevelopment?(completed?"COMPLETE":"IN PROGRESS"):completed?"COMPLETE":ready?"READY":"NOT STARTED";
  renderInspector();
  if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateTectonicUi(state.development);updateGenerationUi(state.development);updateWorldViewControls();}
+ updateAnimationControls();
  updatePlanetViewportFraming();
 }
 async function openProject(){
@@ -859,7 +883,9 @@ async function start(){
  try{await WorldStorage.open();await refreshList();}
  catch(error){console.error(error);toast(error.message||"Local project storage is unavailable.");}
  try{
-  state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"),handlePicked);
+  state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"),handlePicked,elapsedDays=>{$("animation-time").textContent=formatSimulationTime(elapsedDays);});
+  state.renderer.setAnimationSpeed(animationSpeedDaysPerSecond());
+  state.renderer.setObjectRotation($("object-rotation").checked);
   $("renderer-message").classList.add("hidden");
  }catch(error){
   console.error(error);$("renderer-message").textContent=error.message||"WebGPU renderer initialization failed.";$("renderer-status").textContent="RENDERER UNAVAILABLE";
@@ -869,7 +895,11 @@ async function start(){
  framingObserver.observe($("planet-development"));
  $("planet-development").addEventListener("toggle",updatePlanetViewportFraming);
  window.addEventListener("resize",updatePlanetViewportFraming);
- document.addEventListener("visibilitychange",()=>{if(document.hidden&&state.development?.tectonicHistory?.enabled){if(state.development.playing)pauseTectonics();else persistTectonicHistory().catch(error=>console.error(error));}});
+ document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden)return;
+  if(state.renderer?.animationStatus().playing){state.renderer.setAnimationPlaying(false);updateAnimationControls();}
+  if(state.development?.tectonicHistory?.enabled){if(state.development.playing)pauseTectonics();else persistTectonicHistory().catch(error=>console.error(error));}
+ });
  updatePlanetViewportFraming();
  $("generate").addEventListener("click",generate);
  $("open-project").addEventListener("click",openProject);
@@ -883,6 +913,15 @@ async function start(){
  $("new-project").addEventListener("click",newProject);
  $("delete-project").addEventListener("click",deleteCurrentWorld);
  $("export-project").addEventListener("click",exportProject);
+ $("animate-system").addEventListener("click",()=>{
+  if(!state.renderer||!state.system||state.development)return;
+  const playing=!state.renderer.animationStatus().playing;
+  state.renderer.setAnimationPlaying(playing);updateAnimationControls();
+ });
+ $("animation-speed").addEventListener("input",()=>{
+  const speed=animationSpeedDaysPerSecond();state.renderer?.setAnimationSpeed(speed);updateAnimationSpeedLabel();
+ });
+ $("object-rotation").addEventListener("change",event=>state.renderer?.setObjectRotation(event.target.checked));
  $("reset-view").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
