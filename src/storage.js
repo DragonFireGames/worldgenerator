@@ -49,6 +49,7 @@ async function savePlanetHistory(worldId,planetId,data){
    if(!event.target.result){localError=new Error("Project does not exist.");tx.abort();return;}
    checkpoints.index("byWorldStage").getAll([worldId,stage]).onsuccess=e=>{
     const prior=e.target.result||[],version=prior.reduce((n,item)=>Math.max(n,item.version||0),0)+1;
+    for(const item of prior)checkpoints.delete(item.id);
     saved={id:crypto.randomUUID(),worldId,stage,version,createdAt:new Date().toISOString(),data};
     checkpoints.add(saved);
    };
