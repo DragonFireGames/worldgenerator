@@ -409,7 +409,7 @@ class Renderer{
  resetView(){this.focusSun();}
  setAtmospherePreview(v){this.atmosphere=Boolean(v);this.reset();}
   setNightSideDarkness(value){this.nightSideDarkness=Math.max(0,Math.min(100,Number(value)||0));this.reset();}
- setExposureModifier(value){this.exposureModifier=Math.max(-1,Math.min(1,Number(value)||0));this.reset();}
+ setExposureModifier(value){this.exposureModifier=Math.max(-2,Math.min(2,Number(value)||0));this.reset();}
  scene(){
   if(!this.system)return{data:new Float32Array(this.maxBodies*16),count:0,camera:[0,0,8],right:[1,0,0],up:[0,1,0],forward:[0,0,-1],scale:1,starRay:[0,0,-8],starRadius:0};
   const t=this.camera.target,{offset:dir,forward,right,up}=cameraFrame(this.camera),cameraPos=add(t,mul(dir,this.camera.distance)),scale=Math.max(this.camera.distance/8,1),camera=mul(sub(cameraPos,t),1/scale),data=new Float32Array(this.maxBodies*20);
