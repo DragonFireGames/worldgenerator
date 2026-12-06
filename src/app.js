@@ -135,7 +135,7 @@ async function openProject(){
   if(primary&&loaded.world.currentStage==="planet"){
    const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
    const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
-   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||"terrain",buildingWorld:false,generationProgress:1,ready:Boolean(saved&&saved.result),completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
+   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||"terrain",buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
@@ -291,7 +291,7 @@ async function selectPrimaryPlanet(id){
 
 function currentPlanetSettings(){
  const d=state.development;
- const settings={...readDevelopmentSettings()};settings.seed=d?.settings?.seed??state.system?.seed??"world-001";return settings;
+ const settings={...readDevelopmentSettings()};settings.seed=d?.settings?.seed??(String(state.system?.seed??"world-001")+"|"+d?.planetId);return settings;
 }
 function setViewTab(view){
  const d=state.development;if(!d)return;
@@ -362,7 +362,7 @@ async function buildNewWorld(){
  stopTectonicLoop();cancelGeneration();
  d.settings=currentPlanetSettings();
  // Give each primary planet a stable, independent seed while preserving the system's seed.
- d.settings.seed=String(d.settings.seed)+"|"+d.planetId;
+ d.settings.seed=String(d.settings.seed??(String(state.system?.seed??"world-001")+"|"+d.planetId));
  d.buildingWorld=true;d.generationProgress=0;d.generationError=null;d.generationStatus="SHAPING CONTINENTS…";
  d.viewToken=(d.viewToken||0)+1;state.renderer?.clearPlanetSurface();
  state.renderer?.setPlanetAtmosphere(d.settings);updateGenerationUi(d);
@@ -393,7 +393,7 @@ async function reapplyWorldTerrain(){
    result=await generatePlanet(d.settings,hooks);
   }
   if(state.development!==d)return;
-  d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;
+  d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;d.completed=true;d.ready=false;
   await showOrogenView(d.view||"terrain");await persistPlanetResult();
   toast("Terrain sculpting reapplied. Climate, geology and farmland recalculated.");
  }catch(error){
@@ -409,7 +409,7 @@ async function recomputeWorldClimate(){
  try{
   const result=await recomputeClimate(d.settings,generationHooks());
   if(state.development!==d)return;
-  d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;
+  d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;d.completed=true;d.ready=false;
   await showOrogenView(d.view||"climate");await persistPlanetResult();
   toast("Seasonal climate, satellite clouds and farmland recalculated.");
  }catch(error){
@@ -427,7 +427,7 @@ async function loadPlanetCode(){
   continentSizeVariety:decoded.continentSizeVariety,greenhouse:decoded.greenhouse,precipitationOffset:decoded.precipitationOffset,
   landCoverage:decoded.landCoverage,seed:decoded.seed
  };
- applyDevelopmentSettings(Object.assign(currentPlanetSettings(),mapped));
+ const settings=Object.assign(currentPlanetSettings(),mapped);if(state.development)state.development.settings=settings;applyDevelopmentSettings(settings);
  await buildNewWorld();
 }
 function updateWorldViewControls(){
