@@ -103,7 +103,6 @@ export async function paintOrogenView(result,view,options={}){
  if(!result?.finished?.raster||!result?.finished?.climate)throw new Error("Planet layers have not finished computing.");
  const finished=result.finished,season=options.season||"year";
  let cloudPromise=null;
- if(view==="satellite"&&options.clouds!==false)cloudPromise=buildCloudLayers(result,season,options.onProgress);
  if(view==="plates")return paintPlates(result,options);
  let layer="terrain",colorAt=null,legend="",lakes=false,palette="natural",shaded=true;
  if(view==="heightmap"){palette="heightmap";shaded=false;layer="heightmap";}
@@ -135,7 +134,10 @@ export async function paintOrogenView(result,view,options={}){
  texture.ctx.putImageData(texture.image,0,0);
  const pixels=new Uint8Array(texture.image.data);
  let cloudLayers=null,cloudWidth=0,cloudHeight=0;
- if(cloudPromise){
+ // Finish the surface raster first; then generate weather in its worker so these CPU-heavy
+ // tasks do not compete with the main-thread satellite styling pass.
+ if(view==="satellite"&&options.clouds!==false){
+  cloudPromise=buildCloudLayers(result,season,options.onProgress);
   const clouds=await cloudPromise;
   cloudLayers=clouds.layers;cloudWidth=clouds.width;cloudHeight=clouds.height;
  }
