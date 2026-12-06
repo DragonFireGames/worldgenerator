@@ -518,7 +518,7 @@ function generateBinarySystem(options){
   if(o.habitableMoon||o.habitableWorldMode==="moon")applyHabitableMoonScenario(system);
   return system;
  }
- const primarySystem=generateSingleSystem({...o,starClass:"A",ageGyr:Math.min(1.2,Number(o.ageGyr)||1.2),binaryMode:"single"}),primary=primarySystem.stars[0],rng=randomFrom(seed+"|primary-dwarf-binary"),secondary=makeStar("M",rng);
+ const primarySystem=generateSingleSystem({...o,starClass:"A",ageGyr:Math.min(1.2,Number(o.ageGyr)||1.2),binaryMode:"single",allowMutualPairs:false}),primary=primarySystem.stars[0],rng=randomFrom(seed+"|primary-dwarf-binary"),secondary=makeStar("M",rng);
  secondary.id="star-02";secondary.name="Red dwarf companion";
  const stars=[primary,secondary],totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
  const e=between(rng,.035,.16),separation=between(rng,23,31),phase=between(rng,0,360),binaryOrbitData=binaryOrbit(stars,separation,e,phase);
