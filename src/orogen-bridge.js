@@ -38,6 +38,10 @@
     if(current!==requestId)return;
     const error=new Error(event.message||"Tectonic history worker failed.");
     listener({type:"error",message:error.message});
+    ready=false;
+    for(const job of heightmapJobs.values())job.reject(error);
+    heightmapJobs.clear();
+    if(worker){worker.terminate();worker=null;}
     if(!settled){settled=true;reject(error);}
    };
    worker.postMessage({type:"build",...(options||{})});
