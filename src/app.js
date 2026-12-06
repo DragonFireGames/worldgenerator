@@ -341,6 +341,7 @@ async function ensureTectonicTerrainApplied(d=state.development){
  const time=Number(h.currentTime??h.maxTime??1200);
  if(h.appliedTime!=null&&Math.abs(Number(h.appliedTime)-time)<1e-6)return true;
  if(h.applyPromise)return h.applyPromise;
+ if(d.playing)pauseTectonics();
  h.applyPromise=(async()=>{
   d.buildingWorld=true;d.generationProgress=0;d.generationStatus="APPLYING EVOLVED TECTONIC TERRAIN…";d.generationError=null;
   updateGenerationUi(d);updateTectonicUi(d);
@@ -392,6 +393,10 @@ async function showOrogenView(view=state.development?.view||"terrain"){
  const d=state.development;if(!d)return;
  const token=d.viewToken=(d.viewToken||0)+1;
  d.view=view;setViewTab(view);
+ if(d.tectonicHistory?.applyPromise){
+  await d.tectonicHistory.applyPromise;
+  if(token!==d.viewToken||state.development!==d)return;
+ }
  // Advanced history owns the Plate view's frame/layer rendering; all other views
  // use the regular finish pipeline after its terrain height field has been applied.
  if(view==="plates"&&d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
@@ -638,7 +643,7 @@ function cancelTectonics(){
  development.error=null;state.renderer?.clearPlanetSurface();updateTectonicUi(development);
 }
 function requestOrogenRender(){
- const development=state.development;if(!development||!development.ready)return;
+ const development=state.development;if(!development||!development.ready||development.buildingWorld)return;
  const time=Number($("tectonic-time").value),layer=$("tectonic-layer").value;
  development.currentTime=time;development.activeLayer=layer;
  if(development.tectonicHistory){development.tectonicHistory.currentTime=time;development.tectonicHistory.layer=layer;}
@@ -647,7 +652,7 @@ function requestOrogenRender(){
  catch(error){console.error(error);toast(error.message||"Could not render selected layer.");}
 }
 function tickTectonics(timestamp){
- const development=state.development;if(!development||!development.playing||!development.ready)return;
+ const development=state.development;if(!development||!development.playing||!development.ready||development.buildingWorld)return;
  if(!development.lastTimestamp)development.lastTimestamp=timestamp;
  development.accumulator+=(timestamp-development.lastTimestamp)*(Number($("simulation-speed").value)||5)/1000;
  development.lastTimestamp=timestamp;
