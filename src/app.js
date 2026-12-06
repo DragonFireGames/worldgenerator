@@ -32,6 +32,7 @@ async function generate(){
   const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value)});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
   state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=null;
+  await WorldStorage.setSetting("lastOpenedWorldId",world.id);
   state.renderer?.setSystem(system);$("setup-dropdown").open=false;
   render();await refreshList();toast("System generated and checkpoint saved.");
  }catch(error){console.error(error);toast(error.message||"Generation failed.");}
@@ -75,6 +76,7 @@ async function openProject(){
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;
+  await WorldStorage.setSetting("lastOpenedWorldId",id);
   state.renderer?.setSystem(state.system);
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
   $("setup-dropdown").open=false;render();toast("Project loaded.");
@@ -126,6 +128,16 @@ async function start(){
  });
  $("planet-count").addEventListener("input",updateRanges);$("age").addEventListener("input",updateRanges);
  updateRanges();header();
+ try{
+  const projects=await WorldStorage.listWorlds();
+  if(projects.length){
+   const lastOpened=await WorldStorage.getSetting("lastOpenedWorldId");
+   const preferred=projects.find(world=>world.id===lastOpened)||projects[0];
+   $("saved-projects").value=preferred.id;
+   $("open-project").disabled=false;
+   await openProject();
+  }
+ }catch(error){console.error(error);toast(error.message||"Could not restore the last opened world.");}
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
 })();
