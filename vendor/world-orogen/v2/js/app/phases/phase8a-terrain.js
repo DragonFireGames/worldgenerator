@@ -228,7 +228,14 @@ export function terrainPhase(spec) {
     // on past its length until it is. The history is the same whatever its ending — an ending only says where it stops —
     // so the frames of a run that went further already hold it: they are cut, not run again
     const ending = scene.endings && ENDINGS.some(e => e.id === overrides.ending) ? overrides.ending : 'none';
-    let frames = simCache?.key === key ? framesEnding(simCache.frames, scene.maxMyr, ending, TECTONICS, simCache.complete) : null;
+    const storedFrames = Array.isArray(overrides.historyFrames) && overrides.historyFrames.length ? overrides.historyFrames : null;
+    let frames = storedFrames
+        ? storedFrames
+        : simCache?.key === key ? framesEnding(simCache.frames, scene.maxMyr, ending, TECTONICS, simCache.complete) : null;
+    if (storedFrames) {
+        // Re-open the exact packed frames. Do not replay the simulation to reconstruct them.
+        simCache = { key, frames: storedFrames, steps: Number(overrides.historySteps) || 0, complete: true, simMs: 0 };
+    }
     if (!frames) {
         const started = performance.now(), label = ENDINGS.find(e => e.id === ending).phrase;
         const run = await runHistory({ list: 'terrain', scene, heights, ending }, simMesh, seed, snapshotMyr,
@@ -477,6 +484,10 @@ export function terrainPhase(spec) {
         initialTime: endMyr,
         initialView: scene.focus?.(frames.at(-1), simMesh) ?? scene.view ?? latLonOf(centre),
         displayMesh: tMesh,
+        // Exact frames and mesh for lossless host-side persistence.
+        historyFrames: frames,
+        historyMesh: simMesh,
+        historySteps: steps,
         params: [
             { id: 'scene', label: 'Scene', value: scene.id, options: TERRAIN_SCENES.map(s => ({ value: s.id, label: s.label })) },
             { id: 'cells', label: 'Terrain resolution', value: String(cells), options: RESOLUTIONS, keepView: true },
