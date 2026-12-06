@@ -117,7 +117,7 @@ async function openProject(){
   const primaryId=loaded.world.primaryPlanetId,primary=state.system&&state.system.planets.find(body=>body.id===primaryId&&body.isHabitableCandidate);
   if(primary&&loaded.world.currentStage==="planet"){
    const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
-   const settings=Object.assign(defaultDevelopmentSettings(),saved&&saved.settings||{});
+   const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
    state.development={planetId:primaryId,settings,sim:null,running:false,completed:Boolean(saved&&saved.completed&&saved.pixels),frame:null,lastTimestamp:0,accumulator:0};
    state.selected=primaryId;
   }
@@ -197,12 +197,13 @@ async function selectPrimaryPlanet(id){
  const planet=state.system&&state.system.planets.find(body=>body.id===id);
  if(!planet||!planet.isHabitableCandidate||!state.world)return;
  stopTectonicLoop();
+ applyDevelopmentSettings(state.world.planetSettings||defaultDevelopmentSettings());
  const settings=readDevelopmentSettings();
  state.development={planetId:id,settings,sim:null,running:false,completed:false,frame:null,lastTimestamp:0,accumulator:0};
  state.selected=id;
  try{
   const stageStates=Object.assign({},state.world.stageStates||{},{planet:"in-progress"});
-  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:id,currentStage:"planet",stageStates});
+  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:id,currentStage:"planet",stageStates,planetSettings:settings});
   state.renderer?.clearPlanetSurface();
   if(!state.renderer?.beginPlanetDevelopment(id)){state.development=null;render();toast("Could not focus the selected habitable planet.");return;}
   state.renderer.setPlanetAtmosphere(settings);
@@ -262,7 +263,7 @@ async function exitPlanetDevelopment(){
  stopTectonicLoop();state.development=null;state.selected=null;
  state.renderer?.endPlanetDevelopment();
  try{
-  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.completed?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates});}
+  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.completed?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates,planetSettings:development.settings});}
  }catch(error){console.error(error);toast(error.message||"Could not save stage transition.");}
  render();toast("Returned to the solar system.");
 }
@@ -293,7 +294,7 @@ async function start(){
  $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
  $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
- $("start-tectonics").addEventListener("click",startTectonics);
+ $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic simulation.");}));
  $("pause-tectonics").addEventListener("click",pauseTectonics);
  $("reset-tectonics").addEventListener("click",resetTectonics);
  $("exit-development").addEventListener("click",exitPlanetDevelopment);
