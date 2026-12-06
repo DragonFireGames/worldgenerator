@@ -193,7 +193,7 @@ class Renderer{
   return this.system.stars[0].radiusM*1.015;
  }
  setSystem(system){
-  this.planetModeId=null;this.atmosphere=false;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;this.positions.clear();this.bodyRecords.clear();this.selected=null;this.focusedId=null;
+  this.planetModeId=null;this.planetRotation=0;this.atmosphere=false;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;this.positions.clear();this.bodyRecords.clear();this.selected=null;this.focusedId=null;
   if(!system){this.drawOverlay(null);this.reset();this.onPick(null);return;}
   for(const planet of system.planets){
    const parentPosition=position(planet);this.positions.set(planet.id,parentPosition);this.bodyRecords.set(planet.id,{body:planet,position:parentPosition,parent:null});
@@ -211,7 +211,7 @@ class Renderer{
   const record=this.bodyRecords.get(id);if(!record||record.parent||!record.body.isHabitableCandidate)return false;
   this.planetModeId=id;this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.selected=id;this.focusedId=id;this.camera.distance=record.body.radiusM*3.7;this.setCameraTarget(record.position);this.atmosphere=false;this.reset();this.drawOverlay(this.scene());if(notify)this.onPick(id);return true;
  }
- endPlanetDevelopment(notify=true){this.planetModeId=null;this.surfaceReady=false;this.atmosphere=false;this.focusSun(notify);}
+ endPlanetDevelopment(notify=true){this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.atmosphere=false;this.focusSun(notify);}
  setPlanetAtmosphere(settings){const pressure=Number(settings&&settings.pressureBar),temperature=Number(settings&&settings.surfaceTemperatureK),planet=this.system&&this.system.planets.find(body=>body.id===this.planetModeId),gravity=planet&&planet.surfaceGravityMS2>0?planet.surfaceGravityMS2:9.81,temp=Math.max(230,Math.min(330,Number.isFinite(temperature)?temperature:288)),scaleHeightM=287.05*temp/gravity;this.planetAtmosphere={pressureBar:Math.max(.1,Math.min(5,Number.isFinite(pressure)?pressure:1)),surfaceTemperatureK:temp,scaleHeightM,topAltitudeM:12*scaleHeightM};this.reset();}
  focusSun(notify=true){
   if(!this.system)return;
