@@ -668,7 +668,6 @@ class Renderer{
    }
   }
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
-  const allStars=this.system.stars||[];
   const starGroupCenter=ids=>{
    const group=(ids||[]).map(id=>allStars.find(star=>star.id===id)).filter(Boolean),mass=group.reduce((sum,star)=>sum+star.massKg,0);
    return mass>0?group.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/mass)),[0,0,0]):[0,0,0];
