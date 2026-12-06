@@ -281,17 +281,39 @@ async function selectPrimaryPlanet(id){
  const planet=state.system&&state.system.planets.find(body=>body.id===id);
  if(!planet||!planet.isHabitableCandidate||!state.world)return;
  stopTectonicLoop();
- applyDevelopmentSettings(state.world.planetSettings||defaultDevelopmentSettings());
- const settings=readDevelopmentSettings();
- state.development={planetId:id,settings,orogenResult:null,view:"terrain",tectonicHistory:null,buildingWorld:false,generationProgress:0,ready:false,completed:false,building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"};
- state.selected=id;
  try{
-  const stageStates=Object.assign({},state.world.stageStates||{},{planet:"ready"});
-  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:id,currentStage:"planet",stageStates,planetSettings:settings});
+  const loaded=await WorldStorage.loadWorld(state.world.id);
+  const samePrimary=loaded.world.primaryPlanetId===id;
+  const checkpoint=samePrimary&&loaded.world.stageStates?.planet==="complete"
+   ?loaded.checkpoints.filter(item=>item.stage==="planet").sort((x,y)=>y.version-x.version)[0]
+   :null;
+  const saved=checkpoint?.data?.planetId===id?checkpoint.data:null;
+  const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved?.settings||{});
+  const history= samePrimary ? (loaded.world.tectonicHistory||saved?.tectonicHistory||null) : null;
+  state.world=loaded.world;
+  applyDevelopmentSettings(settings);
+  state.development={
+   planetId:id,settings,orogenResult:saved?.result||null,view:saved?.view||"terrain",
+   tectonicHistory:history?{...history,ready:false}:null,
+   buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved?.result),
+   building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"
+  };
+  state.selected=id;
+  const stageStates=Object.assign({},state.world.stageStates||{},{planet:saved?.result?"complete":"ready"});
+  state.world=await WorldStorage.updateWorld(state.world.id,{
+   primaryPlanetId:id,currentStage:"planet",stageStates,planetSettings:settings,
+   tectonicHistory:history?tectonicHistorySnapshot(state.development):null
+  });
   state.renderer?.clearPlanetSurface();
-  if(!state.renderer?.beginPlanetDevelopment(id)){state.development=null;render();toast("Could not focus the selected habitable planet.");return;}
+  if(!state.renderer?.beginPlanetDevelopment(id,false)){state.development=null;render();toast("Could not focus the selected habitable planet.");return;}
   state.renderer.setPlanetAtmosphere(settings);
-  render();toast(planet.name+" selected as the primary world.");
+  if(saved?.result)restoreOrogenWorld(saved.result);
+  render();
+  if(state.development.tectonicHistory?.enabled){
+   await restoreTectonicHistory(state.development);
+   await showOrogenView(state.development.view||"terrain");
+  }else if(state.development.orogenResult)await showOrogenView(state.development.view||"terrain");
+  toast(saved?.result?"Planet development restored.":planet.name+" selected as the primary world.");
  }catch(error){console.error(error);state.development=null;render();toast(error.message||"Could not select the primary planet.");}
 }
 
