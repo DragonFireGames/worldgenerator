@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="styles.css">
 <script defer src="src/storage.js"></script>
 <script defer src="src/world.js"></script>
+<script defer src="src/planet.js"></script>
 <script defer src="src/renderer.js"></script>
 <script defer src="src/app.js"></script>
 </head>
@@ -24,7 +25,7 @@
 
 <nav class="pipeline" aria-label="Generation pipeline">
   <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
-  <div class="stage locked"><b>02</b><span><strong>Planet</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>03</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>04</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>05</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
@@ -61,6 +62,32 @@
       <div class="info-heading"><div><div class="eyebrow" id="inspector-kind">SELECTED BODY</div><h2 id="inspector-title">Planet</h2><div class="info-subtitle" id="inspector-subtitle"></div></div><button class="icon-button" id="close-inspector" aria-label="Close planet information">×</button></div>
       <div class="info-content" id="inspector"></div>
     </aside>
+
+
+    <details class="floating-dropdown development-dropdown hidden" id="planet-development">
+      <summary><span class="dropdown-icon">02</span><span>Planet development</span><span class="chevron">⌄</span></summary>
+      <div class="dropdown-content">
+        <div class="development-heading"><div class="eyebrow">PRIMARY PLANET</div><strong id="development-planet-name">Habitable World</strong><small id="development-planet-meta">Earth analogue · planet development</small></div>
+        <div class="development-section">
+          <div class="development-section-title">ATMOSPHERE · EARTH-LIKE BASELINE</div>
+          <div class="field"><label for="atmosphere-pressure">Surface pressure <output id="atmosphere-pressure-value">1.00 bar</output></label><input id="atmosphere-pressure" type="range" min="0.3" max="2.5" step="0.05" value="1"></div>
+          <div class="field"><label for="surface-temperature">Mean surface temperature <output id="surface-temperature-value">288 K</output></label><input id="surface-temperature" type="range" min="250" max="310" step="1" value="288"></div>
+          <p class="composition-note">N₂ 78.08% · O₂ 20.95% · Ar 0.93% · CO₂ ≈420 ppm</p>
+        </div>
+        <div class="development-section">
+          <div class="development-section-title">TECTONIC INITIAL CONDITIONS</div>
+          <div class="field"><label for="plate-count">Major plates</label><select id="plate-count"><option value="8">8 plates</option><option value="12" selected>12 plates</option><option value="16">16 plates</option><option value="20">20 plates</option></select></div>
+          <div class="field"><label for="ocean-coverage">Ocean coverage <output id="ocean-coverage-value">71%</output></label><input id="ocean-coverage" type="range" min="50" max="85" step="1" value="71"></div>
+          <div class="field"><label for="tectonic-duration">Simulation timespan</label><select id="tectonic-duration"><option value="100">100 million years</option><option value="250" selected>250 million years</option><option value="500">500 million years</option></select></div>
+          <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+        </div>
+        <div class="simulation-progress" role="progressbar" aria-label="Tectonic simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
+        <div class="simulation-meta"><span id="tectonic-status">READY · INITIAL CONDITIONS NOT SIMULATED</span><span id="tectonic-percent">0%</span></div>
+        <div class="simulation-actions"><button class="button primary" id="start-tectonics">Start tectonic simulation</button><button class="button small" id="pause-tectonics" disabled>Pause</button><button class="button small" id="reset-tectonics" disabled>Reset</button></div>
+        <button class="button quiet wide" id="exit-development">Return to solar system</button>
+        <p class="dropdown-note">The globe updates as plates move. Convergent boundaries build mountain belts, divergent boundaries form ridges, and the evolving elevation field is converted into oceans and surface biomes. This is a simplified kinematic model, not a full mantle-convection solver.</p>
+      </div>
+    </details>
 
     <div class="renderer-message" id="renderer-message">Initializing WebGPU renderer…</div>
     <div class="renderer-status" id="renderer-status">WAITING FOR WEBGPU</div>
