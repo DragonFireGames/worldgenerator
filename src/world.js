@@ -709,7 +709,7 @@ function applyAccessoryStars(system,requestedMode,seed){
  const centralBarycenterPositionM=[0,0,0];
  for(const star of centralStars)for(let axis=0;axis<3;axis++)centralBarycenterPositionM[axis]+=star.positionM[axis]*star.massKg/centralMassKg;
  let criticalOuterAU=Infinity,planetOuterAU=Infinity;
- const accessoryLevels=levels.filter(level=>level.role==="accessory"),accessoryAssignments=new Map(),eligible=system.planets.filter(planet=>!planet.isHabitableCandidate&&!planet.isHabitableMoonHost&&!planet.mutualBinary);
+ const accessoryLevels=levels.filter(level=>level.role==="accessory"),accessoryAssignments=new Map(),eligible=system.planets.filter(planet=>!planet.isHabitableMoonHost&&!planet.mutualBinary);
  eligible.sort((a,b)=>(b.semiMajorAxisAU||0)-(a.semiMajorAxisAU||0));
  let nextEligible=0;
  for(const level of accessoryLevels){
