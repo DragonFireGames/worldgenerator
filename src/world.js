@@ -369,7 +369,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
   iceCoverageFraction:iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible:composition.waterMassFraction>.16&&temperature<225&&r()<.68,
   atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,
   orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
-  orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))/C.YEAR),8),
+  orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg)))/C.YEAR,8),
   eccentricity:index===0?.0167:round(between(r,.005,.055),7),
   inclinationDeg:index===0?.00005:round(between(r,0,1.4),6),
   axialTiltDeg:index===0?23.44:round(between(r,8,35),4),
