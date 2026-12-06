@@ -581,15 +581,15 @@ class Renderer{
    const point=project(barycenterPosition);
    if(point&&point[0]>=-180&&point[0]<=w+180&&point[1]>=-30&&point[1]<=h+30){
     ctx.save();
-    ctx.strokeStyle="#ffe797";ctx.fillStyle="rgba(15,20,28,.88)";ctx.lineWidth=2;
+    ctx.strokeStyle="#c49aff";ctx.fillStyle="rgba(15,20,28,.88)";ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(point[0],point[1],10,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(point[0]-15,point[1]);ctx.lineTo(point[0]+15,point[1]);ctx.moveTo(point[0],point[1]-15);ctx.lineTo(point[0],point[1]+15);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(point[0],point[1]-6);ctx.lineTo(point[0]+6,point[1]);ctx.lineTo(point[0],point[1]+6);ctx.lineTo(point[0]-6,point[1]);ctx.closePath();ctx.fillStyle="#ffe797";ctx.fill();
+    ctx.beginPath();ctx.moveTo(point[0],point[1]-6);ctx.lineTo(point[0]+6,point[1]);ctx.lineTo(point[0],point[1]+6);ctx.lineTo(point[0]-6,point[1]);ctx.closePath();ctx.fillStyle="#c49aff";ctx.fill();
     ctx.font="bold 10px ui-monospace,monospace";ctx.textBaseline="middle";
     const label="SYSTEM BARYCENTER",labelWidth=ctx.measureText(label).width;
     const lx=point[0]+18,ly=point[1]+15;
     ctx.fillStyle="rgba(10,15,22,.92)";ctx.fillRect(lx-4,ly-8,labelWidth+8,16);
-    ctx.fillStyle="#ffe797";ctx.fillText(label,lx,ly);
+    ctx.fillStyle="#c49aff";ctx.fillText(label,lx,ly);
     ctx.restore();
    }
   }
