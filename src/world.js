@@ -22,18 +22,29 @@ function makePlanet(i,total,a,star,r,hz,forcedKind){
  return{id:"planet-"+String(i+1).padStart(2,"0"),name:"Planet "+String(i+1).padStart(2,"0"),classification:kind,massKg:mass,massEarth:round(size.massEarth,6),radiusM:radius,radiusEarth:round(size.radiusEarth,6),meanDensityKgM3:round(density,2),surfaceGravityMS2:round(gravity,4),semiMajorAxisM:axis,semiMajorAxisAU:round(a,9),orbitalPeriodSeconds:period,orbitalPeriodYears:round(period/C.YEAR,8),eccentricity:round(between(r,.001,.1),7),inclinationDeg:round(between(r,0,2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),axialTiltDeg:round(between(r,0,45),4),rotationPeriodHours:round(between(r,7,80),4),equilibriumTemperatureK:Math.round(278.5*star.luminositySolar**.25/Math.sqrt(a)),conservativeHabitableZone:a>=hz.innerAU&&a<=hz.outerAU,moons:[]};
 }
 
-function makeMoon(planet,index,total,r,kind){
+function makeMoon(planet,index,total,r,kind,titanLike=false){
  const asteroid=kind==="asteroid",earthMoon=Boolean(planet.isHabitableCandidate&&index===0),earthCompanion=Boolean(planet.isHabitableCandidate&&index>0);
  let massEarth,radiusM,density,material;
- if(earthMoon){massEarth=.0123;radiusM=.2727*C.REARTH;density=3344;material="rocky";}
+ if(titanLike){
+  const maxMoonMass=Math.min(.028,(Number(planet.massEarth)||0)*.00028);
+  massEarth=between(r,Math.max(.010,maxMoonMass*.68),maxMoonMass);
+  density=between(r,1750,2050);
+  radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));
+  material="organic-ice";
+ }else if(earthMoon){massEarth=.0123;radiusM=.2727*C.REARTH;density=3344;material="rocky";}
  else if(earthCompanion){massEarth=between(r,.000005,.00008);const radiusEarth=massEarth**.29;radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material="rocky";}
  else if(asteroid){radiusM=between(r,2500,35000);density=between(r,1800,3300);const massKg=(4/3)*Math.PI*radiusM**3*density;massEarth=massKg/C.MEARTH;material="rocky";}
  else{const range=planet.classification==="Gas giant"?[.00008,.018]:planet.classification==="Ice giant"?[.000015,.004]:[.00002,.006];massEarth=between(r,range[0],range[1]);const densityFactor=planet.classification==="Ice giant"?.88:1;const radiusEarth=massEarth**.29*between(r,.94,1.08)*densityFactor**(-1/3);radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material=planet.classification==="Ice giant"&&r()<.7?"icy":"rocky";}
- const massKg=massEarth*C.MEARTH,majorAxisR=earthMoon?60.27:earthCompanion?between(r,12,17):asteroid?between(r,24,42)+index*9:kind==="irregular"?between(r,26,44)+index*5:between(r,5.5,10)+index*4.8;
+ const massKg=massEarth*C.MEARTH,surfaceGravityMS2=C.G*massKg/radiusM**2;
+ const surfaceTemperatureK=titanLike?Math.round(Math.max(65,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):null;
+ const atmospherePressureBar=titanLike?between(r,1.15,1.65):0;
+ const atmosphereScaleHeightM=titanLike?296.8*surfaceTemperatureK/surfaceGravityMS2:0;
+ const atmosphereTopAltitudeM=titanLike?8*atmosphereScaleHeightM:0;
+ const majorAxisR=earthMoon?60.27:earthCompanion?between(r,12,17):asteroid?between(r,24,42)+index*9:kind==="irregular"?between(r,26,44)+index*5:between(r,5.5,10)+index*4.8;
  const semiMajorAxisM=planet.radiusM*majorAxisR,period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(planet.massKg+massKg)));
  const roman=["I","II","III","IV","V","VI","VII","VIII","IX","X"][index]||String(index+1),name=earthMoon?"Luna":planet.name+" "+roman;
  const eccentricity=earthMoon?.0549:round(between(r,asteroid ? .12 : .001,asteroid ? .48 : kind==="irregular" ? .38 : .09),7);
- return{id:"moon-"+planet.id+"-"+String(index+1).padStart(2,"0"),name,parentPlanetId:planet.id,classification:asteroid?"Irregular asteroid moon":kind==="irregular"?"Irregular moon":"Major moon",moonType:asteroid?"asteroid":kind,material,massKg,massEarth:round(massEarth,12),radiusM,radiusEarth:round(radiusM/C.REARTH,9),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(C.G*massKg/radiusM**2,5),semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity,inclinationDeg:round(between(r,asteroid?8:0,asteroid?35:2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),rotationPeriodHours:round(period/3600,4)};
+ return{id:"moon-"+planet.id+"-"+String(index+1).padStart(2,"0"),name,parentPlanetId:planet.id,classification:titanLike?"Titan-like major moon":asteroid?"Irregular asteroid moon":kind==="irregular"?"Irregular moon":"Major moon",moonType:titanLike?"titan-like":asteroid?"asteroid":kind,material,massKg,massEarth:round(massEarth,12),radiusM,radiusEarth:round(radiusM/C.REARTH,9),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(surfaceGravityMS2,5),surfaceTemperatureK,atmosphereType:titanLike?8:0,atmosphereComposition:titanLike?{nitrogen:0.95,methane:0.05}:null,atmospherePressureBar,atmosphereScaleHeightM,atmosphereTopAltitudeM,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity,inclinationDeg:round(between(r,asteroid?8:0,asteroid?35:2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),rotationPeriodHours:round(period/3600,4)};
 }
 function generateMoons(planet,r){
  let count=0,types=[];
@@ -43,7 +54,13 @@ function generateMoons(planet,r){
  else if(planet.classification==="Mini-Neptune"){const q=r();count=q<.5?1:q<.62?2:0;for(let i=0;i<count;i++)types.push(i===0?"major":r()<.45?"irregular":"major");}
  else if(planet.classification==="Gas giant"){count=Math.floor(between(r,4,9));for(let i=0;i<count;i++)types.push(i<2||r()<.72?"major":"irregular");}
  else if(planet.classification==="Ice giant"){count=Math.floor(between(r,2,6));for(let i=0;i<count;i++)types.push(i===0||r()<.7?"major":"irregular");}
- return types.map((kind,index)=>makeMoon(planet,index,count,r,kind));
+ let titanIndex=-1;
+ const coldGasGiant=planet.classification==="Gas giant"&&(Number(planet.equilibriumTemperatureK)||999)<=150;
+ if(coldGasGiant&&r()<.26){
+  const majorIndices=types.map((kind,index)=>kind==="major"?index:-1).filter(index=>index>=0);
+  if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
+ }
+ return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex));
 }
 function makeRings(planet,r){
  if(planet.classification!=="Gas giant")return null;
