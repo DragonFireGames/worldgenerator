@@ -689,12 +689,21 @@ class Renderer{
    }
    ctx.stroke();
   }
+  const moonLabelsZoomedOut=planet=>{
+   const moons=planet.moons||[];
+   if(!moons.length)return false;
+   const parentPosition=this.positions.get(planet.id)||planet.positionM||[0,0,0];
+   const closestMoonDistance=Math.min(...moons.map(moon=>{
+    const moonPosition=this.positions.get(moon.id)||parentPosition;
+    return Math.hypot(cameraPos[0]-moonPosition[0],cameraPos[1]-moonPosition[1],cameraPos[2]-moonPosition[2]);
+   }));
+   return closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...moons.map(moon=>moon.radiusM||1))*18);
+  };
   for(const planet of this.system.planets){
-   const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
+   const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25&&!planet.isHabitableMoonHost)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
    const selected=planet.id===this.selected,hovered=planet.id===this.hovered,radius=selected?15:(hovered?13.1365:13);
-   const closestMoonDistance=Math.min(...(planet.moons||[]).map(item=>{const p=this.positions.get(item.id)||planetPosition;return Math.hypot(cameraPos[0]-p[0],cameraPos[1]-p[1],cameraPos[2]-p[2]);}));
-   const moonZoomedOut=(planet.moons||[]).length>0&&closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...planet.moons.map(item=>item.radiusM||1))*18);
-   const habitableMarker=planet.isHabitableCandidate||(planet.isHabitableMoonHost&&moonZoomedOut);
+   const moonZoomedOut=moonLabelsZoomedOut(planet);
+   const habitableMarker=planet.isHabitableMoonHost?moonZoomedOut:!!planet.isHabitableCandidate;
    ctx.strokeStyle=habitableMarker?"rgba(105,255,145,.98)":selected?"rgba(225,239,246,.98)":hovered?"rgba(211,229,239,.98)":"rgba(151,174,188,.72)";
    ctx.fillStyle=habitableMarker?"#78f59a":selected?"#e4edf1":hovered?"#d8e5eb":"#a8bac4";ctx.lineWidth=selected?1.5:1.1;
    // This ring is drawn in screen space, so it always faces the camera.
@@ -722,8 +731,7 @@ class Renderer{
     ctx.strokeStyle="rgba(177,198,211,.22)";ctx.lineWidth=Math.max(.55,w/2200);ctx.beginPath();let drawing=false;
     for(let k=0;k<=120;k++){const phase=k*3,orbitPoint=project(add(orbitCenter,moonOffset(planet,moon,phase)));if(!orbitPoint){drawing=false;continue;}if(!drawing){ctx.moveTo(orbitPoint[0],orbitPoint[1]);drawing=true;}else ctx.lineTo(orbitPoint[0],orbitPoint[1]);}
     ctx.stroke();
-    const closestMoonDistance=Math.min(...(planet.moons||[]).map(item=>{const p=this.positions.get(item.id)||parentPosition;return Math.hypot(cameraPos[0]-p[0],cameraPos[1]-p[1],cameraPos[2]-p[2]);}));
-    const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...(planet.moons||[]).map(item=>item.radiusM||1))*18);
+    const moonZoomedOut=moonLabelsZoomedOut(planet);
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
     const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
     const habitableMoonVisible=moon.isHabitableCandidate&&!moonZoomedOut;
