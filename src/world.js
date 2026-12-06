@@ -265,9 +265,17 @@ function generateMoons(planet,r){
    else types.push("irregular");
   }
  }else if(planet.classification==="Rocky"||["Super-Earth","Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){
-  const q=r();count=q<.10?0:q<.68?1:q<.88?2:Math.floor(between(r,3,5));
   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
-  for(let i=0;i<count;i++){const mix=r();types.push(mix<.18?"binary-companion":mix<.40?"major":mix<.64?"asteroid":coldSatelliteRegime&&mix<.80?"europa":"irregular");}
+  // Warm inner terrestrial planets generally retain only one small satellite, if any.
+  // Larger multi-moon systems are more plausible for colder outer rocky worlds.
+  const q=r();
+  count=coldSatelliteRegime
+   ?(q<.10?0:q<.68?1:q<.88?2:Math.floor(between(r,3,5)))
+   :(q<.20?0:q<.88?1:q<.99?2:3);
+  for(let i=0;i<count;i++){
+   const mix=r();
+   types.push(mix<(coldSatelliteRegime?.18:.06)?"binary-companion":mix<.34?"major":mix<.55?"asteroid":coldSatelliteRegime&&mix<.72?"europa":"irregular");
+  }
  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
   const q=r(),coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;count=q<.37?1:q<.67?2:q<.86?3:0;for(let i=0;i<count;i++)types.push(i===0?"major":coldSatelliteRegime&&r()<.3?"europa":r()<.5?"irregular":"major");
  }else if(planet.classification==="Gas giant"){
