@@ -203,7 +203,7 @@ function makeDwarfPlanetPair(system,r){
  const radiusA=Math.cbrt(3*primaryMass/(4*Math.PI*densityA)),radiusB=Math.cbrt(3*secondaryMass/(4*Math.PI*densityB));
  const binaryId="dwarf-binary-"+Math.floor(r()*1e9),baseA=Math.max(...system.planets.map(p=>p.semiMajorAxisAU||0));
  let orbitType="single-star",hostStarId=null,stabilityLimitAU=null,axis;
- if(system.stellarHierarchy?.accessoryStarIds?.length){stabilityLimitAU=system.stellarHierarchy.centralStableOuterAU||system.stellarHierarchy.criticalOuterAU;const coreIds=system.stellarHierarchy.centralStarIds||[],single=coreIds.length===1;orbitType=single?"S-type":"P-type";hostStarId=single?coreIds[0]:null;axis=Math.min(stabilityLimitAU*.94,Math.max(baseA*1.10,stabilityLimitAU*.86));}
+ if(system.stellarHierarchy?.accessoryStarIds?.length){const hierarchy=system.stellarHierarchy,outerLevel=hierarchy.levels?.filter(level=>level.role==="accessory").slice(-1)[0],outerAxis=outerLevel?.semiMajorAxisAU||1;stabilityLimitAU=hierarchy.systemInnerStableAU||outerAxis*2.5;orbitType="P-type";hostStarId=null;axis=Math.max(baseA*1.25,outerAxis*between(r,14,24));}
  else if(system.binary?.type==="equal-mass"||system.binary?.type==="central-primary-red-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.25,system.binary.circumbinaryCriticalAU*1.35);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
  else if(system.binary?.type==="massive-primary-dwarf"||system.binary?.type==="stellar-brown-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.15,system.binary.circumbinaryCriticalAU*1.25);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
  else axis=Math.max(baseA*1.25,35*Math.sqrt(totalL));
@@ -750,7 +750,7 @@ function applyAccessoryStars(system,requestedMode,seed){
   if(assigned.length)accessoryAssignments.set(star.id,{star,level,stableAU,planets:assigned});
  }
  const accessoryIds=new Set([...accessoryAssignments.values()].flatMap(group=>group.planets.map(planet=>planet.id)));
- const remaining=eligible.filter(planet=>!accessoryIds.has(planet.id)),systemPlanetCount=accessoryLevels.length?Math.min(Math.floor(system.planets.length*.15),Math.max(0,remaining.length-1)):0;
+ const remaining=eligible.filter(planet=>!accessoryIds.has(planet.id)),systemPlanetCount=accessoryLevels.length?Math.min(Math.floor(system.planets.length*.30),Math.max(0,remaining.length-1)):0;
  const systemPlanets=remaining.slice(0,systemPlanetCount),systemPlanetIds=new Set(systemPlanets.map(planet=>planet.id));
  if(accessoryLevels.length){
   const firstLevel=accessoryLevels[0],firstCompanion=stars.find(star=>star.id===firstLevel.companionStarId),mu=firstCompanion.massKg/(centralMassKg+firstCompanion.massKg),e=firstLevel.eccentricity;
@@ -779,7 +779,7 @@ function applyAccessoryStars(system,requestedMode,seed){
    const outerLevel=accessoryLevels[accessoryLevels.length-1],outerAxis=outerLevel.semiMajorAxisAU,outerE=outerLevel.eccentricity||0,outerStar=stars.find(star=>star.id===outerLevel.companionStarId),muOuter=outerStar.massKg/totalMassKg;
    const pTypeFactor=1.6+5.1*outerE-2.22*outerE*outerE+4.12*muOuter-4.27*outerE*muOuter-5.09*muOuter*muOuter+4.61*outerE*outerE*muOuter*muOuter;
    systemInnerStableAU=outerAxis*Math.max(2.2,pTypeFactor*1.25);
-   const outerLimitAU=outerAxis*between(rng,3.5,7.5),synthetic={...centralStars[0],massKg:totalMassKg,luminositySolar:totalLuminositySolar};
+   const outerLimitAU=outerAxis*between(rng,5.5,12),synthetic={...centralStars[0],massKg:totalMassKg,luminositySolar:totalLuminositySolar};
    systemPlanets.sort((a,b)=>(a.semiMajorAxisAU||0)-(b.semiMajorAxisAU||0));
    for(let i=0;i<systemPlanets.length;i++){
     const planet=systemPlanets[i],fraction=(i+1)/(systemPlanets.length+1),axis=systemInnerStableAU*(outerLimitAU/systemInnerStableAU)**fraction,regenerated=makePlanet(i,systemPlanets.length,axis,synthetic,rng,{innerAU:Math.sqrt(totalLuminositySolar/1.1),outerAU:Math.sqrt(totalLuminositySolar/.53)});
