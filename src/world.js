@@ -817,10 +817,12 @@ function applyAccessoryStars(system,requestedMode,seed){
  for(const domain of domainOrder){
   for(let i=0;i<(domain.targetCount||0);i++)domain.slots.push({number:nextPlanetNumber++,localIndex:i,habitable:false});
  }
- const candidateDomains=accessoryDomains.filter(domain=>domain.targetCount>0&&domain.canHostHabitable);
+ const accessoryHabitableDomains=accessoryDomains.filter(domain=>domain.targetCount>0&&domain.canHostHabitable);
+ // Spread designated habitable worlds across accessory hosts first, then use the central system for extras.
+ for(let i=accessoryHabitableDomains.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[accessoryHabitableDomains[i],accessoryHabitableDomains[j]]=[accessoryHabitableDomains[j],accessoryHabitableDomains[i]];}
+ const candidateDomains=accessoryHabitableDomains.slice();
  if(centralDomain.targetCount>0&&centralDomain.canHostHabitable)candidateDomains.push(centralDomain);
  // Assign habitable-world slots to their final stellar hosts before creating any ordinary planets.
- for(let i=candidateDomains.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[candidateDomains[i],candidateDomains[j]]=[candidateDomains[j],candidateDomains[i]];}
  const requestedHabitable=Math.min(totalCount,Math.max(0,Math.round(Number(plan.habitableWorldCount)||0)));
  let nextHabitableIndex=0;
  for(let i=0;i<requestedHabitable&&candidateDomains.length;i++){
