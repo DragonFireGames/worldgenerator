@@ -633,17 +633,17 @@ function generateBinarySystem(options){
  if(mode==="black-hole-siphon"){
   const system=generateSingleSystem({...o,binaryMode:"single",starClass:"black-hole"}),hole=system.stars[0],rng=randomFrom(seed+"|black-hole-donor"),donor=makeStar("K",rng);
   donor.id="star-02";donor.name="Mass-transferring donor star";donor.type="mass-transfer-donor";donor.isMassTransferDonor=true;
-  donor.stellarClass="Roche-lobe-filling K-type subgiant";donor.spectralType="K-type subgiant";
-  donor.massSolar=round(between(rng,.9,1.25),6);donor.massKg=donor.massSolar*C.MSUN;
-  donor.radiusSolar=round(between(rng,2.2,3.4),6);donor.radiusM=donor.radiusSolar*C.RSUN;
-  donor.luminositySolar=round(between(rng,2.4,5.2),6);donor.luminosityW=donor.luminositySolar*C.LSUN;
-  donor.effectiveTemperatureK=Math.round(between(rng,4400,5100));
+  donor.stellarClass="Roche-lobe-filling low-mass K-type main-sequence star";donor.spectralType="K-type main-sequence donor";
+  donor.massSolar=round(between(rng,.75,.9),6);donor.massKg=donor.massSolar*C.MSUN;
+  donor.radiusSolar=round(between(rng,.72,.9),6);donor.radiusM=donor.radiusSolar*C.RSUN;
+  donor.luminositySolar=round(between(rng,.22,.55),6);donor.luminosityW=donor.luminositySolar*C.LSUN;
+  donor.effectiveTemperatureK=Math.round(between(rng,3900,4700));
   const stars=[hole,donor],totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
   const q=donor.massKg/hole.massKg,q13=Math.cbrt(q),rocheLobeFraction=.49*q13*q13/(.6*q13*q13+Math.log(1+q13));
   const separation=donor.radiusM/(rocheLobeFraction*1.01)/C.AU,eccentricity=between(rng,.0001,.002),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
-  const binary={type:"black-hole-mass-transfer",label:"Black hole + mass-transferring donor star",semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,stabilityModel:"Close Roche-lobe-overflow binary; donor fills its Roche lobe and transfers gas toward the black hole.",circumbinaryCriticalAU:0};
+  const binary={type:"black-hole-mass-transfer",label:"Black hole + mass-transferring donor star",semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,stabilityModel:"Long-lived, dynamically stable low-mass X-ray binary; a low-mass donor gently overflows its Roche lobe and feeds the black hole at a low rate over millions of years.",circumbinaryCriticalAU:0};
   binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
-  binary.massTransfer={blackHoleId:hole.id,donorStarId:donor.id,donorType:"Roche-lobe-filling subgiant",massRatio:round(q,6),donorRocheLobeRadiusM:donor.radiusM/1.01,transferMode:"Roche-lobe overflow",accretionStream:"gas stream from donor inner Lagrange point toward black hole",accretionDiskFed:true};
+  binary.massTransfer={blackHoleId:hole.id,donorStarId:donor.id,donorType:"Roche-lobe-filling low-mass K dwarf",massRatio:round(q,6),donorRocheLobeRadiusM:donor.radiusM/1.01,transferMode:"stable, low-rate Roche-lobe overflow",accretionStream:"persistent gas stream from donor inner Lagrange point toward black hole",accretionDiskFed:true,expectedDurationYears:100000000,durationClass:"long-lived binary siphoning; millions to hundreds of millions of years",estimatedMassTransferRateSolarPerYear:1e-9,stableMassRatio:q<.3};
   if(!o.deferPlanetGeneration){
    const hz={innerAU:Math.sqrt(totalLum/1.1),outerAU:Math.sqrt(totalLum/.53)};
    for(let i=0;i<system.planets.length;i++){
@@ -655,7 +655,7 @@ function generateBinarySystem(options){
   system.architecture={type:"black-hole-mass-transfer-binary",starCount:2,planetaryOrbit:"circumbinary outside the close mass-transfer pair"};
   system.habitableZones=[];
   system.habitableZone={innerAU:0,outerAU:0,model:"The close donor is undergoing Roche-lobe overflow; habitable planets are only considered around separate stable accessory stars."};
-  system.orbitalArchitecture.model="A close stellar-mass black hole and Roche-lobe-filling K-type subgiant. Gas flows through the inner Lagrange point and feeds the black hole's accretion disk.";
+  system.orbitalArchitecture.model="A close stellar-mass black hole and low-mass K-dwarf donor in a long-lived, stable mass-transfer binary. A persistent stream feeds the accretion disk; bipolar relativistic outflows form a microquasar-like jet.";
   return system;
  }
  if(mode==="central-primary-red-dwarf"){
