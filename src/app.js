@@ -133,9 +133,11 @@ async function openProject(){
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;
   const primaryId=loaded.world.primaryPlanetId,primary=state.system&&state.system.planets.find(body=>body.id===primaryId&&body.isHabitableCandidate);
   if(primary&&loaded.world.currentStage==="planet"){
-   const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{});
-   state.development={planetId:primaryId,settings,building:false,ready:false,completed:Boolean(loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"),playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
+   const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
+   const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
+   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||"terrain",buildingWorld:false,generationProgress:1,ready:Boolean(saved&&saved.result),completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
+   if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
   await WorldStorage.setSetting("lastOpenedWorldId",id);
   state.renderer?.setSystem(state.system);
@@ -146,7 +148,9 @@ async function openProject(){
    state.renderer.clearPlanetSurface();
   }
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
-  $("setup-dropdown").open=false;render();toast(state.development?"Planet development restored.":"Project loaded.");
+  $("setup-dropdown").open=false;render();
+  if(state.development&&state.development.orogenResult)await showOrogenView(state.development.view||"terrain");
+  toast(state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
 function newProject(){
@@ -273,10 +277,10 @@ async function selectPrimaryPlanet(id){
  stopTectonicLoop();
  applyDevelopmentSettings(state.world.planetSettings||defaultDevelopmentSettings());
  const settings=readDevelopmentSettings();
- state.development={planetId:id,settings,building:false,ready:false,completed:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"};
+ state.development={planetId:id,settings,orogenResult:null,view:"terrain",buildingWorld:false,generationProgress:0,ready:false,completed:false,building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"};
  state.selected=id;
  try{
-  const stageStates=Object.assign({},state.world.stageStates||{},{planet:"in-progress"});
+  const stageStates=Object.assign({},state.world.stageStates||{},{planet:"ready"});
   state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:id,currentStage:"planet",stageStates,planetSettings:settings});
   state.renderer?.clearPlanetSurface();
   if(!state.renderer?.beginPlanetDevelopment(id)){state.development=null;render();toast("Could not focus the selected habitable planet.");return;}
