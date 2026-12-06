@@ -376,7 +376,7 @@ async function selectPrimaryPlanet(id){
    tectonicHistory:history?tectonicHistorySnapshot(state.development):null
   });
   state.renderer?.clearPlanetSurface();
-  if(!state.renderer?.beginPlanetDevelopment(id,false)){state.development=null;render();toast("Could not focus the selected habitable planet.");return;}
+  if(!state.renderer?.beginPlanetDevelopment(id,false)){state.development=null;render();toast("Could not focus the selected habitable world.");return;}
   state.renderer.setPlanetAtmosphere(settings);
   if(saved?.result)restoreOrogenWorld(saved.result);
   render();
