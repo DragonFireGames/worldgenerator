@@ -937,6 +937,7 @@ async function start(){
  $("show-orbital-guides").addEventListener("change",event=>state.renderer?.setOrbitalGuidesVisible(event.target.checked));
  $("atmosphere-preview").addEventListener("change",event=>state.renderer?.setAtmospherePreview(event.target.checked));
  $("volumetric-accretion-disk").addEventListener("change",event=>state.renderer?.setVolumetricAccretionDisk(event.target.checked));
+ $("black-hole-quality").addEventListener("change",event=>state.renderer?.setBlackHoleQuality(Number(event.target.value)));
   $("night-darkness").addEventListener("input",event=>{
    const value=Number(event.target.value);$("night-darkness-value").textContent=value+"%";
    state.renderer?.setNightSideDarkness(value);
