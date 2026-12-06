@@ -2,15 +2,17 @@
 (function(){
  "use strict";
  let worker=null,ready=false,listener=null,requestId=0;
- let nextHeightmapId=0;
- const heightmapJobs=new Map();
+ let nextHeightmapId=0,nextSnapshotId=0;
+ const heightmapJobs=new Map(),snapshotJobs=new Map();
  function stop(){
   if(worker){worker.terminate();worker=null;}
   ready=false;listener=null;requestId++;
   for(const job of heightmapJobs.values())job.reject(new DOMException("Tectonic history stopped","AbortError"));
   heightmapJobs.clear();
+  for(const job of snapshotJobs.values())job.reject(new DOMException("Tectonic history stopped","AbortError"));
+  snapshotJobs.clear();
  }
- function start(options,onEvent){
+ function launch(type,options,onEvent,history=null){
   stop();
   if(typeof Worker==="undefined")return Promise.reject(new Error("Web Workers are unavailable."));
   worker=new Worker(new URL("./orogen-worker.js",import.meta.url),{type:"module"});
@@ -30,6 +32,15 @@
      }
      return;
     }
+    if(data.type==="history-snapshot"||data.type==="history-snapshot-error"){
+     const job=snapshotJobs.get(data.requestId);
+     if(job){
+      snapshotJobs.delete(data.requestId);
+      if(data.type==="history-snapshot")job.resolve(data.history);
+      else job.reject(new Error(data.message||"Could not save tectonic history."));
+     }
+     return;
+    }
     if(data.type==="ready"){ready=true;settled=true;resolve(data);}
     else if(data.type==="error"){listener(data);if(!settled){settled=true;reject(new Error(data.message||"Tectonic history failed."));}}
     listener(data);
@@ -41,10 +52,22 @@
     ready=false;
     for(const job of heightmapJobs.values())job.reject(error);
     heightmapJobs.clear();
+    for(const job of snapshotJobs.values())job.reject(error);
+    snapshotJobs.clear();
     if(worker){worker.terminate();worker=null;}
     if(!settled){settled=true;reject(error);}
    };
-   worker.postMessage({type:"build",...(options||{})});
+   worker.postMessage(type==="restore"?{type, ...(options||{}), history}:{type, ...(options||{})});
+  });
+ }
+ function start(options,onEvent){return launch("build",options,onEvent);}
+ function restore(options,history,onEvent){return launch("restore",options,onEvent,history);}
+ function snapshot(){
+  if(!worker||!ready)return Promise.reject(new Error("The tectonic history is not ready."));
+  const id=++nextSnapshotId;
+  return new Promise((resolve,reject)=>{
+   snapshotJobs.set(id,{resolve,reject});
+   worker.postMessage({type:"snapshot",requestId:id});
   });
  }
  function render(options){
@@ -60,6 +83,6 @@
   });
  }
  function isReady(){return ready;}
- globalThis.WorldOrogenBridge=Object.freeze({start,render,heightmap,stop,isReady});
+ globalThis.WorldOrogenBridge=Object.freeze({start,restore,snapshot,render,heightmap,stop,isReady});
  globalThis.dispatchEvent(new Event("world-orogen-ready"));
 })();
