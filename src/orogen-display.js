@@ -134,7 +134,6 @@ export async function paintOrogenView(result,view,options={}){
  });
  texture.ctx.putImageData(texture.image,0,0);
  const pixels=new Uint8Array(texture.image.data);
- let cloudOpacity=null;
  let cloudLayers=null,cloudWidth=0,cloudHeight=0;
  if(cloudPromise){
   const clouds=await cloudPromise;
