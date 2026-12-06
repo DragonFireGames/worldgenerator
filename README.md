@@ -67,3 +67,18 @@ Generated gas giants always receive a seeded ring system and several moons; ice 
 ## Orbital architecture
 
 Planet orbits are generated in three broad regions scaled to stellar luminosity: a compact inner region from 0.12 to 0.72 times the Earth-equivalent-flux distance, the guaranteed Earth analogue at that distance, and a widely spaced outer region beginning at 3.2 times that distance and extending to 30 times it. The nominal snow line is recorded at 2.7 times the Earth-equivalent-flux distance, leaving a deliberate gap between the inner rocky planets and the outer system. Semi-major axes, orbital periods, and orbital velocities' initial Keplerian scale all follow the generated distances. These zones are a stylized architecture for varied worldbuilding systems, not a claim that every real planetary system forms this way.
+
+
+## Procedural planetary appearance
+
+The system-view renderer now assigns seeded procedural materials to bodies rather than drawing every non-developed sphere as a flat colour:
+
+- **Airless rocky moons and Mercury-like worlds:** scale-banded crater fields with dark bowls, raised rims, larger-crater central peaks, age-varied ejecta rays, lunar-style maria, and analytic crater-slope normal perturbation. Icy moons use brighter ice/regolith tones and fracture detail; irregular asteroid moons use darker, rougher material.
+- **Mars-like worlds:** iron-rich red/orange regolith, darker basaltic regions, broad canyon-like structure, impact craters, dust variation, and polar frost.
+- **Venus-like worlds:** near-opaque ochre/cream cloud-top streaks and a warm, dense Mie-dominated atmospheric scattering profile. The surface is intentionally obscured by the cloud deck.
+- **Gas giants:** turbulence-warped latitude bands, fine zonal streaks, persistent storm ovals, and separate Jupiter-, Saturn-, Uranus-, and Neptune-like palettes. Saturn receives a polar hexagon feature; Jupiter and Neptune receive large storm features.
+- **Other terrestrial and sub-Neptune bodies:** seeded mineral/continental variation, haze profiles, and class-specific colour treatment.
+
+The crater profile approach is adapted to the existing spherical path tracer from [moon-surface](https://github.com/TarasShyn/moon-surface); gas-giant band and storm techniques are adapted from [Cosmos Explorer](https://github.com/beevr-labs/Cosmos). Both upstream projects are MIT licensed; notices and full license texts are in `THIRD_PARTY_NOTICES.md`. The standalone exporter embeds the same notices in the exported HTML.
+
+These are screen-space procedural material and normal effects over the existing sphere intersections, not a new high-resolution displaced terrain mesh or a solved atmospheric fluid simulation. Planet types and atmospheric regimes are inferred from the generated body class and equilibrium temperature. They are designed to provide detailed, deterministic system-view appearances at low memory cost; they do not claim the scientific accuracy of a validated climate, cloud microphysics, or planetary geology model.
