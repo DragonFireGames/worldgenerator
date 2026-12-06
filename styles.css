@@ -174,3 +174,8 @@ main{padding:0!important}
  .simulation-meta{font-size:7px}
  .simulation-actions .button{padding:5px 6px;font-size:8px}
 }
+
+/* Clear separation between the tectonic elevation pass and later climate coloring. */
+.continue-tectonics{margin:0 0 8px;border-color:#4c646e;background:#1c2b31;color:#d6e5e9;letter-spacing:.02em}
+.continue-tectonics:disabled{opacity:.4}
+#tectonic-status{font-variant-numeric:tabular-nums}
