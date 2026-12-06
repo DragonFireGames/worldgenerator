@@ -725,9 +725,9 @@ function applyAccessoryStars(system,requestedMode,seed){
   const massBias=clamp((Math.log10(Math.max(.013,massSolar))+.35)/2.15,.12,.88);
   const remainingGroups=accessoryLevels.length-accessoryLevels.indexOf(level);
   const remainingEligible=eligible.length-nextEligible;
-  const reserveForLater=Math.max(0,(remainingGroups-1)*5);
+  const reserveForLater=Math.max(0,(remainingGroups-1)*2);
   const availableNow=Math.max(0,remainingEligible-reserveForLater);
-  const desiredCount=7+Array.from({length:7},()=>rng()<(.50+.38*massBias)).filter(Boolean).length;
+  const desiredCount=2+Array.from({length:2},()=>rng()<(.45+.25*massBias)).filter(Boolean).length;
   const count=Math.min(availableNow,desiredCount);
   const assigned=eligible.slice(nextEligible,nextEligible+count);nextEligible+=count;
   if(assigned.length)accessoryAssignments.set(star.id,{star,level,innerMass,stableAU,planets:assigned});
