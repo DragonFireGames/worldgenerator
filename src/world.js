@@ -412,7 +412,33 @@ function applyHabitableMoonScenario(system){
  return system;
 }
 function generateBinarySystem(options){
- const o=options||{},mode=o.binaryMode,seed=String(o.seed||"world-001");
+ const o=options||{},seed=String(o.seed||"world-001"),rngMode=randomFrom(seed+"|architecture");
+ let mode=o.binaryMode||"single";
+ if(mode==="random"){const q=rngMode();mode=q<.62?"single":q<.77?"equal-mass":q<.91?"massive-primary-dwarf":"star-brown-dwarf";}
+ if(mode==="star-brown-dwarf"){
+  const primarySystem=generateSingleSystem({...o,binaryMode:"single"}),primary=primarySystem.stars[0],rng=randomFrom(seed+"|brown-dwarf-binary"),secondary=makeBrownDwarf(rng);
+  const stars=[primary,secondary],totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
+  const eccentricity=between(rng,.025,.14),separation=between(rng,12,25),phase=between(rng,0,360),binaryOrbitData=binaryOrbit(stars,separation,eccentricity,phase);
+  const binary={type:"stellar-brown-dwarf",label:"Star + brown dwarf companion",semiMajorAxisAU:separation,eccentricity,primaryMassRatio:primary.massKg/totalMass,stabilityModel:"Holman-Wiegert empirical coplanar S/P-type critical-orbit fit",circumprimaryCriticalAU:0,circumsecondaryCriticalAU:0,circumbinaryCriticalAU:0};
+  binary.circumprimaryCriticalAU=criticalSTypeAU({...binary,stars},0);binary.circumsecondaryCriticalAU=criticalSTypeAU({...binary,stars},1);binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
+  const hz={innerAU:Math.sqrt(totalLum/1.1),outerAU:Math.sqrt(totalLum/.53)};
+  for(let i=0;i<primarySystem.planets.length;i++){
+   const p=primarySystem.planets[i],original=p.semiMajorAxisAU;
+   if(original<binary.circumprimaryCriticalAU*.90){
+    updatePlanetOrbit(p,primary,primary.massKg,primary.luminositySolar,original,{innerAU:Math.sqrt(primary.luminositySolar/1.1),outerAU:Math.sqrt(primary.luminositySolar/.53)});
+    p.stabilityLimitAU=binary.circumprimaryCriticalAU;
+   }else{
+    const preceding=primarySystem.planets.slice(0,i).filter(q=>q.orbitType==="P-type").length,axis=Math.max(binary.circumbinaryCriticalAU*(1.18+preceding*.42),original);
+    updatePlanetOrbit(p,null,totalMass,totalLum,axis,hz);p.stabilityLimitAU=binary.circumbinaryCriticalAU;
+   }
+  }
+  primarySystem.stars=stars;primarySystem.totalLuminositySolar=totalLum;primarySystem.binary={...binary,...binaryOrbitData};primarySystem.architecture={type:"stellar-brown-dwarf",starCount:2,planetaryOrbit:"circumprimary-and-circumbinary"};
+  primarySystem.habitableZones=[{starId:primary.id,innerAU:Math.sqrt(primary.luminositySolar/1.1),outerAU:Math.sqrt(primary.luminositySolar/.53)}];
+  primarySystem.habitableZone.model="Primary-star flux; brown-dwarf companion included as a substellar perturber and faint infrared source.";
+  primarySystem.orbitalArchitecture.model="Stellar primary with a 13–68 Jupiter-mass brown-dwarf companion; planetary orbits screened with empirical S/P-type boundaries.";
+  if(o.habitableMoon||o.habitableWorldMode==="moon")applyHabitableMoonScenario(primarySystem);
+  return primarySystem;
+ }
  if(mode!=="equal-mass"&&mode!=="massive-primary-dwarf")return generateSingleSystem(o);
  if(mode==="equal-mass"){
   const system=generateSingleSystem({...o,binaryMode:"single"}),primary=system.stars[0],rng=randomFrom(seed+"|equal-binary"),secondary=makeStar(primary.type||o.starClass||"G",rng);
@@ -438,7 +464,7 @@ function generateBinarySystem(options){
   system.stars=stars;system.totalLuminositySolar=totalLum;system.binary={...binary,...binaryOrbitData};
   system.architecture={type:"equal-mass-binary",starCount:2,planetaryOrbit:"circumbinary"};system.habitableZone={innerAU:round(Math.sqrt(totalLum/1.1),6),outerAU:round(Math.sqrt(totalLum/.53),6),model:"Combined stellar flux; circumbinary stability screening estimate."};
   system.orbitalArchitecture.model="Tight near-equal binary with P-type planets placed outside the empirical circumbinary stability boundary.";
-  if(o.habitableMoon)applyHabitableMoonScenario(system);
+  if(o.habitableMoon||o.habitableWorldMode==="moon")applyHabitableMoonScenario(system);
   return system;
  }
  const primarySystem=generateSingleSystem({...o,starClass:"A",ageGyr:Math.min(1.2,Number(o.ageGyr)||1.2),binaryMode:"single"}),primary=primarySystem.stars[0],rng=randomFrom(seed+"|primary-dwarf-binary"),secondary=makeStar("M",rng);
@@ -448,9 +474,8 @@ function generateBinarySystem(options){
  const binary={type:"massive-primary-dwarf",label:"A-type primary + red dwarf",semiMajorAxisAU:separation,eccentricity:e,primaryMassRatio:primary.massKg/totalMass,stabilityModel:"Holman-Wiegert empirical coplanar S/P-type critical-orbit fit",circumprimaryCriticalAU:0,circumsecondaryCriticalAU:0,circumbinaryCriticalAU:0};
  binary.circumprimaryCriticalAU=criticalSTypeAU({...binary,stars},0);binary.circumsecondaryCriticalAU=criticalSTypeAU({...binary,stars},1);binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
  const count=primarySystem.planets.length,secondaryCount=Math.max(1,Math.floor(count*.25)),primaryCount=count-secondaryCount;
- const primaryPlanets=primarySystem.planets.slice(0,primaryCount),secondarySystem=generateSingleSystem({seed:seed+"|dwarf-planets",starClass:"M",planetCount:3,ageGyr:primarySystem.ageGyr});
- const secondarySources=[secondarySystem.planets.find(p=>p.isHabitableCandidate),...secondarySystem.planets.filter(p=>!p.isHabitableCandidate)];
- const secondaryPlanets=secondarySources.slice(0,secondaryCount).filter(Boolean);
+ const primaryPlanets=primarySystem.planets.slice(0,primaryCount),secondarySystem=generateSingleSystem({seed:seed+"|dwarf-planets",starClass:"M",planetCount:Math.max(3,secondaryCount),ageGyr:primarySystem.ageGyr,habitableWorldMode:"none"});
+ const secondaryPlanets=secondarySystem.planets.slice(0,secondaryCount);
  const hzPrimary=Math.sqrt(primary.luminositySolar),hzSecondary=Math.sqrt(secondary.luminositySolar);
  for(let i=0;i<primaryPlanets.length;i++){
   const p=primaryPlanets[i],original=p.semiMajorAxisAU;
@@ -478,15 +503,21 @@ function generateBinarySystem(options){
  primarySystem.habitableZones=[{starId:primary.id,innerAU:round(Math.sqrt(primary.luminositySolar/1.1),6),outerAU:round(Math.sqrt(primary.luminositySolar/.53),6)},{starId:secondary.id,innerAU:round(Math.sqrt(secondary.luminositySolar/1.1),6),outerAU:round(Math.sqrt(secondary.luminositySolar/.53),6)}];
  primarySystem.habitableZone.model="Separate circumstellar flux zones for each star; planets are labelled by host star and checked against empirical binary stability limits.";
  primarySystem.orbitalArchitecture.model="Wide A-star/red-dwarf binary with S-type planets around either star and optional P-type planets beyond the circumbinary stability boundary.";
- if(o.habitableMoon)applyHabitableMoonScenario(primarySystem);
+ if(o.habitableMoon||o.habitableWorldMode==="moon")applyHabitableMoonScenario(primarySystem);
  return primarySystem;
 }
 function generateSystem(options){
- const o=options||{};
- const system=generateBinarySystem(o);
- if(o.habitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
- if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;}
- if(system.stars.length===1){for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
+ const o=options||{},seed=String(o.seed||"world-001"),requestedCount=Math.max(3,Math.min(15,Math.round(Number(o.planetCount)||15)));
+ const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?true:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
+ const baseOptions={...o,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
+ const system=generateBinarySystem(baseOptions),mode=o.habitableWorldMode||"random";
+ if(o.habitableMoon||mode==="moon")applyHabitableMoonScenario(system);
+ if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
+ if(makeDwarfPairFlag){
+  const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
+  system.dwarfPlanetBinary={id:pair[0].dwarfPairId,bodyIds:pair.map(p=>p.id),type:"icy rocky dwarf-planet binary",barycentreOrbitAU:pair[0].semiMajorAxisAU};
+ }
+ system.requestedBodyCount=requestedCount;system.actualBodyCount=system.planets.length;system.habitableWorldMode=mode;
  return system;
 }
 
