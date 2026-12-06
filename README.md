@@ -41,9 +41,11 @@ Left-click a planet or its selection ring to focus it and open the right-side ph
 Project identity controls (project name, saved-project selector, and open action) live in the global header. The floating setup panel contains generation parameters only.
 
 
-## Guaranteed Earth analogue
+## Habitable worlds
 
-Every newly generated system includes one designated Earth analogue. Its orbit is placed at the one-Earth-insolation distance (\u221a stellar luminosity in AU), and its baseline mass, radius, density, surface gravity, eccentricity, axial tilt, and rotation period are set to near-Earth values. It is highlighted green in the renderer. This is a deliberately guaranteed candidate for worldbuilding, not a claim that the current simplified climate model proves biological habitability; atmospheric composition, oceans, magnetic field, and climate stability remain future simulation stages.
+Every newly generated system includes one designated Earth analogue, with Earth-like mass, radius, density, gravity, axial tilt, rotation, and eccentricity. Its orbit is placed at the one-Earth-insolation distance (square root of stellar luminosity in AU). The generator occasionally adds a second or third temperate terrestrial candidate in the same conservative habitable zone. The primary Earth analogue keeps exact Earth baseline mass and radius; additional candidates have modestly varied terrestrial properties. All candidates are highlighted green.
+
+The location of the guaranteed Earth analogue varies among the inner-system orbital slots. Occasional additional candidates occupy adjacent temperate orbits, while non-habitable rocky planets can also appear farther out in the system, so the Earth analogue is not necessarily the final rocky planet by orbital distance. These are worldbuilding candidates, not proof of biological habitability; atmosphere, oceans, magnetic field, and climate stability are handled by later simulation stages.
 
 
 ## Natural satellites and rings
