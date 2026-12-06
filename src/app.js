@@ -41,26 +41,40 @@ async function generate(){
 function property(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
 function renderInspector(){
  const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
- const panel=$("planet-info");$("scene-workspace").classList.toggle("has-selection",Boolean(planet));
- if(!planet){panel.classList.add("hidden");return;}
- $("inspector-kind").textContent="SELECTED BODY · "+planet.id.toUpperCase();
- $("inspector-title").textContent=planet.name;
- $("inspector-subtitle").textContent=planet.classification;
- $("inspector").innerHTML=
-  '<section class="info-section"><h3>Physical properties</h3>'+
-  property("Mass",number(planet.massEarth,4)+" M⊕")+
-  property("Mean radius",number(planet.radiusEarth,4)+" R⊕")+
-  property("Mean density",number(planet.meanDensityKgM3,0)+" kg/m³")+
-  property("Surface gravity",number(planet.surfaceGravityMS2,3)+" m/s²")+
-  property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K")+
-  '</section><section class="info-section"><h3>Orbital properties</h3>'+
-  property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
-  property("Orbital period",number(planet.orbitalPeriodYears,5)+" yr")+
-  property("Eccentricity",number(planet.eccentricity,5))+
-  property("Inclination",number(planet.inclinationDeg,3)+"°")+
-  property("Axial tilt",number(planet.axialTiltDeg,2)+"°")+
-  property("Rotation period",number(planet.rotationPeriodHours,2)+" h")+
-  '</section><div class="dropdown-note">Physical radius and orbital distance are unchanged by camera focus.</div>';
+ let moon=null,parentPlanet=null;
+ if(!planet&&state.system)for(const parent of state.system.planets){const found=(parent.moons||[]).find(body=>body.id===state.selected);if(found){moon=found;parentPlanet=parent;break;}}
+ const body=planet||moon,panel=$("planet-info");
+ $("scene-workspace").classList.toggle("has-selection",Boolean(body));
+ if(!body){panel.classList.add("hidden");return;}
+ $("inspector-kind").textContent=(moon?"SELECTED MOON · ":"SELECTED BODY · ")+body.id.toUpperCase();
+ $("inspector-title").textContent=body.name;
+ $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:planet.classification;
+ let html='<section class="info-section"><h3>Physical properties</h3>'+
+  property("Mass",number(body.massEarth,6)+" M⊕")+
+  property("Mean radius",number(body.radiusEarth,5)+" R⊕")+
+  property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³")+
+  property("Surface gravity",number(body.surfaceGravityMS2,3)+" m/s²");
+ if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K");
+ html+='</section><section class="info-section"><h3>Orbital properties</h3>';
+ if(moon){
+  html+=property("Parent body",parentPlanet.name)+
+   property("Orbital distance",number(moon.semiMajorAxisM/1000,0)+" km")+
+   property("Orbital period",number(moon.orbitalPeriodDays,4)+" days")+
+   property("Eccentricity",number(moon.eccentricity,5))+
+   property("Inclination",number(moon.inclinationDeg,3)+"°")+
+   property("Moon type",moon.moonType);
+ }else{
+  html+=property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
+   property("Orbital period",number(planet.orbitalPeriodYears,5)+" yr")+
+   property("Eccentricity",number(planet.eccentricity,5))+
+   property("Inclination",number(planet.inclinationDeg,3)+"°")+
+   property("Axial tilt",number(planet.axialTiltDeg,2)+"°")+
+   property("Rotation period",number(planet.rotationPeriodHours,2)+" h")+
+   property("Natural satellites",(planet.moons||[]).length);
+  if(planet.rings)html+=property("Ring system",number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
+ }
+ html+='</section><div class="dropdown-note">Physical sizes and orbital distances are stored at their generated scales.</div>';
+ $("inspector").innerHTML=html;
  panel.classList.remove("hidden");
 }
 function handlePicked(id){state.selected=id;renderInspector();}
