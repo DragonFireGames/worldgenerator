@@ -719,16 +719,13 @@ function applyAccessoryStars(system,requestedMode,seed){
   const star=stars.find(item=>item.id===level.companionStarId);
   const innerMass=level.innerStarIds.reduce((sum,id)=>sum+(stars.find(item=>item.id===id)?.massKg||0),0);
   const stableAU=criticalSTypeAU({stars:[star,{massKg:innerMass}],semiMajorAxisAU:level.semiMajorAxisAU,eccentricity:level.eccentricity},0);
-  // Planet counts are seeded but stochastic. More massive accessory stars
-  // tend to collect larger systems, without making the relationship deterministic.
-  const massSolar=Number(star.massSolar)||.1;
-  const massBias=clamp((Math.log10(Math.max(.013,massSolar))+.35)/2.15,.12,.88);
+  // Allocate half of the system's planets to accessory stars, rounded down.
+  // Split that target across the accessory stars while preserving the existing
+  // exclusions for mutual binaries and habitable-moon hosts.
+  const targetAccessoryCount=Math.min(Math.floor(system.planets.length/2),eligible.length);
   const remainingGroups=accessoryLevels.length-accessoryLevels.indexOf(level);
-  const remainingEligible=eligible.length-nextEligible;
-  const reserveForLater=Math.max(0,(remainingGroups-1)*2);
-  const availableNow=Math.max(0,remainingEligible-reserveForLater);
-  const desiredCount=2+Array.from({length:2},()=>rng()<(.45+.25*massBias)).filter(Boolean).length;
-  const count=Math.min(availableNow,desiredCount);
+  const remainingTarget=Math.max(0,targetAccessoryCount-nextEligible);
+  const count=Math.ceil(remainingTarget/remainingGroups);
   const assigned=eligible.slice(nextEligible,nextEligible+count);nextEligible+=count;
   if(assigned.length)accessoryAssignments.set(star.id,{star,level,innerMass,stableAU,planets:assigned});
  }
