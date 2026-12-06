@@ -569,14 +569,26 @@ class Renderer{
    ctx.beginPath();ctx.moveTo(starPoint[0]-10,starPoint[1]);ctx.lineTo(starPoint[0]+10,starPoint[1]);ctx.moveTo(starPoint[0],starPoint[1]-10);ctx.lineTo(starPoint[0],starPoint[1]+10);ctx.stroke();
    ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
   }
-  const barycenterPosition=this.system.stellarHierarchy?.centralBarycenterPositionM;
+  const hierarchy=this.system.stellarHierarchy;
+  const centralIds=hierarchy?.centralStarIds||[];
+  const centralStars=centralIds.map(id=>this.system.stars.find(star=>star.id===id)).filter(Boolean);
+  const centralMass=centralStars.reduce((sum,star)=>sum+star.massKg,0);
+  const calculatedBarycenter=centralMass>0?centralStars.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/centralMass)),[0,0,0]):null;
+  const barycenterPosition=hierarchy?.centralBarycenterPositionM||calculatedBarycenter;
   if(barycenterPosition){
    const point=project(barycenterPosition);
-   if(point&&point[0]>=0&&point[0]<=w&&point[1]>=0&&point[1]<=h){
-    ctx.strokeStyle="rgba(255,231,151,.98)";ctx.fillStyle="rgba(255,231,151,.20)";ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.arc(point[0],point[1],8,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(point[0]-13,point[1]);ctx.lineTo(point[0]+13,point[1]);ctx.moveTo(point[0],point[1]-13);ctx.lineTo(point[0],point[1]+13);ctx.stroke();
-    ctx.font="10px ui-monospace,monospace";ctx.fillStyle="#ffe797";ctx.fillText("CENTRAL BARYCENTER",point[0]+14,point[1]+14);
+   if(point&&point[0]>=-180&&point[0]<=w+180&&point[1]>=-30&&point[1]<=h+30){
+    ctx.save();
+    ctx.strokeStyle="#ffe797";ctx.fillStyle="rgba(15,20,28,.88)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(point[0],point[1],10,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(point[0]-15,point[1]);ctx.lineTo(point[0]+15,point[1]);ctx.moveTo(point[0],point[1]-15);ctx.lineTo(point[0],point[1]+15);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(point[0],point[1]-6);ctx.lineTo(point[0]+6,point[1]);ctx.lineTo(point[0],point[1]+6);ctx.lineTo(point[0]-6,point[1]);ctx.closePath();ctx.fillStyle="#ffe797";ctx.fill();
+    ctx.font="bold 10px ui-monospace,monospace";ctx.textBaseline="middle";
+    const label="CENTRAL BARYCENTER",labelWidth=ctx.measureText(label).width;
+    const lx=point[0]+18,ly=point[1]+15;
+    ctx.fillStyle="rgba(10,15,22,.92)";ctx.fillRect(lx-4,ly-8,labelWidth+8,16);
+    ctx.fillStyle="#ffe797";ctx.fillText(label,lx,ly);
+    ctx.restore();
    }
   }
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
