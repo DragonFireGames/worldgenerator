@@ -740,9 +740,10 @@ function applyAccessoryStars(system,requestedMode,seed){
   const hzInner=Math.sqrt(centralLuminositySolar/1.1),hzOuter=Math.sqrt(centralLuminositySolar/.53),centralSystemStar={...centralStars[0],massKg:centralMassKg,luminositySolar:centralLuminositySolar};
   for(const planet of system.planets){
    if(accessoryIds.has(planet.id)||systemPlanetIds.has(planet.id))continue;
-   const axis=Math.min(planet.semiMajorAxisAU,planetOuterAU),index=system.planets.indexOf(planet),regenerated=makePlanet(index,system.planets.length,axis,centralSystemStar,rng,{innerAU:hzInner,outerAU:hzOuter});
-   const id=planet.id,name=planet.name,moons=planet.moons||[],mutualBinary=planet.mutualBinary;
-   Object.assign(planet,regenerated,{id,name,moons,mutualBinary,hostStarId:centralCount===1?centralStars[0].id:null,orbitType:centralCount===1?"S-type":"P-type",orbitingGroup:"central",stabilityLimitAU:criticalOuterAU});
+   const axis=Math.min(planet.semiMajorAxisAU,planetOuterAU),flux=centralLuminositySolar/(axis*axis);
+   planet.semiMajorAxisAU=round(axis,9);planet.semiMajorAxisM=axis*C.AU;planet.hostStarId=centralCount===1?centralStars[0].id:null;planet.orbitType=centralCount===1?"S-type":"P-type";planet.orbitingGroup="central";planet.stabilityLimitAU=criticalOuterAU;
+   planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*centralMassKg));planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
+   planet.equilibriumTemperatureK=Math.round(278.5*flux**.25);planet.incidentFluxEarth=round(flux,6);planet.conservativeHabitableZone=axis>=hzInner&&axis<=hzOuter;
   }
   for(const {star,level,stableAU,planets} of accessoryAssignments.values()){
    const lowerAU=Math.max(.006,star.radiusM/C.AU*8,.025*Math.sqrt(Math.max(star.luminositySolar,1e-8))),upperAU=Math.max(lowerAU*1.8,Math.min(stableAU*.72,18*Math.sqrt(Math.max(star.luminositySolar,1e-8)))),usableOuter=Math.max(lowerAU*1.8,upperAU);
@@ -777,7 +778,7 @@ function applyAccessoryStars(system,requestedMode,seed){
  return system;
 }
 function generateSystem(options){
- const o=options||{},seed=String(o.seed||"world-001"),requestedCount=Math.max(3,Math.min(20,Math.round(Number(o.planetCount)||15)));
+ const o=options||{},seed=String(o.seed||"world-001"),requestedCount=Math.max(3,Math.min(30,Math.round(Number(o.planetCount)||15)));
  const legacyMode=String(o.habitableWorldMode||"random");
  let requestedHabitableWorldCount;
  if(o.habitableWorldCount!=null)requestedHabitableWorldCount=Math.max(0,Math.min(5,Math.round(Number(o.habitableWorldCount)||0)));
