@@ -750,7 +750,7 @@ function legacyAccessoryRecipe(mode){
  const map={"none":[],"red-dwarf":["red-dwarf"],"orange-dwarf":["orange-dwarf"],"two-red-dwarfs":["red-dwarf","red-dwarf"],"brown-dwarf":["brown-dwarf"],"red-dwarf-brown-dwarf":["red-dwarf","brown-dwarf"],"random":[]};
  return map[mode]||[];
 }
-function applyAccessoryStars(system,requestedMode,seed){
+function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
  const rng=randomFrom(seed+"|accessory-star-hierarchy");
  const typeFor=value=>value==="brown-dwarf"?"brown-dwarf":value==="red-dwarf"?"M":value==="orange-dwarf"?"K":value==="sun-like"?"G":null;
  const selected=Array.isArray(system._requestedAccessoryStars)?system._requestedAccessoryStars:[];
@@ -921,7 +921,7 @@ function generateSystem(options){
   system=generateBinarySystem({...baseOptions,deferPlanetGeneration:hasAccessoryStars,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});
   if(hasAccessoryStars){
    system._requestedAccessoryStars=selectedAccessoryStars;
-   applyAccessoryStars(system,o.accessoryStarMode||"none",seed);
+   generateHierarchicalPlanetarySystem(system,o.accessoryStarMode||"none",seed);
    delete system._requestedAccessoryStars;
   }
  }else system=generateBinarySystem(baseOptions);
