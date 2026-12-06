@@ -136,7 +136,7 @@ async function openProject(){
    const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
    const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
    const history=loaded.world.tectonicHistory||saved&&saved.tectonicHistory||null;
-   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||history&&history.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
+   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:history&&history.view||saved&&saved.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
@@ -296,7 +296,7 @@ async function selectPrimaryPlanet(id){
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
   state.development={
-   planetId:id,settings,orogenResult:saved?.result||null,view:saved?.view||history?.view||"terrain",
+   planetId:id,settings,orogenResult:saved?.result||null,view:history?.view||saved?.view||"terrain",
    tectonicHistory:history?{...history,ready:false}:null,
    buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved?.result),
    building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"
