@@ -45,8 +45,8 @@ class Renderer{
     const rect=this.canvas.getBoundingClientRect(),worldPerPixel=2*this.camera.distance*Math.tan(55*Math.PI/360)/Math.max(1,rect.height);
     this.camera.target=add(this.camera.target,add(mul(right,dx*worldPerPixel),mul(up,-dy*worldPerPixel)));
    }else if(p.mode==="orbit"){
-    this.camera.yaw-=dx*.006;
-    this.camera.pitch=Math.max(-1.48,Math.min(1.48,this.camera.pitch+dy*.006));
+    this.camera.yaw+=dx*.006;
+    this.camera.pitch=Math.max(-1.48,Math.min(1.48,this.camera.pitch-dy*.006));
    }
    this.reset();
   });
