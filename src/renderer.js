@@ -699,7 +699,9 @@ class Renderer{
    const smooth=(edge0,edge1,value)=>{const t=Math.max(0,Math.min(1,(value-edge0)/(edge1-edge0)));return t*t*(3-2*t);};
    // Treat the optical effects as one continuous zoom transition:
    // unresolved halo -> resolved diffraction -> a subtle photospheric corona.
-   const approach=smooth(.8,10,apparentRadius);
+   // Keep diffraction visible farther into the unresolved-star range.
+   // Its fade now tracks apparent photosphere size rather than dropping out early.
+   const approach=smooth(.12,4.5,apparentRadius);
    const closeFade=1-smooth(18,68,apparentRadius);
    const coronaBlend=smooth(22,64,apparentRadius);
    const diffraction=approach*closeFade*(1-.18*coronaBlend);
