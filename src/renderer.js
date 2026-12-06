@@ -104,7 +104,7 @@ function systemStarPosition(system,star,meanDegrees,activeLevelId){
 }
 function half(v){const f=new Float32Array([v]),u=new Uint32Array(f.buffer),b=u[0],s=(b>>>16)&32768;let e=((b>>>23)&255)-112,m=b&8388607;if(e<=0){if(e< -10)return s;m=(m|8388608)>>>(1-e);return s|((m+4096)>>>13);}if(e>=31)return s|31744;return s|(e<<10)|((m+4096)>>>13);}
 class Renderer{
- constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.bodyRecords=new Map();this.maxBodies=256;this.animationPlaying=false;this.animationDaysPerSecond=.25;this.objectRotationEnabled=true;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.followTargetId=null;this.onAnimationUpdate=()=>{};this.camera={yaw:Math.PI/2,pitch:70*Math.PI/180,distance:1,target:[0,0,0],baseTarget:[0,0,0]};this.viewportObstructionPx=0;this.selected=null;this.hovered=null;this.atmosphere=false;this.frame=0;this.maxSamples=160;this.running=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;this.planetModeId=null;this.planetAtmosphere={pressureBar:1,surfaceTemperatureK:288,scaleHeightM:8427,topAltitudeM:101124};this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.surfaceColorMode=false;this.surfaceReady=false;this.nightSideDarkness=90;this.volumetricAccretionDisk=true;this.exposureModifier=0;}
+ constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.bodyRecords=new Map();this.maxBodies=256;this.animationPlaying=false;this.animationDaysPerSecond=.25;this.objectRotationEnabled=true;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.followTargetId=null;this.onAnimationUpdate=()=>{};this.camera={yaw:Math.PI/2,pitch:70*Math.PI/180,distance:1,target:[0,0,0],baseTarget:[0,0,0]};this.viewportObstructionPx=0;this.selected=null;this.hovered=null;this.atmosphere=false;this.frame=0;this.maxSamples=160;this.running=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;this.planetModeId=null;this.planetAtmosphere={pressureBar:1,surfaceTemperatureK:288,scaleHeightM:8427,topAltitudeM:101124};this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.surfaceColorMode=false;this.surfaceReady=false;this.nightSideDarkness=90;this.volumetricAccretionDisk=true;this.exposureModifier=0;this.orbitalGuidesVisible=true;}
  static async create(canvas,status,overlay,onPick,onAnimationUpdate){if(!navigator.gpu)throw new Error("WebGPU is unavailable. Use a current Chromium-based browser with WebGPU enabled.");const r=new Renderer(canvas,status,overlay,onPick);r.onAnimationUpdate=onAnimationUpdate||(()=>{});await r.init();return r;}
  async init(){
   const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});if(!adapter)throw new Error("No compatible WebGPU adapter was found.");const optionalFeatures=adapter.features.has("bgra8unorm-storage")?["bgra8unorm-storage"]:[];this.device=await adapter.requestDevice({requiredFeatures:optionalFeatures});this.device.lost.then(x=>{if(!this.dead)this.status("GPU device lost: "+(x.message||x.reason));});
@@ -527,6 +527,7 @@ class Renderer{
   setVolumetricAccretionDisk(value){this.volumetricAccretionDisk=Boolean(value);this.reset();}
  setNightSideDarkness(value){this.nightSideDarkness=Math.max(0,Math.min(100,Number(value)||0));this.reset();}
  setExposureModifier(value){this.exposureModifier=Math.max(-2,Math.min(2,Number(value)||0));this.reset();}
+ setOrbitalGuidesVisible(value){this.orbitalGuidesVisible=Boolean(value);this.drawOverlay(this.scene());}
  scene(){
   if(!this.system)return{data:new Float32Array(this.maxBodies*16),count:0,camera:[0,0,8],right:[1,0,0],up:[0,1,0],forward:[0,0,-1],scale:1,starRay:[0,0,-8],starRadius:0};
   const t=this.camera.target,{offset:dir,forward,right,up}=cameraFrame(this.camera),cameraPos=add(t,mul(dir,this.camera.distance)),scale=Math.max(this.camera.distance/8,1),camera=mul(sub(cameraPos,t),1/scale),data=new Float32Array(this.maxBodies*24);
@@ -743,7 +744,7 @@ class Renderer{
    }
    ctx.restore();
    }
-   ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
+   if(this.orbitalGuidesVisible){ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);}
   }
   const hierarchy=this.system.stellarHierarchy;
   const centralIds=hierarchy?.centralStarIds||[];
@@ -752,7 +753,7 @@ class Renderer{
   const calculatedBarycenter=centralMass>0?centralStars.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/centralMass)),[0,0,0]):null;
   const allStars=this.system.stars||[],totalStarMass=allStars.reduce((sum,star)=>sum+star.massKg,0),calculatedSystemBarycenter=totalStarMass>0?allStars.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/totalStarMass)),[0,0,0]):null;
   const barycenterPosition=allStars.length>1?(calculatedSystemBarycenter||hierarchy?.systemBarycenterPositionM||hierarchy?.centralBarycenterPositionM||calculatedBarycenter):null;
-  if(barycenterPosition){
+  if(this.orbitalGuidesVisible&&barycenterPosition){
    const point=project(barycenterPosition);
    if(point&&point[0]>=-180&&point[0]<=w+180&&point[1]>=-30&&point[1]<=h+30){
     ctx.save();
@@ -768,6 +769,7 @@ class Renderer{
     ctx.restore();
    }
   }
+  if(this.orbitalGuidesVisible){
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
   const starGroupCenter=ids=>{
    const group=(ids||[]).map(id=>allStars.find(star=>star.id===id)).filter(Boolean),mass=group.reduce((sum,star)=>sum+star.massKg,0);
@@ -839,6 +841,7 @@ class Renderer{
     ctx.beginPath();ctx.moveTo(moonPoint[0]-2.5,moonPoint[1]);ctx.lineTo(moonPoint[0]+2.5,moonPoint[1]);ctx.moveTo(moonPoint[0],moonPoint[1]-2.5);ctx.lineTo(moonPoint[0],moonPoint[1]+2.5);ctx.stroke();
     ctx.font="9px ui-monospace,monospace";ctx.fillStyle=habitableMoonVisible?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(moon.name,moonPoint[0]+markerRadius+4,moonPoint[1]-markerRadius-1);
    }
+  }
   }
  }
  draw(timestamp=0){this.running=false;if(this.dead||!this.device||!this.canvas.width||!this.canvas.height)return;if(this.frame>=this.maxSamples){this.status("Complete · "+this.frame+"/"+this.maxSamples);return;}const w=this.canvas.width,h=this.canvas.height,s=this.scene();this.drawOverlay(s);this.device.queue.writeBuffer(this.sphereBuffer,0,s.data);const raw=new ArrayBuffer(224),u=new Uint32Array(raw),f=new Float32Array(raw);u[0]=w;u[1]=h;u[2]=this.frame;u[3]=s.count;f.set(s.camera,4);f.set(s.right,8);f.set([...s.up,s.starRadius],12);f.set(s.forward,16);f.set([15,13.7,11.8,this.system?(this.system.totalLuminositySolar||this.system.stars[0].luminositySolar):1],20);f.set([Math.tan(55*Math.PI/360),Math.pow(10,this.exposureModifier),(this.atmosphere||this.developedPlanetSurfaces?.size>0||this.system?.planets?.some((planet,index)=>planetAppearance(planet,index).atmosphereType>0||planet.moons?.some(moon=>moon.atmosphereType>0)))?1:0,this.environmentHDR?1:0],24);f.set([s.scale,...s.starRay],28);f.set([this.planetRotation,this.surfaceSeaLevelNormalized,this.surfaceColorMode?1:0,this.planetModeId?this.planetAtmosphere.surfaceTemperatureK:0],32);const blackHole=this.system?.stars?.find(star=>star.isBlackHole),cameraFrameState=cameraFrame(this.camera),cameraWorld=add(this.camera.target,mul(cameraFrameState.offset,this.camera.distance)),blackHolePosition=blackHole&&(this.positions.get(blackHole.id)||blackHole.positionM||[0,0,0]),blackHoleDistance=blackHolePosition?Math.hypot(cameraWorld[0]-blackHolePosition[0],cameraWorld[1]-blackHolePosition[1],cameraWorld[2]-blackHolePosition[2]):Infinity,lensingPixels=blackHole?blackHole.radiusM*2000*this.canvas.height/(Math.max(blackHoleDistance,1e-8)*Math.tan(55*Math.PI/360)):0;f.set([this.nightSideDarkness/100,lensingPixels>=2?1:0,this.volumetricAccretionDisk?1:0,0],36);
