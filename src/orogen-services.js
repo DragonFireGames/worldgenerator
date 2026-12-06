@@ -126,6 +126,24 @@ export async function recomputeClimate(settings,hooks={}) {
 }
 export function lastSettings(){return latestSettings?{...latestSettings}:null;}
 
+export function applyTectonicHeightmap(heightKm,width,height){
+ if(!latestWorld?.shared?.mesh||!latestWorld.shared.finish?.surface)throw new Error("Build or restore the planet before applying tectonic terrain.");
+ if(!heightKm||heightKm.length!==width*height||width<2||height<2)throw new Error("The tectonic heightmap is invalid.");
+ const mesh=latestWorld.shared.mesh,xyz=mesh.xyz,out=new Float32Array(mesh.numCells),tau=Math.PI*2;
+ const wrap=(x,n)=>((x%n)+n)%n;
+ for(let i=0;i<mesh.numCells;i++){
+  const x=xyz[3*i],y=xyz[3*i+1],z=Math.max(-1,Math.min(1,xyz[3*i+2]));
+  const lon=Math.atan2(y,x),lat=Math.asin(z);
+  const gx=(lon/tau+0.5)*width-0.5,xBase=Math.floor(gx),fx=gx-xBase;
+  const gy=Math.max(0,Math.min(height-1,(0.5-lat/Math.PI)*height-0.5)),y0=Math.floor(gy),y1=Math.min(height-1,y0+1),fy=gy-y0;
+  const x0=wrap(xBase,width),x1=wrap(xBase+1,width);
+  const a=heightKm[y0*width+x0],b=heightKm[y0*width+x1],c=heightKm[y1*width+x0],d=heightKm[y1*width+x1];
+  out[i]=(a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;
+ }
+ const shared=latestWorld.shared,oldSurface=shared.finish.surface,surface={...oldSurface,heightKm:out};
+ latestWorld={...latestWorld,heightKm:out,shared:{...shared,heightKm:out,finish:{...shared.finish,surface}}};
+ return latestWorld;
+}
 export function decodeWorldCode(code){return decodePlanetCode(code);}
 export function encodeWorldCode(settings){return encodePlanetCode(numericSeed(settings.seed),settings.N,settings.jitter,settings.P,settings.numContinents,settings.nMag,settings.terrainWarp,settings.smoothing,settings.glacialErosion,settings.hydraulicErosion,settings.thermalErosion,settings.ridgeSharpening,0,settings.continentSizeVariety,settings.greenhouse,settings.precipitationOffset,settings.landCoverage);}
 
