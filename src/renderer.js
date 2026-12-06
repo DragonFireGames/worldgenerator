@@ -49,9 +49,30 @@ function mutualPairOffset(body,meanDegrees){
  const sign=pair.componentIndex===0?-1:1,fraction=pair.partnerMassKg/Math.max(total,1);
  return[x*fraction*sign,y*fraction*sign,0];
 }
+function hierarchicalStarPositionMap(system,meanDegrees){
+ const hierarchy=system.stellarHierarchy;if(!hierarchy?.levels?.length)return null;
+ const stars=system.stars||[],positions=Object.fromEntries(stars.map(star=>[star.id,[0,0,0]]));
+ for(const level of hierarchy.levels){
+  const ids=level.innerStarIds||[],companion=stars.find(star=>star.id===level.companionStarId);if(!ids.length||!companion)continue;
+  const innerMass=ids.reduce((sum,id)=>sum+(stars.find(star=>star.id===id)?.massKg||0),0),companionMass=companion.massKg,total=innerMass+companionMass;if(!(innerMass>0&&total>0))continue;
+  const mean=(meanDegrees==null?(Number(level.meanAnomalyAtEpochDeg)||0):(Number(level.meanAnomalyAtEpochDeg)||0)+meanDegrees)*DEG,e=Math.max(0,Math.min(.95,Number(level.eccentricity)||0));let E=mean;
+  for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-mean)/(1-e*Math.cos(E));
+  const axis=(Number(level.semiMajorAxisAU)||0)*149597870700,x=axis*(Math.cos(E)-e),y=axis*Math.sqrt(1-e*e)*Math.sin(E),relative=[x,y,0],innerShift=relative.map(v=>-v*companionMass/total);
+  for(const id of ids)positions[id]=(positions[id]||[0,0,0]).map((v,i)=>v+innerShift[i]);
+  positions[companion.id]=relative.map(v=>v*innerMass/total);
+ }
+ return positions;
+}
+function stellarGroupPosition(system,starIds,meanDegrees){
+ const stars=system.stars||[],positions=hierarchicalStarPositionMap(system,meanDegrees)||Object.fromEntries(stars.map(star=>[star.id,star.positionM||[0,0,0]]));
+ let total=0,center=[0,0,0];for(const id of starIds||[]){const star=stars.find(item=>item.id===id);if(!star)continue;const p=positions[id]||[0,0,0];total+=star.massKg;center=add(center,mul(p,star.massKg));}
+ return total>0?mul(center,1/total):[0,0,0];
+}
 function systemPlanetBarycenterPosition(system,planet,meanDegrees){
- const local=position(planet,meanDegrees),host=planet.hostStarId&&system.stars.find(star=>star.id===planet.hostStarId);
- return host?add(local,host.positionM||[0,0,0]):local;
+ const local=position(planet,meanDegrees),hierarchy=system.stellarHierarchy;
+ if(planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length)return add(local,stellarGroupPosition(system,hierarchy.centralStarIds,meanDegrees));
+ const host=planet.hostStarId&&system.stars.find(star=>star.id===planet.hostStarId);
+ return host?add(local,systemStarPosition(system,host,meanDegrees)):local;
 }
 function systemPlanetPosition(system,planet,meanDegrees){
  return add(systemPlanetBarycenterPosition(system,planet,meanDegrees),mutualPairOffset(planet));
@@ -70,11 +91,12 @@ function moonSurfacePosition(system,planet,moon,meanDegrees){
  return add(systemPlanetPosition(system,planet),moonOffset(planet,moon,meanDegrees));
 }
 function systemStarPosition(system,star,meanDegrees){
+ const hierarchyPositions=hierarchicalStarPositionMap(system,meanDegrees);
+ if(hierarchyPositions)return hierarchyPositions[star.id]||star.positionM||[0,0,0];
  const binary=system.binary;if(!binary||system.stars.length<2)return star.positionM||[0,0,0];
  const [a,b]=system.stars,total=a.massKg+b.massKg,phase=(meanDegrees==null?binary.meanAnomalyAtEpochDeg||0:meanDegrees)*Math.PI/180,e=binary.eccentricity||0;
  let E=phase;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-phase)/(1-e*Math.cos(E));
- const axis=binary.semiMajorAxisM,x=axis*(Math.cos(E)-e),y=axis*Math.sqrt(1-e*e)*Math.sin(E);
- const relative=[x,y,0];
+ const axis=binary.semiMajorAxisM,x=axis*(Math.cos(E)-e),y=axis*Math.sqrt(1-e*e)*Math.sin(E),relative=[x,y,0];
  return star.id===a.id?relative.map(v=>-v*b.massKg/total):relative.map(v=>v*a.massKg/total);
 }
 function half(v){const f=new Float32Array([v]),u=new Uint32Array(f.buffer),b=u[0],s=(b>>>16)&32768;let e=((b>>>23)&255)-112,m=b&8388607;if(e<=0){if(e< -10)return s;m=(m|8388608)>>>(1-e);return s|((m+4096)>>>13);}if(e>=31)return s|31744;return s|(e<<10)|((m+4096)>>>13);}
@@ -479,7 +501,7 @@ class Renderer{
     ctx.stroke();
    }
   }
-  if(this.system.binary){
+  if(this.system.binary||this.system.stellarHierarchy?.levels?.length){
    ctx.strokeStyle="rgba(173,190,201,.28)";ctx.lineWidth=Math.max(.7,w/1600);
    for(const star of this.system.stars){
     ctx.beginPath();let drawing=false;
@@ -493,7 +515,7 @@ class Renderer{
    ctx.strokeStyle=starIndex===0?"rgba(244,213,154,.9)":"rgba(165,205,239,.9)";ctx.fillStyle=starIndex===0?"#f0d6a2":"#b9d9f5";ctx.lineWidth=1.2;
    ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],6,0,Math.PI*2);ctx.stroke();
    ctx.beginPath();ctx.moveTo(starPoint[0]-10,starPoint[1]);ctx.lineTo(starPoint[0]+10,starPoint[1]);ctx.moveTo(starPoint[0],starPoint[1]-10);ctx.lineTo(starPoint[0],starPoint[1]+10);ctx.stroke();
-   ctx.font="10px ui-monospace,monospace";ctx.fillText(starIndex===0?"PRIMARY STAR":"COMPANION STAR",starPoint[0]+12,starPoint[1]-9);
+   ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
   }
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
   for(const planet of this.system.planets){
