@@ -9,6 +9,12 @@ let activePromise = null;
 let activeReject = null;
 let generationStartedAt = 0;
 
+function numericSeed(value){
+ if(Number.isFinite(Number(value))&&String(value).trim()!=="")return Math.abs(Math.floor(Number(value)))%2147483646;
+ let h=2166136261;
+ for(const ch of String(value??"world-001")){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}
+ return (h>>>0)%2147483646;
+}
 function climateOptions(settings) {
  return {
   greenhouseWm2: Number(settings.greenhouse)||0,
@@ -93,7 +99,7 @@ export async function generatePlanet(settings,hooks={}) {
    activeReject=null;activePromise=null;
    reject(new Error(event.message||"Planet generation worker failed."));
   };
-  worker.postMessage({cmd:"generate",...settings});
+  worker.postMessage({cmd:"generate",...settings,seed:numericSeed(settings.seed)});
  });
 }
 export async function reapplyTerrain(settings,hooks={}) {
