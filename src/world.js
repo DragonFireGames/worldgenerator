@@ -282,9 +282,31 @@ function generateMoons(planet,r){
  return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex));
 }
 function makeRings(planet,r){
+ if(planet.classification==="Ice giant"){
+  // Uranus/Neptune-style rings are uncommon, narrow, faint, and ice-rich.
+  if(r()>=.30)return null;
+  const inner=planet.radiusM*between(r,1.28,1.46),outer=planet.radiusM*between(r,1.78,2.28);
+  return{type:"thin icy ring system",composition:"water ice and dark dust",innerRadiusM:inner,outerRadiusM:outer,innerRadiusPlanetRadii:round(inner/planet.radiusM,4),outerRadiusPlanetRadii:round(outer/planet.radiusM,4),opticalDepth:round(between(r,.025,.14),3),opacity:round(between(r,.30,.58),3),albedo:[round(between(r,.70,.86),3),round(between(r,.80,.92),3),round(between(r,.88,.98),3)],tiltDeg:planet.axialTiltDeg,nodeDeg:round(between(r,0,360),5)};
+ }
  if(planet.classification!=="Gas giant")return null;
  const inner=planet.radiusM*between(r,1.28,1.55),outer=planet.radiusM*between(r,2.35,3.75);
  return{type:"planetary ring system",innerRadiusM:inner,outerRadiusM:outer,innerRadiusPlanetRadii:round(inner/planet.radiusM,4),outerRadiusPlanetRadii:round(outer/planet.radiusM,4),opticalDepth:round(between(r,.18,.82),3),opacity:round(between(r,.58,.92),3),albedo:[round(between(r,.48,.72),3),round(between(r,.43,.64),3),round(between(r,.32,.5),3)],tiltDeg:planet.axialTiltDeg,nodeDeg:round(between(r,0,360),5)};
+}
+function planetAnalogueFor(planet){
+ const kind=planet.classification||"Unknown";
+ if(planet.isDwarfPlanet||kind==="Dwarf planet")return "Pluto-like";
+ if(kind==="Gas giant")return planet.rings?"Saturn-like":"Jupiter-like";
+ if(kind==="Ice giant")return planet.rings?"Ringed ice giant":"Ice giant";
+ if(planet.isHabitableCandidate&&kind==="Rocky")return "Earth-like";
+ if(kind==="Rocky"){
+  const mass=Number(planet.massEarth)||0,temp=Number(planet.equilibriumTemperatureK)||0,pressure=Number(planet.surfacePressureBar)||0;
+  if(mass<=.62&&temp>=430)return "Mercury-like";
+  if(temp>=430||pressure>=3.5)return "Venus-like";
+  if(temp<=245&&mass<=.9)return "Mars-like";
+  if(mass>=.75&&mass<=1.3&&temp>=245&&temp<=330&&pressure>=.2&&pressure<=2.5)return "Earth-like";
+ }
+ // For planets without a useful Solar System analogue, preserve their generated class.
+ return kind;
 }
 function generateSingleSystem(options){
  const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(15,Math.round(Number(o.planetCount)||15))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r);
@@ -546,6 +568,7 @@ function generateSystem(options){
   const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
   system.dwarfPlanetBinary={id:pair[0].dwarfPairId,bodyIds:pair.map(p=>p.id),type:"icy rocky dwarf-planet binary",barycentreOrbitAU:pair[0].semiMajorAxisAU};
  }
+ for(const planet of system.planets)planet.analogue=planetAnalogueFor(planet);
  system.requestedBodyCount=requestedCount;system.actualBodyCount=system.planets.length;system.habitableWorldMode=mode;
  return system;
 }
