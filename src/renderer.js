@@ -448,7 +448,7 @@ class Renderer{
   this.animationPlaying=next;this.animationLastTimestamp=next?performance.now():0;this.frame=0;
   this.onAnimationUpdate(this.simulationElapsedDays,this.animationPlaying);this.reset();
  }
- setAnimationSpeed(daysPerSecond){const value=Number(daysPerSecond);if(Number.isFinite(value)&&value>0)this.animationDaysPerSecond=Math.max(.01,Math.min(2,value));}
+ setAnimationSpeed(daysPerSecond){const value=Number(daysPerSecond);if(Number.isFinite(value)&&value>0)this.animationDaysPerSecond=Math.max(.01,Math.min(1000,value));}
  setObjectRotation(enabled){this.objectRotationEnabled=Boolean(enabled);this.reset();}
  animationStatus(){return{playing:this.animationPlaying,daysPerSecond:this.animationDaysPerSecond,objectRotation:this.objectRotationEnabled,elapsedDays:this.simulationElapsedDays};}
  advanceSimulation(timestamp){
