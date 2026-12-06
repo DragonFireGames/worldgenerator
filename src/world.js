@@ -36,8 +36,8 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  else if(asteroid){radiusM=between(r,2500,35000);density=between(r,1800,3300);const massKg=(4/3)*Math.PI*radiusM**3*density;massEarth=massKg/C.MEARTH;material="rocky";}
  else{const range=planet.classification==="Gas giant"?[.00008,.018]:planet.classification==="Ice giant"?[.000015,.004]:[.00002,.006];massEarth=between(r,range[0],range[1]);const densityFactor=planet.classification==="Ice giant"?.88:1;const radiusEarth=massEarth**.29*between(r,.94,1.08)*densityFactor**(-1/3);radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material=planet.classification==="Ice giant"&&r()<.7?"icy":"rocky";}
  const massKg=massEarth*C.MEARTH,surfaceGravityMS2=C.G*massKg/radiusM**2;
- const surfaceTemperatureK=titanLike?Math.round(Math.max(65,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):null;
- const atmospherePressureBar=titanLike?between(r,1.15,1.65):0;
+ const surfaceTemperatureK=titanLike?Math.round(Math.max(78,Math.min(125,(Number(planet.equilibriumTemperatureK)||100)*.96))):null;
+ const atmospherePressureBar=titanLike?between(r,surfaceTemperatureK<90?0.15:1.15,surfaceTemperatureK<90?0.55:1.65):0;
  const atmosphereScaleHeightM=titanLike?296.8*surfaceTemperatureK/surfaceGravityMS2:0;
  const atmosphereTopAltitudeM=titanLike?8*atmosphereScaleHeightM:0;
  const majorAxisR=earthMoon?60.27:earthCompanion?between(r,12,17):asteroid?between(r,24,42)+index*9:kind==="irregular"?between(r,26,44)+index*5:between(r,5.5,10)+index*4.8;
@@ -55,7 +55,7 @@ function generateMoons(planet,r){
  else if(planet.classification==="Gas giant"){count=Math.floor(between(r,4,9));for(let i=0;i<count;i++)types.push(i<2||r()<.72?"major":"irregular");}
  else if(planet.classification==="Ice giant"){count=Math.floor(between(r,2,6));for(let i=0;i<count;i++)types.push(i===0||r()<.7?"major":"irregular");}
  let titanIndex=-1;
- const coldGasGiant=planet.classification==="Gas giant"&&(Number(planet.equilibriumTemperatureK)||999)<=150;
+ const coldGasGiant=planet.classification==="Gas giant"&&(Number(planet.equilibriumTemperatureK)||999)>=75&&(Number(planet.equilibriumTemperatureK)||999)<=150;
  if(coldGasGiant&&r()<.26){
   const majorIndices=types.map((kind,index)=>kind==="major"?index:-1).filter(index=>index>=0);
   if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
