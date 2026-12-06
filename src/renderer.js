@@ -124,15 +124,9 @@ class Renderer{
   const row=new Uint8Array(256);row[0]=128;this.device.queue.writeTexture({texture:this.surfaceTexture},row,{bytesPerRow:256,rowsPerImage:1},[1,1,1]);
  }
  createCloudTexture(){
-  const width=512,height=256,pixels=new Uint8Array(width*height);
-  const hash=(x,y,z)=>{let n=(Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(z|0,2147483647))|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295;};
-  const mix=(a,b,t)=>a+(b-a)*t,smooth=t=>t*t*(3-2*t);
-  const noise=(x,y,z)=>{const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),fx=smooth(x-ix),fy=smooth(y-iy),fz=smooth(z-iz),h=(dx,dy,dz)=>hash(ix+dx,iy+dy,iz+dz),x00=mix(h(0,0,0),h(1,0,0),fx),x10=mix(h(0,1,0),h(1,1,0),fx),x01=mix(h(0,0,1),h(1,0,1),fx),x11=mix(h(0,1,1),h(1,1,1),fx);return mix(mix(x00,x10,fy),mix(x01,x11,fy),fz);};
-  const fbm=(x,y,z,n)=>{let v=0,a=.58,norm=0,f=1;for(let i=0;i<n;i++){v+=noise(x*f+i*17.1,y*f+i*7.7,z*f+i*11.3)*a;norm+=a;a*=.5;f*=2.03;}return v/norm;};
-  for(let y=0;y<height;y++){const lat=Math.PI/2-(y+.5)/height*Math.PI,c=Math.cos(lat),abs=Math.abs(lat),eq=Math.exp(-Math.pow(abs/.22,2))*.065,storm=Math.exp(-Math.pow((abs-.72)/.19,2))*.055,dry=Math.exp(-Math.pow((abs-.40)/.13,2))*.10;for(let x=0;x<width;x++){const lon=(x+.5)/width*Math.PI*2-Math.PI,nx=c*Math.cos(lon),ny=c*Math.sin(lon),nz=Math.sin(lat),wx=noise(nx*3.1+1.7,ny*3.1+6.2,nz*3.1+2.4)-.5,wy=noise(nx*3.1+8.3,ny*3.1+2.1,nz*3.1+5.6)-.5,b=fbm(nx*5.2+wx*1.8,ny*5.2+wy*1.8,nz*3.3,3),d=fbm(nx*17.5+wx*2.8+13,ny*17.5+wy*2.8+4,nz*10.5+9,2),field=b*.72+d*.28,threshold=.50+dry-eq-storm,coverage=smooth(Math.max(0,Math.min(1,(field-(threshold-.075))/.16)));pixels[y*width+x]=Math.round(coverage*255);}}
-  this.cloudSampler=this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});
-  this.cloudTexture=this.device.createTexture({size:[width,height,1],format:"r8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
-  this.device.queue.writeTexture({texture:this.cloudTexture},pixels,{bytesPerRow:width,rowsPerImage:height},[width,height,1]);
+  this.cloudWidth=1;this.cloudHeight=1;
+  this.cloudTexture=this.device.createTexture({size:[1,1,1],format:"rgba8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+  this.device.queue.writeTexture({texture:this.cloudTexture},new Uint8Array([0,0,0,0]),{bytesPerRow:256,rowsPerImage:1},[1,1,1]);
  }
  uploadPlanetSurface(width,height,pixels,seaLevelNormalized){
   if(!pixels||pixels.length!==width*height)throw new Error("Invalid planetary elevation texture.");
@@ -141,15 +135,14 @@ class Renderer{
   this.device.queue.writeTexture({texture:this.surfaceTexture},data,{bytesPerRow,rowsPerImage:height},[width,height,1]);this.surfaceSeaLevelNormalized=Number.isFinite(seaLevelNormalized)?seaLevelNormalized:.5;this.surfaceReady=true;this.reset();
  }
  uploadPlanetClouds(width,height,pixels){
-  const w=Number(width)||1,h=Number(height)||1;
-  const source=pixels&&pixels.length===w*h?pixels:new Uint8Array(w*h);
+  const w=Number(width)||1,h=Number(height)||1,source=pixels&&pixels.length===w*h*4?pixels:new Uint8Array(w*h*4);
   if(this.cloudWidth!==w||this.cloudHeight!==h){
    this.cloudTexture?.destroy();
-   this.cloudTexture=this.device.createTexture({size:[w,h,1],format:"r8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+   this.cloudTexture=this.device.createTexture({size:[w,h,1],format:"rgba8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
    this.cloudWidth=w;this.cloudHeight=h;
   }
-  const bytesPerRow=Math.ceil(w/256)*256,data=new Uint8Array(bytesPerRow*h);
-  for(let y=0;y<h;y++)data.set(source.subarray(y*w,(y+1)*w),y*bytesPerRow);
+  const bytesPerRow=Math.ceil(w*4/256)*256,data=new Uint8Array(bytesPerRow*h);
+  for(let y=0;y<h;y++)data.set(source.subarray(y*w*4,(y+1)*w*4),y*bytesPerRow);
   this.device.queue.writeTexture({texture:this.cloudTexture},data,{bytesPerRow,rowsPerImage:h},[w,h,1]);
   this.reset();
  }
