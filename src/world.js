@@ -14,7 +14,7 @@ function makeStar(type,r){
  return{id:"star-01",name:"Primary",type:resolved,stellarClass:m.name,spectralType:m.spectral,massSolar:round(mass,8),massKg:mass*C.MSUN,radiusSolar:round(radius,8),radiusM:radius*C.RSUN,luminositySolar:round(lum,8),luminosityW:lum*C.LSUN,effectiveTemperatureK:Math.round(m.temp*between(r,.995,1.005))};
 }
 function makeBrownDwarf(r){
- const massSolar=between(r,.018,.065),radiusSolar=between(r,.082,.105),temperature=between(r,450,1900),luminositySolar=between(r,.000015,.00055);
+ const massSolar=between(r,.013,.075),radiusSolar=between(r,.082,.105),temperature=between(r,450,1900),luminositySolar=between(r,.000015,.00055);
  return{id:"star-02",name:"Brown dwarf companion",type:"brown-dwarf",isBrownDwarf:true,stellarClass:"Brown dwarf",spectralType:temperature<750?"T-type":temperature<1300?"L/T transition":"L-type",massSolar:round(massSolar,8),massKg:massSolar*C.MSUN,radiusSolar:round(radiusSolar,8),radiusM:radiusSolar*C.RSUN,luminositySolar:round(luminositySolar,9),luminosityW:luminositySolar*C.LSUN,effectiveTemperatureK:Math.round(temperature)};
 }
 function sizeFor(kind,r){
@@ -170,8 +170,9 @@ function makePlanet(i,total,a,star,r,hz,forcedKind){
 }
 
 function makeHabitableSurfaceProfile(starType,composition,r){
- const roll=r(),ironOxideFraction=round(between(r,.12,.82),3);
+ const roll=r();
  let renderClass,lifeType,oceanType,landType,vegetationCoverageFraction;
+ const ironOxideFraction=round(clamp((Number(composition.ironMassFraction)||.28)*1.75+between(r,-.12,.16),.06,.92),3);
  if(roll<.19||(starType==="M"&&roll<.36)){
   renderClass=1;lifeType="purple microbial biosphere";oceanType="purple microbial pigment";landType=ironOxideFraction>.44?"red iron-rich land":"rose and dark basalt";vegetationCoverageFraction=between(r,.18,.55);
  }else if(roll<.62){
@@ -323,8 +324,8 @@ function generateSingleSystem(options){
  // Leave at least one orbit for the distant outer system.
  const mode=o.habitableWorldMode==="moon"?"moon":String(o.habitableWorldMode||"random");
  const desiredHabitableCount=mode==="none"?0:mode==="1"||mode==="moon"?1:mode==="2"?2:mode==="3"?3:mode==="random"?(r()<.16?0:r()<.80?1:r()<.95?2:3):1;
- const habitableIndex=Math.max(1,Math.min(count-2,Math.round((count-1)*between(r,.24,.43))));
- const extraCapacity=Math.max(0,count-habitableIndex-2);
+ const habitableIndex=Math.max(0,Math.min(count-2,Math.round((count-1)*between(r,.24,.43))));
+ const extraCapacity=Math.max(0,count-habitableIndex-1);
  const extraHabitableCount=desiredHabitableCount>1?Math.min(desiredHabitableCount-1,extraCapacity):0;
  const habitableIndices=desiredHabitableCount?[habitableIndex]:[];
  for(let i=1;i<=extraHabitableCount;i++)habitableIndices.push(habitableIndex+i);
@@ -545,6 +546,7 @@ function generateBinarySystem(options){
  }
  for(let i=0;i<secondaryPlanets.length;i++){
   const p=secondaryPlanets[i];p.id="planet-dwarf-"+String(i+1).padStart(2,"0");p.name=p.isHabitableCandidate?"Dwarf-star Habitable World":"Dwarf-star Planet "+String(i+1);
+  if(p.isHabitableCandidate)p.surfacePalette=makeHabitableSurfaceProfile(secondary.type,p.composition,rng);
   const axis=p.isHabitableCandidate?hzSecondary:hzSecondary*(i===0?.72:1.55);
   p.moons=[];p.rings=null;
   updatePlanetOrbit(p,secondary,secondary.massKg,secondary.luminositySolar,axis,{innerAU:Math.sqrt(secondary.luminositySolar/1.1),outerAU:Math.sqrt(secondary.luminositySolar/.53)});
