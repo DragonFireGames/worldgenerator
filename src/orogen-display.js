@@ -33,7 +33,7 @@ function cloudClimatePayload(C,season){
  const take=(name,fallback=null)=>C[name]?.[season]??(fallback?C[fallback]?.[season]:null);
  const climate={
   P:take("P"),T:take("T"),Tsea:take("Tsea","T"),slp:take("slp"),
-  u:take("u"),v:take("v"),upwelling:take("upwelling"),
+  u:take("u"),v:take("v"),upwelling:take("upwelling"),itcz:take("itcz"),
   sstAnom:take("sstAnom"),sea: C.sea
  };
  if(!climate.P||!climate.T||!climate.slp||!climate.u||!climate.v||!climate.sea)
