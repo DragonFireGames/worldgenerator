@@ -467,6 +467,8 @@ class Renderer{
  }
  updateAnimatedPositions(){
   if(!this.system)return;
+  const previousFollowPosition=this.followTargetId?this.positions.get(this.followTargetId):null;
+  const followOffset=previousFollowPosition?sub(this.camera.baseTarget,previousFollowPosition):[0,0,0];
   const stars=this.system.stars||[],hierarchy=this.system.stellarHierarchy,starPositions={};
   if(hierarchy?.levels?.length){
    for(const star of stars)starPositions[star.id]=[0,0,0];
@@ -514,7 +516,7 @@ class Renderer{
     const moonRecord=this.bodyRecords.get(moon.id);if(moonRecord)moonRecord.position=moonPosition;
    }
   }
-  if(this.followTargetId){const target=this.positions.get(this.followTargetId);if(target){this.camera.baseTarget=target.slice();this.updateFraming();}}
+  if(this.followTargetId){const target=this.positions.get(this.followTargetId);if(target){this.camera.baseTarget=add(target,followOffset);this.updateFraming();}}
  }
  setAtmospherePreview(v){this.atmosphere=Boolean(v);this.reset();}
   setNightSideDarkness(value){this.nightSideDarkness=Math.max(0,Math.min(100,Number(value)||0));this.reset();}
