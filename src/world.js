@@ -324,7 +324,7 @@ function generateSingleSystem(options){
  // Leave at least one orbit for the distant outer system.
  const mode=o.habitableWorldMode==="moon"?"moon":String(o.habitableWorldMode||"random");
  const desiredHabitableCount=mode==="none"?0:mode==="1"||mode==="moon"?1:mode==="2"?2:mode==="3"?3:mode==="random"?(r()<.16?0:r()<.80?1:r()<.95?2:3):1;
- const habitableIndex=Math.max(0,Math.min(count-2,Math.round((count-1)*between(r,.24,.43))));
+ const habitableIndex=Math.max(0,Math.min(count-2,count-desiredHabitableCount,Math.round((count-1)*between(r,.24,.43))));
  const extraCapacity=Math.max(0,count-habitableIndex-1);
  const extraHabitableCount=desiredHabitableCount>1?Math.min(desiredHabitableCount-1,extraCapacity):0;
  const habitableIndices=desiredHabitableCount?[habitableIndex]:[];
