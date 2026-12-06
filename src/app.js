@@ -197,7 +197,7 @@ function updateTectonicUi(development){
 }
 function stopTectonicLoop(){
  if(state.development&&state.development.frame)cancelAnimationFrame(state.development.frame);
- if(state.development)state.development.running=false;
+ if(state.development){state.development.frame=null;state.development.running=false;}
 }
 async function selectPrimaryPlanet(id){
  const planet=state.system&&state.system.planets.find(body=>body.id===id);
@@ -256,7 +256,6 @@ async function startTectonics(){
 }
 async function continueTectonics(){
  const development=state.development;if(!development||!development.sim)return;
- if(!development.running){development.settings=readDevelopmentSettings();}
  WorldPlanetSimulation.extend(development.sim,500);
  development.completed=false;
  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:"in-progress"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet",stageStates,planetSettings:development.settings});}
