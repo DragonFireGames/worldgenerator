@@ -601,18 +601,34 @@ class Renderer{
    const ny=(rel[0]*up[0]+rel[1]*up[1]+rel[2]*up[2])/(depth*tan);
    return[(nx*.5+.5)*w,(.5-ny*.5)*h];
   };
+  const orbitStars=this.system.stars||[],orbitHierarchy=this.system.stellarHierarchy;
+  const orbitGroupCenter=ids=>{
+   const group=(ids||[]).map(id=>orbitStars.find(star=>star.id===id)).filter(Boolean),mass=group.reduce((sum,star)=>sum+star.massKg,0);
+   return mass>0?group.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/mass)),[0,0,0]):[0,0,0];
+  };
+  const animatedOrbitSystemCenter=orbitGroupCenter(orbitStars.map(star=>star.id));
+  const animatedOrbitCentralCenter=orbitGroupCenter(orbitHierarchy?.centralStarIds||orbitStars.map(star=>star.id));
+  const animatedPlanetBarycenter=planet=>{
+   const host=planet.hostStarId&&orbitStars.find(star=>star.id===planet.hostStarId);
+   const anchor=planet.orbitingGroup==="central"&&orbitHierarchy?.centralStarIds?.length?animatedOrbitCentralCenter:host?(this.positions.get(host.id)||host.positionM||[0,0,0]):animatedOrbitSystemCenter;
+   const periodDays=(Number(planet.orbitalPeriodYears)||0)*365.25;
+   const mean=((Number(planet.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))%360;
+   return add(anchor,position(planet,mean));
+  };
   const seenPairs=new Set();
   for(const planet of this.system.planets){
    const pair=planet.mutualBinary;if(!pair||seenPairs.has(pair.id))continue;seenPairs.add(pair.id);
-   const center=project(systemPlanetBarycenterPosition(this.system,planet));
+   const pairCenter=animatedPlanetBarycenter(planet),center=project(pairCenter);
    if(!center)continue;
    const partner=this.system.planets.find(item=>item.id===pair.partnerId);
+   const pairPeriodDays=(Number(pair.orbitalPeriodSeconds)||0)/86400;
+   const pairMean=((Number(pair.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0))%360;
    for(const body of [planet,partner].filter(Boolean)){
     ctx.strokeStyle=pair.type==="dwarf-planet-binary"?"rgba(124,190,214,.46)":"rgba(201,171,128,.48)";
     ctx.lineWidth=Math.max(.8,w/1800);ctx.beginPath();let drawing=false;
     for(let k=0;k<=120;k++){
-     const phase=(pair.meanAnomalyAtEpochDeg||0)+k*3;
-     const point=project(add(systemPlanetBarycenterPosition(this.system,planet),mutualPairOffset(body,phase)));
+     const phase=pairMean+k*3;
+     const point=project(add(pairCenter,mutualPairOffset(body,phase)));
      if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);
     }
     ctx.stroke();
