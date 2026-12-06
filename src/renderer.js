@@ -535,7 +535,7 @@ class Renderer{
    // This ring is drawn in screen space, so it always faces the camera.
    ctx.beginPath();ctx.arc(point[0],point[1],radius,0,Math.PI*2);ctx.stroke();
    ctx.beginPath();ctx.moveTo(point[0]-3,point[1]);ctx.lineTo(point[0]+3,point[1]);ctx.moveTo(point[0],point[1]-3);ctx.lineTo(point[0],point[1]+3);ctx.stroke();
-   ctx.font="10px ui-monospace,monospace";ctx.fillText(planet.name,point[0]+radius+5,point[1]-radius-2);
+   ctx.font="10px ui-monospace,monospace";ctx.fillText(planet.name+" · "+(planet.analogue||planet.classification||"Unknown"),point[0]+radius+5,point[1]-radius-2);
   }
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
