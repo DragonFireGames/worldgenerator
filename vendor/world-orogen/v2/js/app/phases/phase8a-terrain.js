@@ -232,7 +232,7 @@ export function terrainPhase(spec) {
     if (!frames) {
         const started = performance.now(), label = ENDINGS.find(e => e.id === ending).phrase;
         const run = await runHistory({ list: 'terrain', scene, heights, ending }, simMesh, seed, snapshotMyr,
-            t => hooks.progress?.(t <= scene.maxMyr ? `Simulating the history… ${t.toFixed(0)} of ${scene.maxMyr} Myr` : `Running on until it ends as ${label}… ${t.toFixed(0)} Myr`));
+            t => hooks.progress?.(t <= scene.maxMyr ? `Simulating the history… ${t.toFixed(0)} of ${scene.maxMyr} Myr` : `Running on until it ends as ${label}… ${t.toFixed(0)} Myr`), hooks.onFrame ?? null);
         // (keep the longer of the two runs: it holds the other's endings too)
         if (simCache?.key !== key || run.frames.at(-1).time >= simCache.frames.at(-1).time) simCache = { key, frames: run.frames, steps: run.steps, complete: run.complete, simMs: performance.now() - started };
         frames = framesEnding(run.frames, scene.maxMyr, ending, TECTONICS, true);
