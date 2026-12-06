@@ -750,8 +750,8 @@ function applyAccessoryStars(system,requestedMode,seed){
    planets.sort((a,b)=>(a.semiMajorAxisAU||0)-(b.semiMajorAxisAU||0));const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)};
    for(let i=0;i<planets.length;i++){
     const planet=planets[i],fraction=(i+1)/(planets.length+1),axis=lowerAU*(usableOuter/lowerAU)**fraction*between(rng,.96,1.04),index=system.planets.indexOf(planet),regenerated=makePlanet(index,system.planets.length,axis,star,rng,hz);
-    const id=planet.id,name=planet.name,moons=planet.moons||[],mutualBinary=planet.mutualBinary;
-    Object.assign(planet,regenerated,{id,name,moons,mutualBinary,orbitingGroup:"accessory",stabilityLimitAU:stableAU,hostStarId:star.id,orbitType:"S-type"});
+    const id=planet.id,name=planet.name,moons=planet.moons||[],mutualBinary=planet.mutualBinary,habitable=planet.isHabitableCandidate?{isHabitableCandidate:true,habitabilityClass:planet.habitabilityClass,surfacePalette:planet.surfacePalette,classification:"Rocky"}:{};
+    Object.assign(planet,regenerated,{id,name,moons,mutualBinary,...habitable,orbitingGroup:"accessory",stabilityLimitAU:stableAU,hostStarId:star.id,orbitType:"S-type"});
     const hostPosition=star.positionM||[0,0,0],backgroundFlux=stars.filter(other=>other.id!==star.id).reduce((sum,other)=>{const otherPosition=other.positionM||[0,0,0],distance=Math.max(1,Math.hypot(hostPosition[0]-otherPosition[0],hostPosition[1]-otherPosition[1],hostPosition[2]-otherPosition[2])/C.AU);return sum+other.luminositySolar/(distance*distance);},0),flux=star.luminositySolar/(axis*axis)+backgroundFlux;
     planet.equilibriumTemperatureK=Math.round(278.5*flux**.25);planet.incidentFluxEarth=round(flux,6);planet.conservativeHabitableZone=axis>=hz.innerAU&&axis<=hz.outerAU;
    }
