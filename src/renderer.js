@@ -685,46 +685,57 @@ class Renderer{
    const starRadiusSolar=Math.max(.01,(star.radiusM||6.957e8)/6.957e8);
    const luminosity=Math.max(.001,Number(star.luminositySolar)||1);
    const classScale={O:1.8,B:1.55,A:1.3,F:1.12,G:1,M:.78,K:.88}[spectralClass]||1;
+   const starColor={O:"170,205,255",B:"190,218,255",A:"220,232,255",F:"255,244,220",G:"255,211,145",K:"255,165,105",M:"255,105,85"}[spectralClass]||"255,211,145";
+   // Scale the optical effect by the star's actual apparent disk size.
+   const rel=mul(sub(this.positions.get(star.id)||systemStarPosition(this.system,star),cameraPos),1/scene.scale);
+   const depth=rel[0]*forward[0]+rel[1]*forward[1]+rel[2]*forward[2];
+   const apparentRadius=depth>0?(star.radiusM/scene.scale)/(depth*tan)*h*.5:0;
+   const smooth=(edge0,edge1,value)=>{const t=Math.max(0,Math.min(1,(value-edge0)/(edge1-edge0)));return t*t*(3-2*t);};
+   // Rays grow more prominent as the stellar disk becomes resolvable, then
+   // disappear as the camera approaches the photosphere.
+   const approach=smooth(.8,10,apparentRadius);
+   const closeFade=1-smooth(18,68,apparentRadius);
+   const diffraction=approach*closeFade;
    const bloomRadius=Math.max(15,Math.min(76,(18+12*Math.sqrt(starRadiusSolar)+5*Math.log10(1+luminosity))*classScale));
    const bloomStrength=Math.max(.45,Math.min(1.5,.62+.22*Math.log10(1+luminosity)+.08*Math.sqrt(starRadiusSolar)));
-   const starColor={O:"170,205,255",B:"190,218,255",A:"220,232,255",F:"255,244,220",G:"255,211,145",K:"255,165,105",M:"255,105,85"}[spectralClass]||"255,211,145";
-   // Larger and hotter/more luminous stellar types receive broader, stronger halos.
-   const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],bloomRadius);
-   glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength})`);glow.addColorStop(1,`rgba(${starColor},0)`);
-   ctx.save();ctx.globalCompositeOperation="lighter";ctx.fillStyle=glow;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],bloomRadius,0,Math.PI*2);ctx.fill();
-   // A telescope-like six-ray diffraction pattern: three angled, paired axes
-   // with tapered falloff instead of the hard, axis-aligned "plus" shape.
-   const coreRadius=Math.max(2.2,Math.min(5,1.8+Math.sqrt(starRadiusSolar)));
-   const rayAngle=.19,rayLengths=[1,.82,.67],rayAlphas=[.72,.53,.39];
-   for(let axis=0;axis<3;axis++){
-    const angle=rayAngle+axis*Math.PI/3;
-    for(const direction of [-1,1]){
-     const a=angle+(direction<0?Math.PI:0);
-     const length=bloomRadius*(.9*rayLengths[axis]);
-     const start=coreRadius*.65,end=length;
-     const dx=Math.cos(a),dy=Math.sin(a),px=-dy,py=dx;
-     const halfWidth=Math.max(.35,Math.min(1.05,bloomRadius*.018))*(axis===0?1:.78);
-     const sx=starPoint[0]+dx*start,sy=starPoint[1]+dy*start;
-     const ex=starPoint[0]+dx*end,ey=starPoint[1]+dy*end;
-     // Broad, faint atmospheric scatter around each narrow diffraction ray.
-     ctx.strokeStyle=`rgba(${starColor},${.13*bloomStrength*rayAlphas[axis]})`;
-     ctx.lineWidth=halfWidth*5;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.stroke();
-     const ray=ctx.createLinearGradient(sx,sy,ex,ey);
-     ray.addColorStop(0,`rgba(255,255,255,${.88*rayAlphas[axis]})`);
-     ray.addColorStop(.16,`rgba(${starColor},${.72*rayAlphas[axis]})`);
-     ray.addColorStop(.72,`rgba(${starColor},${.2*rayAlphas[axis]})`);
-     ray.addColorStop(1,`rgba(${starColor},0)`);
-     ctx.fillStyle=ray;ctx.beginPath();
-     ctx.moveTo(sx+px*halfWidth,sy+py*halfWidth);
-     ctx.lineTo(ex,ey);
-     ctx.lineTo(sx-px*halfWidth,sy-py*halfWidth);
-     ctx.closePath();ctx.fill();
+   ctx.save();ctx.globalCompositeOperation="lighter";
+   if(diffraction>.008){
+    const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],bloomRadius);
+    glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)*diffraction})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength*diffraction})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength*diffraction})`);glow.addColorStop(1,`rgba(${starColor},0)`);
+    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],bloomRadius,0,Math.PI*2);ctx.fill();
+    // Six tapered, angled diffraction rays.
+    const coreRadius=Math.max(2.2,Math.min(5,1.8+Math.sqrt(starRadiusSolar)));
+    const rayAngle=.19,rayLengths=[1,.82,.67],rayAlphas=[.72,.53,.39];
+    for(let axis=0;axis<3;axis++){
+     const angle=rayAngle+axis*Math.PI/3;
+     for(const direction of [-1,1]){
+      const a=angle+(direction<0?Math.PI:0),length=bloomRadius*(.9*rayLengths[axis]);
+      const start=coreRadius*.65,end=length,dx=Math.cos(a),dy=Math.sin(a),px=-dy,py=dx;
+      const halfWidth=Math.max(.35,Math.min(1.05,bloomRadius*.018))*(axis===0?1:.78);
+      const sx=starPoint[0]+dx*start,sy=starPoint[1]+dy*start,ex=starPoint[0]+dx*end,ey=starPoint[1]+dy*end;
+      ctx.strokeStyle=`rgba(${starColor},${.13*bloomStrength*rayAlphas[axis]*diffraction})`;
+      ctx.lineWidth=halfWidth*5;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.stroke();
+      const ray=ctx.createLinearGradient(sx,sy,ex,ey);
+      ray.addColorStop(0,`rgba(255,255,255,${.88*rayAlphas[axis]*diffraction})`);
+      ray.addColorStop(.16,`rgba(${starColor},${.72*rayAlphas[axis]*diffraction})`);
+      ray.addColorStop(.72,`rgba(${starColor},${.2*rayAlphas[axis]*diffraction})`);
+      ray.addColorStop(1,`rgba(${starColor},0)`);
+      ctx.fillStyle=ray;ctx.beginPath();ctx.moveTo(sx+px*halfWidth,sy+py*halfWidth);ctx.lineTo(ex,ey);ctx.lineTo(sx-px*halfWidth,sy-py*halfWidth);ctx.closePath();ctx.fill();
+     }
     }
+    const core=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],coreRadius*2.4);
+    core.addColorStop(0,`rgba(255,255,255,${diffraction})`);core.addColorStop(.35,`rgba(255,255,245,${.95*diffraction})`);core.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.fillStyle=core;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coreRadius*2.4,0,Math.PI*2);ctx.fill();
    }
-   const core=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],coreRadius*2.4);
-   core.addColorStop(0,"rgba(255,255,255,1)");core.addColorStop(.35,"rgba(255,255,245,.95)");core.addColorStop(1,"rgba(255,255,255,0)");
-   ctx.fillStyle=core;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coreRadius*2.4,0,Math.PI*2);ctx.fill();
-   ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coreRadius*.62,0,Math.PI*2);ctx.fill();ctx.restore();
+   // At close range, replace the camera diffraction with a restrained edge corona.
+   if(apparentRadius>5){
+    const coronaInner=apparentRadius*.96,coronaOuter=apparentRadius*(1.16+Math.min(.08,starRadiusSolar*.008));
+    const corona=ctx.createRadialGradient(starPoint[0],starPoint[1],coronaInner,starPoint[0],starPoint[1],coronaOuter);
+    const coronaAlpha=Math.min(.24,.09+apparentRadius*.0018);
+    corona.addColorStop(0,`rgba(${starColor},0)`);corona.addColorStop(.28,`rgba(${starColor},${coronaAlpha})`);corona.addColorStop(.68,`rgba(${starColor},${coronaAlpha*.42})`);corona.addColorStop(1,`rgba(${starColor},0)`);
+    ctx.fillStyle=corona;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coronaOuter,0,Math.PI*2);ctx.fill();
+   }
+   ctx.restore();
    ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
   }
   const hierarchy=this.system.stellarHierarchy;
