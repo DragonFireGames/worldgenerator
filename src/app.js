@@ -61,9 +61,18 @@ function renderInspector(){
  const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
  let moon=null,parentPlanet=null;
  if(!planet&&state.system)for(const parent of state.system.planets){const found=(parent.moons||[]).find(body=>body.id===state.selected);if(found){moon=found;parentPlanet=parent;break;}}
- const body=planet||moon,panel=$("planet-info");
- $("scene-workspace").classList.toggle("has-selection",Boolean(body));
- if(state.development||!body){panel.classList.add("hidden");return;}
+ const star=state.system?.stars?.find(item=>item.id===state.selected),body=planet||moon,panel=$("planet-info");
+ $("scene-workspace").classList.toggle("has-selection",Boolean(body||star));
+ if(state.development||(!body&&!star)){panel.classList.add("hidden");return;}
+ if(star){
+  $("inspector-kind").textContent="SELECTED STAR · "+star.id.toUpperCase();
+  $("inspector-title").textContent=star.name;
+  $("inspector-subtitle").textContent=(star.spectralType||star.stellarClass||"Star")+" · "+number(star.massSolar,3)+" M☉";
+  $("inspector").innerHTML='<section class="info-section"><h3>Stellar properties</h3>'+property("Spectral class",star.spectralType||"Unknown")+property("Stellar type",star.stellarClass||"Unknown")+property("Mass",number(star.massSolar,3)+" M☉")+property("Radius",number(star.radiusSolar,3)+" R☉")+property("Luminosity",number(star.luminositySolar,3)+" L☉")+property("Effective temperature",number(star.effectiveTemperatureK,0)+" K")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+  panel.classList.remove("hidden");
+  $("focus-barycenter").addEventListener("click",()=>state.renderer?.focusSun());
+  return;
+ }
  $("inspector-kind").textContent=(moon?"SELECTED MOON · ":"SELECTED BODY · ")+body.id.toUpperCase();
  $("inspector-title").textContent=body.name;
  $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:planet.isDwarfPlanet?"DWARF PLANET · "+planet.classification:(planet.analogue&&planet.analogue!==planet.classification?planet.analogue+" · "+planet.classification:planet.classification);
