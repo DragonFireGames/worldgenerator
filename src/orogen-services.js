@@ -127,4 +127,4 @@ export async function recomputeClimate(settings,hooks={}) {
 export function lastSettings(){return latestSettings?{...latestSettings}:null;}
 
 export function decodeWorldCode(code){return decodePlanetCode(code);}
-export function encodeWorldCode(settings){return encodePlanetCode(settings.seed,settings.N,settings.jitter,settings.P,settings.numContinents,settings.nMag,settings.terrainWarp,settings.smoothing,settings.glacialErosion,settings.hydraulicErosion,settings.thermalErosion,settings.ridgeSharpening,0,settings.continentSizeVariety,settings.greenhouse,settings.precipitationOffset,settings.landCoverage);}
+export function encodeWorldCode(settings){return encodePlanetCode(numericSeed(settings.seed),settings.N,settings.jitter,settings.P,settings.numContinents,settings.nMag,settings.terrainWarp,settings.smoothing,settings.glacialErosion,settings.hydraulicErosion,settings.thermalErosion,settings.ridgeSharpening,0,settings.continentSizeVariety,settings.greenhouse,settings.precipitationOffset,settings.landCoverage);}
