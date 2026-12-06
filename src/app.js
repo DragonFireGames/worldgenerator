@@ -843,7 +843,7 @@ function updateRanges(){
  $("habitable-world-count-value").textContent=$("habitable-world-count").value;
  $("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";
  const exposure=Number($("exposure-modifier").value),multiplier=Math.pow(10,exposure);
- $("exposure-modifier-value").textContent=(exposure>0?"+":"")+exposure.toFixed(2)+" · ×"+(multiplier<0.1?multiplier.toFixed(2):multiplier.toFixed(2));
+ $("exposure-modifier-value").textContent=(exposure>0?"+":"")+exposure.toFixed(2)+" · ×"+multiplier.toFixed(2);
 }
 async function start(){
  try{await WorldStorage.open();await refreshList();}
