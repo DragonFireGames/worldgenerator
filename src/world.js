@@ -199,7 +199,7 @@ function makeDwarfPlanetPair(system,r){
  const binaryId="dwarf-binary-"+Math.floor(r()*1e9),baseA=Math.max(...system.planets.map(p=>p.semiMajorAxisAU||0));
  let orbitType="single-star",hostStarId=null,stabilityLimitAU=null,axis;
  if(system.stellarHierarchy?.accessoryStarIds?.length){stabilityLimitAU=system.stellarHierarchy.centralStableOuterAU||system.stellarHierarchy.criticalOuterAU;const coreIds=system.stellarHierarchy.centralStarIds||[],single=coreIds.length===1;orbitType=single?"S-type":"P-type";hostStarId=single?coreIds[0]:null;axis=Math.min(stabilityLimitAU*.94,Math.max(baseA*1.10,stabilityLimitAU*.86));}
- else if(system.binary?.type==="equal-mass"){orbitType="P-type";axis=Math.max(baseA*1.25,system.binary.circumbinaryCriticalAU*1.35);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
+ else if(system.binary?.type==="equal-mass"||system.binary?.type==="central-primary-red-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.25,system.binary.circumbinaryCriticalAU*1.35);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
  else if(system.binary?.type==="massive-primary-dwarf"||system.binary?.type==="stellar-brown-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.15,system.binary.circumbinaryCriticalAU*1.25);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
  else axis=Math.max(baseA*1.25,35*Math.sqrt(totalL));
  const make=(index,mass,radius,density)=>({
@@ -529,6 +529,35 @@ function generateBinarySystem(options){
   if(o.habitableMoon||o.habitableWorldMode==="moon")applyHabitableMoonScenario(primarySystem);
   return primarySystem;
  }
+
+ if(mode==="central-primary-red-dwarf"){
+  const system=generateSingleSystem({...o,binaryMode:"single"}),primary=system.stars[0],rng=randomFrom(seed+"|central-primary-red-dwarf"),secondary=makeStar("M",rng);
+  secondary.id="star-02";secondary.name="Close red dwarf companion";
+  const stars=[primary,secondary],totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0),totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),hzAxis=Math.sqrt(totalLum),e=between(rng,.005,.075);
+  const minDetachedSeparation=4.5*(primary.radiusM+secondary.radiusM)/((1-e)*C.AU),separation=Math.max(.035*hzAxis,minDetachedSeparation),phase=between(rng,0,360),binaryOrbitData=binaryOrbit(stars,separation,e,phase);
+  const binary={type:"central-primary-red-dwarf",label:"Primary star + close red dwarf",semiMajorAxisAU:separation,eccentricity:e,primaryMassRatio:primary.massKg/totalMass,stabilityModel:"Holman-Wiegert empirical circumbinary critical-orbit fit",circumbinaryCriticalAU:0};
+  binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
+  const oldHZ=Math.sqrt(primary.luminositySolar),minStable=binary.circumbinaryCriticalAU*1.18,innerMin=Math.max(.085*hzAxis,minStable);
+  const innerIndices=system.planets.map((p,i)=>({p,i})).filter(x=>x.p.semiMajorAxisAU<oldHZ*.75);
+  for(const {p} of innerIndices){
+   const oldNorm=p.semiMajorAxisAU/oldHZ,t=clamp((oldNorm-.035)/(.72-.035),0,1);
+   p.semiMajorAxisAU=(innerMin/hzAxis)+(t*(.72-innerMin/hzAxis));
+  }
+  for(const p of system.planets){
+   if(!innerIndices.some(x=>x.p===p))p.semiMajorAxisAU*=hzAxis/oldHZ;
+   p.semiMajorAxisM=p.semiMajorAxisAU*C.AU;p.hostStarId=null;p.orbitType="P-type";p.stabilityLimitAU=binary.circumbinaryCriticalAU;
+   p.equilibriumTemperatureK=Math.round(278.5*totalLum**.25/Math.sqrt(p.semiMajorAxisAU));p.incidentFluxEarth=round(totalLum/(p.semiMajorAxisAU**2),6);
+   p.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(p.semiMajorAxisM**3/(C.G*totalMass));p.orbitalPeriodYears=round(p.orbitalPeriodSeconds/C.YEAR,8);
+   p.conservativeHabitableZone=p.semiMajorAxisAU>=Math.sqrt(totalLum/1.1)&&p.semiMajorAxisAU<=Math.sqrt(totalLum/.53);
+  }
+  system.stars=stars;system.totalLuminositySolar=totalLum;system.binary={...binary,...binaryOrbitData};
+  system.architecture={type:"central-primary-red-dwarf-binary",starCount:2,planetaryOrbit:"circumbinary around primary + red dwarf"};
+  system.habitableZones=stars.map(star=>({starId:star.id,innerAU:round(Math.sqrt(star.luminositySolar/1.1),6),outerAU:round(Math.sqrt(star.luminositySolar/.53),6)}));
+  system.habitableZone={innerAU:round(Math.sqrt(totalLum/1.1),6),outerAU:round(Math.sqrt(totalLum/.53),6),model:"Combined stellar flux from a close primary/red-dwarf pair; circumbinary stability screened at the empirical critical axis."};
+  system.orbitalArchitecture.model="Close unequal-mass primary/red-dwarf binary. Planets orbit outside the empirical circumbinary stability boundary.";
+  if(o.habitableMoon||o.habitableWorldMode==="moon")applyHabitableMoonScenario(system);
+  return system;
+ }
  if(mode!=="equal-mass"&&mode!=="massive-primary-dwarf")return generateSingleSystem(o);
  if(mode==="equal-mass"){
   const system=generateSingleSystem({...o,binaryMode:"single"}),primary=system.stars[0],rng=randomFrom(seed+"|equal-binary"),secondary=makeStar(primary.type||o.starClass||"G",rng);
@@ -667,7 +696,7 @@ function generateSystem(options){
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?requestedCount>=5:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount+(generateHabitableMoon?1:0),habitableWorldMode:"count",habitableMoon:generateHabitableMoon,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
- if(o.centralMode!=null||o.accessoryStarMode!=null){const centralRng=randomFrom(seed+"|central-system-mode");let centralMode=o.centralMode||"single";if(centralMode==="random")centralMode=centralRng()<.24?"binary":"single";system=generateBinarySystem({...baseOptions,binaryMode:centralMode==="binary"?"equal-mass":"single"});applyAccessoryStars(system,o.accessoryStarMode||"none",seed);}
+ if(o.centralMode!=null||o.accessoryStarMode!=null){const centralRng=randomFrom(seed+"|central-system-mode");let centralMode=o.centralMode||"single";if(centralMode==="random"){const q=centralRng();centralMode=q<.14?"red-dwarf-binary":q<.34?"binary":"single";}system=generateBinarySystem({...baseOptions,binaryMode:centralMode==="binary"?"equal-mass":centralMode==="red-dwarf-binary"?"central-primary-red-dwarf":"single"});applyAccessoryStars(system,o.accessoryStarMode||"none",seed);}
  else system=generateBinarySystem(baseOptions);
  if(generateHabitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
