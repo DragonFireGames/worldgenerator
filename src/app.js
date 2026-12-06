@@ -102,9 +102,10 @@ function renderInspector(){
    property("Barycentre",planet.mutualBinary.barycenterOutsidePrimary&&planet.mutualBinary.barycenterOutsideSecondary?"Outside both bodies":"Between / inside the pair");
  }
  if(planet?.isDwarfPlanet)html+=property("Body class","Dwarf planet")+(planet.subsurfaceOceanPossible?property("Subsurface ocean","Possible"):"");
- if(planet?.surfacePalette){
-  const p=planet.surfacePalette;
+ if(body?.surfacePalette){
+  const p=body.surfacePalette;
   html+=property("Possible biosphere",p.lifeType)+property("Ocean colour",p.oceanType)+property("Land colour",p.landType)+property("Iron oxide proxy",number(p.ironOxideFraction*100,0)+"%");
+  html+=property("Surface vegetation",number(p.vegetationCoverageFraction*100,0)+"% of visible land");
  }
  if(planet&&planet.composition){
   const c=planet.composition,parts=[
