@@ -307,6 +307,8 @@ async function showOrogenView(view=state.development?.view||"terrain"){
  const d=state.development;if(!d?.orogenResult)return;
  const token=d.viewToken=(d.viewToken||0)+1;
  d.view=view;setViewTab(view);
+ // Atmospheric scattering is a Satellite-view effect, never a permanent overlay on analysis layers.
+ state.renderer?.setAtmospherePreview(view==="satellite");
  const options={
   season:view==="satellite"?$("satellite-season").value:$("climate-season").value,
   clouds:$("satellite-clouds").checked,
