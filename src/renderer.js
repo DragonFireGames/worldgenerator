@@ -668,9 +668,15 @@ class Renderer{
    }
   }
   ctx.lineWidth=Math.max(0.7,w/1400);ctx.strokeStyle="rgba(139,166,181,.22)";
+  const hierarchy=this.system.stellarHierarchy,allStars=this.system.stars||[];
+  const starGroupCenter=ids=>{
+   const group=(ids||[]).map(id=>allStars.find(star=>star.id===id)).filter(Boolean),mass=group.reduce((sum,star)=>sum+star.massKg,0);
+   return mass>0?group.reduce((center,star)=>add(center,mul(this.positions.get(star.id)||star.positionM||[0,0,0],star.massKg/mass)),[0,0,0]):[0,0,0];
+  };
+  const animatedSystemCenter=starGroupCenter(allStars.map(star=>star.id)),animatedCentralCenter=starGroupCenter(hierarchy?.centralStarIds||allStars.map(star=>star.id));
   for(const planet of this.system.planets){
-   const hierarchy=this.system.stellarHierarchy,host=planet.hostStarId&&this.system.stars.find(star=>star.id===planet.hostStarId);
-   const orbitCenter=planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length?stellarGroupPosition(this.system,hierarchy.centralStarIds):host?systemStarPosition(this.system,host):[0,0,0];
+   const host=planet.hostStarId&&allStars.find(star=>star.id===planet.hostStarId);
+   const orbitCenter=planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length?animatedCentralCenter:host?(this.positions.get(host.id)||host.positionM||[0,0,0]):animatedSystemCenter;
    ctx.beginPath();let drawing=false;
    for(let k=0;k<=240;k++){
     const local=add(position(planet,k*1.5),mutualPairOffset(planet,k*1.5)),point=project(add(orbitCenter,local));
