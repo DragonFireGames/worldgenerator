@@ -543,14 +543,27 @@ function handleOrogenMessage(data){
   updateTectonicUi(development);
  }else if(data.type==="preview"||data.type==="surface"){
   state.renderer?.uploadPlanetColors(data.width,data.height,new Uint8Array(data.pixels));
-  development.currentTime=data.time||development.currentTime||0;
-  if(data.type==="surface"){development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(development.currentTime);}
+  development.currentTime=data.time??development.currentTime??0;
+  if(data.type==="surface"){
+   development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(development.currentTime);
+   if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
+  }
   updateTectonicUi(development);
  }else if(data.type==="ready"){
-  development.building=false;development.ready=true;development.progress=1;development.maxTime=data.maxTime||1200;development.currentTime=data.initialTime??development.maxTime;development.timeStep=data.timeStep||10;
+  development.building=false;development.ready=true;development.progress=1;
+  development.maxTime=data.maxTime||1200;development.timeStep=data.timeStep||10;
+  const h=development.tectonicHistory;
+  if(h?.enabled){
+   h.ready=true;h.maxTime=development.maxTime;h.timeStep=development.timeStep;
+   if(h.currentTime==null)h.currentTime=data.initialTime??development.maxTime;
+   h.currentTime=Math.max(0,Math.min(development.maxTime,Number(h.currentTime)));
+  }else development.currentTime=data.initialTime??development.maxTime;
   const layer=$("tectonic-layer");layer.replaceChildren();
   (data.layers||["Terrain","Hillshade","Belts","Ridges only","Far field","Crust type","Mantle","Erosion rate","Plates"]).forEach(name=>layer.add(new Option(name,name)));
-  layer.value="Terrain";
+  const desired=h?.enabled?h.layer:"Terrain";
+  layer.value=[...layer.options].some(option=>option.value===desired)?desired:"Terrain";
+  if(h?.enabled)h.layer=layer.value;
+  development.currentTime=h?.enabled?h.currentTime:development.currentTime;
   $("tectonic-time").min="0";$("tectonic-time").max=String(development.maxTime);$("tectonic-time").step=String(development.timeStep);
   $("tectonic-time").value=String(development.currentTime);
   development.status="HISTORY READY · "+formatGeologicTime(development.maxTime);
@@ -559,7 +572,7 @@ function handleOrogenMessage(data){
   catch(error){console.error(error);toast(error.message||"Could not render terrain layer.");}
   if(state.world){
    const stageStates=Object.assign({},state.world.stageStates||{},{planet:"complete"});
-   WorldStorage.updateWorld(state.world.id,{currentStage:"planet",stageStates,planetSettings:development.settings}).then(world=>{state.world=world;render();}).catch(error=>console.error(error));
+   WorldStorage.updateWorld(state.world.id,{currentStage:"planet",stageStates,planetSettings:development.settings,tectonicHistory:tectonicHistorySnapshot(development)}).then(world=>{state.world=world;render();}).catch(error=>console.error(error));
   }
   toast("Tectonic history built. Choose a layer or scrub through time.");
  }else if(data.type==="render-progress"){
@@ -574,11 +587,17 @@ async function startTectonics(){
  const development=state.development;if(!development||development.building)return;
  if(!globalThis.WorldOrogenBridge)throw new Error("The World Orogen worker module is not loaded yet.");
  stopTectonicLoop();
- development.settings=readDevelopmentSettings();development.building=true;development.ready=false;development.completed=false;development.progress=0;development.error=null;development.status="STARTING WORLD OROGEN…";
+ development.settings=currentPlanetSettings();development.building=true;development.ready=false;development.completed=false;development.progress=0;development.error=null;development.status="STARTING WORLD OROGEN…";
  state.renderer?.clearPlanetSurface();state.renderer?.setPlanetAtmosphere(development.settings);updateTectonicUi(development);
  const quality={fast:{simCells:20000,terrainCells:160000},balanced:{simCells:40000,terrainCells:160000},best:{simCells:80000,terrainCells:640000}}[development.settings.quality]||{simCells:20000,terrainCells:160000};
+ const seed=String(development.settings.seed??(String(state.system?.seed??"world-001")+"|"+development.planetId));
+ development.tectonicHistory={enabled:true,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,currentTime:null,layer:"Terrain",appliedTime:null,ready:false,maxTime:1200,timeStep:10};
  try{
-  await WorldOrogenBridge.start({seed:state.system.seed,simCells:quality.simCells,terrainCells:quality.terrainCells},handleOrogenMessage);
+  await WorldOrogenBridge.start({seed,simCells:quality.simCells,terrainCells:quality.terrainCells},handleOrogenMessage);
+  if(state.development!==development)return;
+  if(development.orogenResult)await ensureTectonicTerrainApplied(development);
+  await persistTectonicHistory(development);
+  await showOrogenView(development.view||"terrain");
  }catch(error){development.building=false;development.error=error.message||"Tectonic history failed.";updateTectonicUi(development);toast(development.error);}
 }
 function cancelTectonics(){
@@ -590,8 +609,10 @@ function requestOrogenRender(){
  const development=state.development;if(!development||!development.ready)return;
  const time=Number($("tectonic-time").value),layer=$("tectonic-layer").value;
  development.currentTime=time;development.activeLayer=layer;
+ if(development.tectonicHistory){development.tectonicHistory.currentTime=time;development.tectonicHistory.layer=layer;}
  $("tectonic-time-label").textContent=formatGeologicTime(time);
- try{WorldOrogenBridge.render({time,layer,width:2048});}catch(error){console.error(error);toast(error.message||"Could not render selected layer.");}
+ try{WorldOrogenBridge.render({time,layer,width:2048});}
+ catch(error){console.error(error);toast(error.message||"Could not render selected layer.");}
 }
 function tickTectonics(timestamp){
  const development=state.development;if(!development||!development.playing||!development.ready)return;
