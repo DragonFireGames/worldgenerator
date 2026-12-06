@@ -391,7 +391,7 @@ function generateSingleSystem(options){
   });
  };
  habitableIndices.forEach((planetIndex,index)=>makeHabitableCandidate(planets[planetIndex],index));
- if(r()<.065){
+ if(o.allowMutualPairs!==false&&r()<.065){
   const pairIndex=habitableIndices.length?habitableIndex:Math.max(0,Math.min(count-2,1)),partnerIndex=pairIndex+1;
   if(partnerIndex<count){
    if(!habitableIndices.includes(partnerIndex)){
@@ -446,7 +446,7 @@ function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
  const period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(parent.massKg+massKg)));
  const gravity=C.G*massKg/(radiusM*radiusM),temperature=Math.max(240,Math.min(310,Number(parent.equilibriumTemperatureK)||278));
  const scaleHeight=287.05*temperature/gravity;
- return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.77,oxygen:.21,argon:.018,carbonDioxide:.002},atmospherePressureBar:between(r,.75,1.25),atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette:makeHabitableSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r),stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
+ return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.77,oxygen:.21,argon:.018,carbonDioxide:.002},atmospherePressureBar:between(r,.75,1.25),atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette:makeHabitableSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r),barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
 }
 function applyHabitableMoonScenario(system){
  const parent=system.planets.find(p=>p.isHabitableCandidate);
@@ -525,10 +525,10 @@ function generateBinarySystem(options){
  const binary={type:"massive-primary-dwarf",label:"A-type primary + red dwarf",semiMajorAxisAU:separation,eccentricity:e,primaryMassRatio:primary.massKg/totalMass,stabilityModel:"Holman-Wiegert empirical coplanar S/P-type critical-orbit fit",circumprimaryCriticalAU:0,circumsecondaryCriticalAU:0,circumbinaryCriticalAU:0};
  binary.circumprimaryCriticalAU=criticalSTypeAU({...binary,stars},0);binary.circumsecondaryCriticalAU=criticalSTypeAU({...binary,stars},1);binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
  const count=primarySystem.planets.length,secondaryCount=Math.max(1,Math.floor(count*.25)),primaryCount=count-secondaryCount;
- const primaryPlanets=primarySystem.planets.slice(0,primaryCount),secondarySystem=generateSingleSystem({seed:seed+"|dwarf-planets",starClass:"M",planetCount:Math.max(3,secondaryCount),ageGyr:primarySystem.ageGyr,habitableWorldMode:"none"});
+ const primaryPlanets=primarySystem.planets.slice(0,primaryCount),secondarySystem=generateSingleSystem({seed:seed+"|dwarf-planets",starClass:"M",planetCount:Math.max(3,secondaryCount),ageGyr:primarySystem.ageGyr,habitableWorldMode:"none",allowMutualPairs:false});
  const secondaryPlanets=secondarySystem.planets.slice(0,secondaryCount);
  if(secondaryCount>0&&primaryPlanets.some(p=>p.isHabitableCandidate)&&rng()<.42){
-  const candidates=primaryPlanets.filter(p=>p.isHabitableCandidate),selected=candidates[Math.floor(rng()*candidates.length)],index=primaryPlanets.indexOf(selected);
+  const candidates=primaryPlanets.filter(p=>p.isHabitableCandidate&&!p.mutualBinary),selected=candidates[Math.floor(rng()*Math.max(1,candidates.length))],index=primaryPlanets.indexOf(selected);
   if(index>=0){primaryPlanets.splice(index,1);secondaryPlanets.push(selected);}
  }
  const hzPrimary=Math.sqrt(primary.luminositySolar),hzSecondary=Math.sqrt(secondary.luminositySolar);
