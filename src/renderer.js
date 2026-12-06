@@ -42,6 +42,14 @@ function systemPlanetPosition(system,planet,meanDegrees){
  const local=position(planet,meanDegrees),host=planet.hostStarId&&system.stars.find(star=>star.id===planet.hostStarId);
  return host?add(local,host.positionM||[0,0,0]):local;
 }
+function systemStarPosition(system,star,meanDegrees){
+ const binary=system.binary;if(!binary||system.stars.length<2)return star.positionM||[0,0,0];
+ const [a,b]=system.stars,total=a.massKg+b.massKg,phase=(meanDegrees==null?binary.meanAnomalyAtEpochDeg||0:meanDegrees)*Math.PI/180,e=binary.eccentricity||0;
+ let E=phase;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-phase)/(1-e*Math.cos(E));
+ const axis=binary.semiMajorAxisM,x=axis*(Math.cos(E)-e),y=axis*Math.sqrt(1-e*e)*Math.sin(E);
+ const relative=[x,y,0];
+ return star.id===a.id?relative.map(v=>-v*b.massKg/total):relative.map(v=>v*a.massKg/total);
+}
 function half(v){const f=new Float32Array([v]),u=new Uint32Array(f.buffer),b=u[0],s=(b>>>16)&32768;let e=((b>>>23)&255)-112,m=b&8388607;if(e<=0){if(e< -10)return s;m=(m|8388608)>>>(1-e);return s|((m+4096)>>>13);}if(e>=31)return s|31744;return s|(e<<10)|((m+4096)>>>13);}
 class Renderer{
  constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.bodyRecords=new Map();this.maxBodies=128;this.camera={yaw:Math.PI/2,pitch:70*Math.PI/180,distance:1,target:[0,0,0],baseTarget:[0,0,0]};this.viewportObstructionPx=0;this.selected=null;this.hovered=null;this.atmosphere=false;this.frame=0;this.maxSamples=160;this.running=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;this.planetModeId=null;this.planetAtmosphere={pressureBar:1,surfaceTemperatureK:288,scaleHeightM:8427,topAltitudeM:101124};this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.surfaceColorMode=false;this.surfaceReady=false;this.nightSideDarkness=90;}
@@ -414,8 +422,16 @@ class Renderer{
    const ny=(rel[0]*up[0]+rel[1]*up[1]+rel[2]*up[2])/(depth*tan);
    return[(nx*.5+.5)*w,(.5-ny*.5)*h];
   };
+  if(this.system.binary){
+   ctx.strokeStyle="rgba(173,190,201,.28)";ctx.lineWidth=Math.max(.7,w/1600);
+   for(const star of this.system.stars){
+    ctx.beginPath();let drawing=false;
+    for(let k=0;k<=240;k++){const point=project(systemStarPosition(this.system,star,k*1.5));if(!point){drawing=false;continue;}if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);}
+    ctx.stroke();
+   }
+  }
   for(let starIndex=0;starIndex<this.system.stars.length;starIndex++){
-   const star=this.system.stars[starIndex],starPoint=project(this.positions.get(star.id)||star.positionM||[0,0,0]);
+   const star=this.system.stars[starIndex],starPoint=project(this.positions.get(star.id)||systemStarPosition(this.system,star));
    if(!starPoint||starPoint[0]<0||starPoint[0]>w||starPoint[1]<0||starPoint[1]>h)continue;
    ctx.strokeStyle=starIndex===0?"rgba(244,213,154,.9)":"rgba(165,205,239,.9)";ctx.fillStyle=starIndex===0?"#f0d6a2":"#b9d9f5";ctx.lineWidth=1.2;
    ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],6,0,Math.PI*2);ctx.stroke();
@@ -426,7 +442,7 @@ class Renderer{
   for(const planet of this.system.planets){
    ctx.beginPath();let drawing=false;
    for(let k=0;k<=240;k++){
-    const point=project(position(planet,k*1.5));
+    const point=project(systemPlanetPosition(this.system,planet,k*1.5));
     if(!point){drawing=false;continue;}
     if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);
    }
