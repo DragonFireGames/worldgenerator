@@ -98,3 +98,6 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margi
  .renderer-status{left:7px;bottom:7px;font-size:7px}.scale-indicator{display:none}
  .viewport-hint{bottom:7px;left:auto;right:7px;transform:none;font-size:6px}
 }
+
+.scene-workspace.has-selection .view-dropdown{right:354px}
+@media(max-width:900px){.scene-workspace.has-selection .view-dropdown{right:12px}}
