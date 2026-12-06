@@ -20,7 +20,7 @@ function newProject(){state.world=null;state.system=null;state.selected=null;sta
 async function exportProject(){if(!state.world)return;try{const loaded=await WorldStorage.loadWorld(state.world.id),data={format:"world-generator-project",formatVersion:1,exportedAt:new Date().toISOString(),world:loaded.world,checkpoints:loaded.checkpoints},blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(loaded.world.name||"world").replace(/[^a-z0-9-_]+/gi,"-")+".world.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1200);toast("Project data exported.");}catch(e){console.error(e);toast(e.message||"Export failed.");}}
 function updateRanges(){$("planet-count-value").textContent=$("planet-count").value;$("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";}
 async function start(){
- try{await WorldStorage.open();await refreshList();state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;});$("renderer-message").classList.add("hidden");}
+ try{await WorldStorage.open();await refreshList();state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"));$("renderer-message").classList.add("hidden");}
  catch(e){console.error(e);$("renderer-message").textContent=e.message||"WebGPU renderer initialization failed.";$("renderer-status").textContent="RENDERER UNAVAILABLE";}
  $("generate").addEventListener("click",generate);$("open-project").addEventListener("click",openProject);
  $("saved-projects").addEventListener("change",()=>$("open-project").disabled=!$("saved-projects").value);
