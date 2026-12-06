@@ -1,3 +1,4 @@
+import { decodePlanetCode, encodePlanetCode } from "../vendor/world-orogen/full/js/planet-code.js";
 import { FinishService } from "../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
 
 const finishService = new FinishService();
@@ -77,6 +78,8 @@ export async function generatePlanet(settings,hooks={}) {
     return;
    }
    latestWorld=data;
+   worker.onmessage=null;
+   worker.onerror=null;
    try{
     const result=await runFinish(latestSettings,hooks);
     activeReject=null;activePromise=null;
@@ -116,3 +119,6 @@ export async function recomputeClimate(settings,hooks={}) {
  return runFinish(latestSettings,hooks);
 }
 export function lastSettings(){return latestSettings?{...latestSettings}:null;}
+
+export function decodeWorldCode(code){return decodePlanetCode(code);}
+export function encodeWorldCode(settings){return encodePlanetCode(settings.seed,settings.N,settings.jitter,settings.P,settings.numContinents,settings.nMag,settings.terrainWarp,settings.smoothing,settings.glacialErosion,settings.hydraulicErosion,settings.thermalErosion,settings.ridgeSharpening,0,settings.continentSizeVariety,settings.greenhouse,settings.precipitationOffset,settings.landCoverage);}
