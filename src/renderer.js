@@ -316,6 +316,7 @@ class Renderer{
  }
  beginPlanetDevelopment(id,notify=true){
   const record=this.bodyRecords.get(id);if(!record||!record.body.isHabitableCandidate)return false;
+  this.animationPlaying=false;this.animationLastTimestamp=0;this.onAnimationUpdate(this.simulationElapsedDays,false);this.frame=0;
   this.planetModeId=id;this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.selected=id;this.focusedId=id;this.followTargetId=id;this.camera.distance=record.body.radiusM*3.7;this.setCameraTarget(record.position);this.atmosphere=false;this.reset();this.drawOverlay(this.scene());if(notify)this.onPick(id);return true;
  }
  endPlanetDevelopment(notify=true){this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.atmosphere=false;this.focusSun(notify);}
@@ -460,7 +461,9 @@ class Renderer{
  objectSpinAngle(body){
   if(!this.animationPlaying||!this.objectRotationEnabled)return this.planetModeId===body.id?this.planetRotation:0;
   const periodHours=Number(body.rotationPeriodHours);
-  return Number.isFinite(periodHours)&&periodHours>0?(this.simulationElapsedDays*24/periodHours)*Math.PI*2:0;
+  if(!Number.isFinite(periodHours)||periodHours<=0)return 0;
+  const rotations=(this.simulationElapsedDays*24/periodHours)%1;
+  return (rotations+1)%1*Math.PI*2;
  }
  updateAnimatedPositions(){
   if(!this.system)return;
@@ -471,14 +474,14 @@ class Renderer{
     const ids=level.innerStarIds||[],companion=stars.find(star=>star.id===level.companionStarId);if(!ids.length||!companion)continue;
     const innerMass=ids.reduce((sum,id)=>sum+(stars.find(star=>star.id===id)?.massKg||0),0),companionMass=companion.massKg,total=innerMass+companionMass;
     if(!(innerMass>0&&total>0))continue;
-    const periodDays=(Number(level.orbitalPeriodSeconds)||0)/86400,mean=((Number(level.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))*DEG,e=Math.max(0,Math.min(.95,Number(level.eccentricity)||0));
+    const periodDays=(Number(level.orbitalPeriodSeconds)||0)/86400,mean=(((Number(level.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))%360)*DEG,e=Math.max(0,Math.min(.95,Number(level.eccentricity)||0));
     let E=mean;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-mean)/(1-e*Math.cos(E));
     const axis=(Number(level.semiMajorAxisAU)||0)*149597870700,x=axis*(Math.cos(E)-e),y=axis*Math.sqrt(1-e*e)*Math.sin(E),relative=[x,y,0],innerShift=relative.map(v=>-v*companionMass/total);
     for(const id of ids)starPositions[id]=(starPositions[id]||[0,0,0]).map((v,i)=>v+innerShift[i]);
     starPositions[companion.id]=relative.map(v=>v*innerMass/total);
    }
   }else if(this.system.binary&&stars.length>1){
-   const binary=this.system.binary,periodDays=(Number(binary.orbitalPeriodSeconds)||0)/86400,phase=(Number(binary.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0);
+   const binary=this.system.binary,periodDays=(Number(binary.orbitalPeriodSeconds)||0)/86400,phase=((Number(binary.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))%360;
    for(const star of stars)starPositions[star.id]=systemStarPosition(this.system,star,phase);
   }else for(const star of stars)starPositions[star.id]=star.positionM||[0,0,0];
   for(const star of stars)this.positions.set(star.id,starPositions[star.id]||star.positionM||[0,0,0]);
@@ -490,14 +493,14 @@ class Renderer{
   for(const planet of this.system.planets||[]){
    const host=planet.hostStarId&&stars.find(star=>star.id===planet.hostStarId);
    const orbitCenter=planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length?centralCenter:host?(starPositions[host.id]||[0,0,0]):systemCenter;
-   const orbitalPeriodDays=(Number(planet.orbitalPeriodYears)||0)*365.25,planetMean=(Number(planet.meanAnomalyAtEpochDeg)||0)+(orbitalPeriodDays>0?360*this.simulationElapsedDays/orbitalPeriodDays:0);
+   const orbitalPeriodDays=(Number(planet.orbitalPeriodYears)||0)*365.25,planetMean=((Number(planet.meanAnomalyAtEpochDeg)||0)+(orbitalPeriodDays>0?360*this.simulationElapsedDays/orbitalPeriodDays:0))%360;
    const planetBarycenter=add(orbitCenter,position(planet,planetMean));
-   const pair=planet.mutualBinary,pairPeriodDays=(Number(pair?.orbitalPeriodSeconds)||0)/86400,pairMean=(Number(pair?.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0);
+   const pair=planet.mutualBinary,pairPeriodDays=(Number(pair?.orbitalPeriodSeconds)||0)/86400,pairMean=((Number(pair?.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0))%360;
    const planetPhysical=add(planetBarycenter,mutualPairOffset(planet,pairMean));
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair),satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
    let satelliteWeighted=[0,0,0];
    for(const moon of satellites){
-    const periodDays=Number(moon.orbitalPeriodDays)||0,mean=(Number(moon.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0);
+    const periodDays=Number(moon.orbitalPeriodDays)||0,mean=((Number(moon.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))%360;
     satelliteWeighted=add(satelliteWeighted,mul(moonOffset(planet,moon,mean),(moon.massKg||0)/Math.max(satelliteMass,1)));
    }
    const planetPosition=sub(planetPhysical,satelliteWeighted);
