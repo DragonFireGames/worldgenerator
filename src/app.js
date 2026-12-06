@@ -315,14 +315,20 @@ async function persistTectonicHistory(d=state.development){
 }
 async function ensureTectonicTerrainApplied(d=state.development){
  const h=d?.tectonicHistory;
- if(!h?.enabled||!h.ready||!d.orogenResult)return false;
+ if(!h?.enabled||!h.ready)return false;
  const time=Number(h.currentTime??h.maxTime??1200);
  if(h.appliedTime!=null&&Math.abs(Number(h.appliedTime)-time)<1e-6)return true;
  if(h.applyPromise)return h.applyPromise;
  h.applyPromise=(async()=>{
   d.buildingWorld=true;d.generationProgress=0;d.generationStatus="APPLYING EVOLVED TECTONIC TERRAIN…";d.generationError=null;
-  updateGenerationUi(d);
+  updateGenerationUi(d);updateTectonicUi(d);
   try{
+   if(!d.orogenResult){
+    d.generationStatus="BUILDING PLANET DATA FOR TECTONIC HISTORY…";updateGenerationUi(d);
+    d.orogenResult=await generatePlanet(d.settings,generationHooks());
+    if(state.development!==d)return false;
+    d.completed=true;
+   }
    const sampled=await WorldOrogenBridge.heightmap({time,width:2048});
    if(!sampled||state.development!==d)return false;
    if(Math.abs(Number(h.currentTime??time)-time)>1e-6)return false;
@@ -334,7 +340,7 @@ async function ensureTectonicTerrainApplied(d=state.development){
    await persistPlanetResult();
    return true;
   }finally{
-   if(state.development===d){d.buildingWorld=false;updateGenerationUi(d);}
+   if(state.development===d){d.buildingWorld=false;updateGenerationUi(d);updateTectonicUi(d);}
   }
  })().finally(()=>{h.applyPromise=null;});
  return h.applyPromise;
