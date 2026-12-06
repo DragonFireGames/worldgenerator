@@ -209,7 +209,7 @@ class Renderer{
   }
   for(const planet of this.system.planets){
    const point=project(this.positions.get(planet.id));if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
-   const selected=planet.id===this.selected,hovered=planet.id===this.hovered,radius=selected?15:(hovered?13.65:13);
+   const selected=planet.id===this.selected,hovered=planet.id===this.hovered,radius=selected?15:(hovered?13.1365:13);
    ctx.strokeStyle=selected?"rgba(225,239,246,.98)":hovered?"rgba(211,229,239,.98)":"rgba(151,174,188,.72)";
    ctx.fillStyle=selected?"#e4edf1":hovered?"#d8e5eb":"#a8bac4";ctx.lineWidth=selected?1.5:1.1;
    // This ring is drawn in screen space, so it always faces the camera.
