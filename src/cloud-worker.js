@@ -20,6 +20,7 @@ self.onmessage = ({ data }) => {
             upwelling: { [season]: climate.upwelling },
             sstAnom: { [season]: climate.sstAnom },
             seaIce: { [season]: climate.seaIce },
+            itcz: { [season]: climate.itcz },
             sea: climate.sea
         };
         const fields = cloudFields(C, season);
