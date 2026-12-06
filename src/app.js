@@ -409,16 +409,24 @@ async function ensureTectonicTerrainApplied(d=state.development){
  return h.applyPromise;
 }
 async function restoreTectonicHistory(d){
- const h=d?.tectonicHistory;if(!h?.enabled)return;
+ const h=d?.tectonicHistory;if(!h?.enabled)return false;
  const quality={seed:h.seed,simCells:h.simCells,terrainCells:h.terrainCells};
- await WorldOrogenBridge.start(quality,handleOrogenMessage);
- if(state.development!==d)return;
- h.ready=true;
+ const saved=await WorldStorage.getPlanetHistory(state.world.id,d.planetId);
+ if(!saved||saved.formatVersion!==1||saved.seed!==h.seed||Number(saved.simCells)!==Number(h.simCells)){
+  h.ready=false;h.missing=true;d.ready=false;
+  d.status="SAVED HISTORY FRAMES MISSING · REBUILD REQUIRED";
+  updateTectonicUi(d);
+  return false;
+ }
+ await WorldOrogenBridge.restore(quality,saved,handleOrogenMessage);
+ if(state.development!==d)return false;
+ h.ready=true;h.missing=false;
  if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||1200;
  if(!h.layer)h.layer="Terrain";
  $("tectonic-time").value=String(h.currentTime);
  $("tectonic-layer").value=h.layer;
  await ensureTectonicTerrainApplied(d);
+ return true;
 }
 function setViewTab(view){
  const d=state.development;if(!d)return;
