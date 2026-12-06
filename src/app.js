@@ -65,7 +65,7 @@ function renderInspector(){
  if(state.development||!body){panel.classList.add("hidden");return;}
  $("inspector-kind").textContent=(moon?"SELECTED MOON · ":"SELECTED BODY · ")+body.id.toUpperCase();
  $("inspector-title").textContent=body.name;
- $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:planet.classification;
+ $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:(planet.analogue&&planet.analogue!==planet.classification?planet.analogue+" · "+planet.classification:planet.classification);
  const massLabel=moon&&body.massEarth<.000001?number(body.massKg,0)+" kg":number(body.massEarth,6)+" M⊕";
  const radiusLabel=moon&&body.radiusEarth<.01?number(body.radiusM/1000,2)+" km":number(body.radiusEarth,5)+" R⊕";
  let html='<section class="info-section"><h3>Physical properties</h3>'+
