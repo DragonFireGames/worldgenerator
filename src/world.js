@@ -527,7 +527,9 @@ function generateBinarySystem(options){
  const count=primarySystem.planets.length,secondaryCount=Math.max(1,Math.floor(count*.25)),primaryCount=count-secondaryCount;
  const primaryPlanets=primarySystem.planets.slice(0,primaryCount),secondarySystem=generateSingleSystem({seed:seed+"|dwarf-planets",starClass:"M",planetCount:Math.max(3,secondaryCount),ageGyr:primarySystem.ageGyr,habitableWorldMode:"none",allowMutualPairs:false});
  const secondaryPlanets=secondarySystem.planets.slice(0,secondaryCount);
- if(secondaryCount>0&&primaryPlanets.some(p=>p.isHabitableCandidate)&&rng()<.42){
+ const overflowCandidates=primarySystem.planets.slice(primaryCount).filter(p=>p.isHabitableCandidate);
+ for(let i=0;i<Math.min(overflowCandidates.length,secondaryPlanets.length);i++)secondaryPlanets[i]=overflowCandidates[i];
+ if(secondaryCount>0&&primaryPlanets.some(p=>p.isHabitableCandidate&&!p.mutualBinary)&&rng()<.42){
   const candidates=primaryPlanets.filter(p=>p.isHabitableCandidate&&!p.mutualBinary),selected=candidates[Math.floor(rng()*Math.max(1,candidates.length))],index=primaryPlanets.indexOf(selected);
   if(index>=0){primaryPlanets.splice(index,1);secondaryPlanets.push(selected);}
  }
