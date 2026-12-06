@@ -296,7 +296,7 @@ function planetAnalogueFor(planet){
  const kind=planet.classification||"Unknown";
  if(planet.isDwarfPlanet||kind==="Dwarf planet")return "Pluto-like";
  if(kind==="Gas giant")return planet.rings?"Saturn-like":"Jupiter-like";
- if(kind==="Ice giant")return planet.rings?"Ringed ice giant":"Ice giant";
+ if(kind==="Ice giant")return "Ice giant";
  if(planet.isHabitableCandidate&&kind==="Rocky")return "Earth-like";
  if(kind==="Rocky"){
   const mass=Number(planet.massEarth)||0,temp=Number(planet.equilibriumTemperatureK)||0,pressure=Number(planet.surfacePressureBar)||0;
