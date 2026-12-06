@@ -47,15 +47,26 @@ function makeRings(planet,r){
 }
 function generateSystem(options){
  const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(10,Math.round(Number(o.planetCount)||8))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r);
- const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},inner=Math.max(.035,.1*Math.sqrt(star.luminositySolar)),outer=Math.max(inner*1.55,8*Math.sqrt(star.luminositySolar));
- const axes=[],habitableIndex=Math.floor((count-1)*.45),habitableAxis=Math.sqrt(star.luminositySolar);
+ const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},habitableAxis=Math.sqrt(star.luminositySolar);
+ // Compact inner rocky zone, a deliberate gap around the protoplanetary snow line,
+ // then a much wider outer-planet region. Distances scale with stellar luminosity.
+ const innerStart=.12*habitableAxis,innerEnd=.72*habitableAxis;
+ const snowLineAU=2.7*habitableAxis,outerStart=3.2*habitableAxis,outerEnd=30*habitableAxis;
+ const axes=[],habitableIndex=Math.floor((count-1)*.45),outerCount=count-habitableIndex-1;
  for(let i=0;i<count;i++){
-  const f=i/Math.max(1,count-1),base=inner*(outer/inner)**f;
   let axis;
   if(i===habitableIndex)axis=habitableAxis;
-  else if(i<habitableIndex){const t=(i+1)/(habitableIndex+1);axis=inner*(habitableAxis/inner)**t;}
-  else{const t=(i-habitableIndex)/(count-1-habitableIndex);axis=habitableAxis*(outer/habitableAxis)**t;}
-  axes.push(axis*between(r,.985,1.015));
+  else if(i<habitableIndex){
+   const t=(i+1)/Math.max(1,habitableIndex);
+   axis=innerStart*(innerEnd/innerStart)**t*between(r,.97,1.03);
+   if(i>0)axis=Math.max(axis,axes[i-1]*1.28);
+   axis=Math.min(axis,innerEnd);
+  }else{
+   const t=(i-habitableIndex-1)/Math.max(1,outerCount-1);
+   axis=outerStart*(outerEnd/outerStart)**t*between(r,.97,1.03);
+   if(i>habitableIndex+1)axis=Math.max(axis,axes[i-1]*1.35);
+  }
+  axes.push(axis);
  }
  axes[habitableIndex]=habitableAxis;
  const planets=axes.map((a,i)=>makePlanet(i,count,a,star,r,hz));
@@ -72,7 +83,7 @@ function generateSystem(options){
   equilibriumTemperatureK:255,conservativeHabitableZone:true
  });
  for(const planet of planets){planet.moons=generateMoons(planet,r);planet.rings=makeRings(planet,r);}
- return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:1,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
+ return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:1,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Compact inner system, gap around the approximate snow line, and a widely spaced outer system; procedural architecture rather than a formation simulation."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
 }
 globalThis.WorldSimulation=Object.freeze({constants:C,hashSeed,generateSystem});
 })();
