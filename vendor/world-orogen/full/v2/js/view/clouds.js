@@ -659,11 +659,18 @@ export function cloudGrid(F, storms, W, K = CLOUDS, maxW = 2048) {
 export function cloudVolumeGrid(F, storms, W = 768, K = CLOUDS, maxW = 768, onProgress = null) {
     const w = Math.min(W, maxW), h = w >> 1, px = 2 * Math.PI / w;
     const layers = new Uint8Array(4 * w * h), p = [0, 0, 0], o = [0, 0, 0, 0, 0, 1, 0];
+    // The host globe uses +Z as its north pole and atan2(y, x) for longitude.
+    // Upstream's native cloud sphere uses +Y, so rotate the weather/storm data to match
+    // the host's equirectangular texture instead of letting storms drift off their real climates.
+    const alignedStorms = storms.map(([x, y, z, strength, size]) => [x, -z, y, strength, size]);
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
             const u = (x + 0.5) / w, v = 1 - (y + 0.5) / h, i = 4 * (y * w + x);
-            cloudPoint(u, v, p);
-            cloudLayersAt(p[0], p[1], p[2], u, v, px, F, storms, 0, K, o);
+            const latitude = Math.PI * (v - 0.5), longitude = 2 * Math.PI * (u - 0.5), cosLatitude = Math.cos(latitude);
+            p[0] = cosLatitude * Math.cos(longitude);
+            p[1] = cosLatitude * Math.sin(longitude);
+            p[2] = Math.sin(latitude);
+            cloudLayersAt(p[0], p[1], p[2], u, v, px, F, alignedStorms, 0, K, o);
             layers[i] = Math.round(255 * Math.max(0, Math.min(1, o[0])));
             layers[i + 1] = Math.round(255 * Math.max(0, Math.min(1, o[1])));
             layers[i + 2] = Math.round(255 * Math.max(0, Math.min(1, o[2])));
