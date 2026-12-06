@@ -49,9 +49,11 @@ function renderInspector(){
  $("inspector-kind").textContent=(moon?"SELECTED MOON · ":"SELECTED BODY · ")+body.id.toUpperCase();
  $("inspector-title").textContent=body.name;
  $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:planet.classification;
+ const massLabel=moon&&body.massEarth<.000001?number(body.massKg,0)+" kg":number(body.massEarth,6)+" M⊕";
+ const radiusLabel=moon&&body.radiusEarth<.01?number(body.radiusM/1000,2)+" km":number(body.radiusEarth,5)+" R⊕";
  let html='<section class="info-section"><h3>Physical properties</h3>'+
-  property("Mass",number(body.massEarth,6)+" M⊕")+
-  property("Mean radius",number(body.radiusEarth,5)+" R⊕")+
+  property("Mass",massLabel)+
+  property("Mean radius",radiusLabel)+
   property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³")+
   property("Surface gravity",number(body.surfaceGravityMS2,3)+" m/s²");
  if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K");
