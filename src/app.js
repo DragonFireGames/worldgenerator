@@ -114,7 +114,7 @@ function render(){
  systemStage.classList.toggle("complete",Boolean(state.system));
  systemStage.classList.toggle("active",!inDevelopment);
  systemStage.querySelector("small").textContent=state.system?"CHECKPOINT SAVED":"START HERE";
- const completed=Boolean(state.development&&state.development.completed)||Boolean(state.world&&state.world.stageStates&&state.world.stageStates.planet==="complete");
+ const completed=Boolean(state.development&&(state.development.completed||state.development.orogenResult))||Boolean(state.world&&state.world.stageStates&&state.world.stageStates.planet==="complete");
  const ready=Boolean(state.world&&state.world.primaryPlanetId);
  planetStage.classList.toggle("active",inDevelopment);
  planetStage.classList.toggle("complete",completed);
@@ -190,7 +190,7 @@ async function exportProject(){
 
 
 function defaultDevelopmentSettings(){return{
- quality:"fast",speed:5,pressureBar:1,surfaceTemperatureK:288,seed:0,
+ quality:"fast",speed:5,pressureBar:1,surfaceTemperatureK:288,seed:null,
  N:204000,jitter:.75,P:80,numContinents:4,nMag:.40,continentSizeVariety:.35,landCoverage:.30,
  terrainWarp:.75,smoothing:.10,glacialErosion:.50,hydraulicErosion:.50,thermalErosion:.10,ridgeSharpening:.50,
  greenhouse:0,precipitationOffset:0
@@ -260,7 +260,7 @@ function updateTectonicUi(development){
  $("start-tectonics").disabled=Boolean(development.building);
  $("start-tectonics").textContent=development.ready?"Rebuild tectonic history":"Build 1.2-billion-year history";
  $("cancel-tectonics").disabled=!development.building;
- $("tectonic-layer").disabled=!development.ready;
+ $("tectonic-layer").disabled=!development.ready&&!development.orogenResult;
  $("tectonic-time").disabled=!development.ready;
  $("play-tectonics").disabled=!development.ready||development.playing;
  $("pause-tectonics").disabled=!development.playing;
@@ -291,7 +291,7 @@ async function selectPrimaryPlanet(id){
 
 function currentPlanetSettings(){
  const d=state.development;
- return {...readDevelopmentSettings(),seed:d?.settings?.seed??state.system?.seed??"world-001"};
+ const settings={...readDevelopmentSettings()};settings.seed=d?.settings?.seed??state.system?.seed??"world-001";return settings;
 }
 function setViewTab(view){
  const d=state.development;if(!d)return;
@@ -370,7 +370,7 @@ async function buildNewWorld(){
   const result=await generatePlanet(d.settings,generationHooks());
   if(state.development!==d)return;
   d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;d.generationStatus="WORLD COMPLETE";
-  d.ready=true;d.view="terrain";
+  d.ready=false;d.completed=true;d.view="terrain";
   await showOrogenView("terrain");await persistPlanetResult();
   toast("World built with terrain, seasonal climate, geology and farmland data.");
  }catch(error){
@@ -543,7 +543,7 @@ async function exitPlanetDevelopment(){
  stopTectonicLoop();state.development=null;state.selected=null;
  state.renderer?.endPlanetDevelopment();
  try{
-  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.ready?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates,planetSettings:development.settings});}
+  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.ready||development.orogenResult?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates,planetSettings:development.settings});}
  }catch(error){console.error(error);toast(error.message||"Could not save stage transition.");}
  render();toast("Returned to the solar system.");
 }
