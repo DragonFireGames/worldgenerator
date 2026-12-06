@@ -116,7 +116,7 @@ class Renderer{
  resize(){if(!this.device||this.dead)return;const r=this.canvas.getBoundingClientRect();if(!r.width||!r.height)return;const dpr=Math.min(devicePixelRatio||1,1.5),maxDimension=Math.min(4096,this.device.limits.maxTextureDimension2D),maxPixels=2_500_000,scale=Math.min(dpr,maxDimension/r.width,maxDimension/r.height,Math.sqrt(maxPixels/(r.width*r.height))),w=Math.max(1,Math.floor(r.width*scale)),h=Math.max(1,Math.floor(r.height*scale));if(this.canvas.width===w&&this.canvas.height===h&&this.accum)return;this.canvas.width=w;this.canvas.height=h;if(this.overlay){this.overlay.width=w;this.overlay.height=h;}this.accum?.destroy();this.pathTexture?.destroy();this.accum=this.device.createBuffer({size:w*h*16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});this.pathTexture=this.device.createTexture({size:[w,h,1],format:"rgba16float",usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING});this.dx=Math.ceil(w/8);this.dy=Math.ceil(h/8);this.reset();}
  reset(){this.frame=0;if(this.running)return;this.running=true;requestAnimationFrame(()=>this.draw());}
  createSurfaceTexture(){
-  this.surfaceSampler=this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});
+  this.surfaceSampler=this.surfaceSampler||this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});
   this.surfaceWidth=1;this.surfaceHeight=1;this.surfaceTexture=this.device.createTexture({size:[1,1,1],format:"rgba8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
   const row=new Uint8Array(256);row.set([8,18,28,255]);this.device.queue.writeTexture({texture:this.surfaceTexture},row,{bytesPerRow:256,rowsPerImage:1},[1,1,1]);
  }
@@ -126,14 +126,14 @@ class Renderer{
   const bytesPerRow=Math.ceil(width*4/256)*256,data=new Uint8Array(bytesPerRow*height);for(let y=0;y<height;y++)data.set(pixels.subarray(y*width*4,(y+1)*width*4),y*bytesPerRow);
   this.device.queue.writeTexture({texture:this.surfaceTexture},data,{bytesPerRow,rowsPerImage:height},[width,height,1]);this.surfaceReady=true;this.reset();
  }
- clearPlanetSurface(){this.surfaceReady=false;this.createSurfaceTexture();this.reset();}
+ clearPlanetSurface(){this.surfaceReady=false;this.surfaceTexture?.destroy();this.surfaceWidth=0;this.surfaceHeight=0;this.createSurfaceTexture();this.reset();}
  minDistance(){
   if(!this.system)return 1;
   if(this.focusedId){const record=this.bodyRecords.get(this.focusedId);if(record)return record.body.radiusM*1.015;}
   return this.system.stars[0].radiusM*1.015;
  }
  setSystem(system){
-  this.planetModeId=null;this.surfaceReady=false;this.system=system;this.positions.clear();this.bodyRecords.clear();this.selected=null;this.focusedId=null;
+  this.planetModeId=null;this.atmosphere=false;this.surfaceReady=false;this.system=system;this.positions.clear();this.bodyRecords.clear();this.selected=null;this.focusedId=null;
   if(!system){this.drawOverlay(null);this.reset();this.onPick(null);return;}
   for(const planet of system.planets){
    const parentPosition=position(planet);this.positions.set(planet.id,parentPosition);this.bodyRecords.set(planet.id,{body:planet,position:parentPosition,parent:null});
