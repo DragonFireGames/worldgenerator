@@ -71,6 +71,12 @@
       <div class="dropdown-content">
         <div class="development-heading"><div class="eyebrow">PRIMARY PLANET</div><strong id="development-planet-name">Habitable World</strong><small id="development-planet-meta">Earth analogue · planet development</small></div>
 
+        <div class="development-section">
+          <div class="development-section-title">ATMOSPHERE · EARTH-LIKE STARTING POINT</div>
+          <div class="field"><label for="atmosphere-pressure">Surface pressure <output id="atmosphere-pressure-value">1.00 bar</output></label><input id="atmosphere-pressure" type="range" min="0.3" max="2.5" step="0.05" value="1"></div>
+          <div class="field"><label for="surface-temperature">Mean surface temperature <output id="surface-temperature-value">288 K</output></label><input id="surface-temperature" type="range" min="250" max="310" step="1" value="288"></div>
+          <p class="composition-note">N₂ 78.08% · O₂ 20.95% · Ar 0.93% · CO₂ ≈420 ppm. The atmosphere is rendered as a physical-height scattering shell; cloud cover follows the seasonal climate.</p>
+        </div>
         <details class="development-section" open>
           <summary class="development-section-title">SHAPE YOUR WORLD</summary>
           <div class="field"><label for="world-detail">Detail <output id="world-detail-value">204,000</output></label><input id="world-detail" type="range" min="5000" max="2560000" step="1000" value="204000"><div class="range-ends"><span>Coarse</span><span>Fine</span></div></div>
