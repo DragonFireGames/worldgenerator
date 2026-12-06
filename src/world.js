@@ -109,7 +109,12 @@ function makeComposition(kind,r,temperature){
 }
 function makeAtmosphere(kind,temperature,r){
  let regime="secondary-atmosphere",pressure=between(r,.05,1.4),composition={nitrogen:.78,carbonDioxide:.18,argon:.04};
- if(kind==="Ice world"||kind==="Icy super-Earth"||(kind==="Rocky"&&temperature<180)){
+ if(kind==="Rocky"&&temperature>=330&&r()<.72){
+  // Hot rocky worlds can retain a Venus-like, dense CO2 greenhouse atmosphere.
+  regime="dense-co2-greenhouse";
+  pressure=between(r,2,90);
+  composition={carbonDioxide:.965,nitrogen:.035};
+ }else if(kind==="Ice world"||kind==="Icy super-Earth"||(kind==="Rocky"&&temperature<180)){
   regime="cold-nitrogen-methane";
   pressure=temperature<90?between(r,.002,.08):between(r,.01,.35);
   composition=temperature<90?{nitrogen:.76,methane:.19,carbonMonoxide:.05}:{nitrogen:.76,carbonDioxide:.19,methane:.05};
@@ -327,7 +332,7 @@ function planetAnalogueFor(planet){
   // Mercury-like: small, strongly heated rocky worlds with little atmosphere.
   if(mass<=.3&&temp>=350&&pressure<=.2)return "Mercury-like";
   // Venus-like: a hot rocky world retained under a substantial greenhouse atmosphere.
-  if(temp>=330&&pressure>=2)return "Venus-like";
+  if(temp>=330&&pressure>=2&&(planet.atmosphereRegime==="dense-co2-greenhouse"||pressure>=5))return "Venus-like";
   // Mars-like: relatively small, cold rocky worlds.
   if(temp<=270&&mass<=.9)return "Mars-like";
   if(mass>=.75&&mass<=1.3&&temp>=245&&temp<=330&&pressure>=.2&&pressure<=2.5)return "Earth-like";
