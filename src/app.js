@@ -184,14 +184,65 @@ async function exportProject(){
 }
 
 
-function defaultDevelopmentSettings(){return{quality:"fast",speed:5,pressureBar:1,surfaceTemperatureK:288};}
-function readDevelopmentSettings(){return{quality:$("orogen-quality").value,speed:Number($("simulation-speed").value),pressureBar:Number($("atmosphere-pressure").value),surfaceTemperatureK:Number($("surface-temperature").value)};}
-function applyDevelopmentSettings(settings){
- const v=Object.assign(defaultDevelopmentSettings(),settings||{});
- $("orogen-quality").value=v.quality;$("simulation-speed").value=String(v.speed);
- $("atmosphere-pressure").value=String(v.pressureBar);$("surface-temperature").value=String(v.surfaceTemperatureK);
- $("atmosphere-pressure-value").textContent=Number(v.pressureBar).toFixed(2)+" bar";$("surface-temperature-value").textContent=Math.round(v.surfaceTemperatureK)+" K";
+
+function defaultDevelopmentSettings(){return{
+ quality:"fast",speed:5,pressureBar:1,surfaceTemperatureK:288,seed:0,
+ N:204000,jitter:.75,P:80,numContinents:4,nMag:.40,continentSizeVariety:.35,landCoverage:.30,
+ terrainWarp:.75,smoothing:.10,glacialErosion:.50,hydraulicErosion:.50,thermalErosion:.10,ridgeSharpening:.50,
+ greenhouse:0,precipitationOffset:0
+};}
+function readDevelopmentSettings(){
+ const d=state.development?.settings||defaultDevelopmentSettings(),v=id=>Number($(id).value);
+ return{
+  ...d,
+  quality:$("orogen-quality")?.value||d.quality||"fast",
+  speed:Number($("simulation-speed")?.value||d.speed||5),
+  pressureBar:v("atmosphere-pressure"),surfaceTemperatureK:v("surface-temperature"),
+  N:v("world-detail"),jitter:v("world-irregularity"),P:v("world-plates"),numContinents:v("world-continents"),
+  nMag:v("world-roughness"),continentSizeVariety:v("world-variety"),landCoverage:v("world-land"),
+  terrainWarp:v("terrain-warp"),smoothing:v("terrain-smoothing"),glacialErosion:v("terrain-glacial"),
+  hydraulicErosion:v("terrain-hydraulic"),thermalErosion:v("terrain-thermal"),ridgeSharpening:v("terrain-ridges"),
+  greenhouse:v("climate-greenhouse"),precipitationOffset:v("climate-precipitation")
+ };
 }
+function applyDevelopmentSettings(settings){
+ const v=Object.assign(defaultDevelopmentSettings(),settings||{}),put=(id,value)=>{const el=$(id);if(el)el.value=String(value);};
+ put("orogen-quality",v.quality);put("simulation-speed",v.speed);
+ put("atmosphere-pressure",v.pressureBar);put("surface-temperature",v.surfaceTemperatureK);
+ put("world-detail",v.N);put("world-irregularity",v.jitter);put("world-plates",v.P);put("world-continents",v.numContinents);
+ put("world-roughness",v.nMag);put("world-variety",v.continentSizeVariety);put("world-land",v.landCoverage);
+ put("terrain-warp",v.terrainWarp);put("terrain-smoothing",v.smoothing);put("terrain-glacial",v.glacialErosion);
+ put("terrain-hydraulic",v.hydraulicErosion);put("terrain-thermal",v.thermalErosion);put("terrain-ridges",v.ridgeSharpening);
+ put("climate-greenhouse",v.greenhouse);put("climate-precipitation",v.precipitationOffset);
+ const labels={
+  "world-detail":number(v.N,0),"world-irregularity":number(v.jitter,2),"world-plates":number(v.P,0),
+  "world-continents":number(v.numContinents,0),"world-roughness":number(v.nMag,2),"world-variety":number(v.continentSizeVariety,2),
+  "world-land":Math.round(v.landCoverage*100)+"%","terrain-warp":number(v.terrainWarp,2),
+  "terrain-smoothing":number(v.smoothing,2),"terrain-glacial":number(v.glacialErosion,2),
+  "terrain-hydraulic":number(v.hydraulicErosion,2),"terrain-thermal":number(v.thermalErosion,2),
+  "terrain-ridges":number(v.ridgeSharpening,2),"atmosphere-pressure":number(v.pressureBar,2)+" bar",
+  "surface-temperature":Math.round(v.surfaceTemperatureK)+" K",
+  "climate-greenhouse":(v.greenhouse>0?"+":"")+number(v.greenhouse,1)+" W/m²",
+  "climate-precipitation":(v.precipitationOffset>0?"+":"")+Math.round(v.precipitationOffset*100)+"%"
+ };
+ for(const [id,value] of Object.entries(labels)){const output=$(id+"-value");if(output)output.textContent=value;}
+}
+function updateGenerationUi(development){
+ const progress=Math.round(Math.max(0,Math.min(1,development?.generationProgress||0))*100);
+ const fill=$("generation-progress-fill"),bar=fill?.parentElement;
+ if(fill)fill.style.width=progress+"%";
+ if(bar)bar.setAttribute("aria-valuenow",String(progress));
+ $("generation-percent").textContent=progress+"%";
+ $("generation-status").textContent=development?.buildingWorld?(development.generationStatus||"BUILDING WORLD…"):
+  development?.orogenResult?"WORLD READY · "+number(development.orogenResult.world?.shared?.mesh?.numCells||0,0)+" REGIONS":
+  development?.generationError?"ERROR · "+development.generationError:"READY · SHAPE A WORLD";
+ $("build-new-world").disabled=Boolean(development?.buildingWorld);
+ $("build-new-world").textContent=development?.orogenResult?"Rebuild world":"Build new world";
+ $("reapply-terrain").disabled=Boolean(development?.buildingWorld)||!development?.orogenResult;
+ $("export-map").disabled=!development?.orogenResult;
+}
+function formatGeologicTime(myr){return myr>=1000?(myr/1000).toFixed(myr%1000===0?0:2)+" Gyr":number(myr,0)+" Myr";}
+
 function formatGeologicTime(myr){return myr>=1000?(myr/1000).toFixed(myr%1000===0?0:2)+" Gyr":number(myr,0)+" Myr";}
 function updateTectonicUi(development){
  if(!development)return;
@@ -233,6 +284,167 @@ async function selectPrimaryPlanet(id){
   render();toast(planet.name+" selected as the primary world.");
  }catch(error){console.error(error);state.development=null;render();toast(error.message||"Could not select the primary planet.");}
 }
+
+function currentPlanetSettings(){
+ const d=state.development;
+ return {...readDevelopmentSettings(),seed:d?.settings?.seed??state.system?.seed??"world-001"};
+}
+function setViewTab(view){
+ const d=state.development;if(!d)return;
+ d.view=view;
+ document.querySelectorAll("[data-world-view]").forEach(button=>button.classList.toggle("active",button.dataset.worldView===view));
+ for(const [id,visible] of [
+  ["satellite-view-options",view==="satellite"],["climate-view-options",view==="climate"],
+  ["geology-view-options",view==="geology"],["food-view-options",view==="food"],["plates-view-options",view==="plates"]
+ ])$(id).hidden=!visible;
+}
+async function showOrogenView(view=state.development?.view||"terrain"){
+ const d=state.development;if(!d?.orogenResult)return;
+ const token=d.viewToken=(d.viewToken||0)+1;
+ d.view=view;setViewTab(view);
+ const options={
+  season:view==="satellite"?$("satellite-season").value:$("climate-season").value,
+  clouds:$("satellite-clouds").checked,
+  climateLayer:$("climate-layer").value,
+  geologyLayer:$("geology-layer").value,
+  foodLayer:$("food-layer").value,
+  inspect:$("tectonic-layer").value,
+  onProgress:(progress,message)=>{if(token===d.viewToken){d.generationStatus=message;updateGenerationUi(d);}}
+ };
+ try{
+  const result=await paintOrogenView(d.orogenResult,view,options);
+  if(token!==d.viewToken||state.development!==d)return;
+  state.renderer?.uploadPlanetColors(result.width,result.height,result.pixels);
+  d.currentPixels=result.pixels;d.currentPixelsWidth=result.width;d.currentPixelsHeight=result.height;
+  $("orogen-legend").innerHTML=result.legend||"";
+  const stats=getOrogenStats(d.orogenResult);
+  const finishStats=stats.finish||{};
+  const landShare=finishStats.landShare??finishStats.land;
+  $("orogen-stats").textContent=[
+   "Regions: "+stats.regions,
+   "Plates: "+stats.plates,
+   "Pieces: "+stats.pieces,
+   landShare!==undefined?"Land: "+Math.round(Number(landShare)*100)+"%":null,
+   "Finish: "+number(stats.elapsed/1000,1)+" s"
+  ].filter(Boolean).join(" · ");
+  $("renderer-status").textContent=view.toUpperCase()+" · "+(result.layer||view).toUpperCase();
+  updateGenerationUi(d);
+ }catch(error){
+  console.error(error);d.generationError=error.message||"Could not draw this view.";
+  $("orogen-legend").textContent=d.generationError;toast(d.generationError);
+ }
+}
+async function persistPlanetResult(){
+ const d=state.development;if(!state.world||!d?.orogenResult)return;
+ try{
+  const data={planetId:d.planetId,settings:d.settings,view:d.view||"terrain",result:d.orogenResult,savedAt:new Date().toISOString()};
+  await WorldStorage.saveCheckpoint(state.world.id,"planet",data);
+  state.world=await WorldStorage.getWorld(state.world.id);
+  const stageStates=Object.assign({},state.world.stageStates||{},{planet:"complete"});
+  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,stageStates});
+  render();
+ }catch(error){console.error(error);toast("Planet calculated, but its large data checkpoint could not be saved: "+(error.message||"storage quota"));}
+}
+function generationHooks(){
+ const d=state.development;
+ return{progress:update=>{
+  if(state.development!==d)return;
+  if(update.progress!==null&&update.progress!==undefined)d.generationProgress=Math.max(d.generationProgress||0,Math.min(1,update.progress));
+  d.generationStatus=update.message||update.stage||"WORKING…";updateGenerationUi(d);
+ }};
+}
+async function buildNewWorld(){
+ const d=state.development;if(!d||d.buildingWorld)return;
+ stopTectonicLoop();cancelGeneration();
+ d.settings=currentPlanetSettings();
+ // Give each primary planet a stable, independent seed while preserving the system's seed.
+ d.settings.seed=String(d.settings.seed)+"|"+d.planetId;
+ d.buildingWorld=true;d.generationProgress=0;d.generationError=null;d.generationStatus="SHAPING CONTINENTS…";
+ d.viewToken=(d.viewToken||0)+1;state.renderer?.clearPlanetSurface();
+ state.renderer?.setPlanetAtmosphere(d.settings);updateGenerationUi(d);
+ try{
+  const result=await generatePlanet(d.settings,generationHooks());
+  if(state.development!==d)return;
+  d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;d.generationStatus="WORLD COMPLETE";
+  d.ready=true;d.view="terrain";
+  await showOrogenView("terrain");await persistPlanetResult();
+  toast("World built with terrain, seasonal climate, geology and farmland data.");
+ }catch(error){
+  if(state.development!==d)return;
+  d.buildingWorld=false;d.generationError=error.message||"World generation failed.";
+  updateGenerationUi(d);toast(d.generationError);console.error(error);
+ }
+}
+async function reapplyWorldTerrain(){
+ const d=state.development;if(!d||d.buildingWorld)return;
+ d.settings=currentPlanetSettings();d.buildingWorld=true;d.generationProgress=0;d.generationStatus="SCULPTING TERRAIN…";d.generationError=null;
+ updateGenerationUi(d);
+ const hooks=generationHooks();
+ try{
+  let result;
+  try{result=await reapplyOrogenTerrain(d.settings,hooks);}
+  catch(error){
+   // A worker's retained source mesh is page-local. Reopening a project rebuilds it from the same seed.
+   if(!/before reapplying|No retained state|No retained/i.test(error.message||""))throw error;
+   result=await generatePlanet(d.settings,hooks);
+  }
+  if(state.development!==d)return;
+  d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;
+  await showOrogenView(d.view||"terrain");await persistPlanetResult();
+  toast("Terrain sculpting reapplied. Climate, geology and farmland recalculated.");
+ }catch(error){
+  if(state.development!==d)return;
+  d.buildingWorld=false;d.generationError=error.message||"Terrain sculpting failed.";updateGenerationUi(d);
+  toast(d.generationError);console.error(error);
+ }
+}
+async function recomputeWorldClimate(){
+ const d=state.development;if(!d?.orogenResult||d.buildingWorld)return;
+ d.settings=currentPlanetSettings();d.buildingWorld=true;d.generationProgress=0;d.generationStatus="RECOMPUTING SEASONAL CLIMATE…";
+ d.generationError=null;updateGenerationUi(d);
+ try{
+  const result=await recomputeClimate(d.settings,generationHooks());
+  if(state.development!==d)return;
+  d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;
+  await showOrogenView(d.view||"climate");await persistPlanetResult();
+  toast("Seasonal climate, satellite clouds and farmland recalculated.");
+ }catch(error){
+  d.buildingWorld=false;d.generationError=error.message||"Climate calculation failed.";updateGenerationUi(d);
+  toast(d.generationError);console.error(error);
+ }
+}
+async function loadPlanetCode(){
+ const code=$("load-planet-code").value.trim(),decoded=decodeWorldCode(code);
+ if(!decoded){toast("That planet code is not valid.");return;}
+ const mapped={
+  N:decoded.N,jitter:decoded.jitter,P:decoded.P,numContinents:decoded.numContinents,nMag:decoded.roughness,
+  terrainWarp:decoded.terrainWarp,smoothing:decoded.smoothing,glacialErosion:decoded.glacialErosion,
+  hydraulicErosion:decoded.hydraulicErosion,thermalErosion:decoded.thermalErosion,ridgeSharpening:decoded.ridgeSharpening,
+  continentSizeVariety:decoded.continentSizeVariety,greenhouse:decoded.greenhouse,precipitationOffset:decoded.precipitationOffset,
+  landCoverage:decoded.landCoverage,seed:decoded.seed
+ };
+ applyDevelopmentSettings(Object.assign(currentPlanetSettings(),mapped));
+ await buildNewWorld();
+}
+function updateWorldViewControls(){
+ const view=state.development?.view||"terrain";
+ document.querySelectorAll("[data-world-view]").forEach(button=>button.classList.toggle("active",button.dataset.worldView===view));
+ for(const [id,visible] of [
+  ["satellite-view-options",view==="satellite"],["climate-view-options",view==="climate"],
+  ["geology-view-options",view==="geology"],["food-view-options",view==="food"],["plates-view-options",view==="plates"]
+ ])$(id).hidden=!visible;
+}
+async function exportCurrentMap(){
+ const d=state.development;if(!d?.currentPixels)return;
+ const canvas=document.createElement("canvas");canvas.width=d.currentPixelsWidth;canvas.height=d.currentPixelsHeight;
+ const ctx=canvas.getContext("2d"),image=ctx.createImageData(canvas.width,canvas.height);image.data.set(d.currentPixels);ctx.putImageData(image,0,0);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+ if(!blob){toast("Map export failed.");return;}
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=(state.world?.name||"world").replace(/[^a-z0-9-_]+/gi,"-")+"-"+(d.view||"terrain")+".png";a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),2000);toast("Map exported.");
+}
+
 function handleOrogenMessage(data){
  const development=state.development;if(!development)return;
  if(data.type==="progress"){
