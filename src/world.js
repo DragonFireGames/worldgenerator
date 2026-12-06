@@ -1,0 +1,28 @@
+/* Seeded astronomy initial conditions. Stored physical quantities use SI units. */
+(function(){
+"use strict";
+const C=Object.freeze({G:6.67430e-11,AU:149597870700,YEAR:31557600,MSUN:1.98847e30,RSUN:6.957e8,LSUN:3.828e26,MEARTH:5.9722e24,REARTH:6371000});
+const STARS={G:{name:"G-type main sequence",spectral:"G2 V",mass:1,radius:1,luminosity:1,temp:5772},K:{name:"K-type main sequence",spectral:"K2 V",mass:.78,radius:.8,luminosity:.35,temp:4920},M:{name:"M-type main sequence",spectral:"M3 V",mass:.35,radius:.36,luminosity:.015,temp:3400}};
+function hashSeed(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
+function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+function between(r,a,b){return a+(b-a)*r();}
+function round(n,p=7){const f=10**p;return Math.round(n*f)/f;}
+function makeStar(type,r){const m=STARS[type]||STARS.G,mass=m.mass*between(r,.99,1.01),radius=m.radius*between(r,.99,1.01),lum=m.luminosity*between(r,.97,1.03);return{id:"star-01",name:"Primary",stellarClass:m.name,spectralType:m.spectral,massSolar:round(mass,8),massKg:mass*C.MSUN,radiusSolar:round(radius,8),radiusM:radius*C.RSUN,luminositySolar:round(lum,8),luminosityW:lum*C.LSUN,effectiveTemperatureK:Math.round(m.temp*between(r,.995,1.005))};}
+function sizeFor(kind,r){let mass,radius;if(kind==="Rocky"){mass=between(r,.25,1.8);radius=mass**.27;}else if(kind==="Super-Earth"){mass=between(r,1.8,5.5);radius=mass**.27*between(r,1.02,1.12);}else if(kind==="Mini-Neptune"){mass=between(r,5.5,12);radius=between(r,2,3.7);}else if(kind==="Gas giant"){mass=between(r,55,300);radius=between(r,8,12);}else{mass=between(r,12,45);radius=between(r,3.3,5.2);}return{massEarth:mass,radiusEarth:radius};}
+function makePlanet(i,total,a,star,r,hz){
+ const p=i/Math.max(1,total-1);let kind;
+ if(p<.18)kind="Rocky";else if(p<.43)kind=r()<.65?"Rocky":"Super-Earth";else if(p<.66)kind=r()<.55?"Super-Earth":"Mini-Neptune";else if(p<.84)kind=r()<.65?"Gas giant":"Ice giant";else kind=r()<.35?"Gas giant":"Ice giant";
+ const size=sizeFor(kind,r),mass=size.massEarth*C.MEARTH,radius=size.radiusEarth*C.REARTH,axis=a*C.AU;
+ const period=2*Math.PI*Math.sqrt(axis**3/(C.G*star.massKg)),density=mass/((4/3)*Math.PI*radius**3),gravity=C.G*mass/radius**2;
+ return{id:"planet-"+String(i+1).padStart(2,"0"),name:"Planet "+String(i+1).padStart(2,"0"),classification:kind,massKg:mass,massEarth:round(size.massEarth,6),radiusM:radius,radiusEarth:round(size.radiusEarth,6),meanDensityKgM3:round(density,2),surfaceGravityMS2:round(gravity,4),semiMajorAxisM:axis,semiMajorAxisAU:round(a,9),orbitalPeriodSeconds:period,orbitalPeriodYears:round(period/C.YEAR,8),eccentricity:round(between(r,.001,.1),7),inclinationDeg:round(between(r,0,2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),axialTiltDeg:round(between(r,0,45),4),rotationPeriodHours:round(between(r,7,80),4),equilibriumTemperatureK:Math.round(278.5*star.luminositySolar**.25/Math.sqrt(a)),conservativeHabitableZone:a>=hz.innerAU&&a<=hz.outerAU,moons:[]};
+}
+function generateSystem(options){
+ const o=options||{},seed=String(o.seed||"world-001"),r=randomFrom(seed),type=o.starClass||"G",count=Math.max(3,Math.min(10,Math.round(Number(o.planetCount)||8))),age=Math.max(.2,Math.min(12,Number(o.ageGyr)||4.6)),star=makeStar(type,r);
+ const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)},inner=Math.max(.035,.1*Math.sqrt(star.luminositySolar)),outer=Math.max(inner*1.55,8*Math.sqrt(star.luminositySolar));
+ const axes=[];let previous=0;
+ for(let i=0;i<count;i++){const f=i/Math.max(1,count-1),base=inner*(outer/inner)**f,next=Math.max(base*between(r,.94,1.06),previous*1.18);axes.push(next);previous=next;}
+ const planets=axes.map((a,i)=>makePlanet(i,count,a,star,r,hz));
+ return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:1,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.","Orbital periods use the two-body Kepler approximation around the primary star.","Moon systems, multi-star dynamics, resonances, and long-term N-body integration are not implemented."]};
+}
+globalThis.WorldSimulation=Object.freeze({constants:C,hashSeed,generateSystem});
+})();

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>World Generator · Exporter</title>
+<style>
+:root{color-scheme:dark;--bg:#101416;--panel:#171d20;--line:#303b40;--text:#e1e7e9;--muted:#91a0a7;font:13px system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(620px,100%);border:1px solid var(--line);background:var(--panel)}header{padding:20px 22px;border-bottom:1px solid var(--line)}.eyebrow{color:var(--muted);font:10px ui-monospace,monospace;letter-spacing:.14em}h1{margin:7px 0 4px;font-size:20px;font-weight:580}p{color:var(--muted);font-size:12px;line-height:1.6}section{padding:20px 22px}.files{display:grid;gap:8px;margin:16px 0}.file{display:flex;justify-content:space-between;gap:12px;padding:9px 10px;border:1px solid #29343a;background:#131a1d;font:11px ui-monospace,monospace}.file span:last-child{color:var(--muted)}button{min-height:36px;padding:8px 13px;border:1px solid #587282;border-radius:2px;background:#334a57;color:#f0f5f7;font:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:wait}.status{min-height:22px;margin-top:13px;color:var(--muted);font-size:11px}.warning{margin-top:16px;padding:10px 11px;border-left:2px solid #8a795a;background:#211f19;color:#c2b18e;font-size:10px;line-height:1.6}
+</style></head><body><main><header><div class="eyebrow">BUILD TOOL / DISTRIBUTION</div><h1>Single-file exporter</h1><p>Assemble the modular development files into one self-contained HTML document. CSS and JavaScript are embedded in dependency order; the current build has no external libraries or assets.</p></header>
+<section><div class="eyebrow">SOURCE MANIFEST</div><div class="files">
+<div class="file"><span>index.html</span><span>APPLICATION SHELL</span></div><div class="file"><span>styles.css</span><span>INLINE STYLE</span></div><div class="file"><span>src/storage.js</span><span>EMBEDDED SCRIPT 1</span></div><div class="file"><span>src/world.js</span><span>EMBEDDED SCRIPT 2</span></div><div class="file"><span>src/app.js</span><span>EMBEDDED SCRIPT 3</span></div></div>
+<button id="build">Build standalone HTML</button><div class="status" id="status" role="status" aria-live="polite">Ready. Open this page from the repository's hosted origin to load source files.</div><div class="warning">The exporter fetches files relative to this page. Serve it over HTTP(S) from the repository (for example GitHub Pages or a local development server). It does not bundle remote dependencies.</div></section></main>
+<script>
+(function(){
+"use strict";
+const status=document.getElementById("status"),button=document.getElementById("build"),scripts=["src/storage.js","src/world.js","src/app.js"];
+async function read(path){const response=await fetch(path,{cache:"no-store"});if(!response.ok)throw new Error("Could not load "+path+" ("+response.status+").");return response.text();}
+async function build(){
+ button.disabled=true;status.textContent="Reading source files…";
+ try{
+  let html=await read("index.html");const css=await read("styles.css"),sources=[];
+  for(const path of scripts)sources.push({path,source:await read(path)});
+  const styleTag='<link rel="stylesheet" href="styles.css">';
+  if(!html.includes(styleTag))throw new Error("Stylesheet reference not found in index.html.");
+  html=html.replace(styleTag,"<style>\\n"+css+"\\n</style>");
+  const closeScript="<"+"/script>";
+  for(const entry of sources){const reference='<script defer src="'+entry.path+'"></script>';if(!html.includes(reference))throw new Error("Script reference not found: "+entry.path);const inline="<script>\\n/* Embedded from "+entry.path+" */\\n"+entry.source+"\\n"+closeScript;html=html.replace(reference,inline);}
+  if(html.includes('href="styles.css"')||html.includes('src="src/'))throw new Error("External application references remain in the output.");
+  const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="world-generator.html";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  status.textContent="Built world-generator.html · "+(blob.size/1024).toFixed(1)+" KB · all application sources embedded.";
+ }catch(error){console.error(error);status.textContent=error.message||"Build failed.";}finally{button.disabled=false;}
+}
+button.addEventListener("click",build);
+})();
+</script></body></html>

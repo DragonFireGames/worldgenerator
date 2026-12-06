@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
+<title>World Generator</title>
+<link rel="stylesheet" href="styles.css">
+<script defer src="src/storage.js"></script><script defer src="src/world.js"></script><script defer src="src/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><span><strong>WORLD GENERATOR</strong><small>PROCEDURAL WORLDBUILDING</small></span></a>
+  <div class="spacer"></div><div class="project-status" id="project-status">No project open</div>
+  <button class="button quiet" id="new-project">New project</button><button class="button" id="export-project" disabled>Export data</button>
+</header>
+<nav class="pipeline" aria-label="Generation pipeline">
+  <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
+  <div class="stage locked"><b>02</b><span><strong>Planet</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked"><b>03</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked"><b>04</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked"><b>05</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
+</nav>
+<main>
+  <section class="page-heading"><div><div class="eyebrow">GENERATION WORKSPACE / 01</div><h1>Solar system</h1><p>Establish the stellar environment and orbital architecture before selecting a planet for development.</p></div><div class="generation-state" id="generation-state">NO SYSTEM GENERATED</div></section>
+  <div class="workspace">
+    <section class="panel controls">
+      <div class="panel-heading"><span>System parameters</span><span>01 / 05</span></div>
+      <div class="panel-content">
+        <div class="field"><label for="project-name">Project name</label><input id="project-name" value="Untitled world" maxlength="80"></div>
+        <div class="field"><label for="saved-projects">Saved projects</label><div class="inline"><select id="saved-projects"><option value="">No saved projects</option></select><button class="button small" id="open-project" disabled>Open</button></div></div>
+        <hr>
+        <div class="field"><label for="seed">Generation seed <span>DETERMINISTIC</span></label><input id="seed" value="world-001" spellcheck="false"><small>Identical inputs and generator versions reproduce the same initial output.</small></div>
+        <div class="field"><label for="star-class">Primary star</label><select id="star-class"><option value="G">G-type · Sun-like</option><option value="K">K-type · Orange dwarf</option><option value="M">M-type · Red dwarf</option></select></div>
+        <div class="field"><label for="planet-count">Planet count <output id="planet-count-value">8</output></label><input id="planet-count" type="range" min="3" max="10" value="8"></div>
+        <div class="field"><label for="age">System age <output id="age-value">4.6 Gyr</output></label><input id="age" type="range" min=".2" max="12" step=".1" value="4.6"></div>
+        <hr>
+        <button class="button primary wide" id="generate">Generate system</button>
+        <div class="technical-note"><strong>GENERATOR STATUS</strong><p>This first pass creates reproducible initial conditions and Keplerian orbital periods. It is not yet a planet-formation or long-term N-body simulation.</p></div>
+      </div>
+    </section>
+    <section class="panel results-panel">
+      <div class="panel-heading"><span>System overview</span><span id="system-reference">NO DATA</span></div>
+      <div class="empty-state" id="empty-state"><div class="crosshair"><i></i></div><strong>Awaiting system generation</strong><p>Generate a seeded system to inspect its stellar properties, planetary bodies, and orbital data.</p><small>THE SCALE-ACCURATE WEBGPU VIEWPORT WILL USE THE SAME PHYSICAL DATA</small></div>
+      <div id="results" class="hidden">
+        <div class="summary" id="summary"></div>
+        <div class="table-heading"><strong>Planetary bodies</strong><span id="body-count">0 OBJECTS</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Body</th><th>Class</th><th>Orbit · AU</th><th>Period · yr</th><th>Mass · M⊕</th><th>Radius · R⊕</th><th>HZ</th></tr></thead><tbody id="planet-table"></tbody></table></div>
+        <div class="scale-note">Planetary dimensions and orbital distances remain physically proportional. The renderer will not enlarge bodies or compress orbits to improve visibility.</div>
+      </div>
+    </section>
+    <aside class="panel inspector">
+      <div class="panel-heading"><span>Object inspector</span><span id="inspector-kind">—</span></div>
+      <div class="panel-content" id="inspector"><div class="placeholder">Select a planetary body to inspect its generated physical and orbital properties.</div></div>
+    </aside>
+  </div>
+  <footer>LOCAL PROJECT STORAGE · INDEXEDDB · NO ACCOUNT OR SERVER REQUIRED</footer>
+</main>
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+</body></html>
