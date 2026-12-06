@@ -471,7 +471,7 @@ class Renderer{
     const ids=level.innerStarIds||[],companion=stars.find(star=>star.id===level.companionStarId);if(!ids.length||!companion)continue;
     const innerMass=ids.reduce((sum,id)=>sum+(stars.find(star=>star.id===id)?.massKg||0),0),companionMass=companion.massKg,total=innerMass+companionMass;
     if(!(innerMass>0&&total>0))continue;
-    const periodDays=(Number(level.orbitalPeriodSeconds)||0)/86400,mean=((Number(level.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))*DEG,e=clamp(Number(level.eccentricity)||0,0,.95);
+    const periodDays=(Number(level.orbitalPeriodSeconds)||0)/86400,mean=((Number(level.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))*DEG,e=Math.max(0,Math.min(.95,Number(level.eccentricity)||0));
     let E=mean;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-mean)/(1-e*Math.cos(E));
     const axis=(Number(level.semiMajorAxisAU)||0)*149597870700,x=axis*(Math.cos(E)-e),y=axis*Math.sqrt(1-e*e)*Math.sin(E),relative=[x,y,0],innerShift=relative.map(v=>-v*companionMass/total);
     for(const id of ids)starPositions[id]=(starPositions[id]||[0,0,0]).map((v,i)=>v+innerShift[i]);
