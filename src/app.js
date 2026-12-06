@@ -31,7 +31,7 @@ async function generate(){
  const button=$("generate");button.disabled=true;button.textContent="Generating…";
  try{
   const world=await prepareWorld();
-  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value),binaryMode:$("binary-mode").value,habitableMoon:$("habitable-moon").checked});
+  const system=WorldSimulation.generateSystem({seed:$("seed").value.trim()||"world-001",starClass:$("star-class").value,planetCount:Number($("planet-count").value),ageGyr:Number($("age").value),binaryMode:$("binary-mode").value,habitableWorldMode:$("habitable-world-mode").value});
   stopTectonicLoop();state.development=null;
   state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
@@ -65,7 +65,7 @@ function renderInspector(){
  if(state.development||!body){panel.classList.add("hidden");return;}
  $("inspector-kind").textContent=(moon?"SELECTED MOON · ":"SELECTED BODY · ")+body.id.toUpperCase();
  $("inspector-title").textContent=body.name;
- $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:(planet.analogue&&planet.analogue!==planet.classification?planet.analogue+" · "+planet.classification:planet.classification);
+ $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:planet.isDwarfPlanet?"DWARF PLANET · "+planet.classification:(planet.analogue&&planet.analogue!==planet.classification?planet.analogue+" · "+planet.classification:planet.classification);
  const massLabel=moon&&body.massEarth<.000001?number(body.massKg,0)+" kg":number(body.massEarth,6)+" M⊕";
  const radiusLabel=moon&&body.radiusEarth<.01?number(body.radiusM/1000,2)+" km":number(body.radiusEarth,5)+" R⊕";
  let html='<section class="info-section"><h3>Physical properties</h3>'+
@@ -82,7 +82,7 @@ function renderInspector(){
    property("Orbital period",number(moon.orbitalPeriodDays,4)+" days")+
    property("Eccentricity",number(moon.eccentricity,5))+
    property("Inclination",number(moon.inclinationDeg,3)+"°")+
-   property("Moon type",moon.moonType)+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>0?property("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar"):"");
+   property("Moon type",moon.moonType)+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>0?property("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar"):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
  }else{
   html+=property("Orbit type",planet.orbitType||"single-star")+(planet.hostStarId?property("Host star",state.system.stars.find(star=>star.id===planet.hostStarId)?.name||planet.hostStarId):planet.orbitType==="P-type"?property("Host system","Binary barycentre"):"")+
    property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
@@ -93,6 +93,18 @@ function renderInspector(){
    property("Rotation period",number(planet.rotationPeriodHours,2)+" h")+
    property("Natural satellites",(planet.moons||[]).length);
   if(planet.rings)html+=property("Ring system",(planet.rings.type||"planetary ring system")+" · "+number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
+ }
+ if(planet?.mutualBinary){
+  const companion=state.system.planets.find(item=>item.id===planet.mutualBinary.partnerId);
+  html+=property("Mutual binary",planet.mutualBinary.type==="dwarf-planet-binary"?"Icy dwarf-planet pair":"Terrestrial double-planet pair")+
+   property("Pair companion",companion?.name||planet.mutualBinary.partnerId)+
+   property("Mutual orbital period",number(planet.mutualBinary.orbitalPeriodDays,3)+" days")+
+   property("Barycentre",planet.mutualBinary.barycenterOutsidePrimary&&planet.mutualBinary.barycenterOutsideSecondary?"Outside both bodies":"Between / inside the pair");
+ }
+ if(planet?.isDwarfPlanet)html+=property("Body class","Dwarf planet")+(planet.subsurfaceOceanPossible?property("Subsurface ocean","Possible"):"");
+ if(planet?.surfacePalette){
+  const p=planet.surfacePalette;
+  html+=property("Possible biosphere",p.lifeType)+property("Ocean colour",p.oceanType)+property("Land colour",p.landType)+property("Iron oxide proxy",number(p.ironOxideFraction*100,0)+"%");
  }
  if(planet&&planet.composition){
   const c=planet.composition,parts=[
@@ -825,7 +837,12 @@ async function exitPlanetDevelopment(){
  }catch(error){console.error(error);toast(error.message||"Could not save stage transition.");}
  render();toast("Returned to the solar system.");
 }
-function updateRanges(){$("planet-count-value").textContent=$("planet-count").value;$("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";}
+function updateRanges(){
+ $("planet-count-value").textContent=$("planet-count").value;
+ $("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";
+ const exposure=Number($("exposure-modifier").value),multiplier=Math.pow(10,exposure);
+ $("exposure-modifier-value").textContent=(exposure>0?"+":"")+exposure.toFixed(2)+" EV · ×"+multiplier.toFixed(2);
+}
 async function start(){
  try{await WorldStorage.open();await refreshList();}
  catch(error){console.error(error);toast(error.message||"Local project storage is unavailable.");}
@@ -861,6 +878,11 @@ async function start(){
    const value=Number(event.target.value);$("night-darkness-value").textContent=value+"%";
    state.renderer?.setNightSideDarkness(value);
   });
+ $("exposure-modifier").addEventListener("input",event=>{
+  const value=Number(event.target.value),multiplier=Math.pow(10,value);
+  $("exposure-modifier-value").textContent=(value>0?"+":"")+value.toFixed(2)+" EV · ×"+multiplier.toFixed(2);
+  state.renderer?.setExposureModifier(value);
+ });
  $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
  $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic history.");}));
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
