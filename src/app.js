@@ -842,7 +842,7 @@ function updateRanges(){
  $("planet-count-value").textContent=$("planet-count").value;
  $("age-value").textContent=Number($("age").value).toFixed(1)+" Gyr";
  const exposure=Number($("exposure-modifier").value),multiplier=Math.pow(10,exposure);
- $("exposure-modifier-value").textContent=(exposure>0?"+":"")+exposure.toFixed(2)+" EV · ×"+multiplier.toFixed(2);
+ $("exposure-modifier-value").textContent=(exposure>0?"+":"")+exposure.toFixed(2)+" · ×"+multiplier.toFixed(2);
 }
 async function start(){
  try{await WorldStorage.open();await refreshList();}
@@ -881,7 +881,7 @@ async function start(){
   });
  $("exposure-modifier").addEventListener("input",event=>{
   const value=Number(event.target.value),multiplier=Math.pow(10,value);
-  $("exposure-modifier-value").textContent=(value>0?"+":"")+value.toFixed(2)+" EV · ×"+multiplier.toFixed(2);
+  $("exposure-modifier-value").textContent=(value>0?"+":"")+value.toFixed(2)+" · ×"+multiplier.toFixed(2);
   state.renderer?.setExposureModifier(value);
  });
  $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
