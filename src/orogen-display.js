@@ -4,12 +4,54 @@ import { finishedClimateColor, drawLegend as drawClimateLegend } from "../vendor
 import { finishedGeologyColor, geologyLegendHTML } from "../vendor/world-orogen/full/v2/js/evolution/geology-view.js";
 import { finishedFarmingColor, farmingLegendHTML, farmOptions } from "../vendor/world-orogen/full/v2/js/evolution/farming-view.js";
 import { prepareSatellite, satelliteReady } from "../vendor/world-orogen/full/v2/js/evolution/sat-style.js";
-import { cloudFields, cloudStorms, cloudGrid, cloudOver } from "../vendor/world-orogen/full/v2/js/view/clouds.js";
 import { plateColors, inspectColors } from "../vendor/world-orogen/full/js/generate-plates.js";
 import { meshFromArrays } from "../vendor/world-orogen/full/v2/js/core/sim-mesh.js";
 import { locate } from "../vendor/world-orogen/full/v2/js/core/mesh-locate.js";
 
 const MAP_WIDTH=2048,MAP_HEIGHT=1024;
+
+let cloudWorker = null, nextCloudJob = 1;
+const cloudJobs = new Map(), cloudCaches = new WeakMap();
+function getCloudWorker() {
+ if(cloudWorker)return cloudWorker;
+ cloudWorker=new Worker(new URL("./cloud-worker.js",import.meta.url),{type:"module"});
+ cloudWorker.onmessage=({data})=>{
+  const job=cloudJobs.get(data.id);if(!job)return;
+  if(data.type==="progress"){job.onProgress?.(data.progress,data.message);return;}
+  cloudJobs.delete(data.id);
+  if(data.type==="error")job.reject(new Error(data.message||"Cloud volume generation failed."));
+  else job.resolve({width:data.width,height:data.height,layers:data.layers,storms:data.storms});
+ };
+ cloudWorker.onerror=event=>{
+  const error=new Error(event.message||"Cloud worker stopped unexpectedly.");
+  for(const job of cloudJobs.values())job.reject(error);
+  cloudJobs.clear();cloudWorker?.terminate();cloudWorker=null;
+ };
+ return cloudWorker;
+}
+function cloudClimatePayload(C,season){
+ const take=(name,fallback=null)=>C[name]?.[season]??(fallback?C[fallback]?.[season]:null);
+ const climate={
+  P:take("P"),T:take("T"),Tsea:take("Tsea","T"),slp:take("slp"),
+  u:take("u"),v:take("v"),upwelling:take("upwelling"),
+  sstAnom:take("sstAnom"),sea: C.sea
+ };
+ if(!climate.P||!climate.T||!climate.slp||!climate.u||!climate.v||!climate.sea)
+  throw new Error("The seasonal climate is missing fields needed for cloud circulation.");
+ return climate;
+}
+function buildCloudLayers(result,season,onProgress){
+ let bySeason=cloudCaches.get(result);if(!bySeason)cloudCaches.set(result,bySeason=new Map());
+ if(bySeason.has(season))return bySeason.get(season);
+ const C=result.finished.climate,climate=cloudClimatePayload(C,season),id=nextCloudJob++;
+ const promise=new Promise((resolve,reject)=>{
+  cloudJobs.set(id,{resolve,reject,onProgress});
+  getCloudWorker().postMessage({id,seed:result.world.seed,season,climate});
+ });
+ bySeason.set(season,promise);
+ promise.catch(()=>bySeason.delete(season));
+ return promise;
+}
 const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
 function canvasTexture(width=MAP_WIDTH,height=MAP_HEIGHT){
  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
@@ -60,6 +102,8 @@ function paintPlates(result,options){
 export async function paintOrogenView(result,view,options={}){
  if(!result?.finished?.raster||!result?.finished?.climate)throw new Error("Planet layers have not finished computing.");
  const finished=result.finished,season=options.season||"year";
+ let cloudPromise=null;
+ if(view==="satellite"&&options.clouds!==false)cloudPromise=buildCloudLayers(result,season,options.onProgress);
  if(view==="plates")return paintPlates(result,options);
  let layer="terrain",colorAt=null,legend="",lakes=false,palette="natural",shaded=true;
  if(view==="heightmap"){palette="heightmap";shaded=false;layer="heightmap";}
@@ -91,16 +135,14 @@ export async function paintOrogenView(result,view,options={}){
  texture.ctx.putImageData(texture.image,0,0);
  const pixels=new Uint8Array(texture.image.data);
  let cloudOpacity=null;
- if(view==="satellite"&&options.clouds!==false){
-  const fields=cloudFields(finished.climate,season),storms=cloudStorms(result.world.seed,finished.climate,season);
-  const grid=cloudGrid(fields,storms,MAP_WIDTH);
-  cloudOver(grid,pixels,MAP_WIDTH);
-  cloudOpacity=new Uint8Array(grid.w*grid.h);
-  for(let i=0;i<cloudOpacity.length;i++)cloudOpacity[i]=Math.round(255*Math.max(0,Math.min(1,grid.small[3*i])));
+ let cloudLayers=null,cloudWidth=0,cloudHeight=0;
+ if(cloudPromise){
+  const clouds=await cloudPromise;
+  cloudLayers=clouds.layers;cloudWidth=clouds.width;cloudHeight=clouds.height;
  }
  if(!legend&&view==="terrain")legend="Terrain · elevation, rivers, lakes and landform shading";
  if(view==="heightmap")legend="Heightmap · sea level black, land elevation 0–6 km in greyscale";
- return{pixels,width:MAP_WIDTH,height:MAP_HEIGHT,legend,layer,season,cloudOpacity,cloudWidth:cloudOpacity?MAP_WIDTH:0,cloudHeight:cloudOpacity?MAP_HEIGHT:0};
+ return{pixels,width:MAP_WIDTH,height:MAP_HEIGHT,legend,layer,season,cloudLayers,cloudWidth,cloudHeight};
 }
 export function getOrogenStats(result){
  const shared=result?.world?.shared,finished=result?.finished;
