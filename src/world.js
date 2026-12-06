@@ -198,7 +198,7 @@ function attachMutualPair(a,b,r,type){
  return shared;
 }
 function makeDwarfPlanetPair(system,r){
- const totalL=system.stellarHierarchy?.centralLuminositySolar||system.totalLuminositySolar||system.stars.reduce((sum,star)=>sum+star.luminositySolar,0),totalM=system.stellarHierarchy?.centralMassKg||system.stars.reduce((sum,star)=>sum+star.massKg,0);
+ const totalL=system.stellarHierarchy?.totalLuminositySolar||system.totalLuminositySolar||system.stars.reduce((sum,star)=>sum+star.luminositySolar,0),totalM=system.stellarHierarchy?.totalMassKg||system.stars.reduce((sum,star)=>sum+star.massKg,0);
  const primaryMass=between(r,.0022,.0075)*C.MEARTH,secondaryMass=primaryMass*between(r,.32,.82),densityA=between(r,1650,2250),densityB=between(r,1650,2250);
  const radiusA=Math.cbrt(3*primaryMass/(4*Math.PI*densityA)),radiusB=Math.cbrt(3*secondaryMass/(4*Math.PI*densityB));
  const binaryId="dwarf-binary-"+Math.floor(r()*1e9),baseA=Math.max(...system.planets.map(p=>p.semiMajorAxisAU||0));
@@ -207,12 +207,13 @@ function makeDwarfPlanetPair(system,r){
  else if(system.binary?.type==="equal-mass"||system.binary?.type==="central-primary-red-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.25,system.binary.circumbinaryCriticalAU*1.35);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
  else if(system.binary?.type==="massive-primary-dwarf"||system.binary?.type==="stellar-brown-dwarf"){orbitType="P-type";axis=Math.max(baseA*1.15,system.binary.circumbinaryCriticalAU*1.25);stabilityLimitAU=system.binary.circumbinaryCriticalAU;}
  else axis=Math.max(baseA*between(r,2.5,5),35*Math.sqrt(totalL));
+ const dwarfOrbitingGroup=system.stellarHierarchy?.accessoryStarIds?.length?"system":system.stellarHierarchy?"central":null;
  const make=(index,mass,radius,density)=>({
   id:"dwarf-"+binaryId+"-"+(index+1),name:"Dwarf Planet "+(index+1),classification:"Dwarf planet",isDwarfPlanet:true,
   massKg:mass,massEarth:round(mass/C.MEARTH,8),radiusM:radius,radiusEarth:round(radius/C.REARTH,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:C.G*mass/(radius*radius),
   semiMajorAxisAU:round(axis,9),semiMajorAxisM:axis*C.AU,orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*totalM)),orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*totalM))/C.YEAR,8),
   eccentricity:round(between(r,.01,.12),6),inclinationDeg:round(between(r,0,3),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),
-  equilibriumTemperatureK:Math.round(278.5*totalL**.25/Math.sqrt(axis)),incidentFluxEarth:round(totalL/(axis*axis),6),thermalRegime:"cryogenic",composition:{ironMassFraction:.12,silicateMassFraction:.25,waterMassFraction:.59,carbonMassFraction:.035,hydrogenHeliumMassFraction:.005},surfaceRegime:"ice-covered",iceCoverageFraction:between(r,.72,.99),subsurfaceOceanPossible:r()<.24,atmosphereRegime:"tenuous-cold",atmosphereComposition:{nitrogen:.78,methane:.16,carbonMonoxide:.06},surfacePressureBar:between(r,.00001,.003),moons:[],rings:null,hostStarId,orbitType,stabilityLimitAU,orbitingGroup:system.stellarHierarchy?"central":null,dwarfPairId:binaryId
+  equilibriumTemperatureK:Math.round(278.5*totalL**.25/Math.sqrt(axis)),incidentFluxEarth:round(totalL/(axis*axis),6),thermalRegime:"cryogenic",composition:{ironMassFraction:.12,silicateMassFraction:.25,waterMassFraction:.59,carbonMassFraction:.035,hydrogenHeliumMassFraction:.005},surfaceRegime:"ice-covered",iceCoverageFraction:between(r,.72,.99),subsurfaceOceanPossible:r()<.24,atmosphereRegime:"tenuous-cold",atmosphereComposition:{nitrogen:.78,methane:.16,carbonMonoxide:.06},surfacePressureBar:between(r,.00001,.003),moons:[],rings:null,hostStarId,orbitType,stabilityLimitAU,orbitingGroup:dwarfOrbitingGroup,dwarfPairId:binaryId
  });
  const a=make(0,primaryMass,radiusA,densityA),b=make(1,secondaryMass,radiusB,densityB);
  b.semiMajorAxisAU=a.semiMajorAxisAU;b.semiMajorAxisM=a.semiMajorAxisM;b.orbitalPeriodSeconds=a.orbitalPeriodSeconds;b.orbitalPeriodYears=a.orbitalPeriodYears;
@@ -545,7 +546,8 @@ function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
  return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.77,oxygen:.21,argon:.018,carbonDioxide:.002},atmospherePressureBar:between(r,.75,1.25),atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette:makeHabitableMoonSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r),barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
 }
 function applyHabitableMoonScenario(system){
- let parent=system.planets.filter(p=>!p.mutualBinary&&!p.isHabitableMoonHost&&!p.isDwarfPlanet).sort((a,b)=>(b.equilibriumTemperatureK||0)-(a.equilibriumTemperatureK||0))[0];
+ const eligible=system.planets.filter(p=>!p.mutualBinary&&!p.isHabitableMoonHost&&!p.isDwarfPlanet);
+ let parent=eligible.filter(p=>p.isHabitableCandidate).sort((a,b)=>(b.equilibriumTemperatureK||0)-(a.equilibriumTemperatureK||0))[0]||eligible.sort((a,b)=>(b.equilibriumTemperatureK||0)-(a.equilibriumTemperatureK||0))[0];
  if(!parent)return system;
  // The checkbox is an explicit scenario request: reserve one world for a hot giant host,
  // even when the normal habitable-world allocation produced no eligible candidate.
@@ -924,6 +926,8 @@ function generateSystem(options){
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
  if(makeDwarfPairFlag){
   const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
+  const pairGroup=pair[0].orbitingGroup;
+  if(pairGroup&&system.stellarHierarchy?.planetaryGroups?.[pairGroup])system.stellarHierarchy.planetaryGroups[pairGroup].push(...pair.map(p=>p.id));
   system.dwarfPlanetBinary={id:pair[0].dwarfPairId,bodyIds:pair.map(p=>p.id),type:"icy rocky dwarf-planet binary",barycentreOrbitAU:pair[0].semiMajorAxisAU};
  }
  for(const planet of system.planets)planet.analogue=planetAnalogueFor(planet);
