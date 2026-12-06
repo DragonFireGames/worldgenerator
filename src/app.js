@@ -477,6 +477,7 @@ async function reapplyWorldTerrain(){
   }
   if(state.development!==d)return;
   d.orogenResult=result;d.buildingWorld=false;d.generationProgress=1;d.completed=true;d.ready=false;
+  if(d.tectonicHistory?.enabled)d.tectonicHistory.appliedTime=null;
   await showOrogenView(d.view||"terrain");await persistPlanetResult();
   toast("Terrain sculpting reapplied. Climate, geology and farmland recalculated.");
  }catch(error){
