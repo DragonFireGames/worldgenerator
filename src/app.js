@@ -85,6 +85,35 @@ function renderInspector(){
  panel.classList.remove("hidden");
 }
 function handlePicked(id){state.selected=id;renderInspector();}
+function latestPlanetCheckpoints(checkpoints){
+ const latest=new Map();
+ for(const item of checkpoints||[]){
+  const data=item?.data;
+  if(item.stage!=="planet"||!data?.planetId||!data.result)continue;
+  const prior=latest.get(data.planetId);
+  if(!prior||Number(item.version||0)>Number(prior.version||0))latest.set(data.planetId,item);
+ }
+ return [...latest.values()];
+}
+async function restoreDevelopedPlanetSurfaces(checkpoints){
+ const saved=latestPlanetCheckpoints(checkpoints);
+ if(!state.renderer||!saved.length)return 0;
+ let restored=0;
+ for(const checkpoint of saved){
+  const data=checkpoint.data;
+  try{
+   const satellite=await paintOrogenView(data.result,"satellite",{
+    season:$("satellite-season")?.value||"year",clouds:true
+   });
+   if(state.renderer?.cacheDevelopedPlanetSurface(
+    data.planetId,satellite.width,satellite.height,satellite.pixels,
+    satellite.cloudWidth,satellite.cloudHeight,satellite.cloudLayers
+   ))restored++;
+  }catch(error){console.warn("Could not restore developed surface for "+data.planetId,error);}
+ }
+ return restored;
+}
+
 function updatePlanetViewportFraming(){
  if(!state.renderer)return;
  const workspace=$("scene-workspace"),panel=$("planet-development");
@@ -129,19 +158,20 @@ async function openProject(){
  try{
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
-  const planetCheckpoint=loaded.checkpoints.filter(item=>item.stage==="planet").sort((a,b)=>b.version-a.version)[0];
+  const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;
   const primaryId=loaded.world.primaryPlanetId,primary=state.system&&state.system.planets.find(body=>body.id===primaryId&&body.isHabitableCandidate);
   if(primary&&loaded.world.currentStage==="planet"){
-   const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
+   const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
    const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
-   const history=loaded.world.tectonicHistory||saved&&saved.tectonicHistory||null;
+   const history=saved?.tectonicHistory||loaded.world.tectonicHistory||null;
    state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:history&&history.view||saved&&saved.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
   await WorldStorage.setSetting("lastOpenedWorldId",id);
   state.renderer?.setSystem(state.system);
+  await restoreDevelopedPlanetSurfaces(loaded.checkpoints);
   if(state.development&&state.renderer){
    state.renderer.beginPlanetDevelopment(primaryId,false);
    state.selected=primaryId;
@@ -287,12 +317,10 @@ async function selectPrimaryPlanet(id){
  try{
   const loaded=await WorldStorage.loadWorld(state.world.id);
   const samePrimary=loaded.world.primaryPlanetId===id;
-  const checkpoint=samePrimary&&loaded.world.stageStates?.planet==="complete"
-   ?loaded.checkpoints.filter(item=>item.stage==="planet").sort((x,y)=>y.version-x.version)[0]
-   :null;
-  const saved=checkpoint?.data?.planetId===id?checkpoint.data:null;
+  const checkpoint=loaded.checkpoints.filter(item=>item.stage==="planet"&&item.data?.planetId===id).sort((x,y)=>y.version-x.version)[0]||null;
+  const saved=checkpoint?.data||null;
   const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved?.settings||{});
-  const history= samePrimary ? (loaded.world.tectonicHistory||saved?.tectonicHistory||null) : null;
+  const history=saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
   state.development={
@@ -438,6 +466,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   const result=await paintOrogenView(d.orogenResult,view,options);
   if(token!==d.viewToken||state.development!==d)return;
   state.renderer?.uploadPlanetColors(result.width,result.height,result.pixels);
+  if(view==="satellite")state.renderer?.cacheDevelopedPlanetSurface(d.planetId,result.width,result.height,result.pixels,result.cloudWidth,result.cloudHeight,result.cloudLayers);
   if(result.cloudLayers)state.renderer?.uploadPlanetClouds(result.cloudWidth,result.cloudHeight,result.cloudLayers);
   else state.renderer?.uploadPlanetClouds(1,1,new Uint8Array([0]));
   d.currentPixels=result.pixels;d.currentPixelsWidth=result.width;d.currentPixelsHeight=result.height;
@@ -687,7 +716,16 @@ function pauseTectonics(){
 }
 async function exitPlanetDevelopment(){
  const development=state.development;if(!development)return;
- try{await persistTectonicHistory(development);}catch(error){console.error(error);}
+ try{
+  if(development.orogenResult){
+   await persistPlanetResult();
+   if(!state.renderer?.hasDevelopedPlanetSurface(development.planetId,true)){
+    const satellite=await paintOrogenView(development.orogenResult,"satellite",{season:$("satellite-season")?.value||"year",clouds:true});
+    state.renderer?.cacheDevelopedPlanetSurface(development.planetId,satellite.width,satellite.height,satellite.pixels,satellite.cloudWidth,satellite.cloudHeight,satellite.cloudLayers);
+   }
+  }
+  await persistTectonicHistory(development);
+ }catch(error){console.error(error);toast("Planet data could not be fully saved: "+(error.message||"storage error"));}
  stopTectonicLoop();state.development=null;state.selected=null;
  state.renderer?.endPlanetDevelopment();
  try{
