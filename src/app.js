@@ -83,6 +83,20 @@ function renderInspector(){
  panel.classList.remove("hidden");
 }
 function handlePicked(id){state.selected=id;renderInspector();}
+function updatePlanetViewportFraming(){
+ if(!state.renderer)return;
+ const workspace=$("scene-workspace"),panel=$("planet-development");
+ if(!workspace||!panel)return;
+ let obstruction=0;
+ if(state.development&&panel.open&&!panel.classList.contains("hidden")){
+  const viewport=workspace.getBoundingClientRect(),overlay=panel.getBoundingClientRect();
+  const centerY=viewport.top+viewport.height*.5;
+  if(overlay.height>0&&overlay.top<centerY&&overlay.bottom>centerY){
+   obstruction=Math.max(0,Math.min(viewport.right,overlay.right)-viewport.left);
+  }
+ }
+ state.renderer.setViewportObstruction(obstruction);
+}
 function render(){
  header();
  const inDevelopment=Boolean(state.development),systemStage=document.querySelector('[data-stage="system"]'),planetStage=document.querySelector('[data-stage="planet"]');
@@ -106,6 +120,7 @@ function render(){
  planetStage.querySelector("small").textContent=inDevelopment?(completed?"COMPLETE":"IN PROGRESS"):completed?"COMPLETE":ready?"READY":"NOT STARTED";
  renderInspector();
  if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateTectonicUi(state.development);}
+ updatePlanetViewportFraming();
 }
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
@@ -324,6 +339,12 @@ async function start(){
  }catch(error){
   console.error(error);$("renderer-message").textContent=error.message||"WebGPU renderer initialization failed.";$("renderer-status").textContent="RENDERER UNAVAILABLE";
  }
+ const framingObserver=new ResizeObserver(updatePlanetViewportFraming);
+ framingObserver.observe($("scene-workspace"));
+ framingObserver.observe($("planet-development"));
+ $("planet-development").addEventListener("toggle",updatePlanetViewportFraming);
+ window.addEventListener("resize",updatePlanetViewportFraming);
+ updatePlanetViewportFraming();
  $("generate").addEventListener("click",generate);
  $("open-project").addEventListener("click",openProject);
  $("saved-projects").addEventListener("change",()=>$("open-project").disabled=!$("saved-projects").value);
