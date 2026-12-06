@@ -125,3 +125,8 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margi
 
 .scene-workspace.has-selection .view-dropdown{right:354px}
 @media(max-width:900px){.scene-workspace.has-selection .view-dropdown{right:12px}}
+
+/* Canvas-first: the stage heading is intentionally omitted. */
+main{padding:0 18px 14px}
+@media(max-width:900px){main{padding:0 10px 10px}}
+@media(max-width:620px){main{padding:0 6px 6px}}
