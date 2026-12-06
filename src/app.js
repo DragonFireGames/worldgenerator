@@ -98,7 +98,6 @@ function renderInspector(){
    const mix=Object.entries(planet.atmosphereComposition).map(([gas,fraction])=>gas+" "+number(fraction*100,1)+"%").join(", ");
    html+=property("Estimated gases",mix);
   }
-  html+='</section>';
  }
  if(planet&&planet.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">Select as primary planet</button><p class="dropdown-note">Enter planet development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
  html+='</section><div class="dropdown-note">Physical sizes and orbital distances are stored at their generated scales.</div>';
