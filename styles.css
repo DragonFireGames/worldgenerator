@@ -138,3 +138,39 @@ main{padding:0!important}
 /* Compact renderer progress: show sample state, not verbose environment metadata. */
 .renderer-status{left:12px;right:auto;bottom:12px;top:auto;display:inline-flex;align-items:center;width:max-content;max-width:min(220px,calc(100% - 24px));min-height:0;padding:4px 7px;border:1px solid rgba(130,153,165,.18);border-radius:4px;background:rgba(7,12,15,.68);color:#a6b5bd;font:8px var(--mono);letter-spacing:.04em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:620px){.renderer-status{left:7px;bottom:7px;max-width:calc(100% - 14px);font-size:7px}}
+
+
+/* Planet-development controls and live tectonic progress. */
+.development-dropdown{left:12px;right:auto;width:min(360px,calc(100% - 24px));max-height:calc(100% - 24px);z-index:4}
+.development-dropdown[open]{display:flex;flex-direction:column}
+.development-dropdown .dropdown-content{max-height:calc(100vh - 150px);overflow:auto}
+.development-heading{display:flex;flex-direction:column;gap:4px;margin:0 0 15px;padding:10px;border:1px solid #34434a;background:rgba(23,34,39,.72)}
+.development-heading strong{color:#e2ebee;font-size:14px;font-weight:570}
+.development-heading small{color:#94a6ae;font-size:9px}
+.development-section{margin:0 0 14px;padding-bottom:11px;border-bottom:1px solid #2c393f}
+.development-section-title{margin:0 0 10px;color:#a9bac1;font:9px var(--mono);letter-spacing:.09em}
+.development-dropdown .field{margin-bottom:10px}
+.development-dropdown .field:last-child{margin-bottom:0}
+.development-dropdown .field label{align-items:center}
+.composition-note{margin:8px 0 0;padding:8px;border-left:2px solid #678a9b;background:#1a252a;color:#9fb1ba;font:9px var(--mono);line-height:1.6}
+.simulation-progress{height:7px;overflow:hidden;border:1px solid #3c4b52;background:#0e1417}
+.simulation-progress>div{width:0;height:100%;background:linear-gradient(90deg,#547f8f,#9ac0c4);transition:width .08s linear}
+.simulation-meta{display:flex;justify-content:space-between;gap:8px;margin:7px 0 10px;color:#91a2aa;font:8px var(--mono);letter-spacing:.04em}
+#tectonic-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simulation-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;margin-bottom:8px}
+.simulation-actions .button{min-height:32px;padding:5px 8px;font-size:9px}
+.development-dropdown .button.quiet{border-color:#3b4a51;color:#bac8ce}
+.scene-workspace.has-development-mode .setup-dropdown{display:none}
+.scene-workspace.has-development-mode .planet-info{display:none}
+.stage.complete>b{border-color:#6e957c;color:#a6d3b3}
+.stage.complete small{color:#8eae9a}
+.stage[data-stage="planet"].active>b{border-color:#8fb8c5;background:#263f48;color:#e5f0f3}
+.stage[data-stage="planet"].active strong{color:#e2eef2}
+@media(max-width:620px){
+ .development-dropdown{top:7px;left:7px;width:min(340px,calc(100% - 14px));max-height:calc(100% - 14px)}
+ .development-dropdown .dropdown-content{max-height:calc(100vh - 130px);padding:10px}
+ .development-heading{padding:8px;margin-bottom:10px}
+ .development-section{margin-bottom:10px;padding-bottom:8px}
+ .simulation-meta{font-size:7px}
+ .simulation-actions .button{padding:5px 6px;font-size:8px}
+}
