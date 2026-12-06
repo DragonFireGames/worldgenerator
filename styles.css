@@ -130,3 +130,7 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margi
 main{padding:0 18px 14px}
 @media(max-width:900px){main{padding:0 10px 10px}}
 @media(max-width:620px){main{padding:0 6px 6px}}
+
+/* Edge-to-edge scene workspace: no frame or inset inside main. */
+main{padding:0!important}
+.scene-workspace{border:0!important;border-radius:0!important;min-height:0}
