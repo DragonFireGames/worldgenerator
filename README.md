@@ -36,6 +36,6 @@ The workspace is a full-bleed WebGPU path-traced canvas with floating system-set
 
 The orbital plane is aligned with the camera's azimuth-rotation plane. The system is viewed face-on from above that plane, with the world-up axis aligned to the screen's vertical direction.
 
-Left-click a planet or its selection ring to focus it and open the right-side physical/orbital inspector. Planet rings are screen-space overlays that always face the camera; hovering enlarges a ring by 5%, and the hit target is deliberately larger than the visible planet marker. Left-click the primary star to return to the complete system. Left-drag orbits, right-drag or Shift+left-drag pans, and the wheel zooms. Double-click also returns to the system overview.
+Left-click a planet or its selection ring to focus it and open the right-side physical/orbital inspector. Planet rings are screen-space overlays that always face the camera; hovering enlarges a ring by 1.05%, and the hit target is deliberately larger than the visible planet marker. Left-click the primary star to return to the complete system. Left-drag orbits, right-drag or Shift+left-drag pans, and the wheel zooms. Double-click also returns to the system overview.
 
 Project identity controls (project name, saved-project selector, and open action) live in the global header. The floating setup panel contains generation parameters only.
