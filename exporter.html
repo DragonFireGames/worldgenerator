@@ -26,7 +26,8 @@ async function bundleApplication(esbuild){
   setup(build){
    build.onResolve({filter:/.*/},args=>{
     if(args.kind==="entry-point")return{path:new URL(args.path,location.href).href,namespace:"repo"};
-    if(args.path==="delaunator"||args.path==="https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm")return{path:"delaunator",namespace:"cdn"};
+    if(args.path==="delaunator"||args.path==="https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm")return{path:"https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm",namespace:"cdn"};
+    if(args.path.startsWith("/npm/"))return{path:"https://cdn.jsdelivr.net"+args.path,namespace:"cdn"};
     if(args.path.startsWith(".")||args.path.startsWith("/")){
      const base=args.importer&&args.importer.startsWith("http")?args.importer:location.href;
      return{path:new URL(args.path,base).href,namespace:"repo"};
@@ -39,10 +40,10 @@ async function bundleApplication(esbuild){
     const contents=await response.text();
     return{contents,loader:/\.tsx?$/.test(args.path)?"ts":/\.jsx$/.test(args.path)?"jsx":"js",resolveDir:new URL(".",args.path).href};
    });
-   build.onLoad({filter:/.*/,namespace:"cdn"},async()=>{
-    const response=await fetch("https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm");
-    if(!response.ok)throw new Error("Could not load the Delaunator dependency.");
-    return{contents:await response.text(),loader:"js"};
+   build.onLoad({filter:/.*/,namespace:"cdn"},async args=>{
+    const response=await fetch(args.path);
+    if(!response.ok)throw new Error("Could not load CDN dependency "+args.path+" ("+response.status+").");
+    return{contents:await response.text(),loader:"js",resolveDir:"https://cdn.jsdelivr.net/"};
    });
   }
  };
