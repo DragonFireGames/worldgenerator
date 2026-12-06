@@ -692,9 +692,39 @@ class Renderer{
    const glow=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],bloomRadius);
    glow.addColorStop(0,`rgba(${starColor},${Math.min(1,bloomStrength)})`);glow.addColorStop(.12,`rgba(${starColor},${.58*bloomStrength})`);glow.addColorStop(.4,`rgba(${starColor},${.2*bloomStrength})`);glow.addColorStop(1,`rgba(${starColor},0)`);
    ctx.save();ctx.globalCompositeOperation="lighter";ctx.fillStyle=glow;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],bloomRadius,0,Math.PI*2);ctx.fill();
-   ctx.strokeStyle=`rgba(${starColor},${Math.min(.95,.45*bloomStrength)})`;ctx.lineWidth=Math.max(1,Math.min(2.4,starRadiusSolar*.45));
-   const spike=bloomRadius*.62;ctx.beginPath();ctx.moveTo(starPoint[0]-spike,starPoint[1]);ctx.lineTo(starPoint[0]+spike,starPoint[1]);ctx.moveTo(starPoint[0],starPoint[1]-spike);ctx.lineTo(starPoint[0],starPoint[1]+spike);ctx.stroke();
-   ctx.fillStyle="#fff8e8";ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],Math.max(2.2,Math.min(5,1.8+Math.sqrt(starRadiusSolar))),0,Math.PI*2);ctx.fill();ctx.restore();
+   // A telescope-like six-ray diffraction pattern: three angled, paired axes
+   // with tapered falloff instead of the hard, axis-aligned "plus" shape.
+   const coreRadius=Math.max(2.2,Math.min(5,1.8+Math.sqrt(starRadiusSolar)));
+   const rayAngle=.19,rayLengths=[1,.82,.67],rayAlphas=[.72,.53,.39];
+   for(let axis=0;axis<3;axis++){
+    const angle=rayAngle+axis*Math.PI/3;
+    for(const direction of [-1,1]){
+     const a=angle+(direction<0?Math.PI:0);
+     const length=bloomRadius*(.9*rayLengths[axis]);
+     const start=coreRadius*.65,end=length;
+     const dx=Math.cos(a),dy=Math.sin(a),px=-dy,py=dx;
+     const halfWidth=Math.max(.35,Math.min(1.05,bloomRadius*.018))*(axis===0?1:.78);
+     const sx=starPoint[0]+dx*start,sy=starPoint[1]+dy*start;
+     const ex=starPoint[0]+dx*end,ey=starPoint[1]+dy*end;
+     // Broad, faint atmospheric scatter around each narrow diffraction ray.
+     ctx.strokeStyle=`rgba(${starColor},${.13*bloomStrength*rayAlphas[axis]})`;
+     ctx.lineWidth=halfWidth*5;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.stroke();
+     const ray=ctx.createLinearGradient(sx,sy,ex,ey);
+     ray.addColorStop(0,`rgba(255,255,255,${.88*rayAlphas[axis]})`);
+     ray.addColorStop(.16,`rgba(${starColor},${.72*rayAlphas[axis]})`);
+     ray.addColorStop(.72,`rgba(${starColor},${.2*rayAlphas[axis]})`);
+     ray.addColorStop(1,`rgba(${starColor},0)`);
+     ctx.fillStyle=ray;ctx.beginPath();
+     ctx.moveTo(sx+px*halfWidth,sy+py*halfWidth);
+     ctx.lineTo(ex,ey);
+     ctx.lineTo(sx-px*halfWidth,sy-py*halfWidth);
+     ctx.closePath();ctx.fill();
+    }
+   }
+   const core=ctx.createRadialGradient(starPoint[0],starPoint[1],0,starPoint[0],starPoint[1],coreRadius*2.4);
+   core.addColorStop(0,"rgba(255,255,255,1)");core.addColorStop(.35,"rgba(255,255,245,.95)");core.addColorStop(1,"rgba(255,255,255,0)");
+   ctx.fillStyle=core;ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coreRadius*2.4,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(starPoint[0],starPoint[1],coreRadius*.62,0,Math.PI*2);ctx.fill();ctx.restore();
    ctx.font="10px ui-monospace,monospace";ctx.fillText(String(star.name|| (starIndex===0?"PRIMARY STAR":"COMPANION STAR")).toUpperCase(),starPoint[0]+12,starPoint[1]-9);
   }
   const hierarchy=this.system.stellarHierarchy;
