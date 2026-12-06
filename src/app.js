@@ -41,7 +41,7 @@ async function generate(){
 function property(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
 function renderInspector(){
  const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
- const panel=$("planet-info");
+ const panel=$("planet-info");$("scene-workspace").classList.toggle("has-selection",Boolean(planet));
  if(!planet){panel.classList.add("hidden");return;}
  $("inspector-kind").textContent="SELECTED BODY · "+planet.id.toUpperCase();
  $("inspector-title").textContent=planet.name;
