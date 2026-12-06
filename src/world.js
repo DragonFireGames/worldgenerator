@@ -835,32 +835,36 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
   const slot=available[Math.floor(available.length/2)];
   slot.habitable=true;slot.habitableIndex=nextHabitableIndex++;
  }
- for(const domain of domainOrder){
-  const habitableSlots=domain.slots.filter(slot=>slot.habitable);
-  for(let i=0;i<domain.slots.length;i++){
-   const slot=domain.slots[i],fraction=(i+1)/(domain.slots.length+1);
-   let axis=domain.minAU*(domain.maxAU/domain.minAU)**fraction*between(rng,.965,1.035);
-   if(slot.habitable){
-    const habIndex=habitableSlots.indexOf(slot),habFraction=(habIndex+1)/(habitableSlots.length+1);
-    const inner=Math.max(domain.minAU,domain.habitableInner),outer=Math.min(domain.maxAU,domain.habitableOuter);
-    axis=inner*(outer/inner)**habFraction*between(rng,.985,1.015);
-   }
-   const effectiveLuminosity=domain.luminositySolar+domain.backgroundFlux*axis*axis;
-   const generationStar={...domain.starTemplate,massKg:domain.massKg,luminositySolar:effectiveLuminosity,type:domain.starType};
-   const hz={innerAU:domain.habitableInner,outerAU:domain.habitableOuter};
-   const planet=makePlanet(slot.localIndex,domain.slots.length,axis,generationStar,rng,hz,slot.habitable?"Rocky":null);
-   planet.id="planet-"+String(slot.number).padStart(2,"0");
-   planet.name=slot.habitable?"Habitable World "+(slot.habitableIndex+1):"Planet "+String(slot.number).padStart(2,"0");
-   planet.hostStarId=domain.hostStarId;
-   planet.orbitType=domain.orbitType;
-   planet.orbitingGroup=domain.groupId;
-   planet.stabilityLimitAU=domain.stabilityLimitAU;
-   planet.stabilityInnerLimitAU=domain.minAU;
-   planet.incidentFluxEarth=round(domain.luminositySolar/(axis*axis)+domain.backgroundFlux,6);
-   planet.equilibriumTemperatureK=Math.round(278.5*planet.incidentFluxEarth**.25);
-   if(slot.habitable)applyHabitableCandidateProfile(planet,slot.habitableIndex,generationStar,rng);
-   domain.planets.push(planet);
+ const createAssignedPlanet=(domain,slot)=>{
+  const index=slot.localIndex,fraction=(index+1)/(domain.slots.length+1);
+  let axis=domain.minAU*(domain.maxAU/domain.minAU)**fraction*between(rng,.965,1.035);
+  if(slot.habitable){
+   const habitableSlots=domain.slots.filter(item=>item.habitable),habIndex=habitableSlots.indexOf(slot),habFraction=(habIndex+1)/(habitableSlots.length+1);
+   const inner=Math.max(domain.minAU,domain.habitableInner),outer=Math.min(domain.maxAU,domain.habitableOuter);
+   axis=inner*(outer/inner)**habFraction*between(rng,.985,1.015);
   }
+  const effectiveLuminosity=domain.luminositySolar+domain.backgroundFlux*axis*axis;
+  const generationStar={...domain.starTemplate,massKg:domain.massKg,luminositySolar:effectiveLuminosity,type:domain.starType};
+  const hz={innerAU:domain.habitableInner,outerAU:domain.habitableOuter};
+  const planet=makePlanet(slot.localIndex,domain.slots.length,axis,generationStar,rng,hz,slot.habitable?"Rocky":null);
+  planet.id="planet-"+String(slot.number).padStart(2,"0");
+  planet.name=slot.habitable?"Habitable World "+(slot.habitableIndex+1):"Planet "+String(slot.number).padStart(2,"0");
+  planet.hostStarId=domain.hostStarId;
+  planet.orbitType=domain.orbitType;
+  planet.orbitingGroup=domain.groupId;
+  planet.stabilityLimitAU=domain.stabilityLimitAU;
+  planet.stabilityInnerLimitAU=domain.minAU;
+  planet.incidentFluxEarth=round(domain.luminositySolar/(axis*axis)+domain.backgroundFlux,6);
+  planet.equilibriumTemperatureK=Math.round(278.5*planet.incidentFluxEarth**.25);
+  if(slot.habitable)applyHabitableCandidateProfile(planet,slot.habitableIndex,generationStar,rng);
+  domain.planets.push(planet);
+ };
+ // Instantiate every designated habitable world first, with its final host and orbit already fixed.
+ for(const domain of domainOrder)for(const slot of domain.slots)if(slot.habitable)createAssignedPlanet(domain,slot);
+ // Only after all habitable candidates exist are the remaining bodies generated in their own zones.
+ for(const domain of domainOrder){
+  for(const slot of domain.slots)if(!slot.habitable)createAssignedPlanet(domain,slot);
+  domain.planets.sort((a,b)=>a.semiMajorAxisAU-b.semiMajorAxisAU);
  }
  const allPlanets=domainOrder.flatMap(domain=>domain.planets);
  if(plan.allowMutualPairs!==false&&rng()<.08){
