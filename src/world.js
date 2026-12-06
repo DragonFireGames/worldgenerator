@@ -26,7 +26,7 @@ function sizeFor(kind,r){
  return{massEarth:mass,radiusEarth:radius};
 }
 function choosePlanetKind(position,axis,star,temperature,r){
- const progress=position/Math.max(1,position.total-1);
+ const progress=position.value/Math.max(1,position.total-1);
  const snowLine=2.7*Math.sqrt(star.luminositySolar);
  if(temperature>1450&&r()<.28)return "Lava world";
  if(axis>=snowLine){
