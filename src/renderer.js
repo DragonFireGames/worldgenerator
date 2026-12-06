@@ -705,9 +705,22 @@ class Renderer{
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
    if(parentDistance>planet.radiusM*120)continue;
+   const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);
+   const satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
+   let satelliteWeighted=[0,0,0];
+   for(const satellite of satellites){
+    const periodDays=Number(satellite.orbitalPeriodDays)||0;
+    const mean=((Number(satellite.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))%360;
+    satelliteWeighted=add(satelliteWeighted,mul(moonOffset(planet,satellite,mean),(satellite.massKg||0)/Math.max(satelliteMass,1)));
+   }
+   const physicalCenter=add(this.positions.get(planet.id)||parentPosition,satelliteWeighted);
+   const pair=planet.mutualBinary,pairPeriodDays=(Number(pair?.orbitalPeriodSeconds)||0)/86400;
+   const pairMean=((Number(pair?.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0))%360;
+   const barycenterCenter=sub(physicalCenter,mutualPairOffset(planet,pairMean));
    for(const moon of planet.moons||[]){
+    const orbitCenter=moon.orbitAroundMutualPair?barycenterCenter:physicalCenter;
     ctx.strokeStyle="rgba(177,198,211,.22)";ctx.lineWidth=Math.max(.55,w/2200);ctx.beginPath();let drawing=false;
-    for(let k=0;k<=120;k++){const phase=k*3,orbitPoint=project(moonSurfacePosition(this.system,planet,moon,phase));if(!orbitPoint){drawing=false;continue;}if(!drawing){ctx.moveTo(orbitPoint[0],orbitPoint[1]);drawing=true;}else ctx.lineTo(orbitPoint[0],orbitPoint[1]);}
+    for(let k=0;k<=120;k++){const phase=k*3,orbitPoint=project(add(orbitCenter,moonOffset(planet,moon,phase)));if(!orbitPoint){drawing=false;continue;}if(!drawing){ctx.moveTo(orbitPoint[0],orbitPoint[1]);drawing=true;}else ctx.lineTo(orbitPoint[0],orbitPoint[1]);}
     ctx.stroke();
     const closestMoonDistance=Math.min(...(planet.moons||[]).map(item=>{const p=this.positions.get(item.id)||parentPosition;return Math.hypot(cameraPos[0]-p[0],cameraPos[1]-p[1],cameraPos[2]-p[2]);}));
     const moonZoomedOut=closestMoonDistance>Math.max(planet.radiusM*8,Math.min(...(planet.moons||[]).map(item=>item.radiusM||1))*18);
