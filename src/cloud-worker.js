@@ -27,7 +27,7 @@ self.onmessage = ({ data }) => {
         // decks substantially patchier, especially over land. High cloud is deliberately thin.
         const sea = C.sea;
         const oceanScale = [0.62, 0.52, 0.58, 0.36];
-        const landScale = [0.24, 0.30, 0.34, 0.19];
+        const landScale = [0.12, 0.20, 0.22, 0.12];
         for (let i = 0; i < fields.w * fields.h; i++) {
             const scale = sea && sea[i] === 1 ? oceanScale : landScale;
             const o = 4 * i;
