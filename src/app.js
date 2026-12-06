@@ -9,7 +9,7 @@ function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"
 function toast(message){$("toast").textContent=message;$("toast").classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.add("hidden"),2600);}
 function header(){
  $("export-project").disabled=!state.world;
- $("generation-state").textContent=state.system?"SYSTEM CHECKPOINT SAVED":"NO SYSTEM GENERATED";
+
 }
 async function refreshList(){
  const projects=await WorldStorage.listWorlds(),select=$("saved-projects");
@@ -66,7 +66,7 @@ function handlePicked(id){state.selected=id;renderInspector();}
 function render(){
  header();
  document.querySelector('[data-stage="system"]').classList.toggle("complete",Boolean(state.system));
- document.querySelector('[data-stage="system"] .stage-copy small').textContent=state.system?"CHECKPOINT SAVED":"START HERE";
+ document.querySelector('[data-stage="system"] span small').textContent=state.system?"CHECKPOINT SAVED":"START HERE";
  renderInspector();
 }
 async function openProject(){
