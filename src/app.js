@@ -136,7 +136,7 @@ async function openProject(){
    const saved=loaded.world.stageStates&&loaded.world.stageStates.planet==="complete"&&planetCheckpoint&&planetCheckpoint.data&&planetCheckpoint.data.planetId===primaryId?planetCheckpoint.data:null;
    const settings=Object.assign(defaultDevelopmentSettings(),loaded.world.planetSettings||{},saved&&saved.settings||{});
    const history=loaded.world.tectonicHistory||saved&&saved.tectonicHistory||null;
-   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
+   state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:saved&&saved.view||history&&history.view||"terrain",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
@@ -293,7 +293,7 @@ async function selectPrimaryPlanet(id){
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
   state.development={
-   planetId:id,settings,orogenResult:saved?.result||null,view:saved?.view||"terrain",
+   planetId:id,settings,orogenResult:saved?.result||null,view:saved?.view||history?.view||"terrain",
    tectonicHistory:history?{...history,ready:false}:null,
    buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved?.result),
    building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"
@@ -325,7 +325,7 @@ function tectonicHistorySnapshot(d){
  const h=d?.tectonicHistory;if(!h?.enabled)return null;
  return{
   enabled:true,seed:String(h.seed),simCells:Number(h.simCells),terrainCells:Number(h.terrainCells),
-  currentTime:h.currentTime==null?null:Number(h.currentTime),layer:String(h.layer||"Terrain"),
+  currentTime:h.currentTime==null?null:Number(h.currentTime),layer:String(h.layer||"Terrain"),view:String(d.view||"terrain"),
   appliedTime:h.appliedTime==null?null:Number(h.appliedTime),
   maxTime:Number(h.maxTime||1200),timeStep:Number(h.timeStep||10)
  };
@@ -444,6 +444,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   ].filter(Boolean).join(" · ");
   $("renderer-status").textContent=view.toUpperCase()+" · "+(result.layer||view).toUpperCase();
   updateGenerationUi(d);
+  await persistTectonicHistory(d);
  }catch(error){
   console.error(error);d.generationError=error.message||"Could not draw this view.";
   $("orogen-legend").textContent=d.generationError;toast(d.generationError);
