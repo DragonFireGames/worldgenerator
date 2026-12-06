@@ -742,7 +742,11 @@ function applyAccessoryStars(system,requestedMode,seed){
  let criticalOuterAU=Infinity,planetOuterAU=Infinity,systemInnerStableAU=Infinity;
  const accessoryLevels=levels.filter(level=>level.role==="accessory"),eligible=system.planets.filter(planet=>!planet.isHabitableMoonHost&&!planet.mutualBinary);
  eligible.sort((a,b)=>(b.semiMajorAxisAU||0)-(a.semiMajorAxisAU||0));
- const targetAccessoryCount=Math.min(Math.floor(system.planets.length/2),eligible.length),accessoryAssignments=new Map();let nextEligible=0;
+ const habitableEligibleCount=eligible.filter(planet=>planet.isHabitableCandidate).length;
+ const targetAccessoryCount=Math.min(eligible.length,Math.max(Math.floor(system.planets.length/2),Math.min(accessoryLevels.length,habitableEligibleCount))),accessoryAssignments=new Map();let nextEligible=0;
+ // Reserve designated habitable candidates for accessory-star systems before filling the
+ // remaining allocation with distant planets.
+ eligible.sort((a,b)=>Number(Boolean(b.isHabitableCandidate))-Number(Boolean(a.isHabitableCandidate))||(b.semiMajorAxisAU||0)-(a.semiMajorAxisAU||0));
  for(const level of accessoryLevels){
   const star=stars.find(item=>item.id===level.companionStarId),innerMass=level.innerStarIds.reduce((sum,id)=>sum+(stars.find(item=>item.id===id)?.massKg||0),0);
   const stableAU=criticalSTypeAU({stars:[star,{massKg:innerMass}],semiMajorAxisAU:level.semiMajorAxisAU,eccentricity:level.eccentricity},0);
@@ -766,12 +770,18 @@ function applyAccessoryStars(system,requestedMode,seed){
   }
   for(const {star,level,stableAU,planets} of accessoryAssignments.values()){
    const lowerAU=Math.max(.006,star.radiusM/C.AU*8,.025*Math.sqrt(Math.max(star.luminositySolar,1e-8))),upperAU=Math.max(lowerAU*1.8,Math.min(stableAU*.72,18*Math.sqrt(Math.max(star.luminositySolar,1e-8)))),usableOuter=Math.max(lowerAU*1.8,upperAU);
-   planets.sort((a,b)=>(a.semiMajorAxisAU||0)-(b.semiMajorAxisAU||0));const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)};
+   planets.sort((a,b)=>Number(Boolean(b.isHabitableCandidate))-Number(Boolean(a.isHabitableCandidate))||(a.semiMajorAxisAU||0)-(b.semiMajorAxisAU||0));const hz={innerAU:Math.sqrt(star.luminositySolar/1.1),outerAU:Math.sqrt(star.luminositySolar/.53)};
    for(let i=0;i<planets.length;i++){
-    const planet=planets[i],fraction=(i+1)/(planets.length+1),axis=lowerAU*(usableOuter/lowerAU)**fraction*between(rng,.96,1.04),regenerated=makePlanet(i,planets.length,axis,star,rng,hz);
-    const id=planet.id,name=planet.name,moons=planet.moons||[],mutualBinary=planet.mutualBinary,habitable=planet.isHabitableCandidate?{isHabitableCandidate:true,habitabilityClass:planet.habitabilityClass,surfacePalette:planet.surfacePalette,classification:"Rocky"}:{};
-    Object.assign(planet,regenerated,{id,name,moons,mutualBinary,...habitable,orbitingGroup:"accessory",stabilityLimitAU:stableAU,hostStarId:star.id,orbitType:"S-type"});
-    const hostPosition=star.positionM||[0,0,0],backgroundFlux=stars.filter(other=>other.id!==star.id).reduce((sum,other)=>{const otherPosition=other.positionM||[0,0,0],distance=Math.max(1,Math.hypot(hostPosition[0]-otherPosition[0],hostPosition[1]-otherPosition[1],hostPosition[2]-otherPosition[2])/C.AU);return sum+other.luminositySolar/(distance*distance);},0),flux=star.luminositySolar/(axis*axis)+backgroundFlux;
+    const planet=planets[i],fraction=(i+1)/(planets.length+1),isHabitable=Boolean(planet.isHabitableCandidate);
+    const hostPosition=star.positionM||[0,0,0],backgroundFlux=stars.filter(other=>other.id!==star.id).reduce((sum,other)=>{const otherPosition=other.positionM||[0,0,0],distance=Math.max(1,Math.hypot(hostPosition[0]-otherPosition[0],hostPosition[1]-otherPosition[1],hostPosition[2]-otherPosition[2])/C.AU);return sum+other.luminositySolar/(distance*distance);},0);
+    const habitableAxis=Math.sqrt(star.luminositySolar/Math.max(.55,1-backgroundFlux))*between(rng,1.0,1.12);
+    const axis=isHabitable?clamp(habitableAxis,Math.max(lowerAU,hz.innerAU),Math.min(usableOuter,stableAU*.72,hz.outerAU)):lowerAU*(usableOuter/lowerAU)**fraction*between(rng,.96,1.04);
+    const regenerated=isHabitable?planet:makePlanet(i,planets.length,axis,star,rng,hz);
+    const id=planet.id,name=planet.name,moons=planet.moons||[],mutualBinary=planet.mutualBinary;
+    Object.assign(planet,regenerated,{id,name,moons,mutualBinary,orbitingGroup:"accessory",stabilityLimitAU:stableAU,hostStarId:star.id,orbitType:"S-type"});
+    planet.semiMajorAxisAU=round(axis,9);planet.semiMajorAxisM=axis*C.AU;
+    planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*(star.massKg+planet.massKg)));planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
+    const flux=star.luminositySolar/(axis*axis)+backgroundFlux;
     planet.equilibriumTemperatureK=Math.round(278.5*flux**.25);planet.incidentFluxEarth=round(flux,6);planet.conservativeHabitableZone=axis>=hz.innerAU&&axis<=hz.outerAU;
    }
   }
