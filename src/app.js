@@ -369,7 +369,7 @@ function tectonicHistorySnapshot(d){
  };
 }
 async function persistTectonicHistory(d=state.development){
- if(!state.world||!d?.tectonicHistory?.enabled)return;
+ if(!state.world||!d?.tectonicHistory?.enabled||(d.tectonicHistory.persisted===false&&!d.tectonicHistory.missing))return;
  const snapshot=tectonicHistorySnapshot(d);
  const planetStates=Object.assign({},state.world.planetStates||{});
  planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:snapshot});
@@ -522,13 +522,18 @@ async function showOrogenView(view=state.development?.view||"terrain"){
 async function persistPlanetResult(){
  const d=state.development;if(!state.world||!d?.orogenResult)return;
  try{
-  const data={planetId:d.planetId,settings:d.settings,view:d.view||"terrain",result:d.orogenResult,tectonicHistory:tectonicHistorySnapshot(d),savedAt:new Date().toISOString()};
+  const previousPlanetState=state.world.planetStates?.[d.planetId]||{};
+  const historyPending=d.tectonicHistory?.persisted===false&&!d.tectonicHistory?.missing;
+  const savedHistory=historyPending?(previousPlanetState.tectonicHistory||null):tectonicHistorySnapshot(d);
+  const data={planetId:d.planetId,settings:d.settings,view:d.view||"terrain",result:d.orogenResult,tectonicHistory:savedHistory,savedAt:new Date().toISOString()};
   await WorldStorage.saveCheckpoint(state.world.id,"planet",data);
   state.world=await WorldStorage.getWorld(state.world.id);
   const stageStates=Object.assign({},state.world.stageStates||{},{planet:"complete"});
   const planetStates=Object.assign({},state.world.planetStates||{});
-  planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:tectonicHistorySnapshot(d)});
-  state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,planetStates,stageStates,tectonicHistory:tectonicHistorySnapshot(d)});
+  planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:savedHistory});
+  const worldChanges={primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,planetStates,stageStates};
+  if(!historyPending)worldChanges.tectonicHistory=savedHistory;
+  state.world=await WorldStorage.updateWorld(state.world.id,worldChanges);
   render();
  }catch(error){console.error(error);toast("Planet calculated, but its large data checkpoint could not be saved: "+(error.message||"storage quota"));}
 }
@@ -674,7 +679,7 @@ function handleOrogenMessage(data){
   updateTectonicUi(development);
   try{WorldOrogenBridge.render({time:development.currentTime,layer:layer.value,width:2048});}
   catch(error){console.error(error);toast(error.message||"Could not render terrain layer.");}
-  if(state.world){
+  if(state.world&&h?.persisted){
    const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.orogenResult?"complete":"ready"});
    const snapshot=tectonicHistorySnapshot(development),planetStates=Object.assign({},state.world.planetStates||{});
    planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{settings:development.settings,tectonicHistory:snapshot});
@@ -701,7 +706,7 @@ async function startTectonics(){
  state.renderer?.clearPlanetSurface();state.renderer?.setPlanetAtmosphere(development.settings);updateTectonicUi(development);
  const quality={fast:{simCells:20000,terrainCells:160000},balanced:{simCells:40000,terrainCells:160000},best:{simCells:80000,terrainCells:640000}}[development.settings.quality]||{simCells:20000,terrainCells:160000};
  const seed=String(development.settings.seed??(String(state.system?.seed??"world-001")+"|"+development.planetId));
- development.tectonicHistory={enabled:true,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,currentTime:null,layer:"Plates",appliedTime:null,ready:false,maxTime:1200,timeStep:10};
+ development.tectonicHistory={enabled:true,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,currentTime:null,layer:"Plates",appliedTime:null,ready:false,persisted:false,maxTime:1200,timeStep:10};
  try{
   await WorldOrogenBridge.start({seed,simCells:quality.simCells,terrainCells:quality.terrainCells},handleOrogenMessage);
   if(state.development!==development)return;
