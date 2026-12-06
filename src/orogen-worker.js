@@ -1,6 +1,7 @@
 import Delaunator from "https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm";
 import { setDelaunator } from "../vendor/world-orogen/js/sphere-mesh.js";
-import { buildSimMesh } from "../vendor/world-orogen/v2/js/core/sim-mesh.js";
+import { buildSimMesh, meshFromArrays } from "../vendor/world-orogen/v2/js/core/sim-mesh.js";
+import { PackedFrame, packFrame } from "../vendor/world-orogen/v2/js/tectonics/frame-pack.js";
 import { locate } from "../vendor/world-orogen/v2/js/core/mesh-locate.js";
 import { createPhase } from "../vendor/world-orogen/v2/js/app/phases/phase8a-terrain.js";
 
@@ -76,9 +77,48 @@ async function build(data) {
   phase=current;
   const layers=current.layers.map(layer=>layer.label);
   if(!layers.includes("Plates"))layers.push("Plates");
-  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary});
-  await render({time:current.initialTime,layer:"Terrain",width:2048,height:1024});
+  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:false});
  } finally {building=false;}
+}
+async function restore(data) {
+ if(building)throw new Error("A tectonic history is already building.");
+ building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
+ const saved=data.history;
+ if(!saved?.mesh||!Array.isArray(saved.frames)||!saved.frames.length)throw new Error("The saved tectonic history is incomplete.");
+ const simCells=Number(saved.mesh.numCells)||Number(data.simCells)||20000;
+ const terrainCells=TERRAIN_QUALITY.has(Number(data.terrainCells))?Number(data.terrainCells):160000;
+ try {
+  reportProgress("Restoring saved tectonic frames…");
+  simMesh=meshFromArrays(saved.mesh);
+  const frames=saved.frames.map(frame=>new PackedFrame(frame));
+  const current=await createPhase(simMesh,activeSeed,{
+   scene:"cycle",cells:terrainCells,historyFrames:frames,historySteps:saved.steps
+  },{progress:reportProgress});
+  phase=current;
+  const layers=current.layers.map(layer=>layer.label);
+  if(!layers.includes("Plates"))layers.push("Plates");
+  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true});
+ } finally {building=false;}
+}
+function historySnapshot() {
+ if(!phase?.historyFrames?.length||!simMesh)throw new Error("There is no completed tectonic history to save.");
+ const frames=phase.historyFrames.map(frame=>{
+  const packed=frame._packed
+   ? {meta:Object.fromEntries(Object.keys(frame).map(key=>[key,frame[key]])),fields:frame._packed}
+   : packFrame(frame).packed;
+  return structuredClone(packed);
+ });
+ const mesh={numCells:simMesh.numCells,xyz:simMesh.xyz,adjOffset:simMesh.adjOffset,adjList:simMesh.adjList};
+ const data={mesh,frames,steps:phase.historySteps||0,maxTime:phase.maxTime,timeStep:phase.timeStep,initialTime:phase.initialTime};
+ const transfers=new Set();
+ const visit=value=>{
+  if(!value||typeof value!=="object")return;
+  if(ArrayBuffer.isView(value)){transfers.add(value.buffer);return;}
+  if(value instanceof ArrayBuffer){transfers.add(value);return;}
+  for(const child of Object.values(value))visit(child);
+ };
+ visit(data);
+ return {data,transfer:[...transfers]};
 }
 async function render(data) {
  if(!phase)throw new Error("Build the tectonic history first.");
@@ -119,6 +159,11 @@ self.onmessage=async event=>{
  const data=event.data||{};
  try{
   if(data.type==="build"){await build(data);}
+  else if(data.type==="restore"){await restore(data);}
+  else if(data.type==="snapshot"){
+   try{const saved=historySnapshot();postMessage({type:"history-snapshot",requestId:data.requestId,history:saved.data},saved.transfer);}
+   catch(error){postMessage({type:"history-snapshot-error",requestId:data.requestId,message:error?.message||String(error)});}
+  }
   else if(data.type==="render"){await render(data);}
   else if(data.type==="heightmap"){await exportHeightmap(data);}
   else if(data.type==="cancel"){renderToken++;if(building)close();}
