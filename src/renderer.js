@@ -124,6 +124,7 @@ class Renderer{
   const row=new Uint8Array(256);row[0]=128;this.device.queue.writeTexture({texture:this.surfaceTexture},row,{bytesPerRow:256,rowsPerImage:1},[1,1,1]);
  }
  createCloudTexture(){
+  this.cloudSampler=this.cloudSampler||this.device.createSampler({addressModeU:"repeat",addressModeV:"clamp-to-edge",magFilter:"linear",minFilter:"linear"});
   this.cloudWidth=1;this.cloudHeight=1;
   this.cloudTexture=this.device.createTexture({size:[1,1,1],format:"rgba8unorm",usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
   this.device.queue.writeTexture({texture:this.cloudTexture},new Uint8Array([0,0,0,0]),{bytesPerRow:256,rowsPerImage:1},[1,1,1]);
