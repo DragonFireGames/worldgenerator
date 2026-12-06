@@ -615,7 +615,7 @@ function generateSystem(options){
  const legacyForcedMoon=legacyMode==="moon"||Boolean(o.habitableMoon);
  const habitableMoonEnabled=Boolean(o.habitableMoonEnabled)||legacyForcedMoon;
  const moonRng=randomFrom(seed+"|habitable-moon-possibility");
- const generateHabitableMoon=legacyForcedMoon||(habitableMoonEnabled&&moonRng()<.34);
+ const generateHabitableMoon=legacyForcedMoon||(habitableMoonEnabled&&moonRng()<.60);
  const dwarfRng=randomFrom(seed+"|outer-dwarf-pair"),makeDwarfPairFlag=o.dwarfPairMode==="yes"?true:o.dwarfPairMode==="no"?false:requestedCount>=8&&dwarfRng()<.34;
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount+(generateHabitableMoon?1:0),habitableWorldMode:"count",habitableMoon:generateHabitableMoon,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  const system=generateBinarySystem(baseOptions);
