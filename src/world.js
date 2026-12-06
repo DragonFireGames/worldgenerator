@@ -803,7 +803,7 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
  const centralMaxAU=Math.max(centralMinAU*1.8,planetOuterAU);
  const centralTemplate={...centralStars[0],massKg:centralMassKg,luminositySolar:centralLuminositySolar,type:centralStars[0].type||"G"};
  const centralHZInner=Math.sqrt(centralLuminositySolar/1.1),centralHZOuter=Math.sqrt(centralLuminositySolar/.53);
- const centralDomain={id:"central",groupId:"central",role:"central",hostStar:centralCount===1?centralStars[0]:null,hostStarId:centralCount===1?centralStars[0].id:null,starTemplate:centralTemplate,starType:centralTemplate.type,massKg:centralMassKg,luminositySolar:centralLuminositySolar,backgroundFlux:0,minAU:centralMinAU,maxAU:centralMaxAU,stabilityLimitAU:criticalOuterAU,orbitType:centralCount===1?"S-type":"P-type",habitableInner:Math.max(centralMinAU,centralHZInner),habitableOuter:Math.min(centralMaxAU,centralHZOuter),canHostHabitable:Math.min(centralMaxAU,centralHZOuter)>Math.max(centralMinAU,centralHZInner)*1.015,slots:[],planets:[]};
+ const centralDomain={id:"central",groupId:"central",role:"central",hostStar:centralCount===1?centralStars[0]:null,hostStarId:centralCount===1?centralStars[0].id:null,starTemplate:centralTemplate,starType:centralTemplate.type,massKg:centralMassKg,luminositySolar:centralLuminositySolar,backgroundFlux:0,minAU:centralMinAU,maxAU:centralMaxAU,stabilityLimitAU:criticalOuterAU,orbitType:centralCount===1?"S-type":"P-type",habitableInner:Math.max(centralMinAU,centralHZInner),habitableOuter:Math.min(centralMaxAU,centralHZOuter),canHostHabitable:!centralStars.some(star=>star.isBlackHole)&&Math.min(centralMaxAU,centralHZOuter)>Math.max(centralMinAU,centralHZInner)*1.015,slots:[],planets:[]};
  const outerLevel=accessoryLevels[accessoryLevels.length-1],outerAxis=outerLevel.semiMajorAxisAU,outerStar=stars.find(star=>star.id===outerLevel.companionStarId),outerE=outerLevel.eccentricity||0,outerMu=outerStar.massKg/totalMassKg;
  const pTypeFactor=1.6+5.1*outerE-2.22*outerE*outerE+4.12*outerMu-4.27*outerE*outerMu-5.09*outerMu*outerMu+4.61*outerE*outerE*outerMu*outerMu;
  const systemInnerStableAU=outerAxis*Math.max(2.2,pTypeFactor*1.25),outerLimitAU=outerAxis*between(rng,5.5,12);
@@ -910,7 +910,7 @@ function generateSystem(options){
  else if(legacyMode==="none"||legacyMode==="moon")requestedHabitableWorldCount=0;
  else if(legacyMode.trim()!==""&&Number.isFinite(Number(legacyMode)))requestedHabitableWorldCount=Math.max(0,Math.min(5,Math.round(Number(legacyMode))));
  else{const q=randomFrom(seed+"|habitable-world-count")();requestedHabitableWorldCount=q<.16?0:q<.80?1:q<.95?2:3;}
- if(isBlackHoleSystem)requestedHabitableWorldCount=0;
+ // A black hole has no stellar habitable zone, but its accessory stars may host habitable planets.
  const legacyForcedMoon=legacyMode==="moon"||Boolean(o.habitableMoon);
  const habitableMoonEnabled=!isBlackHoleSystem&&(Boolean(o.habitableMoonEnabled)||legacyForcedMoon);
  const generateHabitableMoon=!isBlackHoleSystem&&(legacyForcedMoon||habitableMoonEnabled)&&requestedHabitableWorldCount>0;
@@ -918,7 +918,7 @@ function generateSystem(options){
  const baseOptions={...o,habitableWorldCount:requestedHabitableWorldCount,habitableWorldMode:"count",habitableMoon:generateHabitableMoon&&requestedHabitableWorldCount>0,planetCount:requestedCount-(makeDwarfPairFlag?2:0)};
  let system;
  const selectedAccessoryStars=Array.isArray(o.accessoryStars)?o.accessoryStars.slice(0,2):legacyAccessoryRecipe(o.accessoryStarMode||"none");
- const hasAccessoryStars=!isBlackHoleSystem&&selectedAccessoryStars.some(value=>Boolean(value&&value!=="none"&&value!==""));
+ const hasAccessoryStars=selectedAccessoryStars.some(value=>Boolean(value&&value!=="none"&&value!==""));
  if(o.centralMode!=null||hasAccessoryStars||o.accessoryStarMode!=null){
   const centralRng=randomFrom(seed+"|central-system-mode");
   let centralMode=o.centralMode||"single";
