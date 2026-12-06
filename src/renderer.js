@@ -543,6 +543,23 @@ class Renderer{
     pushSphere(position,star.radiusM,tint,[0,0,0,0],[70*luminosity,60*luminosity,48*luminosity,0],[0,0,0,luminosity]);
    }
   }
+  const transfer=this.system.binary?.massTransfer;
+  if(transfer){
+   const hole=this.system.stars.find(star=>star.id===transfer.blackHoleId),donor=this.system.stars.find(star=>star.id===transfer.donorStarId);
+   const holePosition=hole&&(this.positions.get(hole.id)||hole.positionM||[0,0,0]),donorPosition=donor&&(this.positions.get(donor.id)||donor.positionM||[0,0,0]);
+   if(hole&&donor&&holePosition&&donorPosition){
+    const delta=sub(holePosition,donorPosition),distance=Math.hypot(...delta),direction=mul(delta,1/Math.max(distance,1)),side=[-direction[1],direction[0],0],sideLength=Math.hypot(...side);
+    const perpendicular=sideLength>1e-8?mul(side,1/sideLength):[0,1,0],diskEnd=Math.max((this.system.blackHole?.accretionDisk?.outerRadiusM||hole.radiusM*28)*2.2,hole.radiusM*8),start=donor.radiusM*.97,available=Math.max(0,distance-start-diskEnd);
+    const phase=this.animationPlaying?this.simulationElapsedDays*2*Math.PI/Math.max(.0001,(this.system.binary.orbitalPeriodDays||1)):0;
+    for(let i=0;i<18;i++){
+     const t=(i+.5)/18,curve=Math.sin(Math.PI*t),along=start+available*t;
+     const bend=donor.radiusM*(.12*curve+.035*Math.sin(phase+t*5)*curve);
+     const point=add(add(donorPosition,mul(direction,along)),mul(perpendicular,bend));
+     const radius=donor.radiusM*(.026*(1-t)+.008);
+     pushSphere(point,radius,[1,.34,.12],[0,0,0,0],[2.8*(1-.35*t),.46*(1-.4*t),.12*(1-.3*t),0],[0,stableBodySeed(donor.id),0,0]);
+    }
+   }
+  }
   const developmentRecord=this.planetModeId?this.bodyRecords.get(this.planetModeId):null;
   const developmentMoon=developmentRecord?.parent?developmentRecord.body:null;
   for(let planetIndex=0;planetIndex<this.system.planets.length;planetIndex++){
