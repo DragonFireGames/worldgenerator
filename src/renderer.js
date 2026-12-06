@@ -617,7 +617,7 @@ class Renderer{
    // This ring is drawn in screen space, so it always faces the camera.
    ctx.beginPath();ctx.arc(point[0],point[1],radius,0,Math.PI*2);ctx.stroke();
    ctx.beginPath();ctx.moveTo(point[0]-3,point[1]);ctx.lineTo(point[0]+3,point[1]);ctx.moveTo(point[0],point[1]-3);ctx.lineTo(point[0],point[1]+3);ctx.stroke();
-   ctx.font="10px ui-monospace,monospace";ctx.fillText(planet.name+" · "+(planet.analogue||planet.classification||"Unknown"),point[0]+radius+5,point[1]-radius-2);
+   ctx.font="10px ui-monospace,monospace";ctx.fillStyle=habitableMarker?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(planet.name+" · "+(planet.analogue||planet.classification||"Unknown"),point[0]+radius+5,point[1]-radius-2);
   }
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
@@ -637,7 +637,7 @@ class Renderer{
     ctx.lineWidth=selected?1.5:1.15;
     ctx.beginPath();ctx.arc(moonPoint[0],moonPoint[1],markerRadius,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(moonPoint[0]-2.5,moonPoint[1]);ctx.lineTo(moonPoint[0]+2.5,moonPoint[1]);ctx.moveTo(moonPoint[0],moonPoint[1]-2.5);ctx.lineTo(moonPoint[0],moonPoint[1]+2.5);ctx.stroke();
-    ctx.font="9px ui-monospace,monospace";ctx.fillStyle=selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(moon.name,moonPoint[0]+markerRadius+4,moonPoint[1]-markerRadius-1);
+    ctx.font="9px ui-monospace,monospace";ctx.fillStyle=habitableMoonVisible?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(moon.name,moonPoint[0]+markerRadius+4,moonPoint[1]-markerRadius-1);
    }
   }
  }
