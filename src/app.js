@@ -1,3 +1,5 @@
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration } from "./orogen-services.js";
+import { paintOrogenView, getOrogenStats, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
