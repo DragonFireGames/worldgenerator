@@ -649,14 +649,16 @@ function generateBinarySystem(options){
 
  if(mode==="black-hole-siphon"){
   const rng=randomFrom(seed+"|black-hole-supergiant-binary");
+  const initialPrimaryMassSolar=Math.max((Number(o.blackHoleMassSolar)||8)*2.35,35);
+  const initialSecondaryMassSolar=initialPrimaryMassSolar*between(rng,0.82,0.92);
   const donor=makeStar("O",rng);
   donor.id="star-02";donor.name="Surviving supergiant companion";donor.type="mass-transfer-donor";donor.isMassTransferDonor=true;
-  donor.massSolar=round(between(rng,18,28),6);donor.massKg=donor.massSolar*C.MSUN;
-  donor.radiusSolar=round(between(rng,22,46),6);donor.radiusM=donor.radiusSolar*C.RSUN;
-  donor.luminositySolar=round(Math.max(30000,Math.min(260000,42000*Math.pow(donor.massSolar/18,1.65))),3);donor.luminosityW=donor.luminositySolar*C.LSUN;
+  donor.massSolar=round(initialSecondaryMassSolar*between(rng,0.80,0.94),6);donor.massKg=donor.massSolar*C.MSUN;
+  donor.radiusSolar=round(Math.max(22,Math.min(160,between(rng,22,46)*Math.sqrt(donor.massSolar/20))),6);donor.radiusM=donor.radiusSolar*C.RSUN;
+  donor.luminositySolar=round(Math.max(30000,Math.min(2200000,42000*Math.pow(donor.massSolar/18,1.65))),3);donor.luminosityW=donor.luminositySolar*C.LSUN;
   donor.effectiveTemperatureK=Math.round(5772*Math.pow(donor.luminositySolar/(donor.radiusSolar*donor.radiusSolar),0.25));
-  donor.spectralType=donor.effectiveTemperatureK>19000?"B0 Ia":donor.effectiveTemperatureK>15000?"B1 Ia":"B2 Ia";
-  donor.stellarClass="Evolved B-type supergiant · surviving secondary";
+  donor.spectralType=donor.effectiveTemperatureK>30000?"O2 Ia":donor.effectiveTemperatureK>22000?"O9 Ia":donor.effectiveTemperatureK>17000?"B0 Ia":"B1 Ia";
+  donor.stellarClass="Evolved massive supergiant · surviving initially smaller secondary";
   const system=generateSingleSystem({...o,binaryMode:"single",starClass:"black-hole",thermalLuminositySolar:donor.luminositySolar}),hole=system.stars[0];
   const spin=BlackHolePhysics.clamp(Number(o.blackHoleSpin)||0,-0.998,0.998);
   hole.spinDimensionless=spin;hole.iscoRadiusM=BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*hole.radiusM;
@@ -667,19 +669,17 @@ function generateBinarySystem(options){
   const accretorRocheFraction=BlackHolePhysics.rocheLobeFraction(1/q);
   const accretionDiskOuterRadiusM=Math.max(hole.radiusM*28,separationM*Math.min(0.88*accretorRocheFraction,0.58/(1+q)));
   const eccentricity=between(rng,0.0001,0.003),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
-  const windMassLossRateSolarPerYear=between(rng,0.8e-6,3.0e-6);
+  const windMassLossRateSolarPerYear=between(rng,0.8e-6,3.0e-6)*Math.pow(donor.massSolar/20,1.5);
   const windVelocityMS=between(rng,350000,650000);
   const orbitalVelocityMS=Math.sqrt(C.G*totalMass/separationM);
-  const donorRemainingLifeYears=between(rng,0.55e6,1.8e6);
-  const donorEnvelopeMassSolar=between(rng,4,9);
+  const donorRemainingLifeYears=Math.max(0.2e6,Math.min(2.0e6,between(rng,0.55e6,1.8e6)*Math.sqrt(20/donor.massSolar)));
+  const donorEnvelopeMassSolar=between(rng,4,9)*Math.sqrt(donor.massSolar/20);
   const accretion=BlackHolePhysics.deriveAccretionState({
    mode:"focused-wind",blackHoleMassSolar:hole.massSolar,spin,separationM,
    windMassLossRateKgS:windMassLossRateSolarPerYear*C.MSUN/C.YEAR,
    windVelocityMS,orbitalVelocityMS,focusFactor:2.5,
    donorEnvelopeMassSolar,donorRemainingLifeYears
   });
-  const initialPrimaryMassSolar=Math.max(hole.massSolar*2.35,donor.massSolar*1.22);
-  const initialSecondaryMassSolar=Math.min(initialPrimaryMassSolar*0.94,donor.massSolar+between(rng,0.5,2.5));
   const primaryLifetimeMyr=between(rng,4.2,7.0),postCollapseAgeMyr=between(rng,0.25,1.1);
   const binary={
    type:"black-hole-supergiant-wind-fed",label:"Black hole + evolved supergiant companion",
