@@ -1,10 +1,11 @@
 import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
 import { paintOrogenView, getOrogenStats, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
+import { createCartographicRenderer } from "./cartographic-renderer.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={world:null,system:null,selected:null,renderer:null,development:null};
+const state={world:null,system:null,selected:null,renderer:null,cartographic:null,development:null};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
