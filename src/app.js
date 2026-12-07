@@ -552,7 +552,7 @@ function updateCartographicMode(view=state.development?.view||"terrain"){
  state.cartographic?.setVisible(active);
  if(active){
   $("renderer-status").textContent="GEOLOGICAL ATLAS · "+$("cartographic-projection").value.toUpperCase();
-  $("cartographic-time-label").textContent=formatGeologicTime(state.development.currentTime||0);
+  $("tectonic-time-label").textContent=formatGeologicTime(state.development.currentTime||0);
  }
 }
 function setViewTab(view){
@@ -774,7 +774,7 @@ function handleOrogenMessage(data){
   else state.renderer?.uploadPlanetColors(data.width,data.height,pixels);
   development.currentPixels=pixels;development.currentPixelsWidth=data.width;development.currentPixelsHeight=data.height;
   development.currentTime=data.time??development.currentTime??0;
-  $("cartographic-time-label").textContent=formatGeologicTime(development.currentTime);
+  $("tectonic-time-label").textContent=formatGeologicTime(development.currentTime);
   if(data.type==="surface"){
    development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(development.currentTime);
    if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
