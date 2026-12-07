@@ -681,6 +681,7 @@ function generateBinarySystem(options){
    donorEnvelopeMassSolar,donorRemainingLifeYears
   });
   const primaryLifetimeMyr=Math.max(1.8,Math.min(7.0,7.0*Math.pow(initialPrimaryMassSolar/35,-0.45)*between(rng,0.90,1.10))),postCollapseAgeMyr=between(rng,0.25,1.1);
+  const stability=BlackHolePhysics.classifyMassTransfer({massRatio:q,mode:"focused-wind",rocheFillFactor:fillFactor,envelopeType:"radiative"});
   const binary={
    type:"black-hole-supergiant-wind-fed",label:"Black hole + evolved supergiant companion",
    semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,
@@ -705,8 +706,8 @@ function generateBinarySystem(options){
    accretionStream:"Focused supergiant wind, gravitationally curved into a continuous stream feeding the outer disk",
    expectedDurationYears:Math.round(accretion.estimatedDonorPhaseYears),
    durationClass:"finite supergiant wind-fed phase within a longer-lived post-collapse binary",
-   stableMassTransfer:true,
-   stabilityAssessment:"Wind-fed detached configuration; not a claim of stable direct Roche-lobe overflow."
+   stableMassTransfer:stability.stable,
+   stabilityAssessment:stability.reason
   };
   if(!o.deferPlanetGeneration){
    const hz={innerAU:Math.sqrt(totalLum/1.1),outerAU:Math.sqrt(totalLum/.53)};
