@@ -478,6 +478,7 @@ async function persistTectonicHistory(d=state.development){
  const changes={planetStates,stageStates};
  if(state.world.primaryPlanetId===d.planetId){changes.tectonicHistory=snapshot;changes.planetSettings=d.settings;}
  state.world=await WorldStorage.updateWorld(state.world.id,changes);
+ render();
 }
 async function ensureTectonicTerrainApplied(d=state.development){
  const h=d?.tectonicHistory;
