@@ -121,9 +121,72 @@ function classifyMassTransfer({massRatio,envelopeType="radiative",mode="focused-
  const stable=q<threshold&&rocheFillFactor<1.08;
  return {stable,classification:stable?"potentially-stable-overflow":"likely-unstable-overflow",confidence:"screening-estimate",criticalMassRatio:threshold,reason:"Mass-ratio and envelope-response screening only; detailed binary evolution is required for a definitive stability result."};
 }
+const ballisticStreamCurveCache=new Map();
+function ballisticStreamCurve(massRatio,diskRadiusRatio,donorRadiusRatio){
+ const q=clamp(finite(massRatio,0.05),1e-4,20);
+ const diskRatio=clamp(finite(diskRadiusRatio,0.5),0.04,0.88);
+ const donorRatio=clamp(finite(donorRadiusRatio,0.17),0.02,0.45);
+ const key=[q,diskRatio,donorRatio].map(value=>value.toFixed(4)).join("|");
+ if(ballisticStreamCurveCache.has(key))return ballisticStreamCurveCache.get(key);
+ const mu=q/(1+q),l1=solveL1(q),launchX=1-donorRatio*1.005,target=diskRatio*0.975;
+ const derivative=state=>{
+  const [x,y,vx,vy]=state,dx1=x+mu,dx2=x-(1-mu);
+  const r1=Math.pow(dx1*dx1+y*y,1.5),r2=Math.pow(dx2*dx2+y*y,1.5);
+  return [vx,vy,2*vy+x-(1-mu)*dx1/Math.max(r1,1e-12)-mu*dx2/Math.max(r2,1e-12),-2*vx+y-(1-mu)*y/Math.max(r1,1e-12)-mu*y/Math.max(r2,1e-12)];
+ };
+ const addScaled=(a,b,k)=>a.map((value,index)=>value+b[index]*k);
+ const path=[[launchX,0],[l1+mu,0]];
+ let state=[l1-1e-5,0,0,0],previous=[state[0]+mu,state[1]],crossed=false;
+ path.push(previous);
+ const dt=0.0015;
+ for(let step=0;step<14000;step++){
+  const k1=derivative(state),k2=derivative(addScaled(state,k1,dt*0.5));
+  const k3=derivative(addScaled(state,k2,dt*0.5)),k4=derivative(addScaled(state,k3,dt));
+  const next=state.map((value,index)=>value+dt*(k1[index]+2*k2[index]+2*k3[index]+k4[index])/6);
+  const point=[next[0]+mu,next[1]],radius=Math.hypot(point[0],point[1]);
+  if(radius<=target){
+   const previousRadius=Math.hypot(previous[0],previous[1]);
+   const fraction=clamp((previousRadius-target)/Math.max(previousRadius-radius,1e-12),0,1);
+   path.push([previous[0]+(point[0]-previous[0])*fraction,previous[1]+(point[1]-previous[1])*fraction]);
+   crossed=true;break;
+  }
+  if(step%8===0)path.push(point);
+  previous=point;state=next;
+ }
+ if(!crossed||path.length<5){
+  const impactAngle=clamp(0.32*Math.pow(0.08/q,0.35),0.08,0.55);
+  const end=[target*Math.cos(impactAngle),target*Math.sin(impactAngle)],start=[launchX,0];
+  const span=Math.hypot(end[0]-start[0],end[1]-start[1]);
+  const result={control1:[start[0]-span*0.14,start[1]+span*0.045],control2:[end[0]-span*0.22,end[1]-span*0.08],impact:[end[0]/target,end[1]/target]};
+  ballisticStreamCurveCache.set(key,result);return result;
+ }
+ const p0=path[0],p3=path[path.length-1],arc=[0];
+ for(let i=1;i<path.length;i++)arc.push(arc[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));
+ const totalArc=arc[arc.length-1],samples=[];
+ for(let j=0;j<=24;j++){
+  const distance=totalArc*j/24;let index=1;
+  while(index<arc.length-1&&arc[index]<distance)index++;
+  const segment=Math.max(arc[index]-arc[index-1],1e-12),u=clamp((distance-arc[index-1])/segment,0,1);
+  samples.push([path[index-1][0]+(path[index][0]-path[index-1][0])*u,path[index-1][1]+(path[index][1]-path[index-1][1])*u,j/24]);
+ }
+ let aa=0,ab=0,bb=0,rx=[0,0],ry=[0,0];
+ for(const [x,y,t] of samples){
+  if(t===0||t===1)continue;
+  const u=1-t,b1=3*u*u*t,b2=3*u*t*t;
+  const residualX=x-p0[0]*u*u*u-p3[0]*t*t*t,residualY=y-p0[1]*u*u*u-p3[1]*t*t*t;
+  aa+=b1*b1;ab+=b1*b2;bb+=b2*b2;
+  rx[0]+=b1*residualX;rx[1]+=b2*residualX;ry[0]+=b1*residualY;ry[1]+=b2*residualY;
+ }
+ const determinant=aa*bb-ab*ab;
+ const solve=values=>determinant>1e-12?[(values[0]*bb-values[1]*ab)/determinant,(values[1]*aa-values[0]*ab)/determinant]:[p0[0]+(p3[0]-p0[0])/3,p0[1]+(p3[1]-p0[1])*0.12];
+ const cx=solve(rx),cy=solve(ry);
+ const result={control1:[cx[0],cy[0]],control2:[cx[1],cy[1]],impact:[p3[0]/Math.max(Math.hypot(p3[0],p3[1]),1e-12),p3[1]/Math.max(Math.hypot(p3[0],p3[1]),1e-12)]};
+ if(ballisticStreamCurveCache.size>64)ballisticStreamCurveCache.clear();
+ ballisticStreamCurveCache.set(key,result);return result;
+}
 globalThis.BlackHolePhysics=Object.freeze({
  constants:C,clamp,rocheLobeFraction,solveL1,eddingtonLuminosity,eddingtonAccretionRate,
  iscoRadiusInGravitationalRadii,radiativeEfficiency,ritterMassTransferRate,windCaptureRate,
- deriveAccretionState,diskFluxWm2,thinDiskEffectiveTemperatureK,scaleHeightM,classifyMassTransfer
+ deriveAccretionState,diskFluxWm2,thinDiskEffectiveTemperatureK,scaleHeightM,classifyMassTransfer,ballisticStreamCurve
 });
 })();
