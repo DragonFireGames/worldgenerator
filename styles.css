@@ -227,7 +227,7 @@ main{padding:0!important}
 .cartographic-toolbar label{color:#81939b}
 .cartographic-toolbar select,.cartographic-timeline select{min-height:27px;padding:4px 7px;border:1px solid #394951;background:#1a252a;color:#d0dce0;font-size:9px}
 .cartographic-timeline{position:absolute;z-index:4;left:50%;bottom:14px;display:none;width:min(900px,calc(100% - 28px));padding:11px 14px 10px;transform:translateX(-50%);border:1px solid #3b4d56;border-radius:5px;background:rgba(11,18,22,.94);box-shadow:0 8px 28px #0009;backdrop-filter:blur(10px)}
-.scene-workspace.cartographic-active .cartographic-timeline{display:block}
+.scene-workspace.cartographic-history-active .cartographic-timeline{display:block}
 .cartographic-timeline-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;color:#9db0b8;font:9px var(--mono);letter-spacing:.1em}
 .cartographic-timeline-heading output{color:#e1ebee;font-size:11px;letter-spacing:.03em}
 .cartographic-timeline>input[type=range]{display:block;width:100%;min-height:16px;margin:0;accent-color:#91b3bf}
