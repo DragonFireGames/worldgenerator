@@ -628,14 +628,15 @@ class Renderer{
    const position=this.positions.get(star.id)||star.positionM||[0,0,0],luminosity=Number(star.luminositySolar)||1,temp=Number(star.effectiveTemperatureK)||5772;
    if(star.isBlackHole){
     const rs=star.radiusM,spin=Number(star.spinDimensionless??this.system.blackHole?.spinDimensionless)||0;
-    const inner=Number(star.iscoRadiusM)||BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*rs;
     const transfer=this.system.binary?.massTransfer;
+    const isFeeding=transfer?.blackHoleId===star.id;
+    const inner=isFeeding?(Number(star.iscoRadiusM)||BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*rs):rs*3;
     const donor=transfer?.blackHoleId===star.id?this.system.stars.find(item=>item.id===transfer.donorStarId):null;
     const outer=massTransferDiskOuterRadius(this.system,star,donor);
     // Keep these adjacent and first in the sphere buffer: lensRay uses slot 0/1.
     // The disk remains visible even when the event horizon is sub-pixel.
     pushSphere(position,rs,[0,0,0],[0,0,0,0],[0,0,0,0],[14,0,0,0]);
-    const diskSpinRate=transfer?.blackHoleId===star.id?8.0:0.25;const diskRotation=this.animationPlaying&&this.objectRotationEnabled?this.simulationElapsedDays*diskSpinRate:0;const eddingtonRatio=Number(transfer?.accretionState?.eddingtonRatio)||0;pushSphere(position,inner,[1,0.48,0.20,outer/scale],[0,0,1,1],[0,0,0,0],[15,stableBodySeed(star.id),spin,eddingtonRatio],diskRotation);
+    const diskSpinRate=isFeeding?8.0:0.25;const diskRotation=this.animationPlaying&&this.objectRotationEnabled?this.simulationElapsedDays*diskSpinRate:0;const eddingtonRatio=Number(transfer?.accretionState?.eddingtonRatio)||0;pushSphere(position,inner,[1,0.48,0.20,outer/scale],[0,0,1,1],[0,0,0,0],[15,stableBodySeed(star.id),isFeeding?spin:0,eddingtonRatio],diskRotation);
    }else{
     const tint=star.isBrownDwarf?[.68,.40,.29]:temp>7500?[.78,.86,1]:temp>6000?[1,1,.91]:temp>4500?[1,.82,.66]:[1,.62,.40];
     pushSphere(position,star.radiusM,tint,[0,0,0,0],[70*luminosity,60*luminosity,48*luminosity,0],[0,0,0,luminosity]);
