@@ -690,6 +690,28 @@ class Renderer{
    }
   }
   }
+  // Build projected opaque silhouettes once. Star optics are composited on a
+  // 2D overlay, so these cutout circles provide the depth masking that the
+  // overlay itself does not receive from the WebGPU renderer.
+  const overlayOccluders=[];
+  const addOverlayOccluder=(id,position,radius,isBlackHole=false)=>{
+   if(!position||!(radius>0))return;
+   const relative=mul(sub(position,cameraPos),1/scene.scale);
+   const depth=dot(relative,forward);
+   if(depth<=0)return;
+   const point=project(position);if(!point)return;
+   const physicalRadius=radius*(isBlackHole?2.6:1);
+   const projectedRadius=(physicalRadius/scene.scale)/(depth*tan)*h*.5;
+   if(projectedRadius>0.15)overlayOccluders.push({id,point,depth,radius:projectedRadius});
+  };
+  for(const body of this.system.stars){
+   const position=this.positions.get(body.id)||systemStarPosition(this.system,body);
+   addOverlayOccluder(body.id,position,body.radiusM,!!body.isBlackHole);
+  }
+  for(const planet of this.system.planets||[]){
+   addOverlayOccluder(planet.id,this.positions.get(planet.id)||planet.positionM,planet.radiusM);
+   for(const moon of planet.moons||[])addOverlayOccluder(moon.id,this.positions.get(moon.id),moon.radiusM);
+  }
   for(let starIndex=0;starIndex<this.system.stars.length;starIndex++){
    const star=this.system.stars[starIndex],starPoint=project(this.positions.get(star.id)||systemStarPosition(this.system,star));
    if(!starPoint||starPoint[0]<0||starPoint[0]>w||starPoint[1]<0||starPoint[1]>h)continue;
@@ -717,16 +739,21 @@ class Renderer{
    const bloomRadius=Math.max(15,Math.min(76,(18+12*Math.sqrt(starRadiusSolar)+5*Math.log10(1+luminosity))*classScale));
    const bloomStrength=Math.max(.65,Math.min(1.8,.78+.28*Math.log10(1+luminosity)+.10*Math.sqrt(starRadiusSolar)));
    ctx.save();
-   // Once the photosphere is resolved, optical overlays must stay outside it.
-   // This overlay is composited above the ray-traced star; exclude the disk so
-   // the fixed-size glow and diffraction never appear painted onto its surface.
-   if(apparentRadius>1.5){
-    ctx.beginPath();
-    ctx.rect(0,0,w,h);
-    ctx.moveTo(starPoint[0]+apparentRadius,starPoint[1]);
+   // Exclude the star's own photosphere and every nearer opaque body from
+   // all screen-space optical effects. This prevents halos and diffraction
+   // from appearing over foreground planets, moons, companion stars or the BH.
+   ctx.beginPath();
+   ctx.rect(0,0,w,h);
+   if(apparentRadius>0.15){
+    ctx.moveTo(starPoint[0]+apparentRadius*1.012,starPoint[1]);
     ctx.arc(starPoint[0],starPoint[1],apparentRadius*1.012,0,Math.PI*2,true);
-    ctx.clip("evenodd");
    }
+   for(const occluder of overlayOccluders){
+    if(occluder.id===star.id||occluder.depth>=depth)continue;
+    ctx.moveTo(occluder.point[0]+occluder.radius,occluder.point[1]);
+    ctx.arc(occluder.point[0],occluder.point[1],occluder.radius,0,Math.PI*2,true);
+   }
+   ctx.clip("evenodd");
    ctx.globalCompositeOperation="lighter";
    // The point-source halo should yield to diffraction before the stellar disk
    // becomes large enough for the corona transition to begin.
