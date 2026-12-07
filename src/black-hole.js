@@ -158,6 +158,7 @@ function ballisticStreamCurve(massRatio,diskRadiusRatio,donorRadiusRatio){
   const end=[target*Math.cos(impactAngle),target*Math.sin(impactAngle)],start=[launchX,0];
   const span=Math.hypot(end[0]-start[0],end[1]-start[1]);
   const result={control1:[start[0]-span*0.14,start[1]+span*0.045],control2:[end[0]-span*0.22,end[1]-span*0.08],impact:[end[0]/target,end[1]/target]};
+  if(ballisticStreamCurveCache.size>64)ballisticStreamCurveCache.clear();
   ballisticStreamCurveCache.set(key,result);return result;
  }
  const p0=path[0],p3=path[path.length-1],arc=[0];
