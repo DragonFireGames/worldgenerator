@@ -5,7 +5,7 @@ import { mountBiosphereView } from "./biosphere-view.js";
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={world:null,system:null,selected:null,renderer:null,development:null,biosphereActive:false,workspaceNodes:null};
+const state={world:null,system:null,selected:null,renderer:null,development:null,biosphereActive:false};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -258,9 +258,9 @@ function render(){
  updatePlanetViewportFraming();
 }
 async function leaveBiosphere(){
- const workspace=$("scene-workspace");
- if(state.workspaceNodes)workspace.replaceChildren(...state.workspaceNodes);
- state.workspaceNodes=null;
+ const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
+ biosphereView.hidden=true;
+ sceneWorkspace.hidden=false;
  state.biosphereActive=false;
  if(state.world)state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet"});
  render();
@@ -270,23 +270,18 @@ async function enterBiosphere(){
  if(!state.world||!development?.orogenResult)throw new Error("Complete planet development before creating its biosphere.");
  const selected=findSystemBody(development.planetId);
  if(!selected)throw new Error("The developed planet could not be found in this system.");
- const workspace=$("scene-workspace");
  if(state.biosphereActive)return;
- state.workspaceNodes=Array.from(workspace.childNodes);
- try{
-  const biosphereRoot=await mountBiosphereView({world:state.world,planet:selected.body,parent:selected.parent,onReturn:leaveBiosphere});
-  workspace.replaceChildren(biosphereRoot);
-  state.biosphereActive=true;
-  render();
- }catch(error){
-  workspace.replaceChildren(...state.workspaceNodes);
-  state.workspaceNodes=null;
-  throw error;
- }
+ const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
+ await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,onReturn:leaveBiosphere});
+ sceneWorkspace.hidden=true;
+ biosphereView.hidden=false;
+ state.biosphereActive=true;
+ render();
 }
 
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
+ $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;
  try{
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
@@ -327,6 +322,7 @@ async function openProject(){
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
 function newProject(){
+ $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
  state.renderer?.setSystem(null);
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
@@ -334,6 +330,7 @@ function newProject(){
 }
 async function deleteCurrentWorld(){
  if(!state.world)return;
+ $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;
  const world=state.world;
  const confirmed=window.confirm('Delete "'+world.name+'" permanently? This will remove the saved world and all of its checkpoints and assets. This cannot be undone.');
  if(!confirmed)return;
