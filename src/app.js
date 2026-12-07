@@ -276,7 +276,8 @@ async function enterBiosphere(){
  state.workspaceNodes=Array.from(workspace.childNodes);
  workspace.replaceChildren(root);
  try{
-  await mountBiosphereView({world:state.world,planet:selected.body,parent:selected.parent,onReturn:leaveBiosphere});
+  const biosphereRoot=await mountBiosphereView({world:state.world,planet:selected.body,parent:selected.parent,onReturn:leaveBiosphere});
+  workspace.replaceChildren(biosphereRoot);
   state.biosphereActive=true;
   render();
  }catch(error){
