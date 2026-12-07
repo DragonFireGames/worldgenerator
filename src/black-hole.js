@@ -92,6 +92,7 @@ function deriveAccretionState(input={}){
   modelVersion:1,mode,spinDimensionless:spin,iscoRadiusGravitationalRadii:iscoRadiusInGravitationalRadii(spin),
   radiativeEfficiency:eta,eddingtonLuminosityW:eddingtonLuminosity(mass),
   eddingtonAccretionRateKgS:eddRate,supplyRateKgS:supplyKgS,accretionRateKgS,
+  supplyRateSolarPerYear:supplyKgS*C.year/C.Msun,
   accretionRateSolarPerYear:accretionRateKgS*C.year/C.Msun,
   captureFraction,accretionRadiusM,eddingtonRatio,luminosityW,
   luminositySolar:luminosityW/C.Lsun,regime,
