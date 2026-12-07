@@ -30,7 +30,7 @@
 <nav class="pipeline" aria-label="Generation pipeline">
   <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
   <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked"><b>03</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="biosphere"><b>03</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>04</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>05</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
 </nav>
@@ -185,7 +185,6 @@
     <div class="scale-indicator" id="scale-indicator">NORMALIZED PHYSICAL SCALE</div>
   </section>
 </main>
-<section id="biosphere-view" class="biosphere-view" aria-label="Biosphere workspace" hidden></section>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/orogen-bridge.js"></script>
 </body>

@@ -1,4 +1,4 @@
-import { loadBiosphere,saveBiosphere } from "./biosphere-data.js";
+import { loadBiosphere } from "./biosphere-data.js";
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
@@ -12,8 +12,10 @@ function createPanel(title,description,status){
 }
 export async function mountBiosphereView({world,planet,parent,onReturn}){
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
- const root=document.getElementById("biosphere-view");
- if(!root)throw new Error("The biosphere view container is missing.");
+ const root=document.createElement("div");
+ root.id="biosphere-view";
+ root.className="biosphere-view";
+ root.setAttribute("aria-label","Biosphere workspace");
  const biosphere=await loadBiosphere(world.id,planet.id);
  const stageStates=Object.assign({},world.stageStates||{},{biosphere:"in-progress"});
  await WorldStorage.updateWorld(world.id,{currentStage:"biosphere",stageStates});
@@ -37,6 +39,5 @@ export async function mountBiosphereView({world,planet,parent,onReturn}){
  );
  const footer=createElement("footer","biosphere-footer","BIOSPHERE DATA · "+biosphere.lineages.length+" LINEAGES · "+biosphere.fossilRecord.length+" FOSSIL RECORDS");
  root.append(header,intro,grid,footer);
- root.hidden=false;
- document.body.classList.add("biosphere-active");
+ return root;
 }

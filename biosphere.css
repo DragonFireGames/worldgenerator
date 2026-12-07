@@ -1,6 +1,5 @@
-body.biosphere-active{overflow:auto;display:block}
-body.biosphere-active>.topbar,body.biosphere-active>.pipeline,body.biosphere-active>main,body.biosphere-active>.toast{display:none!important}
-.biosphere-view{min-height:100vh;padding:clamp(18px,4vw,54px);background:radial-gradient(ellipse at 50% -15%,#263b43 0%,#11191e 48%,#0b1013 100%);color:#dce6e9}
+.scene-workspace:has(>.biosphere-view){overflow:auto;background:#0b1013}
+.biosphere-view{position:relative;min-height:100%;padding:clamp(18px,4vw,54px);background:radial-gradient(ellipse at 50% -15%,#263b43 0%,#11191e 48%,#0b1013 100%);color:#dce6e9}
 .biosphere-view[hidden]{display:none}
 .biosphere-header{display:flex;align-items:flex-start;gap:24px;max-width:1400px;margin:0 auto;padding-bottom:26px;border-bottom:1px solid #35434a}
 .biosphere-header .button{flex:0 0 auto}
