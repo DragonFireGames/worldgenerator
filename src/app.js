@@ -58,7 +58,7 @@ async function generate(){
   const controlValue=(id,fallback)=>$(id)?.value??fallback;
   const system=WorldSimulation.generateSystem({seed:controlValue("seed","world-001").trim()||"world-001",starClass:controlValue("star-class","random"),planetCount:Number(controlValue("planet-count",15)),ageGyr:Number(controlValue("age",4.6)),centralMode:controlValue("central-system-mode","random"),blackHoleMassSolar:Number(controlValue("black-hole-mass",8)),blackHoleSpin:Number(controlValue("black-hole-spin",0.7)),accessoryStars:[controlValue("accessory-star-one","none"),controlValue("accessory-star-two","none")],habitableWorldCount:Number(controlValue("habitable-world-count",1)),habitableMoonEnabled:Boolean($("habitable-moon-possibility")?.checked)});
   stopTectonicLoop();state.development=null;
-  state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
+  state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",geology:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
   state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=null;
   await WorldStorage.setSetting("lastOpenedWorldId",world.id);
@@ -435,7 +435,7 @@ async function selectPrimaryPlanet(id){
    building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"
   };
   state.selected=id;
-  const stageStates=Object.assign({},state.world.stageStates||{},{planet:saved?.result?"complete":"ready"});
+  const stageStates=Object.assign({},state.world.stageStates||{},{planet:saved?.result?"complete":"ready",geology:history?.enabled?"complete":"locked"});
   state.world=await WorldStorage.updateWorld(state.world.id,{
    primaryPlanetId:id,currentStage:"planet",stageStates,planetSettings:settings,
    tectonicHistory:history?tectonicHistorySnapshot(state.development):null
@@ -663,6 +663,8 @@ async function buildNewWorld(){
  const d=state.development;if(!d||d.buildingWorld)return;
  stopTectonicLoop();cancelGeneration();
  d.tectonicHistory=null;
+ const stageStates=Object.assign({},state.world?.stageStates||{},{geology:"locked"});
+ if(state.world)state.world=await WorldStorage.updateWorld(state.world.id,{stageStates});
  d.settings=currentPlanetSettings();
  // Give each primary planet a stable, independent seed while preserving the system's seed.
  d.settings.seed=String(d.settings.seed??(String(state.system?.seed??"world-001")+"|"+d.planetId));
