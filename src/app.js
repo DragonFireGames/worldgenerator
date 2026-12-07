@@ -220,7 +220,7 @@ function updatePlanetViewportFraming(){
 }
 function render(){
  header();
- const inDevelopment=Boolean(state.development),systemStage=document.querySelector('[data-stage="system"]'),planetStage=document.querySelector('[data-stage="planet"]'),geologyStage=document.querySelector('[data-stage="geology"]'),biosphereStage=document.querySelector('[data-stage="biosphere"]');
+ const inDevelopment=Boolean(state.development),systemStage=document.querySelector('[data-stage="system"]'),planetStage=document.querySelector('[data-stage="planet"]'),biosphereStage=document.querySelector('[data-stage="biosphere"]');
  $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
  $("setup-dropdown").classList.toggle("hidden",inDevelopment);
  $("planet-development").classList.toggle("hidden",!inDevelopment);
@@ -241,13 +241,10 @@ function render(){
  planetStage.classList.toggle("locked",!ready);
  planetStage.querySelector("small").textContent=inDevelopment?(completed?"COMPLETE":"IN PROGRESS"):completed?"COMPLETE":ready?"READY":"NOT STARTED";
  const geologyComplete=state.world?.stageStates?.geology==="complete";
- geologyStage.classList.toggle("complete",geologyComplete);
- geologyStage.classList.toggle("active",Boolean(inDevelopment&&!geologyComplete&&state.development.tectonicHistory?.enabled));
- geologyStage.classList.toggle("locked",!inDevelopment&&!geologyComplete);
- geologyStage.querySelector("small").textContent=geologyComplete?"COMPLETE":inDevelopment?(state.development.building?"IN PROGRESS":"BUILD REQUIRED"):"LOCKED";
- biosphereStage.classList.toggle("locked",!geologyComplete);
- biosphereStage.classList.toggle("active",false);
- biosphereStage.querySelector("small").textContent=geologyComplete?"READY":"LOCKED · GEOLOGY REQUIRED";
+ biosphereStage.classList.toggle("complete",geologyComplete);
+ biosphereStage.classList.toggle("active",Boolean(inDevelopment&&state.development.view==="plates"));
+ biosphereStage.classList.toggle("locked",!completed);
+ biosphereStage.querySelector("small").textContent=geologyComplete?"HISTORY SAVED":completed?(state.development?.building?"BUILDING HISTORY":"OPEN WORLD ATLAS"):"LOCKED · PLANET REQUIRED";
  for(const name of ["civilization","history"]){const stage=document.querySelector('[data-stage="'+name+'"]');stage.classList.add("locked");stage.querySelector("small").textContent="LOCKED";}
  renderInspector();
  if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateTectonicUi(state.development);updateGenerationUi(state.development);updateWorldViewControls();}
@@ -985,6 +982,10 @@ async function start(){
   state.renderer?.setExposureModifier(value);
  });
  $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
+ document.querySelector('[data-stage="biosphere"]').addEventListener("click",()=>{
+  if(!state.development||!state.development.orogenResult){toast("Build the planet in Stage 02 before opening its biosphere atlas.");return;}
+  showOrogenView("plates").catch(error=>{console.error(error);toast(error.message||"Could not open the biosphere atlas.");});
+ });
  $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic history.");}));
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
  $("play-tectonics").addEventListener("click",playTectonics);
