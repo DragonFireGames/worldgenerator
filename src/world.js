@@ -649,41 +649,73 @@ function generateBinarySystem(options){
 
  if(mode==="black-hole-siphon"){
   const rng=randomFrom(seed+"|black-hole-supergiant-binary");
-  const initialPrimaryMassSolar=Math.max((Number(o.blackHoleMassSolar)||8)*2.35,35);
-  const initialSecondaryMassSolar=initialPrimaryMassSolar*between(rng,0.88,0.94);
+  const blackHoleMassSolar=Number(o.blackHoleMassSolar)||8;
+  const initialPrimaryMassSolar=Math.max(blackHoleMassSolar*2.35,12);
+  const donorRoll=rng(),donorEvolution=donorRoll<0.48?"supergiant":donorRoll<0.80?"bright-giant":"main-sequence";
+  const rawFraction=donorEvolution==="supergiant"?[0.80,0.94]:donorEvolution==="bright-giant"?[0.60,0.78]:[0.36,0.58];
+  // Keep symmetric instantaneous mass loss below the binary-disruption limit.
+  const survivorFraction=Math.max(0.24,1-2*blackHoleMassSolar/initialPrimaryMassSolar+0.06);
+  const secondaryFractionMin=Math.min(0.93,Math.max(rawFraction[0],survivorFraction));
+  const secondaryFractionMax=Math.min(0.97,Math.max(rawFraction[1],secondaryFractionMin+0.06));
+  const initialSecondaryMassSolar=initialPrimaryMassSolar*between(rng,secondaryFractionMin,secondaryFractionMax);
   const donor=makeStar("O",rng);
-  donor.id="star-02";donor.name="Surviving supergiant companion";donor.type="mass-transfer-donor";donor.isMassTransferDonor=true;
-  donor.massSolar=round(initialSecondaryMassSolar*between(rng,0.80,0.94),6);donor.massKg=donor.massSolar*C.MSUN;
-  donor.radiusSolar=round(Math.max(22,Math.min(160,between(rng,22,46)*Math.sqrt(donor.massSolar/20))),6);donor.radiusM=donor.radiusSolar*C.RSUN;
-  donor.luminositySolar=round(Math.max(30000,Math.min(2200000,42000*Math.pow(donor.massSolar/18,1.65))),3);donor.luminosityW=donor.luminositySolar*C.LSUN;
+  donor.id="star-02";donor.name=donorEvolution==="supergiant"?"Surviving supergiant companion":donorEvolution==="bright-giant"?"Bright-giant companion":"Main-sequence companion";
+  donor.type="mass-transfer-donor";donor.isMassTransferDonor=true;
+  const retainedFraction=donorEvolution==="supergiant"?between(rng,0.80,0.94):donorEvolution==="bright-giant"?between(rng,0.88,0.98):between(rng,0.96,0.995);
+  donor.massSolar=round(initialSecondaryMassSolar*retainedFraction,6);donor.massKg=donor.massSolar*C.MSUN;
+  if(donorEvolution==="supergiant"){
+   donor.radiusSolar=clamp(between(rng,18,46)*Math.sqrt(donor.massSolar/20),14,125);
+   donor.luminositySolar=clamp(42000*Math.pow(donor.massSolar/18,1.65),12000,2500000);
+  }else if(donorEvolution==="bright-giant"){
+   donor.radiusSolar=clamp(between(rng,5.5,14)*Math.sqrt(donor.massSolar/10),4.5,32);
+   donor.luminositySolar=clamp(6000*Math.pow(donor.massSolar/10,2.1),1500,400000);
+  }else{
+   donor.radiusSolar=clamp(Math.pow(donor.massSolar,0.68)*between(rng,0.94,1.06),1.8,14);
+   donor.luminositySolar=clamp(1.1*Math.pow(donor.massSolar,3.5),20,250000);
+  }
+  donor.radiusSolar=round(donor.radiusSolar,6);donor.radiusM=donor.radiusSolar*C.RSUN;
+  donor.luminositySolar=round(donor.luminositySolar,3);donor.luminosityW=donor.luminositySolar*C.LSUN;
   donor.effectiveTemperatureK=Math.round(5772*Math.pow(donor.luminositySolar/(donor.radiusSolar*donor.radiusSolar),0.25));
-  donor.spectralType=donor.effectiveTemperatureK>30000?"O2 Ia":donor.effectiveTemperatureK>22000?"O9 Ia":donor.effectiveTemperatureK>17000?"B0 Ia":"B1 Ia";
-  donor.stellarClass="Evolved massive supergiant · surviving initially smaller secondary";
+  donor.spectralType=donorEvolution==="supergiant"?(donor.effectiveTemperatureK>30000?"O2 Ia":donor.effectiveTemperatureK>22000?"O9 Ia":donor.effectiveTemperatureK>17000?"B0 Ia":"B1 Ia"):
+   donorEvolution==="bright-giant"?(donor.effectiveTemperatureK>18000?"B2 III":donor.effectiveTemperatureK>11000?"A0 III":"F0 III"):
+   donor.effectiveTemperatureK>30000?"O7 V":donor.effectiveTemperatureK>20000?"B1 V":donor.effectiveTemperatureK>12000?"B8 V":"A5 V";
+  donor.stellarClass=donorEvolution==="supergiant"?"Evolved massive supergiant · surviving initially smaller secondary":
+   donorEvolution==="bright-giant"?"Evolved bright giant · surviving initially smaller secondary":
+   "Massive main-sequence star · surviving initially smaller secondary";
   const system=generateSingleSystem({...o,binaryMode:"single",starClass:"black-hole",thermalLuminositySolar:donor.luminositySolar}),hole=system.stars[0];
   const spin=BlackHolePhysics.clamp(Number(o.blackHoleSpin)||0,-0.998,0.998);
   hole.spinDimensionless=spin;hole.iscoRadiusM=BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*hole.radiusM;
   const stars=[hole,donor],totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
   const q=donor.massKg/hole.massKg,donorRocheFraction=BlackHolePhysics.rocheLobeFraction(q);
-  const fillFactor=between(rng,0.82,0.93);
+  const intendedFeeding=rng()<0.76;
+  const fillFactor=intendedFeeding?between(rng,0.78,0.92):between(rng,0.36,0.58);
   const separationM=donor.radiusM/(donorRocheFraction*fillFactor),separation=separationM/C.AU;
   const accretorRocheFraction=BlackHolePhysics.rocheLobeFraction(1/q);
   const accretionDiskOuterRadiusM=Math.max(hole.radiusM*28,separationM*Math.min(0.88*accretorRocheFraction,0.58/(1+q)));
   const eccentricity=between(rng,0.0001,0.003),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
-  const windMassLossRateSolarPerYear=between(rng,0.8e-6,3.0e-6)*Math.pow(donor.massSolar/20,1.5);
-  const windVelocityMS=between(rng,350000,650000);
+  const windRateBase=donorEvolution==="supergiant"?between(rng,0.8e-6,3.0e-6)*Math.pow(donor.massSolar/20,1.5):
+   donorEvolution==="bright-giant"?between(rng,0.08e-6,0.55e-6)*Math.pow(donor.massSolar/10,1.4):
+   between(rng,0.006e-6,0.05e-6)*Math.pow(donor.massSolar/8,2.1);
+  const windMassLossRateSolarPerYear=windRateBase*(intendedFeeding?1:between(rng,0.015,0.08));
+  const windVelocityMS=donorEvolution==="supergiant"?between(rng,350000,650000):donorEvolution==="bright-giant"?between(rng,450000,850000):between(rng,900000,1800000);
   const orbitalVelocityMS=Math.sqrt(C.G*totalMass/separationM);
-  const donorRemainingLifeYears=Math.max(0.2e6,Math.min(2.0e6,between(rng,0.55e6,1.8e6)*Math.sqrt(20/donor.massSolar)));
-  const donorEnvelopeMassSolar=between(rng,4,9)*Math.sqrt(donor.massSolar/20);
+  const donorRemainingLifeYears=donorEvolution==="supergiant"?Math.max(0.25e6,Math.min(1.8e6,between(rng,0.45e6,1.6e6)*Math.sqrt(20/donor.massSolar))):
+   donorEvolution==="bright-giant"?between(rng,1.5e6,7.0e6)*Math.sqrt(10/donor.massSolar):
+   between(rng,15e6,80e6)*Math.sqrt(8/donor.massSolar);
+  const donorEnvelopeMassSolar=donorEvolution==="supergiant"?between(rng,4,9)*Math.sqrt(donor.massSolar/20):
+   donorEvolution==="bright-giant"?between(rng,1,4)*Math.sqrt(donor.massSolar/10):between(rng,0.1,0.8)*Math.sqrt(donor.massSolar/8);
   const accretion=BlackHolePhysics.deriveAccretionState({
    mode:"focused-wind",blackHoleMassSolar:hole.massSolar,spin,separationM,
    windMassLossRateKgS:windMassLossRateSolarPerYear*C.MSUN/C.YEAR,
    windVelocityMS,orbitalVelocityMS,focusFactor:2.5,
    donorEnvelopeMassSolar,donorRemainingLifeYears
   });
-  const primaryLifetimeMyr=Math.max(1.8,Math.min(7.0,7.0*Math.pow(initialPrimaryMassSolar/35,-0.45)*between(rng,0.90,1.10))),postCollapseAgeMyr=between(rng,0.25,1.1);
+  const feedingEnabled=intendedFeeding&&accretion.eddingtonRatio>0.002;
+  const primaryLifetimeMyr=Math.max(3.0,Math.min(18.0,7.0*Math.pow(initialPrimaryMassSolar/35,-0.8)*between(rng,0.90,1.10))),postCollapseAgeMyr=between(rng,0.25,1.1);
   const stability=BlackHolePhysics.classifyMassTransfer({massRatio:q,mode:"focused-wind",rocheFillFactor:fillFactor,envelopeType:"radiative"});
   const binary={
-   type:"black-hole-supergiant-wind-fed",label:"Black hole + evolved supergiant companion",
+   type:donorEvolution==="supergiant"?"black-hole-supergiant-wind-fed":"black-hole-stellar-companion-wind-fed",
+   label:"Black hole + "+(donorEvolution==="supergiant"?"supergiant":donorEvolution==="bright-giant"?"bright giant":"main-sequence")+" companion",
    semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,
    stabilityModel:"Detached, focused-wind / wind-Roche-lobe overflow configuration; avoids requiring runaway Roche-lobe overflow.",
    survivedPrimaryCollapse:true,postCollapseAgeMyr:round(postCollapseAgeMyr,4),
@@ -693,8 +725,10 @@ function generateBinarySystem(options){
   binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
   binary.massTransfer={
    blackHoleId:hole.id,donorStarId:donor.id,
-   donorType:"Evolved B-type supergiant · initially less massive secondary",
+   donorType:donor.stellarClass,
+   donorEvolutionStage:donorEvolution,
    transferMode:"focused stellar wind / wind Roche-lobe overflow",
+   feedingEnabled,feedingState:feedingEnabled?(accretion.eddingtonRatio<0.01?"weak":accretion.eddingtonRatio<0.3?"moderate":"strong"):"dormant",
    massRatio:round(q,6),rocheLobeFillingFactor:round(fillFactor,5),
    donorRocheLobeRadiusM:donor.radiusM/donorRocheFraction,
    donorWindMassLossRateSolarPerYear:windMassLossRateSolarPerYear,
@@ -702,11 +736,11 @@ function generateBinarySystem(options){
    estimatedMassTransferRateSolarPerYear:round(accretion.supplyRateSolarPerYear,12),
    blackHoleAccretionRateSolarPerYear:round(accretion.accretionRateSolarPerYear,12),
    accretionDiskOuterRadiusM:round(accretionDiskOuterRadiusM,2),
-   accretionDiskFed:accretion.accretionRateKgS>0,
+   accretionDiskFed:feedingEnabled,
    accretionState:accretion,
-   accretionStream:"Focused supergiant wind, gravitationally curved into a continuous stream feeding the outer disk",
-   expectedDurationYears:Math.round(accretion.estimatedDonorPhaseYears),
-   durationClass:"finite supergiant wind-fed phase within a longer-lived post-collapse binary",
+   accretionStream:feedingEnabled?"Focused donor wind, gravitationally curved into a continuous stream feeding the outer disk":"No sustained accretion stream; the companion wind is not being captured efficiently",
+   expectedDurationYears:feedingEnabled?Math.round(accretion.estimatedDonorPhaseYears):0,
+   durationClass:feedingEnabled?"Finite donor-feeding phase within a longer-lived post-collapse binary":"Detached or weak-wind companion; currently dormant",
    stableMassTransfer:stability.stable,
    stabilityAssessment:stability.reason
   };
@@ -732,10 +766,10 @@ function generateBinarySystem(options){
    survivedCollapse:true,
    limitations:["Population-level evolutionary estimate, not a stellar-evolution calculation.","The current supergiant feeding phase is shorter than the possible total post-collapse binary lifetime."]
   };
-  system.architecture={type:"massive-black-hole-supergiant-binary",starCount:2,planetaryOrbit:"circumbinary outside the close mass-transfer pair"};
+  system.architecture={type:donorEvolution==="supergiant"?"massive-black-hole-supergiant-binary":"stellar-black-hole-binary",starCount:2,planetaryOrbit:"circumbinary outside the close black-hole binary"};
   system.habitableZones=[];
   system.habitableZone={innerAU:0,outerAU:0,model:"No stellar habitable zone around the black hole; separate accessory stars may host planets."};
-  system.orbitalArchitecture.model="A black hole formed from the initially more massive primary; its initially smaller companion has evolved into a supergiant and supplies a sustained focused stellar wind.";
+  system.orbitalArchitecture.model="A black hole formed from the initially more massive primary; its initially smaller companion is sampled from supergiant, bright-giant, and main-sequence populations, with mostly active but sometimes dormant wind capture.";
   return system;
  }
  if(mode==="central-primary-red-dwarf"){
@@ -1041,7 +1075,7 @@ function generateSystem(options){
  }else system=generateBinarySystem(baseOptions);
  if(generateHabitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
- if(isBlackHoleSystem){const hole=system.stars.find(star=>star.isBlackHole)||system.stars[0],spin=BlackHolePhysics.clamp(Number(hole.spinDimensionless)||0,-0.998,0.998),transfer=system.binary?.massTransfer,eddingtonRatio=Number(transfer?.accretionState?.eddingtonRatio)||0;system.architecture={...(system.architecture||{}),type:system.binary?.type==="black-hole-supergiant-wind-fed"?"massive-black-hole-supergiant-binary":"stellar-mass-black-hole",centralObject:"stellar-mass black hole",starCount:system.stars.length};system.blackHole={id:hole.id,massKg:hole.massKg,schwarzschildRadiusM:hole.radiusM,spinDimensionless:spin,iscoRadiusM:BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*hole.radiusM,radiativeEfficiency:BlackHolePhysics.radiativeEfficiency(spin),eddingtonLuminosityW:BlackHolePhysics.eddingtonLuminosity(hole.massSolar),accretionDisk:{innerRadiusM:system.binary?.massTransfer?.blackHoleId===hole.id?(hole.iscoRadiusM||BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*hole.radiusM):hole.radiusM*3,outerRadiusM:system.binary?.massTransfer?.accretionDiskOuterRadiusM||hole.radiusM*28},feedingState:!transfer?"dormant":eddingtonRatio<0.01?"weak":eddingtonRatio<0.3?"moderate":"strong",accretionRateSolarPerYear:Number(transfer?.accretionState?.accretionRateSolarPerYear)||0,eddingtonRatio,lensingModel:"Schwarzschild geodesic integration; spin-dependent disk ISCO and orbital-color approximation",massTransfer:transfer||null};system.habitableZone={innerAU:0,outerAU:0,model:"No stellar habitable zone around the black hole; separate accessory stars may host their own habitable planets."};}
+ if(isBlackHoleSystem){const hole=system.stars.find(star=>star.isBlackHole)||system.stars[0],spin=BlackHolePhysics.clamp(Number(hole.spinDimensionless)||0,-0.998,0.998),transfer=system.binary?.massTransfer,eddingtonRatio=Number(transfer?.accretionState?.eddingtonRatio)||0;system.architecture={...(system.architecture||{}),type:system.binary?.type==="black-hole-supergiant-wind-fed"?"massive-black-hole-supergiant-binary":system.binary?.massTransfer?"stellar-black-hole-binary":"stellar-mass-black-hole",centralObject:"stellar-mass black hole",starCount:system.stars.length};system.blackHole={id:hole.id,massKg:hole.massKg,schwarzschildRadiusM:hole.radiusM,spinDimensionless:spin,iscoRadiusM:BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*hole.radiusM,radiativeEfficiency:BlackHolePhysics.radiativeEfficiency(spin),eddingtonLuminosityW:BlackHolePhysics.eddingtonLuminosity(hole.massSolar),accretionDisk:{innerRadiusM:system.binary?.massTransfer?.blackHoleId===hole.id&&system.binary.massTransfer.feedingEnabled?(hole.iscoRadiusM||BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*hole.radiusM):hole.radiusM*3,outerRadiusM:system.binary?.massTransfer?.feedingEnabled?system.binary.massTransfer.accretionDiskOuterRadiusM:hole.radiusM*28},feedingState:!transfer?.feedingEnabled?"dormant":eddingtonRatio<0.01?"weak":eddingtonRatio<0.3?"moderate":"strong",accretionRateSolarPerYear:transfer?.feedingEnabled?Number(transfer?.accretionState?.accretionRateSolarPerYear)||0:0,eddingtonRatio:transfer?.feedingEnabled?eddingtonRatio:0,lensingModel:"Schwarzschild geodesic integration; spin-dependent disk ISCO and orbital-color approximation",massTransfer:transfer||null};system.habitableZone={innerAU:0,outerAU:0,model:"No stellar habitable zone around the black hole; separate accessory stars may host their own habitable planets."};}
  if(makeDwarfPairFlag){
   const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
   const pairGroup=pair[0].orbitingGroup;
