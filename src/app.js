@@ -621,7 +621,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
    "Finish: "+number(stats.elapsed/1000,1)+" s",
    d.tectonicHistory?.enabled?"Tectonic history · "+formatGeologicTime(d.tectonicHistory.currentTime||0):null
   ].filter(Boolean).join(" · ");
-  $("renderer-status").textContent=view.toUpperCase()+" · "+(result.layer||view).toUpperCase();
+  $("renderer-status").textContent=view==="plates"?"GEOLOGICAL ATLAS · "+(result.layer||"plates").toUpperCase():view.toUpperCase()+" · "+(result.layer||view).toUpperCase();
   updateGenerationUi(d);
   await persistTectonicHistory(d);
  }catch(error){
@@ -740,8 +740,11 @@ function updateWorldViewControls(){
 }
 async function exportCurrentMap(){
  const d=state.development;if(!d?.currentPixels)return;
- const canvas=document.createElement("canvas");canvas.width=d.currentPixelsWidth;canvas.height=d.currentPixelsHeight;
- const ctx=canvas.getContext("2d"),image=ctx.createImageData(canvas.width,canvas.height);image.data.set(d.currentPixels);ctx.putImageData(image,0,0);
+ const projected=d.view==="plates"?state.cartographic?.exportCanvas():null;
+ const canvas=document.createElement("canvas");canvas.width=projected?.width||d.currentPixelsWidth;canvas.height=projected?.height||d.currentPixelsHeight;
+ const ctx=canvas.getContext("2d");
+ if(projected)ctx.drawImage(projected,0,0);
+ else{const image=ctx.createImageData(canvas.width,canvas.height);image.data.set(d.currentPixels);ctx.putImageData(image,0,0);}
  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
  if(!blob){toast("Map export failed.");return;}
  const url=URL.createObjectURL(blob),a=document.createElement("a");
@@ -822,6 +825,7 @@ async function startTectonics(){
  const quality={fast:{simCells:20000,terrainCells:160000},balanced:{simCells:40000,terrainCells:160000},best:{simCells:80000,terrainCells:640000}}[development.settings.quality]||{simCells:20000,terrainCells:160000};
  const seed=String(development.settings.seed??(String(state.system?.seed??"world-001")+"|"+development.planetId));
  development.tectonicHistory={enabled:true,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,currentTime:null,layer:"Plates",appliedTime:null,ready:false,persisted:false,maxTime:1200,timeStep:10};
+ render();
  try{
   await WorldOrogenBridge.start({seed,simCells:quality.simCells,terrainCells:quality.terrainCells},handleOrogenMessage);
   if(state.development!==development)return;
