@@ -659,8 +659,9 @@ function generateBinarySystem(options){
   const q=donor.massKg/hole.massKg,q13=Math.cbrt(q),rocheLobeFraction=.49*q13*q13/(.6*q13*q13+Math.log(1+q13));
   const accretorQ13=Math.cbrt(1/q),accretorQ2=accretorQ13*accretorQ13;
   const accretorRocheLobeFraction=.49*accretorQ2/(.6*accretorQ2+Math.log(1+accretorQ13));
+  const separation=donor.radiusM/(rocheLobeFraction*1.01)/C.AU;
   const accretionDiskOuterRadiusM=Math.max(hole.radiusM*3.3,separation*C.AU*Math.min(.9*accretorRocheLobeFraction,.6/(1+q)));
-  const separation=donor.radiusM/(rocheLobeFraction*1.01)/C.AU,eccentricity=between(rng,.0001,.002),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
+  const eccentricity=between(rng,.0001,.002),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
   const binary={type:"black-hole-mass-transfer",label:"Black hole + mass-transferring donor star",semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,stabilityModel:"Long-lived, dynamically stable low-mass X-ray binary; a low-mass donor gently overflows its Roche lobe and feeds the black hole at a low rate over millions of years.",circumbinaryCriticalAU:0};
   binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
   binary.massTransfer={blackHoleId:hole.id,donorStarId:donor.id,donorType:"Roche-lobe-filling low-mass K dwarf",massRatio:round(q,6),accretionDiskOuterRadiusM:round(accretionDiskOuterRadiusM,2),donorRocheLobeRadiusM:donor.radiusM/1.01,transferMode:"stable, low-rate Roche-lobe overflow",accretionStream:"persistent gas stream from donor inner Lagrange point toward black hole",accretionDiskFed:true,expectedDurationYears:100000000,durationClass:"long-lived binary siphoning; millions to hundreds of millions of years",estimatedMassTransferRateSolarPerYear:1e-9,stableMassRatio:q<.3};
