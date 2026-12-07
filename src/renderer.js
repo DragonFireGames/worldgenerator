@@ -325,7 +325,7 @@ class Renderer{
   let extent=star.radiusM*(star.isBlackHole?32:(String(star.spectralType||star.stellarClass||"").startsWith("O")?12:35));
   if(star.isBlackHole){const transfer=this.system?.binary?.massTransfer,donor=transfer?.blackHoleId===star.id?this.system.stars.find(item=>item.id===transfer.donorStarId):null;extent=Math.max(extent,massTransferDiskOuterRadius(this.system,star,donor)*1.25);}
   for(const planet of hosted){const point=this.positions.get(planet.id)||systemPlanetBarycenterPosition(this.system,planet),distance=Math.hypot(point[0]-center[0],point[1]-center[1],point[2]-center[2]);extent=Math.max(extent,distance+planet.radiusM);}
-  this.selected=id;this.focusedId=null;this.followTargetId=id;this.camera.distance=star.isBlackHole?star.radiusM*240:extent*2.3;this.setCameraTarget(center);this.reset();
+  this.selected=id;this.focusedId=null;this.followTargetId=id;this.camera.distance=star.isBlackHole?star.radiusM*90:extent*2.3;this.setCameraTarget(center);this.reset();
   if(notify)this.onPick(id);
  }
  beginPlanetDevelopment(id,notify=true){
