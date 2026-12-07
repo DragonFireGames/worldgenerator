@@ -553,10 +553,10 @@ class Renderer{
    if(star.isBlackHole){
     const rs=star.radiusM,spin=Number(star.spinDimensionless??this.system.blackHole?.spinDimensionless)||0;
     const transfer=this.system.binary?.massTransfer;
-    const isFeeding=transfer?.blackHoleId===star.id;
+    const isFeeding=transfer?.blackHoleId===star.id&&transfer.feedingEnabled===true;
     const inner=isFeeding?(Number(star.iscoRadiusM)||BlackHolePhysics.iscoRadiusInGravitationalRadii(spin)*0.5*rs):rs*3;
-    const donor=transfer?.blackHoleId===star.id?this.system.stars.find(item=>item.id===transfer.donorStarId):null;
-    const outer=massTransferDiskOuterRadius(this.system,star,donor);
+    const donor=isFeeding?this.system.stars.find(item=>item.id===transfer.donorStarId):null;
+    const outer=isFeeding?massTransferDiskOuterRadius(this.system,star,donor):rs*28;
     // Keep these adjacent and first in the sphere buffer: lensRay uses slot 0/1.
     // The disk remains visible even when the event horizon is sub-pixel.
     pushSphere(position,rs,[0,0,0],[0,0,0,0],[0,0,0,0],[14,0,0,0]);
@@ -909,7 +909,7 @@ class Renderer{
  draw(timestamp=0){this.running=false;if(this.dead||!this.device||!this.canvas.width||!this.canvas.height)return;if(this.frame>=this.maxSamples){this.status("Complete · "+this.frame+"/"+this.maxSamples);return;}const w=this.canvas.width,h=this.canvas.height,s=this.scene();this.drawOverlay(s);this.device.queue.writeBuffer(this.sphereBuffer,0,s.data);const raw=new ArrayBuffer(256),u=new Uint32Array(raw),f=new Float32Array(raw);u[0]=w;u[1]=h;u[2]=this.frame;u[3]=s.count;f.set(s.camera,4);f.set(s.right,8);f.set([...s.up,s.starRadius],12);f.set(s.forward,16);f.set([15,13.7,11.8,this.system?(this.system.totalLuminositySolar||this.system.stars[0].luminositySolar):1],20);f.set([Math.tan(55*Math.PI/360),Math.pow(10,this.exposureModifier),(this.atmosphere||this.developedPlanetSurfaces?.size>0||this.system?.planets?.some((planet,index)=>planetAppearance(planet,index).atmosphereType>0||planet.moons?.some(moon=>moon.atmosphereType>0)))?1:0,this.environmentHDR?1:0],24);f.set([s.scale,...s.starRay],28);f.set([this.planetRotation,this.surfaceSeaLevelNormalized,this.surfaceColorMode?1:0,this.planetModeId?this.planetAtmosphere.surfaceTemperatureK:0],32);const blackHole=this.system?.stars?.find(star=>star.isBlackHole),cameraFrameState=cameraFrame(this.camera),cameraWorld=add(this.camera.target,mul(cameraFrameState.offset,this.camera.distance)),blackHolePosition=blackHole&&(this.positions.get(blackHole.id)||blackHole.positionM||[0,0,0]),blackHoleDistance=blackHolePosition?Math.hypot(cameraWorld[0]-blackHolePosition[0],cameraWorld[1]-blackHolePosition[1],cameraWorld[2]-blackHolePosition[2]):Infinity,lensingPixels=blackHole?blackHole.radiusM*1200*this.canvas.height/(Math.max(blackHoleDistance,1e-8)*Math.tan(55*Math.PI/360)):0;f.set([this.nightSideDarkness/100,lensingPixels>=2?1:0,this.volumetricAccretionDisk?1:0,this.blackHoleQuality],36);
  const transfer=this.system?.binary?.massTransfer;
  let transferActive=0,donorUniform=[0,0,0,0],holeUniform=[0,0,0,0],axisUniform=[0,0,0,0],metaUniform=[0,0,0,0],transferControl1=[0,0,0,0],transferControl2=[0,0,0,0];
- if(transfer&&!this.planetModeId){
+ if(transfer?.feedingEnabled&&!this.planetModeId){
   const donor=this.system.stars.find(star=>star.id===transfer.donorStarId),hole=this.system.stars.find(star=>star.id===transfer.blackHoleId);
   if(donor&&hole){
    const donorWorld=this.positions.get(donor.id)||donor.positionM||[0,0,0],holeWorld=this.positions.get(hole.id)||hole.positionM||[0,0,0];
