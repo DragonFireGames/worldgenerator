@@ -680,13 +680,13 @@ function generateBinarySystem(options){
    windVelocityMS,orbitalVelocityMS,focusFactor:2.5,
    donorEnvelopeMassSolar,donorRemainingLifeYears
   });
-  const primaryLifetimeMyr=between(rng,4.2,7.0),postCollapseAgeMyr=between(rng,0.25,1.1);
+  const primaryLifetimeMyr=Math.max(1.8,Math.min(7.0,7.0*Math.pow(initialPrimaryMassSolar/35,-0.45)*between(rng,0.90,1.10))),postCollapseAgeMyr=between(rng,0.25,1.1);
   const binary={
    type:"black-hole-supergiant-wind-fed",label:"Black hole + evolved supergiant companion",
    semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,
    stabilityModel:"Detached, focused-wind / wind-Roche-lobe overflow configuration; avoids requiring runaway Roche-lobe overflow.",
    survivedPrimaryCollapse:true,postCollapseAgeMyr:round(postCollapseAgeMyr,4),
-   postCollapseBinarySurvivalEstimateMyr:round(between(rng,2.0,5.0),3),
+   postCollapseBinarySurvivalEstimateMyr:round(Math.max(0.8,Math.min(5.0,accretion.estimatedDonorPhaseYears/1e6+between(rng,0.5,2.0))),3),
    circumbinaryCriticalAU:0
   };
   binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
