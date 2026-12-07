@@ -10,12 +10,9 @@ function createPanel(title,description,status){
  panel.append(createElement("p","biosphere-eyebrow",status),createElement("h2","",title),createElement("p","biosphere-description",description));
  return panel;
 }
-export async function mountBiosphereView({world,planet,parent,onReturn}){
+export async function mountBiosphereView({root,world,planet,parent,onReturn}){
+ if(!root||root.id!=="biosphere-view")throw new Error("The permanent biosphere workspace element is missing.");
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
- const root=document.createElement("div");
- root.id="biosphere-view";
- root.className="biosphere-view";
- root.setAttribute("aria-label","Biosphere workspace");
  const biosphere=await loadBiosphere(world.id,planet.id);
  const stageStates=Object.assign({},world.stageStates||{},{biosphere:"in-progress"});
  await WorldStorage.updateWorld(world.id,{currentStage:"biosphere",stageStates});
