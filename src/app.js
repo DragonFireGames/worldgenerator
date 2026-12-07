@@ -541,9 +541,18 @@ async function restoreTectonicHistory(d){
  await ensureTectonicTerrainApplied(d);
  return true;
 }
+function updateCartographicMode(view=state.development?.view||"terrain"){
+ const active=Boolean(state.development&&view==="plates");
+ $("scene-workspace").classList.toggle("cartographic-active",active);
+ state.cartographic?.setVisible(active);
+ if(active){
+  $("renderer-status").textContent="GEOLOGICAL ATLAS · "+$("cartographic-projection").value.toUpperCase();
+  $("cartographic-time-label").textContent=formatGeologicTime(state.development.currentTime||0);
+ }
+}
 function setViewTab(view){
  const d=state.development;if(!d)return;
- d.view=view;
+ d.view=view;updateCartographicMode(view);
  document.querySelectorAll("[data-world-view]").forEach(button=>button.classList.toggle("active",button.dataset.worldView===view));
  for(const [id,visible] of [
   ["satellite-view-options",view==="satellite"],["climate-view-options",view==="climate"],
@@ -560,9 +569,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
  }
  // Advanced history owns the Plate view's frame/layer rendering; all other views
  // use the regular finish pipeline after its terrain height field has been applied.
- if(view==="plates"&&d.tectonicHistory?.enabled&&!d.tectonicHistory.ready){
-  view="terrain";d.view=view;setViewTab(view);
- }
+ if(view==="plates"&&d.tectonicHistory?.enabled&&!d.tectonicHistory.ready)return;
  if(view==="plates"&&d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
   state.renderer?.setAtmospherePreview(false);
   const layer=$("tectonic-layer").value||d.tectonicHistory.layer||"Plates";
@@ -570,7 +577,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   d.tectonicHistory.currentTime=Number($("tectonic-time").value||d.tectonicHistory.currentTime||1200);
   try{
    WorldOrogenBridge.render({time:d.tectonicHistory.currentTime,layer,width:2048});
-   $("renderer-status").textContent="PLATES · "+layer.toUpperCase();
+   $("renderer-status").textContent="GEOLOGICAL ATLAS · "+layer.toUpperCase();
    await persistTectonicHistory(d);
   }catch(error){console.error(error);toast(error.message||"Could not draw the tectonic plate view.");}
   return;
@@ -595,7 +602,8 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   };
   const result=await paintOrogenView(d.orogenResult,view,options);
   if(token!==d.viewToken||state.development!==d)return;
-  state.renderer?.uploadPlanetColors(result.width,result.height,result.pixels);
+  if(view==="plates")state.cartographic?.setSurface(result.width,result.height,result.pixels,d.currentTime||0,result.layer||"Plates");
+  else state.renderer?.uploadPlanetColors(result.width,result.height,result.pixels);
   if(view==="satellite")state.renderer?.cacheDevelopedPlanetSurface(d.planetId,result.width,result.height,result.pixels,result.cloudWidth,result.cloudHeight,result.cloudLayers);
   if(result.cloudLayers)state.renderer?.uploadPlanetClouds(result.cloudWidth,result.cloudHeight,result.cloudLayers);
   else state.renderer?.uploadPlanetClouds(1,1,new Uint8Array([0]));
