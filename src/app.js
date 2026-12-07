@@ -929,7 +929,7 @@ async function start(){
   const speed=animationSpeedDaysPerSecond();state.renderer?.setAnimationSpeed(speed);updateAnimationSpeedLabel();
  });
  $("object-rotation").addEventListener("change",event=>state.renderer?.setObjectRotation(event.target.checked));
- const updateCentralObjectControls=()=>{const blackHole=$("central-system-mode").value.startsWith("black-hole");$("star-class").disabled=blackHole;$("black-hole-mass").disabled=!blackHole;$("accessory-star-one").disabled=false;$("accessory-star-two").disabled=false;$("habitable-world-count").disabled=false;$("habitable-moon-possibility").disabled=blackHole;};
+ const updateCentralObjectControls=()=>{const blackHole=$("central-system-mode").value.startsWith("black-hole");$("star-class").disabled=blackHole;$("black-hole-mass").disabled=!blackHole;$("black-hole-spin").disabled=!blackHole;$("accessory-star-one").disabled=false;$("accessory-star-two").disabled=false;$("habitable-world-count").disabled=false;$("habitable-moon-possibility").disabled=blackHole;};
  $("black-hole-mass").addEventListener("input",()=>{$("black-hole-mass-value").textContent=$("black-hole-mass").value+" M☉";});
  $("black-hole-spin").addEventListener("input",()=>{$("black-hole-spin-value").textContent=Number($("black-hole-spin").value).toFixed(2);});
  $("central-system-mode").addEventListener("change",updateCentralObjectControls);updateCentralObjectControls();
