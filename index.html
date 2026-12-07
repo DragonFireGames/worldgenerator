@@ -29,15 +29,19 @@
 <nav class="pipeline" aria-label="Generation pipeline">
   <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
   <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked"><b>03</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked"><b>04</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked"><b>05</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="geology"><b>03</b><span><strong>Geological history</strong><small>BUILD REQUIRED</small></span></div>
+  <div class="stage locked" data-stage="biosphere"><b>04</b><span><strong>Biosphere, magic &amp; resources</strong><small>LOCKED</small></span></div>
+  <div class="stage locked" data-stage="civilization"><b>05</b><span><strong>Civilization</strong><small>LOCKED</small></span></div>
+  <div class="stage locked" data-stage="history"><b>06</b><span><strong>History</strong><small>LOCKED</small></span></div>
 </nav>
 
 <main>
   <section id="scene-workspace" class="scene-workspace" aria-label="Solar system path-traced viewport">
     <canvas id="solar-view" aria-label="Path-traced solar system. Drag to orbit, right-drag or shift-drag to pan, scroll to zoom, and click a body to focus it."></canvas>
+    <canvas id="cartographic-view" aria-label="Cartographic projection of the planet and its geological history"></canvas>
     <canvas id="orbit-overlay" aria-hidden="true"></canvas>
+    <div class="cartographic-toolbar" id="cartographic-toolbar"><span class="cartographic-kicker">GEOLOGICAL ATLAS</span><label for="cartographic-projection">Projection</label><select id="cartographic-projection"><option value="equirect">Equirectangular</option><option value="robinson">Robinson</option><option value="equalearth">Equal Earth</option><option value="mollweide">Mollweide</option><option value="winkel">Winkel Tripel</option><option value="mercator">Mercator</option><option value="hammer">Hammer</option><option value="ortho">Orthographic</option><option value="azeq">Azimuthal equidistant</option><option value="vdg">Van der Grinten</option></select></div>
+    <div class="cartographic-timeline" id="cartographic-timeline"><div class="cartographic-timeline-heading"><span>TECTONIC HISTORY</span><output id="tectonic-time-label">0 Myr</output></div><input id="tectonic-time" type="range" min="0" max="1200" step="10" value="0" disabled aria-label="Geological time"><div class="cartographic-timeline-controls"><button class="button primary small" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button><label for="simulation-speed">Playback</label><select id="simulation-speed"><option value="1">1 Myr/s</option><option value="5" selected>5 Myr/s</option><option value="10">10 Myr/s</option><option value="25">25 Myr/s</option><option value="50">50 Myr/s</option><option value="100">100 Myr/s</option><option value="250">250 Myr/s</option><option value="500">500 Myr/s</option><option value="1000">1 Gyr/s</option><option value="2500">2.5 Gyr/s</option><option value="5000">5 Gyr/s</option><option value="10000">10 Gyr/s</option><option value="25000">25 Gyr/s</option><option value="50000">50 Gyr/s</option><option value="100000">100 Gyr/s</option></select></div></div>
 
     <details class="floating-dropdown setup-dropdown" id="setup-dropdown" open>
       <summary><span class="dropdown-icon">01</span><span>System setup</span><span class="chevron">⌄</span></summary>
@@ -124,7 +128,7 @@
         <div class="development-section">
           <div class="development-section-title">VIEWS</div>
           <div class="world-view-tabs" role="group" aria-label="Planet views">
-            <button class="active" data-world-view="terrain">Terrain</button><button data-world-view="satellite">Satellite</button><button data-world-view="climate">Climate</button><button data-world-view="geology">Geology</button><button data-world-view="food">Food</button><button data-world-view="heightmap">Heightmap</button><button data-world-view="plates">Plates</button>
+            <button class="active" data-world-view="terrain">Terrain</button><button data-world-view="satellite">Satellite</button><button data-world-view="climate">Climate</button><button data-world-view="geology">Geology</button><button data-world-view="food">Food</button><button data-world-view="heightmap">Heightmap</button><button data-world-view="plates">Tectonics</button>
           </div>
           <div class="view-options" id="satellite-view-options" hidden>
             <label for="satellite-season">Season</label><select id="satellite-season"><option value="year">Annual</option><option value="jan">January</option><option value="jul">July</option></select>
@@ -154,11 +158,6 @@
           <div class="field"><label for="orogen-quality">History quality</label><select id="orogen-quality"><option value="fast" selected>Fast · 20K plates / 160K terrain</option><option value="balanced">Balanced · 40K plates / 160K terrain</option><option value="best">Detailed · 80K plates / 640K terrain</option></select></div>
           <button class="button primary wide" id="start-tectonics">Build 1.2-billion-year history</button>
           <button class="button small wide" id="cancel-tectonics" disabled>Cancel history</button>
-          <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">0 Myr</output></label><input id="tectonic-time" type="range" min="0" max="1200" step="10" value="0" disabled></div>
-          <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
-          <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed">
-            <option value="1">1 Myr / second</option><option value="5" selected>5 Myr / second</option><option value="10">10 Myr / second</option><option value="25">25 Myr / second</option><option value="50">50 Myr / second</option><option value="100">100 Myr / second</option><option value="250">250 Myr / second</option><option value="500">500 Myr / second</option><option value="1000">1 Gyr / second</option><option value="2500">2.5 Gyr / second</option><option value="5000">5 Gyr / second</option><option value="10000">10 Gyr / second</option><option value="25000">25 Gyr / second</option><option value="50000">50 Gyr / second</option><option value="100000">100 Gyr / second</option>
-          </select></div>
         </details>
 
         <div class="generation-progress" role="progressbar" aria-label="Planet generation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="generation-progress-fill"></div></div>
