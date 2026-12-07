@@ -106,6 +106,7 @@ function half(v){const f=new Float32Array([v]),u=new Uint32Array(f.buffer),b=u[0
 function massTransferDiskOuterRadius(system,hole,donor){
  const transfer=system?.binary?.massTransfer;
  if(!transfer||transfer.blackHoleId!==hole?.id||!donor)return Number(system?.blackHole?.accretionDisk?.outerRadiusM)||hole.radiusM*28;
+ const configured=Number(transfer.accretionDiskOuterRadiusM);if(configured>0)return configured;
  const q=Math.max(Number(transfer.massRatio)||donor.massKg/Math.max(hole.massKg,1),1e-5);
  const rocheLobeFraction=BlackHolePhysics.rocheLobeFraction(1/q);
  const separation=Number(system.binary?.semiMajorAxisM)||Math.hypot(...sub(donor.positionM||[0,0,0],hole.positionM||[0,0,0]));
