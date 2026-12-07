@@ -220,10 +220,11 @@ function updatePlanetViewportFraming(){
 }
 function render(){
  header();
- const inDevelopment=Boolean(state.development),systemStage=document.querySelector('[data-stage="system"]'),planetStage=document.querySelector('[data-stage="planet"]');
+ const inDevelopment=Boolean(state.development),systemStage=document.querySelector('[data-stage="system"]'),planetStage=document.querySelector('[data-stage="planet"]'),geologyStage=document.querySelector('[data-stage="geology"]'),biosphereStage=document.querySelector('[data-stage="biosphere"]');
  $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
  $("setup-dropdown").classList.toggle("hidden",inDevelopment);
  $("planet-development").classList.toggle("hidden",!inDevelopment);
+ updateCartographicMode(state.development?.view||"terrain");
  if(inDevelopment){
   $("planet-development").open=true;
   const selected=findSystemBody(state.development.planetId),planet=selected?.body,parent=selected?.parent;
@@ -239,6 +240,15 @@ function render(){
  planetStage.classList.toggle("complete",completed);
  planetStage.classList.toggle("locked",!ready);
  planetStage.querySelector("small").textContent=inDevelopment?(completed?"COMPLETE":"IN PROGRESS"):completed?"COMPLETE":ready?"READY":"NOT STARTED";
+ const geologyComplete=state.world?.stageStates?.geology==="complete";
+ geologyStage.classList.toggle("complete",geologyComplete);
+ geologyStage.classList.toggle("active",Boolean(inDevelopment&&!geologyComplete&&state.development.tectonicHistory?.enabled));
+ geologyStage.classList.toggle("locked",!inDevelopment&&!geologyComplete);
+ geologyStage.querySelector("small").textContent=geologyComplete?"COMPLETE":inDevelopment?(state.development.building?"IN PROGRESS":"BUILD REQUIRED"):"LOCKED";
+ biosphereStage.classList.toggle("locked",!geologyComplete);
+ biosphereStage.classList.toggle("active",false);
+ biosphereStage.querySelector("small").textContent=geologyComplete?"READY":"LOCKED · GEOLOGY REQUIRED";
+ for(const name of ["civilization","history"]){const stage=document.querySelector('[data-stage="'+name+'"]');stage.classList.add("locked");stage.querySelector("small").textContent="LOCKED";}
  renderInspector();
  if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateTectonicUi(state.development);updateGenerationUi(state.development);updateWorldViewControls();}
  updateAnimationControls();
