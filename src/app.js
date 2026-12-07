@@ -472,9 +472,10 @@ function tectonicHistorySnapshot(d){
 async function persistTectonicHistory(d=state.development){
  if(!state.world||!d?.tectonicHistory?.enabled||d.tectonicHistory.persisted!==true)return;
  const snapshot=tectonicHistorySnapshot(d);
+ const stageStates=Object.assign({},state.world.stageStates||{},{geology:"complete"});
  const planetStates=Object.assign({},state.world.planetStates||{});
  planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:snapshot});
- const changes={planetStates};
+ const changes={planetStates,stageStates};
  if(state.world.primaryPlanetId===d.planetId){changes.tectonicHistory=snapshot;changes.planetSettings=d.settings;}
  state.world=await WorldStorage.updateWorld(state.world.id,changes);
 }
@@ -759,8 +760,12 @@ function handleOrogenMessage(data){
   else if(elapsed)development.progress=Math.max(development.progress||0,Math.min(.99,Number(elapsed[1])/1200));
   updateTectonicUi(development);
  }else if(data.type==="preview"||data.type==="surface"){
-  state.renderer?.uploadPlanetColors(data.width,data.height,new Uint8Array(data.pixels));
+  const pixels=new Uint8Array(data.pixels);
+  if(development.view==="plates")state.cartographic?.setSurface(data.width,data.height,pixels,data.time??0,data.layer||"Plates");
+  else state.renderer?.uploadPlanetColors(data.width,data.height,pixels);
+  development.currentPixels=pixels;development.currentPixelsWidth=data.width;development.currentPixelsHeight=data.height;
   development.currentTime=data.time??development.currentTime??0;
+  $("cartographic-time-label").textContent=formatGeologicTime(development.currentTime);
   if(data.type==="surface"){
    development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(development.currentTime);
    if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
@@ -812,6 +817,7 @@ async function startTectonics(){
  if(!globalThis.WorldOrogenBridge)throw new Error("The World Orogen worker module is not loaded yet.");
  stopTectonicLoop();
  development.settings=currentPlanetSettings();development.building=true;development.ready=false;development.completed=false;development.progress=0;development.error=null;development.status="STARTING WORLD OROGEN…";
+ development.view="plates";setViewTab("plates");
  state.renderer?.clearPlanetSurface();state.renderer?.setPlanetAtmosphere(development.settings);updateTectonicUi(development);
  const quality={fast:{simCells:20000,terrainCells:160000},balanced:{simCells:40000,terrainCells:160000},best:{simCells:80000,terrainCells:640000}}[development.settings.quality]||{simCells:20000,terrainCells:160000};
  const seed=String(development.settings.seed??(String(state.system?.seed??"world-001")+"|"+development.planetId));
@@ -909,7 +915,8 @@ async function start(){
  try{await WorldStorage.open();await refreshList();}
  catch(error){console.error(error);toast(error.message||"Local project storage is unavailable.");}
  try{
-  state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"),handlePicked,elapsedDays=>{$("animation-time").textContent=formatSimulationTime(elapsedDays);});
+  state.cartographic=createCartographicRenderer($("cartographic-view"));
+ state.renderer=await WorldRenderer.create($("solar-view"),message=>{if(!$("scene-workspace").classList.contains("cartographic-active"))$("renderer-status").textContent=message;},$("orbit-overlay"),handlePicked,elapsedDays=>{$("animation-time").textContent=formatSimulationTime(elapsedDays);});
   state.renderer.setAnimationSpeed(animationSpeedDaysPerSecond());
   state.renderer.setObjectRotation($("object-rotation").checked);
   $("renderer-message").classList.add("hidden");
@@ -975,6 +982,7 @@ async function start(){
  $("tectonic-layer").addEventListener("change",()=>{requestOrogenRender();persistTectonicHistory().catch(error=>console.error(error));});
  $("tectonic-time").addEventListener("input",()=>{const time=Number($("tectonic-time").value);$("tectonic-time-label").textContent=formatGeologicTime(time);if(state.development)state.development.currentTime=time;requestOrogenRender();});
  $("tectonic-time").addEventListener("change",()=>persistTectonicHistory().catch(error=>console.error(error)));
+ $("cartographic-projection").addEventListener("change",event=>{state.cartographic?.setProjection(event.target.value);updateCartographicMode("plates");});
  $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
  $("exit-development").addEventListener("click",exitPlanetDevelopment);
  $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}});
