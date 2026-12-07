@@ -1,5 +1,6 @@
 import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
 import { paintOrogenView, getOrogenStats, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
+import { mountBiosphereView } from "./biosphere-view.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -374,6 +375,7 @@ function updateGenerationUi(development){
  $("build-new-world").textContent=development?.orogenResult?"Rebuild world":"Build new world";
  $("reapply-terrain").disabled=Boolean(development?.buildingWorld)||!development?.orogenResult;
  $("export-map").disabled=!development?.orogenResult;
+ $("make-biosphere").disabled=!development?.orogenResult;
 }
 function formatGeologicTime(myr){return myr>=1000?(myr/1000).toFixed(myr%1000===0?0:2)+" Gyr":number(myr,0)+" Myr";}
 
@@ -949,6 +951,30 @@ async function start(){
   state.renderer?.setExposureModifier(value);
  });
  $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
+ $("make-biosphere").addEventListener("click",async()=>{
+  const development=state.development;
+  if(!state.world||!development?.orogenResult)return;
+  const selected=findSystemBody(development.planetId);
+  if(!selected){toast("The developed planet could not be found in this system.");return;}
+  try{
+   await mountBiosphereView({
+    world:state.world,
+    planet:selected.body,
+    parent:selected.parent,
+    onReturn:async()=>{
+     document.body.classList.remove("biosphere-active");
+     $("biosphere-view").hidden=true;
+     if(state.world){
+      state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet"});
+     }
+     render();
+    }
+   });
+  }catch(error){
+   console.error(error);
+   toast(error.message||"Could not open the biosphere workspace.");
+  }
+ });
  $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic history.");}));
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
  $("play-tectonics").addEventListener("click",playTectonics);

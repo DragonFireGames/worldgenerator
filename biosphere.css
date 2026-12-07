@@ -1,0 +1,20 @@
+body.biosphere-active{overflow:auto;display:block}
+body.biosphere-active>.topbar,body.biosphere-active>.pipeline,body.biosphere-active>main,body.biosphere-active>.toast{display:none!important}
+.biosphere-view{min-height:100vh;padding:clamp(18px,4vw,54px);background:radial-gradient(ellipse at 50% -15%,#263b43 0%,#11191e 48%,#0b1013 100%);color:#dce6e9}
+.biosphere-view[hidden]{display:none}
+.biosphere-header{display:flex;align-items:flex-start;gap:24px;max-width:1400px;margin:0 auto;padding-bottom:26px;border-bottom:1px solid #35434a}
+.biosphere-header .button{flex:0 0 auto}
+.biosphere-identity{flex:1;min-width:0}
+.biosphere-eyebrow{margin:0 0 8px;color:#91a8b1;font:9px var(--mono);letter-spacing:.15em}
+.biosphere-identity h1{margin:0;color:#e8f0f2;font-size:clamp(24px,4vw,38px);font-weight:560}
+.biosphere-subtitle{margin:7px 0 0;color:#9eafb6;font-size:11px}
+.biosphere-stage-label{padding:7px 9px;border:1px solid #43545c;color:#9fb4bd;font:9px var(--mono);letter-spacing:.12em}
+.biosphere-intro{max-width:1400px;margin:clamp(42px,8vh,90px) auto 34px}
+.biosphere-intro h2{max-width:780px;margin:0;color:#e4ecef;font-size:clamp(24px,4vw,42px);font-weight:520;letter-spacing:-.025em}
+.biosphere-intro>p:last-child{max-width:700px;color:#a0b0b7;font-size:13px;line-height:1.8}
+.biosphere-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:1400px;margin:0 auto}
+.biosphere-panel{min-height:210px;padding:22px;border:1px solid #35434a;background:linear-gradient(145deg,rgba(31,45,51,.9),rgba(16,23,27,.92))}
+.biosphere-panel h2{margin:0 0 10px;color:#dce7ea;font-size:18px;font-weight:550}
+.biosphere-description{max-width:360px;color:#9cabb2;font-size:11px;line-height:1.75}
+.biosphere-footer{max-width:1400px;margin:32px auto 0;padding-top:13px;border-top:1px solid #2e3a40;color:#72858e;font:8px var(--mono);letter-spacing:.1em}
+@media(max-width:760px){.biosphere-header{flex-wrap:wrap;gap:16px}.biosphere-identity{order:2;flex-basis:100%}.biosphere-stage-label{margin-left:auto}.biosphere-grid{grid-template-columns:1fr}.biosphere-panel{min-height:150px}.biosphere-intro{margin-top:42px}}

@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <title>World Generator</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="biosphere.css">
 <script type="importmap">
 {"imports":{"delaunator":"https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm"}}
 </script>
@@ -147,6 +148,7 @@
           <div class="orogen-stats" id="orogen-stats">Build a world to calculate its regions, plates, climate, geology and food potential.</div>
           <div class="orogen-legend" id="orogen-legend"></div>
           <button class="button small wide" id="export-map" disabled>Export map</button>
+          <button class="button primary wide" id="make-biosphere" disabled>Make biosphere</button>
         </div>
 
         <details class="development-section">
@@ -183,6 +185,7 @@
     <div class="scale-indicator" id="scale-indicator">NORMALIZED PHYSICAL SCALE</div>
   </section>
 </main>
+<section id="biosphere-view" class="biosphere-view" aria-label="Biosphere workspace" hidden></section>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/orogen-bridge.js"></script>
 </body>
