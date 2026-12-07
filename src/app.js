@@ -55,7 +55,7 @@ async function generate(){
  try{
   const world=await prepareWorld();
   const controlValue=(id,fallback)=>$(id)?.value??fallback;
-  const system=WorldSimulation.generateSystem({seed:controlValue("seed","world-001").trim()||"world-001",starClass:controlValue("star-class","random"),planetCount:Number(controlValue("planet-count",15)),ageGyr:Number(controlValue("age",4.6)),centralMode:controlValue("central-system-mode","random"),blackHoleMassSolar:Number(controlValue("black-hole-mass",8)),accessoryStars:[controlValue("accessory-star-one","none"),controlValue("accessory-star-two","none")],habitableWorldCount:Number(controlValue("habitable-world-count",1)),habitableMoonEnabled:Boolean($("habitable-moon-possibility")?.checked)});
+  const system=WorldSimulation.generateSystem({seed:controlValue("seed","world-001").trim()||"world-001",starClass:controlValue("star-class","random"),planetCount:Number(controlValue("planet-count",15)),ageGyr:Number(controlValue("age",4.6)),centralMode:controlValue("central-system-mode","random"),blackHoleMassSolar:Number(controlValue("black-hole-mass",8)),blackHoleSpin:Number(controlValue("black-hole-spin",0.7)),accessoryStars:[controlValue("accessory-star-one","none"),controlValue("accessory-star-two","none")],habitableWorldCount:Number(controlValue("habitable-world-count",1)),habitableMoonEnabled:Boolean($("habitable-moon-possibility")?.checked)});
   stopTectonicLoop();state.development=null;
   state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
@@ -931,6 +931,7 @@ async function start(){
  $("object-rotation").addEventListener("change",event=>state.renderer?.setObjectRotation(event.target.checked));
  const updateCentralObjectControls=()=>{const blackHole=$("central-system-mode").value.startsWith("black-hole");$("star-class").disabled=blackHole;$("black-hole-mass").disabled=!blackHole;$("accessory-star-one").disabled=false;$("accessory-star-two").disabled=false;$("habitable-world-count").disabled=false;$("habitable-moon-possibility").disabled=blackHole;};
  $("black-hole-mass").addEventListener("input",()=>{$("black-hole-mass-value").textContent=$("black-hole-mass").value+" M☉";});
+ $("black-hole-spin").addEventListener("input",()=>{$("black-hole-spin-value").textContent=Number($("black-hole-spin").value).toFixed(2);});
  $("central-system-mode").addEventListener("change",updateCentralObjectControls);updateCentralObjectControls();
  $("reset-view").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
  $("close-inspector").addEventListener("click",()=>{if(state.development)exitPlanetDevelopment();else state.renderer?.focusSun();});
