@@ -650,7 +650,7 @@ function generateBinarySystem(options){
  if(mode==="black-hole-siphon"){
   const rng=randomFrom(seed+"|black-hole-supergiant-binary");
   const initialPrimaryMassSolar=Math.max((Number(o.blackHoleMassSolar)||8)*2.35,35);
-  const initialSecondaryMassSolar=initialPrimaryMassSolar*between(rng,0.82,0.92);
+  const initialSecondaryMassSolar=initialPrimaryMassSolar*between(rng,0.88,0.94);
   const donor=makeStar("O",rng);
   donor.id="star-02";donor.name="Surviving supergiant companion";donor.type="mass-transfer-donor";donor.isMassTransferDonor=true;
   donor.massSolar=round(initialSecondaryMassSolar*between(rng,0.80,0.94),6);donor.massKg=donor.massSolar*C.MSUN;
@@ -723,6 +723,8 @@ function generateBinarySystem(options){
    initialSecondaryMassSolar:round(initialSecondaryMassSolar,4),
    initiallySmallerCompanion:true,
    blackHoleRemnantMassSolar:hole.massSolar,
+   fractionOfPreCollapseBinaryMassLost:round((initialPrimaryMassSolar-hole.massSolar)/(initialPrimaryMassSolar+initialSecondaryMassSolar),5),
+   natalKickKmS:round(between(rng,0,25),2),
    primaryLifetimeMyr:round(primaryLifetimeMyr,4),
    ageSincePrimaryCollapseMyr:round(postCollapseAgeMyr,4),
    survivedCollapse:true,
