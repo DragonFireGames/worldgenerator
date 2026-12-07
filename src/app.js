@@ -270,11 +270,9 @@ async function enterBiosphere(){
  if(!state.world||!development?.orogenResult)throw new Error("Complete planet development before creating its biosphere.");
  const selected=findSystemBody(development.planetId);
  if(!selected)throw new Error("The developed planet could not be found in this system.");
- const workspace=$("scene-workspace"),root=$("biosphere-view");
- if(!root)throw new Error("The biosphere view container is missing.");
+ const workspace=$("scene-workspace");
  if(state.biosphereActive)return;
  state.workspaceNodes=Array.from(workspace.childNodes);
- workspace.replaceChildren(root);
  try{
   const biosphereRoot=await mountBiosphereView({world:state.world,planet:selected.body,parent:selected.parent,onReturn:leaveBiosphere});
   workspace.replaceChildren(biosphereRoot);
