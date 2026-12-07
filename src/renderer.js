@@ -331,13 +331,13 @@ class Renderer{
  beginPlanetDevelopment(id,notify=true){
   const record=this.bodyRecords.get(id);if(!record||!record.body.isHabitableCandidate)return false;
   this.animationPlaying=false;this.animationLastTimestamp=0;this.onAnimationUpdate(this.simulationElapsedDays,false);this.frame=0;
-  this.planetModeId=id;this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.selected=id;this.focusedId=id;this.followTargetId=id;this.camera.distance=record.body.radiusM*3.7;this.setCameraTarget(record.position);this.atmosphere=false;this.reset();this.drawOverlay(this.scene());if(notify)this.onPick(id);return true;
+  this.planetModeId=id;this.resize();this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.selected=id;this.focusedId=id;this.followTargetId=id;this.camera.distance=record.body.radiusM*3.7;this.setCameraTarget(record.position);this.atmosphere=false;this.reset();this.drawOverlay(this.scene());if(notify)this.onPick(id);return true;
  }
  endPlanetDevelopment(notify=true){this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.atmosphere=false;this.focusSun(notify);}
  setPlanetAtmosphere(settings){const pressure=Number(settings&&settings.pressureBar),temperature=Number(settings&&settings.surfaceTemperatureK),body=this.bodyRecords.get(this.planetModeId)?.body,gravity=body&&body.surfaceGravityMS2>0?body.surfaceGravityMS2:9.81,temp=Math.max(230,Math.min(330,Number.isFinite(temperature)?temperature:288)),scaleHeightM=287.05*temp/gravity;this.planetAtmosphere={pressureBar:Math.max(.1,Math.min(5,Number.isFinite(pressure)?pressure:1)),surfaceTemperatureK:temp,scaleHeightM,topAltitudeM:12*scaleHeightM};this.reset();}
  focusSun(notify=true){
   if(!this.system)return;
-  this.planetModeId=null;this.atmosphere=false;
+  this.planetModeId=null;this.resize();this.atmosphere=false;
   this.selected=null;this.focusedId=null;this.followTargetId=null;
   const extent=Math.max(1,...this.system.planets.map(item=>Math.hypot(...(this.positions.get(item.id)||[0,0,0]))+item.radiusM),...(this.system.stars||[]).map(item=>Math.hypot(...(this.positions.get(item.id)||item.positionM||[0,0,0]))+item.radiusM));
   this.camera.distance=Math.min(this.maxDistance(),extent*2.3);
