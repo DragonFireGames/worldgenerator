@@ -523,14 +523,16 @@ async function restoreTectonicHistory(d){
  if(!valid){
   h.ready=false;h.missing=true;d.ready=false;
   d.status="SAVED HISTORY FRAMES MISSING · REBUILD REQUIRED";
-  updateTectonicUi(d);
+  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{geology:"missing"});state.world=await WorldStorage.updateWorld(state.world.id,{stageStates});}
+  updateTectonicUi(d);render();
   return false;
  }
  try{await WorldOrogenBridge.restore(quality,saved,handleOrogenMessage);}
  catch(error){
   h.ready=false;h.missing=true;d.ready=false;
   d.status="SAVED HISTORY COULD NOT BE RESTORED · "+(error.message||"REBUILD REQUIRED");
-  updateTectonicUi(d);
+  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{geology:"missing"});state.world=await WorldStorage.updateWorld(state.world.id,{stageStates});}
+  updateTectonicUi(d);render();
   throw error;
  }
  if(state.development!==d)return false;
@@ -543,8 +545,9 @@ async function restoreTectonicHistory(d){
  return true;
 }
 function updateCartographicMode(view=state.development?.view||"terrain"){
- const active=Boolean(state.development&&view==="plates");
+ const active=Boolean(state.development&&view==="plates"),hasHistory=Boolean(active&&state.development.tectonicHistory?.enabled);
  $("scene-workspace").classList.toggle("cartographic-active",active);
+ $("scene-workspace").classList.toggle("cartographic-history-active",hasHistory);
  state.cartographic?.setVisible(active);
  if(active){
   $("renderer-status").textContent="GEOLOGICAL ATLAS · "+$("cartographic-projection").value.toUpperCase();
