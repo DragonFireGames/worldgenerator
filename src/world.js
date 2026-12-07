@@ -657,10 +657,13 @@ function generateBinarySystem(options){
   const system=generateSingleSystem({...o,binaryMode:"single",starClass:"black-hole",thermalLuminositySolar:donor.luminositySolar}),hole=system.stars[0];
   const stars=[hole,donor],totalMass=stars.reduce((sum,star)=>sum+star.massKg,0),totalLum=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
   const q=donor.massKg/hole.massKg,q13=Math.cbrt(q),rocheLobeFraction=.49*q13*q13/(.6*q13*q13+Math.log(1+q13));
+  const accretorQ13=Math.cbrt(1/q),accretorQ2=accretorQ13*accretorQ13;
+  const accretorRocheLobeFraction=.49*accretorQ2/(.6*accretorQ2+Math.log(1+accretorQ13));
+  const accretionDiskOuterRadiusM=Math.max(hole.radiusM*3.3,separation*C.AU*Math.min(.9*accretorRocheLobeFraction,.6/(1+q)));
   const separation=donor.radiusM/(rocheLobeFraction*1.01)/C.AU,eccentricity=between(rng,.0001,.002),phase=between(rng,0,360),orbit=binaryOrbit(stars,separation,eccentricity,phase);
   const binary={type:"black-hole-mass-transfer",label:"Black hole + mass-transferring donor star",semiMajorAxisAU:separation,eccentricity,primaryMassRatio:hole.massKg/totalMass,stabilityModel:"Long-lived, dynamically stable low-mass X-ray binary; a low-mass donor gently overflows its Roche lobe and feeds the black hole at a low rate over millions of years.",circumbinaryCriticalAU:0};
   binary.circumbinaryCriticalAU=criticalPTypeAU({...binary,stars});
-  binary.massTransfer={blackHoleId:hole.id,donorStarId:donor.id,donorType:"Roche-lobe-filling low-mass K dwarf",massRatio:round(q,6),donorRocheLobeRadiusM:donor.radiusM/1.01,transferMode:"stable, low-rate Roche-lobe overflow",accretionStream:"persistent gas stream from donor inner Lagrange point toward black hole",accretionDiskFed:true,expectedDurationYears:100000000,durationClass:"long-lived binary siphoning; millions to hundreds of millions of years",estimatedMassTransferRateSolarPerYear:1e-9,stableMassRatio:q<.3};
+  binary.massTransfer={blackHoleId:hole.id,donorStarId:donor.id,donorType:"Roche-lobe-filling low-mass K dwarf",massRatio:round(q,6),accretionDiskOuterRadiusM:round(accretionDiskOuterRadiusM,2),donorRocheLobeRadiusM:donor.radiusM/1.01,transferMode:"stable, low-rate Roche-lobe overflow",accretionStream:"persistent gas stream from donor inner Lagrange point toward black hole",accretionDiskFed:true,expectedDurationYears:100000000,durationClass:"long-lived binary siphoning; millions to hundreds of millions of years",estimatedMassTransferRateSolarPerYear:1e-9,stableMassRatio:q<.3};
   if(!o.deferPlanetGeneration){
    const hz={innerAU:Math.sqrt(totalLum/1.1),outerAU:Math.sqrt(totalLum/.53)};
    for(let i=0;i<system.planets.length;i++){
@@ -978,7 +981,7 @@ function generateSystem(options){
  }else system=generateBinarySystem(baseOptions);
  if(generateHabitableMoon&&!system.habitableExomoon)applyHabitableMoonScenario(system);
  if(system.stars.length===1){system.stars[0].positionM=[0,0,0];system.totalLuminositySolar=system.stars[0].luminositySolar;for(const planet of system.planets){planet.hostStarId=null;planet.orbitType="single-star";}}
- if(isBlackHoleSystem){const hole=system.stars.find(star=>star.isBlackHole)||system.stars[0];system.architecture={...(system.architecture||{}),type:system.binary?.type==="black-hole-mass-transfer"?"black-hole-mass-transfer-binary":"stellar-mass-black-hole",centralObject:"stellar-mass black hole",starCount:system.stars.length};system.blackHole={id:hole.id,massKg:hole.massKg,schwarzschildRadiusM:hole.radiusM,accretionDisk:{innerRadiusM:hole.radiusM*3,outerRadiusM:hole.radiusM*28},lensingModel:"Raymarched Schwarzschild light bending",massTransfer:system.binary?.massTransfer||null};system.habitableZone={innerAU:0,outerAU:0,model:"No stellar habitable zone around the black hole; separate accessory stars may host their own habitable planets."};}
+ if(isBlackHoleSystem){const hole=system.stars.find(star=>star.isBlackHole)||system.stars[0];system.architecture={...(system.architecture||{}),type:system.binary?.type==="black-hole-mass-transfer"?"black-hole-mass-transfer-binary":"stellar-mass-black-hole",centralObject:"stellar-mass black hole",starCount:system.stars.length};system.blackHole={id:hole.id,massKg:hole.massKg,schwarzschildRadiusM:hole.radiusM,accretionDisk:{innerRadiusM:hole.radiusM*3,outerRadiusM:system.binary?.massTransfer?.accretionDiskOuterRadiusM||hole.radiusM*28},lensingModel:"Raymarched Schwarzschild light bending",massTransfer:system.binary?.massTransfer||null};system.habitableZone={innerAU:0,outerAU:0,model:"No stellar habitable zone around the black hole; separate accessory stars may host their own habitable planets."};}
  if(makeDwarfPairFlag){
   const pair=makeDwarfPlanetPair(system,dwarfRng);system.planets.push(...pair);
   const pairGroup=pair[0].orbitingGroup;
