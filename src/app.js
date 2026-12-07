@@ -982,9 +982,20 @@ async function start(){
   state.renderer?.setExposureModifier(value);
  });
  $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
- document.querySelector('[data-stage="biosphere"]').addEventListener("click",()=>{
-  if(!state.development||!state.development.orogenResult){toast("Build the planet in Stage 02 before opening its biosphere atlas.");return;}
-  showOrogenView("plates").catch(error=>{console.error(error);toast(error.message||"Could not open the biosphere atlas.");});
+ document.querySelector('[data-stage="planet"]').addEventListener("click",async()=>{
+  if(state.development)return;
+  const id=state.world?.primaryPlanetId;
+  if(!id){toast("Choose a habitable planet in the solar-system view first.");return;}
+  await selectPrimaryPlanet(id);
+ });
+ document.querySelector('[data-stage="biosphere"]').addEventListener("click",async()=>{
+  if(!state.development){
+   const id=state.world?.primaryPlanetId;
+   if(!id){toast("Choose and develop a habitable planet before opening its biosphere atlas.");return;}
+   await selectPrimaryPlanet(id);
+  }
+  if(!state.development?.orogenResult){toast("Build the planet in Stage 02 before opening its biosphere atlas.");return;}
+  await showOrogenView("plates");
  });
  $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic history.");}));
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
