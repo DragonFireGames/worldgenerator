@@ -1,4 +1,4 @@
-import { P, projectLayer, projectionSize, graticulePaths } from "../vendor/world-orogen/full/v2/js/view/projections.js";
+import { P, projectLayer, graticulePaths } from "../vendor/world-orogen/full/v2/js/view/projections.js";
 
 const VALID_PROJECTIONS = new Set(Object.keys(P));
 
