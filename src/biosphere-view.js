@@ -95,7 +95,7 @@ function createEqualEarthRenderer(canvas){
 }
 async function buildAtlasFrames(world,planet,history,assets,layer,status){
  const seed=String(history.seed),maxTime=Number(history.maxTime||1200),step=Math.max(1,Number(history.timeStep||10));
- const prefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|"+layer+"|";
+ const prefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|equal-earth-v2-2048|"+layer+"|";
  const times=[];for(let time=maxTime;time>=-1e-6;time-=step)times.push(Math.max(0,Math.round(time*1000)/1000));
  if(times[times.length-1]!==0)times.push(0);
  const cache=new Map(assets.filter(asset=>asset.kind==="biosphere-geology"&&asset.name.startsWith(prefix)).map(asset=>[Number(asset.name.slice(prefix.length)),asset.blob]));
