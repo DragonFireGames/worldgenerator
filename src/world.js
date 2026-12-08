@@ -7,8 +7,8 @@ function hashSeed(text){let h=2166136261;for(const ch of String(text)){h^=ch.cha
 function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
 function between(r,a,b){return a+(b-a)*r();}
 function triangular(r,min,mode,max){const q=r(),split=(mode-min)/(max-min);return q<split?min+Math.sqrt(q*(max-min)*(mode-min)):max-Math.sqrt((1-q)*(max-min)*(max-mode));}
-function habitableRockyMass(r){return triangular(r,.8,.975,1.1);}
-function habitableRockyRadius(massEarth,r){return massEarth**.27*between(r,.97,1.03);}
+function habitableRockyMass(r){return triangular(r,.8,1,1.1);}
+function habitableRockyRadius(massEarth,r){return massEarth**.27*triangular(r,.97,1,1.03);}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function round(n,p=7){const f=10**p;return Math.round(n*f)/f;}
 function weightedStarType(r){const q=r();return q<.36?"G":q<.68?"K":q<.94?"M":"A";}
@@ -165,19 +165,14 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
   // At comparable atmospheric inventory, stronger surface gravity supports a
   // modestly higher surface pressure. This is a deliberately weak heuristic,
   // not a full volatile-retention or atmospheric-escape simulation.
-  pressure=clamp(between(rng,.7,1.5)*Math.pow(gravityRatio,.65),.7,1.5);
-  const q=rng(),bell=()=>((rng()+rng()+rng())/3);
-  let oxygenPartialPressureBar=q<.03
-   ?MIN_OXYGEN_PARTIAL_PRESSURE_BAR+bell()*(.19-MIN_OXYGEN_PARTIAL_PRESSURE_BAR)
-   :q<.60
-    ?.19+bell()*.04
-    :q<.84
-     ?.23+bell()*.07
-     :q<.96
-      ?.30+bell()*.06
-      :.36+bell()*(MAX_OXYGEN_PARTIAL_PRESSURE_BAR-.36);
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
+  // Triangular distributions put their highest density at Earth's values.
+  // The asymmetric upper side gives oxygen a higher mean without making
+  // Carboniferous-like atmospheres the most common outcome.
+  const EARTH_OXYGEN_PARTIAL_PRESSURE_BAR=.2095*SEA_LEVEL_PRESSURE_BAR;
+  let oxygenPartialPressureBar=triangular(rng,MIN_OXYGEN_PARTIAL_PRESSURE_BAR,EARTH_OXYGEN_PARTIAL_PRESSURE_BAR,MAX_OXYGEN_PARTIAL_PRESSURE_BAR);
   oxygenPartialPressureBar=clamp(oxygenPartialPressureBar,MIN_OXYGEN_PARTIAL_PRESSURE_BAR,MAX_OXYGEN_PARTIAL_PRESSURE_BAR);
-  const argon=between(rng,0,.04),carbonDioxide=between(rng,.0002,.0015);
+  const argon=triangular(rng,0,.0093,.04),carbonDioxide=triangular(rng,.0002,.0004,.0015);
   // Nitrogen partial pressure is total pressure minus all other gas partial
   // pressures. This pressure ceiling is inactive at today's 0.7–1.5 bar
   // surface-pressure range, but remains enforced if that range is expanded.
