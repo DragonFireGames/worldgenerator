@@ -925,7 +925,14 @@ function handleOrogenMessage(data){
    development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
    if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
   }else{
-   development.activeLayer="Satellite";development.status="LIVE SATELLITE PREVIEW · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
+   development.activeLayer="Satellite";
+   if(data.phase==="archive"){
+    const archiveProgress=Math.min(1,(Number(data.index)+1)/Math.max(1,Number(data.total)||1));
+    development.progress=Math.max(development.progress||0,.94+.05*archiveProgress);
+    development.status="ARCHIVING GEOLOGICAL VIEWS · "+Math.round(archiveProgress*100)+"% · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
+   }else{
+    development.status="LIVE SATELLITE PREVIEW · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
+   }
   }
   updateTectonicUi(development);
  }else if(data.type==="ready"){
