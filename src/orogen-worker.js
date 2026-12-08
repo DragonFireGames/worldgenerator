@@ -127,7 +127,7 @@ async function render(data) {
  if(layerName==="Plates"){
   const pixels=plateRaster(frame,width,height);
   if(token!==renderToken)return;
-  postMessage({type:"surface",width,height,pixels,time,layer:layerName},[pixels.buffer]);return;
+  postMessage({type:data.requestId?"surface-render":"surface",requestId:data.requestId,width,height,pixels,time,layer:layerName},[pixels.buffer]);return;
  }
  const layer=phase.layers.find(item=>item.label===layerName);
  if(!layer)throw new Error("Unknown Orogen view layer: "+layerName);
@@ -139,7 +139,7 @@ async function render(data) {
  reportProgress("Projecting "+layerName+" onto the globe…");
  const pixels=await rasterize(mesh,rgb,width,height,token);
  if(!pixels||token!==renderToken)return;
- postMessage({type:"surface",width,height,pixels,time,layer:layerName},[pixels.buffer]);
+ postMessage({type:data.requestId?"surface-render":"surface",requestId:data.requestId,width,height,pixels,time,layer:layerName},[pixels.buffer]);
 }
 async function exportHeightmap(data) {
  if(!phase)throw new Error("Build the tectonic history first.");
@@ -169,6 +169,7 @@ self.onmessage=async event=>{
   else if(data.type==="cancel"){renderToken++;if(building)close();}
  }catch(error){
   if(data.type==="heightmap")postMessage({type:"heightmap-error",requestId:data.requestId,message:error&&error.message?error.message:String(error)});
+  else if(data.type==="render"&&data.requestId)postMessage({type:"surface-render-error",requestId:data.requestId,message:error&&error.message?error.message:String(error)});
   else postMessage({type:"error",message:error&&error.message?error.message:String(error),stack:error&&error.stack?String(error.stack):""});
  }
 };
