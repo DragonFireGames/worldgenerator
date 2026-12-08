@@ -318,6 +318,7 @@ async function openProject(){
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
    const planetState=loaded.world.planetStates?.[primaryId]||{};
    const settings=Object.assign(defaultDevelopmentSettingsFor(primaryId),planetState.settings||loaded.world.planetSettings||{},saved&&saved.settings||{});
+   settings.seed=String(settings.seed??(String(state.system?.seed||loaded.world.seed||"world-001")+"|"+primaryId));
    const history=planetState.tectonicHistory||saved?.tectonicHistory||(loaded.world.tectonicHistory||null);
    state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:history&&history.view||saved&&saved.view||"satellite",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(history?.completed&&saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:Number(history?.maxTime||settings.durationMyr||4500),progress:0};
    state.selected=primaryId;
@@ -403,6 +404,7 @@ function readDevelopmentSettings(){
  const d=state.development?.settings||defaultDevelopmentSettings(),v=id=>Number($(id).value);
  return{
   ...d,
+   seed:$("surface-seed")?.value??d.seed,
   quality:$("orogen-quality")?.value||d.quality||"fast",
   speed:Number($("simulation-speed")?.value||d.speed||5),
   durationMyr:Number($("simulation-age")?.value||d.durationMyr||4500),
@@ -417,6 +419,7 @@ function readDevelopmentSettings(){
 function applyDevelopmentSettings(settings){
  const v=Object.assign(defaultDevelopmentSettings(),settings||{}),put=(id,value)=>{const el=$(id);if(el)el.value=String(value);};
  put("orogen-quality",v.quality);put("simulation-speed",v.speed);put("simulation-age",v.durationMyr);
+ put("surface-seed",v.seed??"");
  put("atmosphere-pressure",v.pressureBar);put("surface-temperature",v.surfaceTemperatureK);
  put("world-detail",v.N);put("world-irregularity",v.jitter);put("world-plates",v.P);put("world-continents",v.numContinents);
  put("world-roughness",v.nMag);put("world-variety",v.continentSizeVariety);put("world-land",v.landCoverage);
@@ -493,6 +496,7 @@ async function selectPrimaryPlanet(id){
   const saved=checkpoint?.data||null;
   const planetState=loaded.world.planetStates?.[id]||{};
   const settings=Object.assign(defaultDevelopmentSettingsFor(id),planetState.settings||(samePrimary?loaded.world.planetSettings||{}:{}),saved?.settings||{});
+  settings.seed=String(settings.seed??(String(state.system?.seed||loaded.world.seed||"world-001")+"|"+id));
   const history=planetState.tectonicHistory||saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
@@ -1064,12 +1068,25 @@ async function exitPlanetDevelopment(){
   }
   await persistTectonicHistory(development);
  }catch(error){console.error(error);toast("Planet data could not be fully saved: "+(error.message||"storage error"));}
+ stopTectonicLoop();
  state.renderer?.endPlanetDevelopment();
  try{
-  if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.ready||development.orogenResult?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates,planetSettings:development.settings});}
+  if(state.world){
+   const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.ready||development.orogenResult?"complete":"ready"});
+   const planetStates=Object.assign({},state.world.planetStates||{});
+   planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{
+    settings:development.settings,
+    tectonicHistory:development.tectonicHistory?.enabled?tectonicHistorySnapshot(development):planetStates[development.planetId]?.tectonicHistory||null
+   });
+   state.world=await WorldStorage.updateWorld(state.world.id,{
+    currentStage:"system",stageStates,planetSettings:development.settings,planetStates
+   });
+  }
  }catch(error){console.error(error);toast(error.message||"Could not save stage transition.");}
+ state.development=null;
  render();toast("Returned to the solar system.");
 }
+
 function updateRanges(){
  $("planet-count-value").textContent=$("planet-count").value;
  $("habitable-world-count-value").textContent=$("habitable-world-count").value;
@@ -1150,6 +1167,22 @@ async function start(){
  $("tectonic-time").addEventListener("change",()=>persistTectonicHistory().catch(error=>console.error(error)));
  $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
  $("exit-development").addEventListener("click",exitPlanetDevelopment);
+ $("surface-seed").addEventListener("change",()=>{
+  const development=state.development;if(!development)return;
+  const fallback=String(state.system?.seed||state.world?.seed||"world-001")+"|"+development.planetId;
+  development.settings.seed=$("surface-seed").value.trim()||fallback;
+  $("surface-seed").value=development.settings.seed;
+  if(!state.world)return;
+  const planetStates=Object.assign({},state.world.planetStates||{});
+  planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{
+   settings:Object.assign({},planetStates[development.planetId]?.settings||{},{seed:development.settings.seed})
+  });
+  const changes={planetStates};
+  if(state.world.primaryPlanetId===development.planetId)changes.planetSettings=Object.assign({},state.world.planetSettings||{},{seed:development.settings.seed});
+  WorldStorage.updateWorld(state.world.id,changes).then(world=>{
+   if(state.development===development)state.world=world;
+  }).catch(error=>{console.error(error);toast("Could not save the surface seed: "+(error.message||"storage error"));});
+ });
  $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}});
  $("surface-temperature").addEventListener("input",()=>{const value=Number($("surface-temperature").value);$("surface-temperature-value").textContent=value+" K";if(state.development){state.development.settings.surfaceTemperatureK=value;state.renderer?.setPlanetAtmosphere({pressureBar:Number($("atmosphere-pressure").value),surfaceTemperatureK:value});}});
  $("skybox-file").addEventListener("change",async event=>{
