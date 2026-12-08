@@ -175,7 +175,12 @@ function renderInspector(){
   if(planet.atmosphereComposition){
    const mix=formatGasMixture(planet.atmosphereComposition);
    html+=property("Estimated gases",mix);
-   if(planet.isHabitableCandidate)html+=property("Breathability",planet.atmosphereBreathable?"Breathable · Earth-range O₂ and CO₂":"Not breathable · atmosphere is not Earth-compatible");
+   if(planet.isHabitableCandidate){
+    const inspiredO2=Number(planet.inspiredOxygenPartialPressureBar??planet.atmosphereInspiredOxygenPartialPressureBar);
+    if(Number.isFinite(inspiredO2))html+=property("Inspired O₂ partial pressure",number(inspiredO2,3)+" bar");
+    html+=property("Breathability",planet.atmosphereBreathable?"Breathable · human-compatible oxygen pressure":"Not breathable · atmosphere is not human-compatible");
+    if(planet.oxygenEnriched)html+=property("Combustion risk","Oxygen-enriched air · fires ignite and spread more readily");
+   }
   }
  }
  if(body&&body.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">'+(moon?'Select as primary habitable moon':'Select as primary planet')+'</button><p class="dropdown-note">Enter world development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
