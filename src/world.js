@@ -473,18 +473,20 @@ function generateSingleSystem(options){
    else{massEarth=between(r,.82,1.22);radiusEarth=between(r,.91,1.08);habitabilityClass="Temperate terrestrial";}
   }
   const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH;
-  const composition=makeComposition(kind,r,temperature),atmosphere=makeAtmosphere(kind,temperature,r);
+  const composition=makeComposition(kind,r,temperature),baseAtmosphere=makeAtmosphere(kind,temperature,r);
   const surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
   const thermalRegime=temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic";
+  const iceCoverageFraction=iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
+  const surfacePalette=makeHabitableSurfaceProfile(thermalStar.type,composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere);
   Object.assign(planet,{
    name:index===0?"Habitable World":kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":"Habitable World "+(index+1),
    classification:kind,isHabitableCandidate:true,habitabilityClass,
    massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),
    meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),
    surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
-   composition,surfaceRegime,thermalRegime,iceCoverageFraction:iceCoverageFor(surfaceRegime,r),
-   subsurfaceOceanPossible:composition.waterMassFraction>.16&&temperature<225&&r()<.68,
-   atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,
+   composition,surfaceRegime,thermalRegime,iceCoverageFraction,
+   subsurfaceOceanPossible,
+   atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,
    semiMajorAxisM:axis*C.AU,semiMajorAxisAU:round(axis,9),
    orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
    orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg)))/C.YEAR,8),
@@ -494,7 +496,7 @@ function generateSingleSystem(options){
    rotationPeriodHours:index===0?23.9345:round(between(r,16,38),4),
    equilibriumTemperatureK:temperature,incidentFluxEarth:round(thermalStar.luminositySolar/(axis*axis),6),
    conservativeHabitableZone:axis>=hz.innerAU&&axis<=hz.outerAU,
-   surfacePalette:makeHabitableSurfaceProfile(thermalStar.type,composition,r)
+   surfacePalette
   });
  };
  habitableIndices.forEach((planetIndex,index)=>makeHabitableCandidate(planets[planetIndex],index));
@@ -559,10 +561,12 @@ function updatePlanetOrbit(planet,host,totalMassKg,luminositySolar,axisAU,hz){
  const thermalRng=randomFrom(String(planet.id||planet.name||"planet")+"|thermal|"+temperature);
  planet.iceCoverageFraction=iceCoverageFor(planet.surfaceRegime,thermalRng);
  planet.subsurfaceOceanPossible=Number(composition.waterMassFraction)>.16&&temperature<225&&thermalRng()<.68;
- const atmosphere=makeAtmosphere(planet.classification||"Rocky",temperature,thermalRng);
+ const baseAtmosphere=makeAtmosphere(planet.classification||"Rocky",temperature,thermalRng);
+ const atmosphere=planet.isHabitableCandidate?makeHabitableAtmosphere(planet.classification||"Rocky",planet.surfacePalette,baseAtmosphere):baseAtmosphere;
  planet.atmosphereRegime=atmosphere.regime;
  planet.atmosphereComposition=atmosphere.composition;
  planet.surfacePressureBar=atmosphere.surfacePressureBar;
+ if(planet.isHabitableCandidate)planet.atmosphereBreathable=atmosphere.breathable===true;
  planet.conservativeHabitableZone=axisAU>=hz.innerAU&&axisAU<=hz.outerAU;
  planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*totalMassKg));
  planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
