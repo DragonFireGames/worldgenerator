@@ -145,14 +145,19 @@ function makeAtmosphere(kind,temperature,r){
  }
  return{regime,surfacePressureBar:pressure==null?null:round(pressure,5),composition};
 }
-function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere){
+function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random){
  if(kind!=="Rocky")return baseAtmosphere;
  const lifeType=surfacePalette?.lifeType||"";
- let regime,composition,breathable=false;
+ let regime,composition,breathable=false,pressure=1;
  if(lifeType==="chlorophyll-like biosphere"){
-  // Oxygenic photosynthesis supports an Earth-like, human-breathable atmosphere.
+  // Keep the requested ranges physically consistent: N₂ stays 70–80%, so
+  // O₂ cannot reach 40% in the same atmosphere. Values cluster near 21%.
   regime="oxygenated-nitrogen";
-  composition={nitrogen:.7808,oxygen:.2095,argon:.0093,carbonDioxide:.0004};
+  const argon=between(rng,0,.04),carbonDioxide=between(rng,.0002,.0015);
+  const oxygen=Math.min(between(rng,20.2,29.5)/100,(.30-argon-carbonDioxide));
+  const nitrogen=1-oxygen-argon-carbonDioxide;
+  composition={nitrogen,oxygen,argon,carbonDioxide};
+  pressure=between(rng,.9,1.1);
   breathable=true;
  }else if(lifeType==="sparse microbial biosphere"){
   regime="low-oxygen-nitrogen";
@@ -165,7 +170,7 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere){
   regime="abiotic-nitrogen";
   composition={nitrogen:.987,carbonDioxide:.004,argon:.009};
  }
- return{regime,surfacePressureBar:1,composition,breathable};
+ return{regime,surfacePressureBar:round(pressure,4),composition,breathable};
 }
 function surfaceRegimeFor(kind,temperature,composition){
  if(kind==="Lava world")return "molten-rock";
@@ -388,7 +393,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
  }
  const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,composition=makeComposition(kind,r,temperature),baseAtmosphere=makeAtmosphere(kind,temperature,r),surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
  const iceCoverageFraction=iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
- const surfacePalette=makeHabitableSurfaceProfile(star.type||"G",composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere);
+ const surfacePalette=makeHabitableSurfaceProfile(star.type||"G",composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,r);
  Object.assign(planet,{
   name:kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":index===0?"Habitable World":"Habitable World "+(index+1),
   classification:kind,isHabitableCandidate:true,habitabilityClass,
@@ -477,7 +482,7 @@ function generateSingleSystem(options){
   const surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
   const thermalRegime=temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic";
   const iceCoverageFraction=iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
-  const surfacePalette=makeHabitableSurfaceProfile(thermalStar.type,composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere);
+  const surfacePalette=makeHabitableSurfaceProfile(thermalStar.type,composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,r);
   Object.assign(planet,{
    name:index===0?"Habitable World":kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":"Habitable World "+(index+1),
    classification:kind,isHabitableCandidate:true,habitabilityClass,
@@ -562,7 +567,7 @@ function updatePlanetOrbit(planet,host,totalMassKg,luminositySolar,axisAU,hz){
  planet.iceCoverageFraction=iceCoverageFor(planet.surfaceRegime,thermalRng);
  planet.subsurfaceOceanPossible=Number(composition.waterMassFraction)>.16&&temperature<225&&thermalRng()<.68;
  const baseAtmosphere=makeAtmosphere(planet.classification||"Rocky",temperature,thermalRng);
- const atmosphere=planet.isHabitableCandidate?makeHabitableAtmosphere(planet.classification||"Rocky",planet.surfacePalette,baseAtmosphere):baseAtmosphere;
+ const atmosphere=planet.isHabitableCandidate?makeHabitableAtmosphere(planet.classification||"Rocky",planet.surfacePalette,baseAtmosphere,thermalRng):baseAtmosphere;
  planet.atmosphereRegime=atmosphere.regime;
  planet.atmosphereComposition=atmosphere.composition;
  planet.surfacePressureBar=atmosphere.surfacePressureBar;
