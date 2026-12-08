@@ -966,7 +966,7 @@ async function startTectonics(){
    formatVersion:2,seed,simCells:quality.simCells,terrainCells:quality.terrainCells,
    durationMyr,initialConditions,mesh:historyData.mesh,frames:historyData.frames,steps:historyData.steps,
    maxTime:historyData.maxTime,timeStep:historyData.timeStep,initialTime:historyData.initialTime,
-   events:historyData.events,climate:historyData.climate,satellite:historyData.satellite
+   events:historyData.events,climate:historyData.climate,satellite:historyData.satellite,views:historyData.views
   });
   const h=development.tectonicHistory;
   h.missing=false;h.persisted=true;h.ready=true;h.maxTime=historyData.maxTime;h.timeStep=historyData.timeStep;
