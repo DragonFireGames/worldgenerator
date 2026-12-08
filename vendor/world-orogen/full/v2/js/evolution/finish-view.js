@@ -3,15 +3,23 @@
 // painting of a finished moment, its picture of heights, onto the page's textures: coloured by the palette and shaded as
 // the live terrain is.
 
+export const DELAUNATOR_MODULE_URL = 'https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm';
+
 export class FinishService {
-    constructor() { this.worker = null; this.jobs = new Map(); this.next = 1; this.prepared = 0; }
+    constructor({ delaunatorUrl = DELAUNATOR_MODULE_URL } = {}) {
+        this.worker = null; this.jobs = new Map(); this.next = 1; this.prepared = 0;
+        if (typeof delaunatorUrl !== 'string' || !/^https:\/\//.test(delaunatorUrl)) {
+            throw new TypeError('FinishService requires an absolute HTTPS URL for Delaunator.');
+        }
+        this.delaunatorUrl = delaunatorUrl;
+    }
 
     /** Build a finish's meshes ahead in the worker, while nothing waits on them — the first Add detail at 2.5M then skips
      *  ~3 s of mesh. The worker keeps them, as it keeps those a finish built (keep). */
     prepare(cells, simCells) {
         if (this.prepared === cells && this.worker) return;
         this.prepared = cells;
-        this.start().postMessage({ type: 'prepare', cells, simCells, delaunatorUrl: import.meta.resolve('delaunator') });
+        this.start().postMessage({ type: 'prepare', cells, simCells, delaunatorUrl: this.delaunatorUrl });
     }
 
     /**
@@ -24,7 +32,7 @@ export class FinishService {
         const w = this.start(), id = this.next++;
         return new Promise((resolve, reject) => {
             this.jobs.set(id, { resolve, reject, onStage, onProgress, keep });
-            w.postMessage({ type: 'finish', id, ...msg, delaunatorUrl: import.meta.resolve('delaunator') }, transfer);
+            w.postMessage({ type: 'finish', id, ...msg, delaunatorUrl: this.delaunatorUrl }, transfer);
         });
     }
 
