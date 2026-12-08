@@ -70,8 +70,22 @@ async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
  }else entry.pixels=pixels;
  return entry;
 }
+function selectArchiveFrames(frames,intervalMyr=10){
+ const selected=[];
+ let lastTime=-Infinity;
+ for(const frame of frames||[]){
+  const time=Number(frame?.time);
+  if(!Number.isFinite(time))throw new Error("An archived geological frame has no valid timestamp.");
+  if(!selected.length||time-lastTime>=intervalMyr-1e-6){
+   selected.push(frame);
+   lastTime=time;
+  }
+ }
+ return selected;
+}
 async function buildSatelliteArchive(frames=phase?.historyFrames||[],options={}){
  previewFrames=[];
+ frames=selectArchiveFrames(frames,10);
  const showPreview=options.showPreview!==false;
  const satelliteLayer=phase?.layers?.find(layer=>layer.label==="Satellite");
  const satelliteMesh=phase?.displayMesh;
@@ -110,7 +124,7 @@ async function buildViewArchives(){
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
  const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
- const frames=phase?.historyFrames||[];
+ const frames=selectArchiveFrames(phase?.historyFrames||[],10);
  const terrainLayer=phase.layers.find(layer=>layer.label==="Terrain");
  if(!terrainLayer)throw new Error("The geological history has no terrain view to archive.");
  await buildSatelliteArchive(frames);
@@ -227,20 +241,29 @@ async function restore(data) {
   climateFrames=saved.climate?.frames||[];
   previewFrames=saved.satellite?.frames||[];
   archivedViews=saved.views||{};
+  let archivedViewsDecimated=false;
+  for(const layerName of Object.keys(archivedViews)){
+   const existingFrames=archivedViews[layerName];
+   if(!Array.isArray(existingFrames))continue;
+   const sampledFrames=selectArchiveFrames(existingFrames,10);
+   if(sampledFrames.length!==existingFrames.length)archivedViewsDecimated=true;
+   archivedViews[layerName]=sampledFrames;
+  }
   const current=await createPhase(simMesh,activeSeed,{
    scene:"cycle",cells:terrainCells,lengthMyr:saved.maxTime,
    initialConditions:saved.initialConditions?.tectonics||{},
    historyFrames:frames,historySteps:saved.steps
   },{progress:reportProgress});
   phase=current;
-  const satelliteRebuilt=saved.satellite?.renderer!=="orogen-phase-satellite-v1";
+  const satelliteRebuilt=saved.satellite?.renderer!=="orogen-phase-satellite-v2"||Number(saved.satellite?.intervalMyr)!==10;
   if(satelliteRebuilt){
-   reportProgress("Rebuilding saved Satellite frames with Orogen's native renderer…");
+   reportProgress("Rebuilding 10-million-year Orogen Satellite archive…");
    await buildSatelliteArchive(current.historyFrames,{showPreview:false});
   }
+  const archivesUpdated=satelliteRebuilt||archivedViewsDecimated;
   const layers=current.layers.map(layer=>layer.label);
   if(!layers.includes("Plates"))layers.push("Plates");
-  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true,satelliteRebuilt});
+  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true,satelliteRebuilt,archivesUpdated});
  } finally {building=false;}
 }
 function historySnapshot() {
@@ -262,8 +285,9 @@ function historySnapshot() {
    units:{temperature:"0.1 K",precipitation:"mm/year",icePotential:"boolean",weatheringPotential:"0–255"},
    forcing:activeInitialConditions?.climate||{},frames:climateFrames
   },
+  archiveIntervalMyr:10,
   satellite:{
-   formatVersion:2,renderer:"orogen-phase-satellite-v1",projection:"equirectangular",width:512,height:256,
+   formatVersion:2,renderer:"orogen-phase-satellite-v2",intervalMyr:10,projection:"equirectangular",width:512,height:256,
    frames:previewFrames.map(frame=>frame.blob
     ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
     : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})
