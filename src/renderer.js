@@ -410,6 +410,13 @@ class Renderer{
    }
   }
   for(const planet of hosted){const point=this.positions.get(planet.id)||systemPlanetBarycenterPosition(this.system,planet),distance=Math.hypot(point[0]-center[0],point[1]-center[1],point[2]-center[2]);extent=Math.max(extent,distance+planet.radiusM);}
+  for(const planet of this.system.planets||[]){
+   const trojan=planet.trojanOrbit;
+   if(!trojan||(!(trojan.innerStarIds||[]).includes(id)&&trojan.companionStarId!==id))continue;
+   const point=this.positions.get(planet.id)||systemPlanetBarycenterPosition(this.system,planet);
+   const distance=Math.hypot(point[0]-center[0],point[1]-center[1],point[2]-center[2]);
+   extent=Math.max(extent,distance+planet.radiusM);
+  }
   this.selected=id;this.focusedId=null;this.followTargetId=id;this.camera.referenceUp=[0,0,1];this.camera.distance=star.isBlackHole&&!feedingBlackHole?star.radiusM*90:extent*2.3;this.setCameraTarget(center);this.reset();
   if(notify)this.onPick(id);
  }
