@@ -272,11 +272,18 @@ async function enterBiosphere(){
  if(!selected)throw new Error("The developed planet could not be found in this system.");
  if(state.biosphereActive)return;
  const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
- await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,onReturn:leaveBiosphere});
  sceneWorkspace.hidden=true;
  biosphereView.hidden=false;
  state.biosphereActive=true;
  render();
+ try{
+  await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,onReturn:leaveBiosphere});
+ }catch(error){
+  biosphereView.hidden=true;
+  sceneWorkspace.hidden=false;
+  state.biosphereActive=false;
+  throw error;
+ }
 }
 
 async function openProject(){
