@@ -130,10 +130,10 @@
           </div>
           <div class="view-options map-projection-controls">
             <label for="map-projection">Map projection</label><select id="map-projection"><option value="globe">Globe</option><option value="equirectangular">Equirectangular</option><option value="equal-earth">Equal Earth</option></select>
-            <div id="map-coordinate-controls" hidden>
+            <div id="map-coordinate-controls">
               <div class="field"><label for="prime-meridian">Prime meridian <output id="prime-meridian-value">0°</output></label><input id="prime-meridian" type="range" min="-180" max="180" step="1" value="0"></div>
-              <label class="check-control"><input id="show-latitudes" type="checkbox" checked> Latitude lines</label>
-              <label class="check-control"><input id="show-longitudes" type="checkbox" checked> Longitude lines</label>
+              <div id="map-grid-controls" hidden><label class="check-control"><input id="show-latitudes" type="checkbox" checked> Latitude lines</label>
+              <label class="check-control"><input id="show-longitudes" type="checkbox" checked> Longitude lines</label></div>
             </div>
           </div>
           <div class="view-options" id="satellite-view-options" hidden>
