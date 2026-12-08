@@ -303,7 +303,7 @@ function makeDwarfPlanetPair(system,r){
  attachMutualPair(a,b,r,"dwarf-planet-binary");
  return[a,b];
 }
-function makeMoon(planet,index,total,r,kind,titanLike=false){
+function makeMoon(planet,index,total,r,kind,titanLike=false,forceMutualPair=false){
  const asteroid=kind==="asteroid",waterMoon=kind==="water";
  let massEarth,radiusM,density,material;
  if(waterMoon){
@@ -338,7 +338,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  const mutual=planet.mutualBinary,majorAxisR=kind==="binary-companion"?between(r,18,27):asteroid?between(r,36,56)+index*8:kind==="irregular"?between(r,48,76)+index*10:kind==="callisto"?between(r,34,52):kind==="ganymede"?between(r,26,40):kind==="europa"?between(r,16,27):kind==="enceladus"?between(r,9,15):waterMoon?between(r,16,30):between(r,14,29)+index*5;
  const rocheLimitM=2.44*planet.radiusM*Math.cbrt(Math.max(300,Number(planet.meanDensityKgM3)||3000)/Math.max(300,density));
  const individualAxis=planet.radiusM*majorAxisR,individualMinimum=Math.max(planet.radiusM*5.5,rocheLimitM*1.25,planet.radiusM+radiusM*1.5),individualMaximum=mutual?mutual.semiMajorAxisM*.20:Infinity;
- const orbitAroundMutualPair=Boolean(mutual&&(r()<.28||individualMaximum<individualMinimum||individualAxis>individualMaximum));
+ const orbitAroundMutualPair=Boolean(mutual&&(forceMutualPair||r()<.28||individualMaximum<individualMinimum||individualAxis>individualMaximum));
  const pairMass=orbitAroundMutualPair?planet.massKg+mutual.partnerMassKg:planet.massKg;
  const semiMajorAxisM=orbitAroundMutualPair?Math.max(individualAxis,mutual.semiMajorAxisM*3.2):Math.max(individualMinimum,Math.min(individualAxis,individualMaximum));
  const period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(pairMass+massKg))),barycentreDistanceM=semiMajorAxisM*massKg/(pairMass+massKg),barycentreOutsideParent=barycentreDistanceM>planet.radiusM;
@@ -478,7 +478,7 @@ function fitStableTwoMoonOrbits(planet,moons,hostMassKg,r){
  return true;
 }
 
-function generateMoons(planet,r,hostMassKg=null){
+function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
  let count=0;
  if(planet.isHabitableCandidate){
   // Preserve the original count prior: 10% moonless, 70% one, 15% two, 5% three.
@@ -502,6 +502,7 @@ function generateMoons(planet,r,hostMassKg=null){
  }else if(planet.classification==="Ice giant"){
   count=Math.floor(between(r,3,7));
  }
+ if(planet.mutualBinary)count=Math.min(2,count);
  if(!count)return[];
 
  // Keep the requested moon count fixed, but regenerate the entire type/physical/orbital
@@ -550,7 +551,7 @@ function generateMoons(planet,r,hostMassKg=null){
    const majorIndices=types.map((kind,index)=>kind==="major"||kind==="binary-companion"?index:-1).filter(index=>index>=0);
    if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
   }
-  return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex));
+  return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex,forceMutualPair));
  };
 
  let best=[];
@@ -566,7 +567,7 @@ function generateMoons(planet,r,hostMassKg=null){
  // final attempt with two low-mass regular moons. Their orbital distances are
  // still sampled only from the analytically feasible interval above.
  if(count===2){
-  const fallback=[makeMoon(planet,0,2,r,"major"),makeMoon(planet,1,2,r,"major")];
+  const fallback=[makeMoon(planet,0,2,r,"major",false,forceMutualPair),makeMoon(planet,1,2,r,"major",false,forceMutualPair)];
   if(fitStableTwoMoonOrbits(planet,fallback,hostMassKg,r)){
    const stable=finalizeMoonOrbits(planet,fallback,hostMassKg,r);
    if(stable.length===2)return stable;
@@ -576,6 +577,27 @@ function generateMoons(planet,r,hostMassKg=null){
  // requested pair under the adopted Roche/Hill/spacing screening criteria.
  return best;
 }
+
+function generateMoonSystems(planets,r,hostMassForPlanet){
+ const handled=new Set();
+ for(const planet of planets){
+  const mutual=planet.mutualBinary;
+  if(mutual){
+   if(handled.has(mutual.id))continue;
+   handled.add(mutual.id);
+   const pair=planets.filter(item=>item.mutualBinary?.id===mutual.id);
+   const primary=pair.find(item=>item.mutualBinary.componentIndex===0)||planet;
+   const hostMassKg=hostMassForPlanet(primary);
+   // A mutual binary is one satellite host: sample 0–2 moons once for the
+   // combined pair, and place every satellite around its shared barycentre.
+   primary.moons=generateMoons(primary,r,hostMassKg,true);
+   for(const component of pair)if(component!==primary)component.moons=[];
+  }else{
+   planet.moons=generateMoons(planet,r,hostMassForPlanet(planet));
+  }
+ }
+}
+
 function makeRings(planet,r){
  if(planet.classification==="Ice giant"){
   // Uranus/Neptune-style rings are uncommon, narrow, faint, and ice-rich.
@@ -756,7 +778,8 @@ function generateSingleSystem(options){
    attachMutualPair(a,b,r,"terrestrial-double");
   }
  }
- for(const planet of planets){planet.moons=generateMoons(planet,r,star.massKg);planet.rings=makeRings(planet,r);}
+ generateMoonSystems(planets,r,()=>star.massKg);
+ for(const planet of planets){planet.rings=makeRings(planet,r);}
  return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:12,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},habitableOrbitsAU:habitableIndices.map(i=>round(planets[i].semiMajorAxisAU,6)),outerRockyOrbitsAU:planets.filter(p=>p.classification==="Rocky"&&!p.isHabitableCandidate&&p.semiMajorAxisAU>=outerStart).map(p=>round(p.semiMajorAxisAU,6)),snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Compact inner system, one guaranteed Earth analogue with occasional additional temperate worlds, occasional distant rocky planets, a gap around the approximate snow line, and a widely spaced outer system; procedural architecture rather than a formation simulation."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.", "Bulk composition and atmosphere mixes are seeded scenario priors; mass and radius alone cannot uniquely determine an exoplanet interior or atmosphere.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
 }
 
@@ -1115,7 +1138,8 @@ function generateBinarySystem(options){
   p.stabilityLimitAU=binary.circumsecondaryCriticalAU;
  }
  const planets=[...primaryPlanets,...secondaryPlanets];
- for(let i=0;i<secondaryPlanets.length;i++){const p=secondaryPlanets[i];p.moons=generateMoons(p,rng,secondary.massKg);p.rings=makeRings(p,rng);}
+ generateMoonSystems(secondaryPlanets,rng,()=>secondary.massKg);
+ for(const p of secondaryPlanets)p.rings=makeRings(p,rng);
  primarySystem.stars=stars;primarySystem.planets=planets;primarySystem.totalLuminositySolar=totalLum;
  primarySystem.binary={...binary,...binaryOrbitData};primarySystem.architecture={type:"hierarchical-binary",starCount:2,planetaryOrbit:"circumstellar-and-circumbinary"};
  primarySystem.habitableZones=[{starId:primary.id,innerAU:round(Math.sqrt(primary.luminositySolar/1.1),6),outerAU:round(Math.sqrt(primary.luminositySolar/.53),6)},{starId:secondary.id,innerAU:round(Math.sqrt(secondary.luminositySolar/1.1),6),outerAU:round(Math.sqrt(secondary.luminositySolar/.53),6)}];
@@ -1280,7 +1304,8 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
    attachMutualPair(a,b,rng,"terrestrial-double");break;
   }
  }
- for(const planet of allPlanets){const host=stars.find(star=>star.id===planet.hostStarId);const hostMassKg=host?.massKg||(planet.orbitingGroup==="system"?totalMassKg:centralMassKg);planet.moons=generateMoons(planet,rng,hostMassKg);planet.rings=makeRings(planet,rng);planet.analogue=planetAnalogueFor(planet);}
+ generateMoonSystems(allPlanets,rng,planet=>{const host=stars.find(star=>star.id===planet.hostStarId);return host?.massKg||(planet.orbitingGroup==="system"?totalMassKg:centralMassKg);});
+ for(const planet of allPlanets){planet.rings=makeRings(planet,rng);planet.analogue=planetAnalogueFor(planet);}
  system.stars=stars;system.planets=allPlanets;system.totalLuminositySolar=totalLuminositySolar;
  system.planetaryGeneration="host-first";
  const planetaryGroups={central:centralDomain.planets.map(planet=>planet.id),system:systemDomain.planets.map(planet=>planet.id)};
