@@ -989,14 +989,18 @@ function stabilizePlanetaryOrbits(system,seed){
   const fallbackOuter=Math.max(30*Math.sqrt(Math.max(0,Number(luminosity)||0)),entries[entries.length-1].axis*1.08);
   let minimum=positiveMin(entries.map(entry=>entry.minAxis))||defaultInner;
   let maximum=positiveMax(entries.map(entry=>entry.maxAxis));
+  const stability=positiveMin(members.map(planet=>Number(planet.stabilityLimitAU)));
   if(!Number.isFinite(maximum)){
-   const stability=positiveMin(members.map(planet=>Number(planet.stabilityLimitAU)));
    if(type==="S-type"&&stability>0)maximum=stability*.90;
+   else if(type==="P-type")maximum=Math.max(fallbackOuter,stability*8,entries[entries.length-1].axis*1.35);
    else maximum=fallbackOuter;
   }
-  if(type==="P-type"&&!entries.some(entry=>entry.minAxis>0)){
-   const stability=positiveMin(members.map(planet=>Number(planet.stabilityLimitAU)));
-   if(stability>0)minimum=Math.max(minimum,stability*1.18);
+  if(type==="P-type"&&!entries.some(entry=>entry.minAxis>0)&&stability>0)minimum=Math.max(minimum,stability*1.18);
+  // The outermost circumsystem zone has no stellar companion imposing an
+  // outer stability edge. Its initially sampled extent is a soft population
+  // band, so widen it when the requested count needs more stable orbital room.
+  if(type==="P-type"&&String(example.orbitingGroup||"")==="system"){
+   maximum=Math.max(maximum,minimum*8,entries[entries.length-1].axis*1.5);
   }
   const hillFactor=(a,b)=>Math.cbrt((Math.max(0,a.mass)+Math.max(0,b.mass))/(3*centralMassKg));
   const requiredOuter=(inner,outer)=>{
@@ -1046,15 +1050,16 @@ function stabilizePlanetaryOrbits(system,seed){
    usedLowE=true;
   }
   for(const entry of entries){
-   const axis=Math.min(entry.axis,maximum);
+   const axis=entry.axis;
    if(axis>entry.initialAxis+1e-10||axis<entry.initialAxis-1e-10)refreshOrbit(entry,axis,centralMassKg);
    else entry.axis=axis;
   }
   if(result.failedPairs||result.overflow){
    let remaining=0;
    for(let i=1;i<entries.length;i++)if(entries[i].axis+1e-9<requiredOuter(entries[i-1],entries[i]))remaining++;
-   if(remaining){
-    issues.push({group:key,orbitCount:entries.length,failedAdjacentPairs:remaining,innerBoundaryAU:round(minimum,6),outerBoundaryAU:Number.isFinite(maximum)?round(maximum,6):null});
+   const beyondOuterBoundary=entries.some(entry=>entry.axis>maximum+1e-8);
+   if(remaining||beyondOuterBoundary){
+    issues.push({group:key,orbitCount:entries.length,failedAdjacentPairs:remaining,beyondOuterBoundary,innerBoundaryAU:round(minimum,6),outerBoundaryAU:Number.isFinite(maximum)?round(maximum,6):null});
    }
   }
  }
@@ -1484,7 +1489,7 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
  const centralDomain={id:"central",groupId:"central",role:"central",hostStar:centralCount===1?centralStars[0]:null,hostStarId:centralCount===1?centralStars[0].id:null,starTemplate:centralTemplate,starType:centralTemplate.type,massKg:centralMassKg,luminositySolar:centralLuminositySolar,backgroundFlux:0,minAU:centralMinAU,maxAU:centralMaxAU,stabilityLimitAU:criticalOuterAU,orbitType:centralCount===1?"S-type":"P-type",habitableInner:Math.max(centralMinAU,centralHZInner),habitableOuter:Math.min(centralMaxAU,centralHZOuter),canHostHabitable:!centralStars.some(star=>star.isBlackHole)&&Math.min(centralMaxAU,centralHZOuter)>Math.max(centralMinAU,centralHZInner)*1.015,slots:[],planets:[]};
  const outerLevel=accessoryLevels[accessoryLevels.length-1],outerAxis=outerLevel.semiMajorAxisAU,outerStar=stars.find(star=>star.id===outerLevel.companionStarId),outerE=outerLevel.eccentricity||0,outerMu=outerStar.massKg/totalMassKg;
  const pTypeFactor=1.6+5.1*outerE-2.22*outerE*outerE+4.12*outerMu-4.27*outerE*outerMu-5.09*outerMu*outerMu+4.61*outerE*outerE*outerMu*outerMu;
- const systemInnerStableAU=outerAxis*Math.max(2.2,pTypeFactor*1.25),outerLimitAU=outerAxis*between(rng,5.5,12);
+ const systemInnerStableAU=outerAxis*Math.max(2.2,pTypeFactor*1.25),outerLimitAU=outerAxis*between(rng,12,24);
  const systemDomain={id:"system",groupId:"system",role:"system",hostStar:null,hostStarId:null,starTemplate:{...centralStars[0],massKg:totalMassKg,luminositySolar:totalLuminositySolar,type:centralStars[0].type||"G"},starType:centralStars[0].type||"G",massKg:totalMassKg,luminositySolar:totalLuminositySolar,backgroundFlux:0,minAU:Math.max(systemInnerStableAU*1.12,outerAxis*2.5),maxAU:Math.max(systemInnerStableAU*1.35,outerLimitAU),stabilityLimitAU:systemInnerStableAU,orbitType:"P-type",habitableInner:Infinity,habitableOuter:-Infinity,canHostHabitable:false,slots:[],planets:[]};
  const hasSystemZone=systemDomain.maxAU>systemDomain.minAU*1.08;
  const accessoryTarget=Math.min(Math.max(0,totalCount-1),Math.max(Math.floor(totalCount*.50),accessoryDomains.length));
