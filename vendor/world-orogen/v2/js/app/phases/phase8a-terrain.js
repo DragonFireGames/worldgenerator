@@ -265,7 +265,7 @@ export function terrainPhase(spec) {
     const cfg = terrainConfig(cfgOverrides);
     const tMesh = await meshReady;
     const satelliteShading = { exaggeration: view.exaggeration, seaLevelKm: view.seaLevelKm };
-    const satelliteSampler = sampleOnto(simMesh, tMesh, cfg, seed);
+    const satelliteSampler = typeof hooks.onSatelliteFrame === 'function' ? sampleOnto(simMesh, tMesh, cfg, seed) : null;
     // a whole planet's history may be asked to end in a stage of the supercontinent cycle (tectonics/ending.js): it runs
     // on past its length until it is. The history is the same whatever its ending — an ending only says where it stops —
     // so the frames of a run that went further already hold it: they are cut, not run again
@@ -278,6 +278,7 @@ export function terrainPhase(spec) {
         frames = restoredFrames;
         simCache = { key, frames, steps: Number(overrides.historySteps) || 0, complete: true, simMs: 0 };
     }
+    let lastSatelliteFrameTime = -Infinity;
     if (!frames) {
         const started = performance.now(), label = ENDINGS.find(e => e.id === ending).phrase;
         const run = await runHistory({ list: 'terrain', scene, heights, ending, start, lengthMyr }, simMesh, seed, snapshotMyr,
@@ -285,7 +286,8 @@ export function terrainPhase(spec) {
             (frame, index) => {
                 hooks.onFrame?.(frame, index);
                 const time = Number(frame.time);
-                if (typeof hooks.onSatelliteFrame !== 'function' || Math.abs(time / 10 - Math.round(time / 10)) > 1e-7) return;
+                if (typeof hooks.onSatelliteFrame !== 'function' || time - lastSatelliteFrameTime < 10 - 1e-7) return;
+                lastSatelliteFrameTime = time;
                 const terrain = synthesizeTerrain(frame, simMesh, tMesh, { cfg, seed, sampler: satelliteSampler });
                 const T = { ...terrain, shade: hillshade(tMesh, terrain.heightKm, satelliteShading) };
                 const colors = new Uint8Array(tMesh.numCells * 3);
@@ -307,7 +309,7 @@ export function terrainPhase(spec) {
     const storeKey = `${spec.id}|${key}|${cells}|${JSON.stringify(cfgOverrides)}`;
     if (store?.key !== storeKey) store = { key: storeKey, sampler: null, full: new Map(), heights: new Map(), bytes: 0, carving: new Map() };
     const S = store, shown = new Map(), token = ++prefetchToken, index = new Map(frames.map((f, i) => [f, i]));
-    S.sampler ??= satelliteSampler;
+    if (satelliteSampler) S.sampler ??= satelliteSampler;
     let current = frames.length - 1, heading = 0, poolReady = null, prefetching = false;
     // the frame on screen, and which way the shown frames have been moving (playing: forward)
     const showing = frame => { const i = index.get(frame); if (i === undefined || i === current) return; heading = Math.sign(i - current); current = i; };
