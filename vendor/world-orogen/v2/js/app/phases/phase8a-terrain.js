@@ -235,8 +235,9 @@ export function terrainPhase(spec) {
     const ending = scene.endings && ENDINGS.some(e => e.id === overrides.ending) ? overrides.ending : 'none';
     const restoredFrames = Array.isArray(overrides.historyFrames) && overrides.historyFrames.length
         ? overrides.historyFrames : null;
+    const captureSatellite = typeof hooks.onSatelliteFrame === 'function';
     let frames = restoredFrames
-        ?? (simCache?.key === key ? framesEnding(simCache.frames, lengthMyr, ending, TECTONICS, simCache.complete) : null);
+        ?? (!captureSatellite && simCache?.key === key ? framesEnding(simCache.frames, lengthMyr, ending, TECTONICS, simCache.complete) : null);
     if (restoredFrames) {
         frames = restoredFrames;
         simCache = { key, frames, steps: Number(overrides.historySteps) || 0, complete: true, simMs: 0 };
@@ -244,7 +245,6 @@ export function terrainPhase(spec) {
     if (!frames) {
         const started = performance.now(), label = ENDINGS.find(e => e.id === ending).phrase;
         let lastSatelliteFrameTime = -Infinity;
-        const captureSatellite = typeof hooks.onSatelliteFrame === 'function';
         const run = await runHistory({ list: 'terrain', scene, heights, ending, start, lengthMyr, asyncFrames: captureSatellite }, simMesh, seed, snapshotMyr,
             t => hooks.progress?.(t <= lengthMyr ? `Simulating the history… ${t.toFixed(0)} of ${lengthMyr} Myr` : `Running on until it ends as ${label}… ${t.toFixed(0)} Myr`),
             async (frame, index) => {
