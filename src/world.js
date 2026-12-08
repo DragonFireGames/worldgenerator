@@ -991,7 +991,7 @@ function stabilizePlanetaryOrbits(system,seed){
   let maximum=positiveMax(entries.map(entry=>entry.maxAxis));
   const stability=positiveMin(members.map(planet=>Number(planet.stabilityLimitAU)));
   if(!Number.isFinite(maximum)){
-   if(type==="S-type"&&stability>0)maximum=stability*.90;
+   if(type==="S-type"&&stability>0)maximum=stability;
    else if(type==="P-type")maximum=Math.max(fallbackOuter,stability*8,entries[entries.length-1].axis*1.35);
    else maximum=fallbackOuter;
   }
@@ -1020,7 +1020,8 @@ function stabilizePlanetaryOrbits(system,seed){
      }
     }
    }
-   let overflow=false,failedPairs=0;
+   if(entries.length)entries[0].axis=Math.max(entries[0].axis,minimum);
+   let overflow=entries.some(entry=>entry.axis>maximum+1e-9),failedPairs=0;
    for(let i=1;i<entries.length;i++){
     const inner=entries[i-1],outer=entries[i],required=requiredOuter(inner,outer);
     if(outer.axis+1e-10>=required)continue;
