@@ -959,7 +959,7 @@ function handleOrogenMessage(data){
     if(development.tectonicHistory)development.tectonicHistory.currentTime=development.currentTime;
     development.status="ARCHIVING GEOLOGICAL VIEWS · "+Math.round(archiveProgress*100)+"% · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
    }else{
-    development.status="LIVE SATELLITE PREVIEW · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
+    development.status=(data.phase==="simulation"?"OROGEN SATELLITE PREVIEW · ":"LIVE SATELLITE PREVIEW · ")+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
    }
   }
   updateTectonicUi(development);
