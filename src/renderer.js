@@ -303,7 +303,18 @@ class Renderer{
   return Math.max(5000*149597870700,extent*12);
  }
  setSystem(system){
-  this.animationPlaying=false;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.onAnimationUpdate(0,false);this.followTargetId=null;this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;this.resize();this.positions.clear();this.bodyRecords.clear();this.selected=null;this.focusedId=null;
+  this.animationPlaying=false;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.onAnimationUpdate(0,false);this.followTargetId=null;this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;
+  // Older saved systems predate the explicit tidal-lock flag; assign a stable state from each moon ID.
+  for(const planet of system?.planets||[])for(const moon of planet.moons||[]){
+   if(typeof moon.tidallyLocked==="boolean")continue;
+   const kind=moon.moonType||"",asteroid=kind==="asteroid",irregular=kind==="irregular",icyMoon=["europa","ganymede","callisto","enceladus"].includes(kind),titanLike=kind==="titan-like",orbitR=Number(moon.semiMajorAxisM)/Math.max(Number(planet.radiusM)||1,1);
+   const probability=asteroid?0.06:irregular?0.12:icyMoon||titanLike?0.90:kind==="binary-companion"?0.78:orbitR<12?0.72:orbitR<20?0.48:0.24;
+   moon.tidallyLocked=stableBodySeed(moon.id+"-tidal-lock")/31<probability;
+   const orbitalHours=(Number(moon.orbitalPeriodSeconds)||Number(moon.orbitalPeriodDays)*86400)/3600,currentSpin=Number(moon.rotationPeriodHours);
+   if(moon.tidallyLocked&&orbitalHours>0)moon.rotationPeriodHours=orbitalHours;
+   else if(orbitalHours>0&&(!Number.isFinite(currentSpin)||Math.abs(currentSpin-orbitalHours)<Math.max(0.01,orbitalHours*0.0001)))moon.rotationPeriodHours=8+stableBodySeed(moon.id+"-free-spin")/31*64;
+  }
+  this.resize();this.positions.clear();this.bodyRecords.clear();this.selected=null;this.focusedId=null;
   if(!system){this.drawOverlay(null);this.reset();this.onPick(null);return;}
   for(const star of system.stars||[])this.positions.set(star.id,star.positionM||[0,0,0]);
   for(const planet of system.planets){
