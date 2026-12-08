@@ -345,7 +345,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false,forceMutualPair=fals
  return{id:"moon-"+planet.id+"-"+String(index+1).padStart(2,"0"),name,parentPlanetId:planet.id,orbitAroundMutualPair,classification:waterMoon?"Water-rich moon":titanLike?"Titan-like atmosphere moon":kind==="binary-companion"?"Large barycentric icy companion":icyMoon?({europa:"Europa-like icy moon",ganymede:"Ganymede-like icy moon",callisto:"Callisto-like ancient icy moon",enceladus:"Enceladus-like active icy moon"}[kind]):asteroid?"Irregular asteroid moon":kind==="irregular"?"Irregular moon":"Major moon",moonType:waterMoon?"water-world":titanLike?"titan-like":asteroid?"asteroid":kind,material,isWaterWorld:waterMoon,surfaceRegime:waterMoon?(moonSurfaceTemperatureK>=250&&moonSurfaceTemperatureK<=330?"surface-ocean":"ice-covered"):"rocky",surfaceTemperatureK:waterMoon?moonSurfaceTemperatureK:surfaceTemperatureK,waterMassFraction:waterMoon?between(r,.35,.85):0,isBinaryCompanion:kind==="binary-companion",barycentreDistanceM,barycentreOutsideParent,massKg,massEarth:round(massEarth,12),radiusM,radiusEarth:round(radiusM/C.REARTH,9),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(surfaceGravityMS2,5),surfaceTemperatureK,atmosphereType:holdsAtmosphere?8:0,atmosphereComposition:titanLike?{nitrogen:0.95,methane:0.05}:atmosphericCompanion?{nitrogen:.84,methane:.07,carbonDioxide:.06,argon:.03}:waterMoon&&massEarth>=.027?{nitrogen:.76,waterVapor:.16,carbonDioxide:.06,argon:.02}:kind==="enceladus"?{waterVapor:.92,carbonDioxide:.05,otherVolatiles:.03}:null,atmospherePressureBar,atmosphereScaleHeightM,atmosphereTopAltitudeM,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity,inclinationDeg:round(between(r,asteroid?8:0,asteroid?35:2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),rotationPeriodHours:round(rotationPeriodHours,4),tidallyLocked};
 }
 
-function finalizeMoonOrbits(planet,moons,hostMassKg,r){
+function finalizeMoonOrbits(planet,moons,hostMassKg,r,repack=false){
  if(!moons.length)return moons;
  const kept=[];
  const planetMass=Math.max(1,Number(planet.massKg)||C.MEARTH);
@@ -364,7 +364,63 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    ?planetMass+Math.max(0,Number(planet.mutualBinary?.partnerMassKg)||0)
    :planetMass;
   const hillRadius=hillByCentralMass(centralMass);
-  let previous=null;
+  // When a planet's stellar orbit has been remapped after its moons were
+  // initially generated, preserve the sampled moon count by compacting the
+  // existing orbital architecture into the new stable Hill region.
+  let packedAxes=null;
+  if(repack&&Number.isFinite(hillRadius)){
+   const constraints=group.map(moon=>{
+    const density=Math.max(300,Number(moon.meanDensityKgM3)||2000);
+    const parentDensity=Math.max(300,Number(planet.meanDensityKgM3)||5500);
+    const roche=2.44*planet.radiusM*Math.cbrt(parentDensity/density);
+    const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
+    const minimum=(moon.ringEmbedded?Math.max(planet.radiusM*1.05,planet.radiusM+moon.radiusM*1.1):Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5))/(1-eccentricity);
+    const critical= Math.max(0,0.4895*(1-1.0305*planetEccentricity-.2738*eccentricity)*hillRadius*.92);
+    return{moon,eccentricity,minimum,critical,desired:Math.max(0,Number(moon.semiMajorAxisM)||0)};
+   });
+   const minimumPacked=[];
+   let previousMinimum=null,feasible=true;
+   for(const item of constraints){
+    let floor=item.minimum;
+    if(previousMinimum){
+     const halfGap=2.025*Math.cbrt((Math.max(0,previousMinimum.moon.massKg)+Math.max(0,item.moon.massKg))/(3*centralMass));
+     const denominator=1-item.eccentricity-halfGap;
+     if(denominator<=0){feasible=false;break;}
+     floor=Math.max(floor,previousMinimum.axis*(1+previousMinimum.eccentricity+halfGap)/denominator);
+    }
+    if(floor>item.critical){feasible=false;break;}
+    minimumPacked.push(floor);
+    previousMinimum={moon:item.moon,axis:floor,eccentricity:item.eccentricity};
+   }
+   const axesAt=lambda=>{
+    const axes=[];
+    let previousPacked=null;
+    for(let i=0;i<constraints.length;i++){
+     const item=constraints[i];
+     let floor=minimumPacked[i];
+     if(previousPacked){
+      const halfGap=2.025*Math.cbrt((Math.max(0,previousPacked.moon.massKg)+Math.max(0,item.moon.massKg))/(3*centralMass));
+      const denominator=1-item.eccentricity-halfGap;
+      if(denominator<=0)return null;
+      floor=Math.max(floor,previousPacked.axis*(1+previousPacked.eccentricity+halfGap)/denominator);
+     }
+     const axis=Math.max(floor,minimumPacked[i]+lambda*(item.desired-minimumPacked[i]));
+     if(axis>item.critical+1e-7)return null;
+     axes.push(axis);
+     previousPacked={moon:item.moon,axis,eccentricity:item.eccentricity};
+    }
+    return axes;
+   };
+   if(feasible&&axesAt(0)){
+    let low=0,high=1;
+    for(let attempt=0;attempt<36;attempt++){
+     const middle=(low+high)*.5;
+     if(axesAt(middle))low=middle;else high=middle;
+    }
+    packedAxes=axesAt(low);
+   }
+  }
+  let previous=null,moonIndex=0;
   for(const moon of group){
    const density=Math.max(300,Number(moon.meanDensityKgM3)||2000);
    const parentDensity=Math.max(300,Number(planet.meanDensityKgM3)||5500);
@@ -372,7 +428,7 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
    // Roche and physical-clearance limits apply at periapsis, not at a.
    const minimum=(moon.ringEmbedded?Math.max(planet.radiusM*1.05,planet.radiusM+moon.radiusM*1.1):Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5))/(1-eccentricity);
-   let axis=Math.max(Number(moon.semiMajorAxisM)||0,minimum);
+   let axis=packedAxes?packedAxes[moonIndex]:Math.max(Number(moon.semiMajorAxisM)||0,minimum);
    let requiredMinimum=minimum;
    if(previous){
     const previousE=clamp(Number(previous.eccentricity)||0,0,.8);
@@ -421,6 +477,7 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
     :round(between(r,8,72),4);
    kept.push(moon);
    previous=moon;
+   moonIndex++;
   }
  }
  const keptIds=new Set(kept.map(moon=>moon.id));
@@ -1086,7 +1143,7 @@ function refinalizeMoonOrbitsAfterPlanetPlacement(system,seed){
   if(!(hostMass>0))continue;
   const before=planet.moons.length;
   const rng=randomFrom(String(seed)+"|final-moon-orbits|"+String(planet.id));
-  planet.moons=finalizeMoonOrbits(planet,planet.moons,hostMass,rng);
+  planet.moons=finalizeMoonOrbits(planet,planet.moons,hostMass,rng,true);
   parentCount++;moonCountBefore+=before;moonCountAfter+=planet.moons.length;
   if(planet.moons.length<before)removed.push({planetId:planet.id,requested:before,placed:planet.moons.length});
  }
