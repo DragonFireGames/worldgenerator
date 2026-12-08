@@ -148,32 +148,46 @@ function makeAtmosphere(kind,temperature,r){
 function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random){
  if(kind!=="Rocky")return baseAtmosphere;
  const lifeType=surfacePalette?.lifeType||"";
- let regime,composition,breathable=false,pressure=1,inspiredOxygenPartialPressureBar=null;
+ const SEA_LEVEL_PRESSURE_BAR=1.01325;
+ const MIN_OXYGEN_PARTIAL_PRESSURE_BAR=.15*SEA_LEVEL_PRESSURE_BAR;
+ const MAX_OXYGEN_PARTIAL_PRESSURE_BAR=.40*SEA_LEVEL_PRESSURE_BAR;
+ const MAX_NITROGEN_PARTIAL_PRESSURE_BAR=3;
+ let regime,composition,breathable=false,pressure=1;
  if(lifeType==="chlorophyll-like biosphere"||lifeType==="green chlorophyll-like biosphere"){
-  // Select inspired oxygen pressure first, then derive the atmospheric fraction.
-  // PIO₂ = FiO₂ * (surface pressure - 0.0627 bar), accounting for water vapour
-  // in the lungs. Total pressure and oxygen availability therefore stay linked.
+  // Choose ambient O₂ partial pressure directly, using the requested limits
+  // as 15–40% of standard sea-level pressure. Derive the gas fraction from
+  // total surface pressure; do not confuse ambient with humidified inspired O₂.
   pressure=between(rng,.7,1.5);
   const q=rng(),bell=()=>((rng()+rng()+rng())/3);
-  inspiredOxygenPartialPressureBar=q<.72
-   ?.19+bell()*.03
-   :q<.90
-    ?.22+bell()*.10
-    :q<.98
-     ?.32+bell()*.14
-     :.46+bell()*.10;
-  // Avoid nearly pure oxygen at the low end of the pressure range while still
-  // permitting rare, strongly hyperoxic atmospheres at higher surface pressure.
-  const dryPressure=Math.max(.1,pressure-.0627);
-  inspiredOxygenPartialPressureBar=Math.min(inspiredOxygenPartialPressureBar,dryPressure*.58);
-  const oxygen=inspiredOxygenPartialPressureBar/dryPressure;
+  let oxygenPartialPressureBar=q<.03
+   ?MIN_OXYGEN_PARTIAL_PRESSURE_BAR+bell()*(.19-MIN_OXYGEN_PARTIAL_PRESSURE_BAR)
+   :q<.60
+    ?.19+bell()*.04
+    :q<.84
+     ?.23+bell()*.07
+     :q<.96
+      ?.30+bell()*.06
+      :.36+bell()*(MAX_OXYGEN_PARTIAL_PRESSURE_BAR-.36);
+  oxygenPartialPressureBar=clamp(oxygenPartialPressureBar,MIN_OXYGEN_PARTIAL_PRESSURE_BAR,MAX_OXYGEN_PARTIAL_PRESSURE_BAR);
   const argon=between(rng,0,.04),carbonDioxide=between(rng,.0002,.0015);
+  // Nitrogen partial pressure is total pressure minus all other gas partial
+  // pressures. This pressure ceiling is inactive at today's 0.7–1.5 bar
+  // surface-pressure range, but remains enforced if that range is expanded.
+  pressure=Math.min(pressure,(MAX_NITROGEN_PARTIAL_PRESSURE_BAR+oxygenPartialPressureBar)/(1-argon-carbonDioxide));
+  const oxygen=oxygenPartialPressureBar/pressure;
   const nitrogen=1-oxygen-argon-carbonDioxide;
+  const nitrogenPartialPressureBar=nitrogen*pressure;
   composition={nitrogen,oxygen,argon,carbonDioxide};
-  regime=inspiredOxygenPartialPressureBar>.475?"extreme-hyperoxic-nitrogen":inspiredOxygenPartialPressureBar>.30?"hyperoxic-nitrogen":inspiredOxygenPartialPressureBar>.23?"oxygen-enriched-nitrogen":"oxygenated-nitrogen";
-  // "Breathable" means sufficient O₂ is present; it does not imply that an
-  // extremely hyperoxic mixture is comfortable or safe for lifelong exposure.
-  breathable=inspiredOxygenPartialPressureBar>=.17&&nitrogen>0;
+  const inspiredOxygenPartialPressureBar=oxygen*Math.max(0,pressure-.0627);
+  regime=oxygenPartialPressureBar>.36?"strongly-hyperoxic-nitrogen":oxygenPartialPressureBar>.30?"hyperoxic-nitrogen":oxygenPartialPressureBar>.23?"oxygen-enriched-nitrogen":"oxygenated-nitrogen";
+  breathable=oxygenPartialPressureBar>=MIN_OXYGEN_PARTIAL_PRESSURE_BAR&&oxygenPartialPressureBar<=MAX_OXYGEN_PARTIAL_PRESSURE_BAR&&nitrogenPartialPressureBar<=MAX_NITROGEN_PARTIAL_PRESSURE_BAR&&nitrogen>=0;
+  const oxygenEnriched=oxygen>.235||oxygenPartialPressureBar>.213;
+  return{regime,surfacePressureBar:round(pressure,4),composition,breathable,
+   oxygenPartialPressureBar:round(oxygenPartialPressureBar,4),
+   nitrogenPartialPressureBar:round(nitrogenPartialPressureBar,4),
+   inspiredOxygenPartialPressureBar:round(inspiredOxygenPartialPressureBar,4),
+   oxygenEnriched,hyperoxic:oxygenPartialPressureBar>.30,
+   extremeHyperoxia:oxygenPartialPressureBar>.36};
  }else if(lifeType==="sparse microbial biosphere"){
   regime="low-oxygen-nitrogen";
   composition={nitrogen:.98,oxygen:.01,argon:.009,carbonDioxide:.001};
@@ -185,12 +199,18 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
   regime="abiotic-nitrogen";
   composition={nitrogen:.987,carbonDioxide:.004,argon:.009};
  }
- const inspired= inspiredOxygenPartialPressureBar==null?null:round(inspiredOxygenPartialPressureBar,4);
- const oxygenEnriched=Number(composition.oxygen)>.235||(inspired!=null&&inspired>.213);
+ const oxygenFraction=Number(composition.oxygen)||0;
+ const nitrogenFraction=Number(composition.nitrogen)||0;
+ const oxygenPartialPressureBar=oxygenFraction*pressure;
+ const nitrogenPartialPressureBar=nitrogenFraction*pressure;
+ const inspiredOxygenPartialPressureBar=oxygenFraction*Math.max(0,pressure-.0627);
+ const oxygenEnriched=oxygenFraction>.235;
  return{regime,surfacePressureBar:round(pressure,4),composition,breathable,
-  inspiredOxygenPartialPressureBar:inspired,oxygenEnriched,
-  hyperoxic:inspired!=null&&inspired>.30,
-  extremeHyperoxia:inspired!=null&&inspired>.475};
+  oxygenPartialPressureBar:round(oxygenPartialPressureBar,4),
+  nitrogenPartialPressureBar:round(nitrogenPartialPressureBar,4),
+  inspiredOxygenPartialPressureBar:round(inspiredOxygenPartialPressureBar,4),
+  oxygenEnriched,hyperoxic:oxygenPartialPressureBar>.30,
+  extremeHyperoxia:oxygenPartialPressureBar>.36};
 }
 function surfaceRegimeFor(kind,temperature,composition){
  if(kind==="Lava world")return "molten-rock";
@@ -421,7 +441,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
   meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
   composition,surfaceRegime,thermalRegime:temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic",
   iceCoverageFraction,subsurfaceOceanPossible,
-  atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched===true,hyperoxic:atmosphere.hyperoxic===true,extremeHyperoxia:atmosphere.extremeHyperoxia===true,
+  atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,oxygenPartialPressureBar:atmosphere.oxygenPartialPressureBar,nitrogenPartialPressureBar:atmosphere.nitrogenPartialPressureBar,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched===true,hyperoxic:atmosphere.hyperoxic===true,extremeHyperoxia:atmosphere.extremeHyperoxia===true,
   orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
   orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg)))/C.YEAR,8),
   eccentricity:index===0?.0167:round(between(r,.005,.055),7),
@@ -591,7 +611,7 @@ function updatePlanetOrbit(planet,host,totalMassKg,luminositySolar,axisAU,hz){
  planet.atmosphereRegime=atmosphere.regime;
  planet.atmosphereComposition=atmosphere.composition;
  planet.surfacePressureBar=atmosphere.surfacePressureBar;
- if(planet.isHabitableCandidate){planet.atmosphereBreathable=atmosphere.breathable===true;planet.inspiredOxygenPartialPressureBar=atmosphere.inspiredOxygenPartialPressureBar;planet.oxygenEnriched=atmosphere.oxygenEnriched===true;planet.hyperoxic=atmosphere.hyperoxic===true;planet.extremeHyperoxia=atmosphere.extremeHyperoxia===true;}
+ if(planet.isHabitableCandidate){planet.atmosphereBreathable=atmosphere.breathable===true;planet.oxygenPartialPressureBar=atmosphere.oxygenPartialPressureBar;planet.nitrogenPartialPressureBar=atmosphere.nitrogenPartialPressureBar;planet.inspiredOxygenPartialPressureBar=atmosphere.inspiredOxygenPartialPressureBar;planet.oxygenEnriched=atmosphere.oxygenEnriched===true;planet.hyperoxic=atmosphere.hyperoxic===true;planet.extremeHyperoxia=atmosphere.extremeHyperoxia===true;}
  planet.conservativeHabitableZone=axisAU>=hz.innerAU&&axisAU<=hz.outerAU;
  planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*totalMassKg));
  planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
@@ -619,7 +639,7 @@ function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
  const scaleHeight=287.05*temperature/gravity;
  const surfacePalette=makeHabitableMoonSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r);
  const atmosphere=makeHabitableAtmosphere("Rocky",surfacePalette,null,r);
- return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,atmospherePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable,atmosphereInspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched,hyperoxic:atmosphere.hyperoxic,extremeHyperoxia:atmosphere.extremeHyperoxia,atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette,barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
+ return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,atmospherePressureBar:atmosphere.surfacePressureBar,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable,oxygenPartialPressureBar:atmosphere.oxygenPartialPressureBar,nitrogenPartialPressureBar:atmosphere.nitrogenPartialPressureBar,atmosphereInspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched,hyperoxic:atmosphere.hyperoxic,extremeHyperoxia:atmosphere.extremeHyperoxia,atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette,barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
 }
 function applyHabitableMoonScenario(system){
  const eligible=system.planets.filter(p=>!p.mutualBinary&&!p.isHabitableMoonHost&&!p.isDwarfPlanet&&p.orbitingGroup!=="system");
