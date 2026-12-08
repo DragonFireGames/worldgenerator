@@ -6,6 +6,7 @@ import { mountBiosphereView } from "./biosphere-view.js";
 "use strict";
 const $=id=>document.getElementById(id);
 const state={world:null,system:null,selected:null,renderer:null,development:null,biosphereActive:false};
+const mapView={projection:"globe",centralMeridian:0,latitudes:true,longitudes:true};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -430,8 +431,6 @@ function updateGenerationUi(development){
  $("make-biosphere").disabled=!development?.orogenResult;
 }
 function formatGeologicTime(myr){return myr>=1000?(myr/1000).toFixed(myr%1000===0?0:2)+" Gyr":number(myr,0)+" Myr";}
-
-function formatGeologicTime(myr){return myr>=1000?(myr/1000).toFixed(myr%1000===0?0:2)+" Gyr":number(myr,0)+" Myr";}
 function updateTectonicUi(development){
  if(!development)return;
  const percent=Math.round(Math.max(0,Math.min(1,development.progress||0))*100);
@@ -450,7 +449,8 @@ function updateTectonicUi(development){
  $("tectonic-time").disabled=!development.ready||Boolean(development.buildingWorld);
  $("play-tectonics").disabled=!development.ready||development.playing||Boolean(development.buildingWorld);
  $("pause-tectonics").disabled=!development.playing||Boolean(development.buildingWorld);
- $("tectonic-time-label").textContent=formatGeologicTime(development.currentTime||0);
+ const age=Math.max(0,(development.maxTime||1200)-(development.currentTime??0));
+ $("tectonic-time-label").textContent=formatGeologicTime(age);
 }
 function stopTectonicLoop(stopWorker=true){
  if(state.development&&state.development.frame)cancelAnimationFrame(state.development.frame);
@@ -579,11 +579,66 @@ async function restoreTectonicHistory(d){
  h.ready=true;h.missing=false;
  if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||1200;
  if(!h.layer)h.layer="Terrain";
- $("tectonic-time").value=String(h.currentTime);
+ $("tectonic-time").value=String(Math.max(0,(h.maxTime||d.maxTime||1200)-Number(h.currentTime??0)));
  $("tectonic-layer").value=h.layer;
  await ensureTectonicTerrainApplied(d);
  return true;
 }
+
+function updatePlanetMapView(){
+ const canvas=$("planet-map-view"),d=state.development,active=mapView.projection!=="globe"&&d?.currentPixels;
+ if(!canvas)return;
+ canvas.hidden=!active;
+ $("map-coordinate-controls").hidden=mapView.projection==="globe";
+ $("scene-workspace").classList.toggle("map-projection-active",Boolean(active));
+ if(!active)return;
+ const source=d.currentPixels,sw=d.currentPixelsWidth,sh=d.currentPixelsHeight;
+ if(!source||!sw||!sh)return;
+ const equal=mapView.projection==="equal-earth",width=1200,height=equal?584:600;
+ if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+ const ctx=canvas.getContext("2d",{alpha:false}),image=ctx.createImageData(width,height),dst=image.data;
+ const PI=Math.PI,TAU=2*PI,M=Math.sqrt(3)/2,A1=1.340264,A2=-.081106,A3=.000893,A4=.003796;
+ const yMax=A1*PI/3+A2*Math.pow(PI/3,3)+A3*Math.pow(PI/3,7)+A4*Math.pow(PI/3,9);
+ const xMax=PI/(M*A1),meridian=mapView.centralMeridian*PI/180;
+ for(let py=0;py<height;py++)for(let px=0;px<width;px++){
+  let lon,lat;
+  if(equal){
+   const x=((px+.5)/width*2-1)*xMax,targetY=(1-2*(py+.5)/height)*yMax;
+   let theta=targetY/A1;
+   for(let i=0;i<7;i++){const t2=theta*theta,t6=t2*t2*t2,f=theta*(A1+A2*t2+A3*t6+A4*t6*t2)-targetY,dv=A1+3*A2*t2+7*A3*t6+9*A4*t6*t2;theta-=f/dv;}
+   if(Math.abs(theta)>PI/3)continue;
+   const t2=theta*theta,t6=t2*t2*t2,den=M*(A1+3*A2*t2+7*A3*t6+9*A4*t6*t2);
+   const c=Math.cos(theta);if(c<1e-8)continue;
+   const delta=x*den/c;if(Math.abs(delta)>PI)continue;
+   lon=delta+meridian;lat=Math.asin(Math.max(-1,Math.min(1,Math.sin(theta)/M)));
+  }else{
+   lon=((px+.5)/width-.5)*TAU+meridian;
+   lat=(.5-(py+.5)/height)*PI;
+  }
+  const sx=((Math.floor(((lon+PI)/TAU*sw)%sw)+sw)%sw),sy=Math.max(0,Math.min(sh-1,Math.floor((.5-lat/PI)*sh)));
+  const si=(sy*sw+sx)*4,di=(py*width+px)*4;
+  dst[di]=source[si];dst[di+1]=source[si+1];dst[di+2]=source[si+2];dst[di+3]=255;
+ }
+ ctx.putImageData(image,0,0);
+ const project=(lonDeg,latDeg)=>{
+  const delta=((lonDeg*PI/180-meridian+PI)%TAU+TAU)%TAU-PI,phi=latDeg*PI/180;
+  if(!equal)return[(delta/TAU+.5)*width,(.5-phi/PI)*height];
+  const theta=Math.asin(M*Math.sin(phi)),t2=theta*theta,t6=t2*t2*t2;
+  const fx=delta*Math.cos(theta)/(M*(A1+3*A2*t2+7*A3*t6+9*A4*t6*t2));
+  const fy=theta*(A1+A2*t2+A3*t6+A4*t6*t2);
+  return[(fx/xMax*.5+.5)*width,(.5-fy/(2*yMax))*height];
+ };
+ ctx.save();ctx.lineWidth=1;ctx.strokeStyle="rgba(220,235,242,.38)";
+ if(mapView.latitudes){
+  for(let lat=-75;lat<=75;lat+=15){ctx.beginPath();let started=false;for(let lon=-180;lon<=180;lon+=2){const [x,y]=project(lon,lat);if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);}ctx.stroke();}
+ }
+ if(mapView.longitudes){
+  ctx.strokeStyle="rgba(220,235,242,.32)";
+  for(let lon=-180;lon<180;lon+=15){ctx.beginPath();let started=false;for(let lat=-90;lat<=90;lat+=2){const [x,y]=project(lon,lat);if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);}ctx.stroke();}
+ }
+ ctx.restore();
+}
+
 function setViewTab(view){
  const d=state.development;if(!d)return;
  d.view=view;
@@ -609,7 +664,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
  if(view==="plates"&&d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
   const layer=$("tectonic-layer").value||d.tectonicHistory.layer||"Plates";
   d.tectonicHistory.layer=layer;
-  d.tectonicHistory.currentTime=Number($("tectonic-time").value||d.tectonicHistory.currentTime||1200);
+  d.tectonicHistory.currentTime=Math.max(0,d.tectonicHistory.maxTime||d.maxTime||1200)-Number($("tectonic-time").value||0);
   try{
    WorldOrogenBridge.render({time:d.tectonicHistory.currentTime,layer,width:2048});
    $("renderer-status").textContent="PLATES · "+layer.toUpperCase();
@@ -640,6 +695,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   if(result.cloudLayers)state.renderer?.uploadPlanetClouds(result.cloudWidth,result.cloudHeight,result.cloudLayers);
   else state.renderer?.uploadPlanetClouds(1,1,new Uint8Array([0]));
   d.currentPixels=result.pixels;d.currentPixelsWidth=result.width;d.currentPixelsHeight=result.height;
+  updatePlanetMapView();
   $("orogen-legend").innerHTML=result.legend||"";
   const stats=getOrogenStats(d.orogenResult);
   const finishStats=stats.finish||{};
@@ -794,6 +850,9 @@ function handleOrogenMessage(data){
   state.renderer?.uploadPlanetColors(data.width,data.height,new Uint8Array(data.pixels));
   development.currentTime=data.time??development.currentTime??0;
   if(data.type==="surface"){
+   development.currentPixels=new Uint8Array(data.pixels);development.currentPixelsWidth=data.width;development.currentPixelsHeight=data.height;
+   $("tectonic-time").value=String(Math.max(0,(development.maxTime||1200)-development.currentTime));
+   updatePlanetMapView();
    development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(development.currentTime);
    if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
   }
@@ -814,7 +873,7 @@ function handleOrogenMessage(data){
   if(h?.enabled)h.layer=layer.value;
   development.currentTime=h?.enabled?h.currentTime:development.currentTime;
   $("tectonic-time").min="0";$("tectonic-time").max=String(development.maxTime);$("tectonic-time").step=String(development.timeStep);
-  $("tectonic-time").value=String(development.currentTime);
+  $("tectonic-time").value=String(Math.max(0,development.maxTime-development.currentTime));
   if(h){h.missing=false;h.persisted=Boolean(data.restored)||Boolean(h.persisted);}
   development.status="HISTORY READY · "+formatGeologicTime(development.maxTime);
   updateTectonicUi(development);
@@ -878,7 +937,7 @@ function cancelTectonics(){
 }
 function requestOrogenRender(){
  const development=state.development;if(!development||!development.ready||development.buildingWorld)return;
- const time=Number($("tectonic-time").value),layer=$("tectonic-layer").value;
+ const age=Number($("tectonic-time").value),time=Math.max(0,(development.maxTime||1200)-age),layer=$("tectonic-layer").value;
  development.currentTime=time;development.activeLayer=layer;
  if(development.tectonicHistory){development.tectonicHistory.currentTime=time;development.tectonicHistory.layer=layer;}
  $("tectonic-time-label").textContent=formatGeologicTime(time);
@@ -894,16 +953,16 @@ function tickTectonics(timestamp){
  if(development.accumulator>=step){
   const advance=Math.floor(development.accumulator/step)*step;
   development.accumulator-=advance;
-  const next=Math.min(development.maxTime,development.currentTime+advance);
-  development.currentTime=next;$("tectonic-time").value=String(next);requestOrogenRender();
-  if(next>=development.maxTime){development.playing=false;development.frame=null;updateTectonicUi(development);persistTectonicHistory(development).catch(error=>console.error(error));return;}
+  const next=Math.max(0,development.currentTime-advance);
+  development.currentTime=next;$("tectonic-time").value=String(Math.max(0,development.maxTime-next));requestOrogenRender();
+  if(next<=0){development.playing=false;development.frame=null;updateTectonicUi(development);persistTectonicHistory(development).catch(error=>console.error(error));return;}
  }
  updateTectonicUi(development);
  development.frame=requestAnimationFrame(tickTectonics);
 }
 function playTectonics(){
  const development=state.development;if(!development||!development.ready||development.playing)return;
- if(development.currentTime>=development.maxTime){development.currentTime=0;$("tectonic-time").value="0";requestOrogenRender();}
+ if(development.currentTime<=0){development.currentTime=development.maxTime;$("tectonic-time").value="0";requestOrogenRender();}
  development.playing=true;development.lastTimestamp=0;development.accumulator=0;updateTectonicUi(development);
  development.frame=requestAnimationFrame(tickTectonics);
 }
@@ -1006,8 +1065,12 @@ async function start(){
  $("play-tectonics").addEventListener("click",playTectonics);
  $("pause-tectonics").addEventListener("click",pauseTectonics);
  $("tectonic-layer").addEventListener("change",()=>{requestOrogenRender();persistTectonicHistory().catch(error=>console.error(error));});
- $("tectonic-time").addEventListener("input",()=>{const time=Number($("tectonic-time").value);$("tectonic-time-label").textContent=formatGeologicTime(time);if(state.development)state.development.currentTime=time;requestOrogenRender();});
+ $("tectonic-time").addEventListener("input",()=>{const age=Number($("tectonic-time").value),time=Math.max(0,(state.development?.maxTime||1200)-age);$("tectonic-time-label").textContent=formatGeologicTime(age);if(state.development)state.development.currentTime=time;requestOrogenRender();});
  $("tectonic-time").addEventListener("change",()=>persistTectonicHistory().catch(error=>console.error(error)));
+ $("map-projection").addEventListener("change",event=>{mapView.projection=event.target.value;updatePlanetMapView();});
+ $("prime-meridian").addEventListener("input",event=>{mapView.centralMeridian=Number(event.target.value);$("prime-meridian-value").textContent=mapView.centralMeridian+"°";updatePlanetMapView();});
+ $("show-latitudes").addEventListener("change",event=>{mapView.latitudes=event.target.checked;updatePlanetMapView();});
+ $("show-longitudes").addEventListener("change",event=>{mapView.longitudes=event.target.checked;updatePlanetMapView();});
  $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
  $("exit-development").addEventListener("click",exitPlanetDevelopment);
  $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}});
