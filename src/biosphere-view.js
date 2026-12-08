@@ -228,6 +228,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(error=>{status.textContent="MAP DISPLAY FAILED";console.error(error);});});
   playButton.addEventListener("click",()=>{
    if(playTimer!==null){pause();return;}if(!frames.length)return;
+   if(Number(slider.value)>=frames.length-1)setFrame(0).catch(error=>{status.textContent="PLAYBACK FAILED";console.error(error);});
    playButton.textContent="Ⅱ";playButton.title="Pause geological history";
    playTimer=setInterval(()=>{const current=Number(slider.value);if(current>=frames.length-1){pause();return;}setFrame(current+1).catch(error=>{pause();status.textContent="PLAYBACK FAILED";console.error(error);});},180);
   });
