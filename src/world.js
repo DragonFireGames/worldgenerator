@@ -145,6 +145,28 @@ function makeAtmosphere(kind,temperature,r){
  }
  return{regime,surfacePressureBar:pressure==null?null:round(pressure,5),composition};
 }
+function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere){
+ if(kind!=="Rocky")return baseAtmosphere;
+ const lifeType=surfacePalette?.lifeType||"";
+ let regime,composition,breathable=false;
+ if(lifeType==="chlorophyll-like biosphere"){
+  // Oxygenic photosynthesis supports an Earth-like, human-breathable atmosphere.
+  regime="oxygenated-nitrogen";
+  composition={nitrogen:.7808,oxygen:.2095,argon:.0093,carbonDioxide:.0004};
+  breathable=true;
+ }else if(lifeType==="sparse microbial biosphere"){
+  regime="low-oxygen-nitrogen";
+  composition={nitrogen:.98,oxygen:.01,argon:.009,carbonDioxide:.001};
+ }else if(lifeType==="purple microbial biosphere"){
+  // Anoxygenic microbial photosynthesis does not require an oxygen-rich atmosphere.
+  regime="anoxic-nitrogen";
+  composition={nitrogen:.984,carbonDioxide:.006,argon:.009,methane:.001};
+ }else{
+  regime="abiotic-nitrogen";
+  composition={nitrogen:.987,carbonDioxide:.004,argon:.009};
+ }
+ return{regime,surfacePressureBar:1,composition,breathable};
+}
 function surfaceRegimeFor(kind,temperature,composition){
  if(kind==="Lava world")return "molten-rock";
  if(kind==="Carbon-rich rocky planet")return "carbon-rich-rock";
@@ -364,15 +386,17 @@ function applyHabitableCandidateProfile(planet,index,star,r){
   else if(q<.36){kind="Hycean world";massEarth=between(r,2.2,5.8);radiusEarth=between(r,1.65,2.45);habitabilityClass="Temperate Hycean candidate";}
   else{massEarth=between(r,.82,1.22);radiusEarth=between(r,.91,1.08);habitabilityClass="Temperate terrestrial";}
  }
- const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,composition=makeComposition(kind,r,temperature),atmosphere=makeAtmosphere(kind,temperature,r),surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
+ const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,composition=makeComposition(kind,r,temperature),baseAtmosphere=makeAtmosphere(kind,temperature,r),surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
+ const iceCoverageFraction=iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
+ const surfacePalette=makeHabitableSurfaceProfile(star.type||"G",composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere);
  Object.assign(planet,{
   name:kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":index===0?"Habitable World":"Habitable World "+(index+1),
   classification:kind,isHabitableCandidate:true,habitabilityClass,
   massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),
   meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
   composition,surfaceRegime,thermalRegime:temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic",
-  iceCoverageFraction:iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible:composition.waterMassFraction>.16&&temperature<225&&r()<.68,
-  atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,
+  iceCoverageFraction,subsurfaceOceanPossible,
+  atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,
   orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
   orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg)))/C.YEAR,8),
   eccentricity:index===0?.0167:round(between(r,.005,.055),7),
@@ -380,7 +404,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
   axialTiltDeg:index===0?23.44:round(between(r,8,35),4),
   rotationPeriodHours:index===0?23.9345:round(between(r,16,38),4),
   conservativeHabitableZone:true,
-  surfacePalette:makeHabitableSurfaceProfile(star.type||"G",composition,r)
+  surfacePalette
  });
  return planet;
 }
@@ -564,7 +588,7 @@ function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
  const period=2*Math.PI*Math.sqrt(semiMajorAxisM**3/(C.G*(parent.massKg+massKg)));
  const gravity=C.G*massKg/(radiusM*radiusM),temperature=Math.max(240,Math.min(310,Number(parent.equilibriumTemperatureK)||278));
  const scaleHeight=287.05*temperature/gravity;
- return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.77,oxygen:.21,argon:.018,carbonDioxide:.002},atmospherePressureBar:between(r,.75,1.25),atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette:makeHabitableMoonSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r),barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
+ return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereComposition:{nitrogen:.7808,oxygen:.2095,argon:.0093,carbonDioxide:.0004},atmospherePressureBar:between(r,.95,1.05),atmosphereBreathable:true,atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette:makeHabitableMoonSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r),barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
 }
 function applyHabitableMoonScenario(system){
  const eligible=system.planets.filter(p=>!p.mutualBinary&&!p.isHabitableMoonHost&&!p.isDwarfPlanet&&p.orbitingGroup!=="system");
