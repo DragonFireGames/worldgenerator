@@ -83,28 +83,38 @@
     <details class="floating-dropdown development-dropdown hidden" id="planet-development">
       <summary><span class="dropdown-icon">02</span><span>Planet development</span><span class="chevron">⌄</span></summary>
       <div class="dropdown-content">
-        <div class="development-heading"><div class="eyebrow">PRIMARY PLANET</div><strong id="development-planet-name">Habitable World</strong><small id="development-planet-meta">Earth analogue · planet development</small></div>
+        <div class="development-heading"><div class="eyebrow">PRIMARY PLANET</div><strong id="development-planet-name">Habitable World</strong><small id="development-planet-meta">Planet development</small></div>
+
+        <div class="development-section world-creation-panel">
+          <button class="button primary wide" id="start-tectonics">Create World</button>
+          <div class="field"><label for="simulation-age">Simulation age</label><select id="simulation-age">
+            <option value="100">100 million years</option><option value="250">250 million years</option><option value="500">500 million years</option><option value="750">750 million years</option><option value="1000">1 billion years</option><option value="1500">1.5 billion years</option><option value="2000">2 billion years</option><option value="2500">2.5 billion years</option><option value="3000">3 billion years</option><option value="3500">3.5 billion years</option><option value="4000">4 billion years</option><option value="4500" selected>4.5 billion years</option><option value="5000">5 billion years</option>
+          </select></div>
+          <div class="development-section-title">AUTOMATICALLY DERIVED INITIAL CONDITIONS</div>
+          <div class="orogen-stats" id="initial-condition-summary">Calculating conditions from the selected planet and its orbit…</div>
+          <p class="dropdown-note">These values seed the geological simulation. Advanced controls below let you inspect or override selected starting conditions.</p>
+        </div>
 
         <div class="development-section">
-          <div class="development-section-title">ATMOSPHERE · EARTH-LIKE STARTING POINT</div>
-          <div class="field"><label for="atmosphere-pressure">Surface pressure <output id="atmosphere-pressure-value">1.00 bar</output></label><input id="atmosphere-pressure" type="range" min="0.3" max="2.5" step="0.05" value="1"></div>
-          <div class="field"><label for="surface-temperature">Mean surface temperature <output id="surface-temperature-value">288 K</output></label><input id="surface-temperature" type="range" min="250" max="310" step="1" value="288"></div>
-          <p class="composition-note">N₂ 78.08% · O₂ 20.95% · Ar 0.93% · CO₂ ≈420 ppm. The atmosphere is rendered as a physical-height scattering shell; cloud cover follows the seasonal climate.</p>
+          <div class="development-section-title">ATMOSPHERE · AUTO-DERIVED INITIAL STATE</div>
+          <div class="field"><label for="atmosphere-pressure">Surface pressure <output id="atmosphere-pressure-value">1.00 bar</output></label><input id="atmosphere-pressure" type="range" min="0" max="1000" step="0.01" value="1"></div>
+          <div class="field"><label for="surface-temperature">Mean surface temperature <output id="surface-temperature-value">288 K</output></label><input id="surface-temperature" type="range" min="20" max="1500" step="1" value="288"></div>
+          <p class="composition-note">The initial atmosphere and surface conditions are derived from the selected planet. Values can be inspected or overridden before the geological simulation starts.</p>
         </div>
         <details class="development-section" open>
-          <summary class="development-section-title">SHAPE YOUR WORLD</summary>
+          <summary class="development-section-title">INITIAL GEOLOGICAL CONDITIONS · OVERRIDES</summary>
           <div class="field"><label for="world-detail">Detail <output id="world-detail-value">204,000</output></label><input id="world-detail" type="range" min="5000" max="2560000" step="1000" value="204000"><div class="range-ends"><span>Coarse</span><span>Fine</span></div></div>
           <div class="field"><label for="world-irregularity">Irregularity <output id="world-irregularity-value">0.75</output></label><input id="world-irregularity" type="range" min="0" max="1" step=".01" value=".75"><div class="range-ends"><span>Uniform</span><span>Scattered</span></div></div>
-          <div class="field"><label for="world-plates">Plates <output id="world-plates-value">80</output></label><input id="world-plates" type="range" min="4" max="120" step="1" value="80"><div class="range-ends"><span>Few</span><span>Many</span></div></div>
+          <div class="field"><label for="world-plates">Craton fragments <output id="world-plates-value">80</output></label><input id="world-plates" type="range" min="4" max="120" step="1" value="80"><div class="range-ends"><span>Few</span><span>Many</span></div></div>
           <div class="field"><label for="world-continents">Continents <output id="world-continents-value">4</output></label><input id="world-continents" type="range" min="1" max="10" step="1" value="4"><div class="range-ends"><span>Supercontinent</span><span>Archipelago</span></div></div>
           <div class="field"><label for="world-roughness">Roughness <output id="world-roughness-value">0.40</output></label><input id="world-roughness" type="range" min="0" max=".5" step=".01" value=".40"><div class="range-ends"><span>Smooth</span><span>Rugged</span></div></div>
           <div class="field"><label for="world-variety">Continent size variety <output id="world-variety-value">0.35</output></label><input id="world-variety" type="range" min="0" max="1" step=".01" value=".35"><div class="range-ends"><span>Equal</span><span>Varied</span></div></div>
           <div class="field"><label for="world-land">Land coverage <output id="world-land-value">30%</output></label><input id="world-land" type="range" min="0" max="1" step=".01" value=".30"><div class="range-ends"><span>Ocean world</span><span>Desert world</span></div></div>
-          <div class="field"><label for="load-planet-code">Planet code</label><div class="inline-control"><input id="load-planet-code" placeholder="Paste a planet code" spellcheck="false"><button class="button small" id="load-planet">⎘ Load</button></div></div>
-          <button class="button primary wide" id="build-new-world">Build new world</button>
+          <div class="field" hidden><label for="load-planet-code">Planet code</label><div class="inline-control"><input id="load-planet-code" placeholder="Paste a planet code" spellcheck="false"><button class="button small" id="load-planet">⎘ Load</button></div></div>
+          <button class="button primary wide" id="build-new-world" hidden>Build new world</button>
         </details>
 
-        <details class="development-section">
+        <details class="development-section" hidden>
           <summary class="development-section-title">TERRAIN SCULPTING</summary>
           <div class="field"><label for="terrain-warp">Terrain warp <output id="terrain-warp-value">0.75</output></label><input id="terrain-warp" type="range" min="0" max="1" step=".01" value=".75"><div class="range-ends"><span>None</span><span>Heavy</span></div></div>
           <div class="field"><label for="terrain-smoothing">Smoothing <output id="terrain-smoothing-value">0.10</output></label><input id="terrain-smoothing" type="range" min="0" max="1" step=".01" value=".10"><div class="range-ends"><span>None</span><span>Heavy</span></div></div>
@@ -122,7 +132,7 @@
           <p class="dropdown-note">Changes apply on release — the seasonal climate, satellite view and farmland are recomputed.</p>
         </details>
 
-        <div class="development-section">
+        <div class="development-section hidden" id="planet-views-section">
           <div class="development-section-title">VIEWS</div>
           <div class="world-view-tabs" role="group" aria-label="Planet views">
             <button class="active" data-world-view="terrain">Terrain</button><button data-world-view="satellite">Satellite</button><button data-world-view="climate">Climate</button><button data-world-view="geology">Geology</button><button data-world-view="food">Food</button><button data-world-view="heightmap">Heightmap</button><button data-world-view="plates">Plates</button>
@@ -148,27 +158,30 @@
           <div class="orogen-stats" id="orogen-stats">Build a world to calculate its regions, plates, climate, geology and food potential.</div>
           <div class="orogen-legend" id="orogen-legend"></div>
           <button class="button small wide" id="export-map" disabled>Export map</button>
-          <button class="button primary wide" id="make-biosphere" disabled>Make biosphere</button>
+          <button class="button primary wide" id="make-biosphere" disabled>Continue to Biosphere</button>
         </div>
 
         <details class="development-section">
           <summary class="development-section-title">TECTONIC HISTORY · ADVANCED</summary>
           <div class="field"><label for="orogen-quality">History quality</label><select id="orogen-quality"><option value="fast" selected>Fast · 20K plates / 160K terrain</option><option value="balanced">Balanced · 40K plates / 160K terrain</option><option value="best">Detailed · 80K plates / 640K terrain</option></select></div>
-          <button class="button primary wide" id="start-tectonics">Build 1.2-billion-year history</button>
-          <button class="button small wide" id="cancel-tectonics" disabled>Cancel history</button>
-          <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">0 Myr</output></label><input id="tectonic-time" type="range" min="0" max="1200" step="10" value="0" disabled></div>
-          <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
+          
           <div class="field"><label for="simulation-speed">Playback speed</label><select id="simulation-speed">
             <option value="1">1 Myr / second</option><option value="5" selected>5 Myr / second</option><option value="10">10 Myr / second</option><option value="25">25 Myr / second</option><option value="50">50 Myr / second</option><option value="100">100 Myr / second</option><option value="250">250 Myr / second</option><option value="500">500 Myr / second</option><option value="1000">1 Gyr / second</option><option value="2500">2.5 Gyr / second</option><option value="5000">5 Gyr / second</option><option value="10000">10 Gyr / second</option><option value="25000">25 Gyr / second</option><option value="50000">50 Gyr / second</option><option value="100000">100 Gyr / second</option>
           </select></div>
         </details>
 
-        <div class="generation-progress" role="progressbar" aria-label="Planet generation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="generation-progress-fill"></div></div>
-        <div class="simulation-meta"><span id="generation-status">READY · SHAPE A WORLD</span><span id="generation-percent">0%</span></div>
-        <div class="simulation-progress" role="progressbar" aria-label="Tectonic history progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
-        <div class="simulation-meta"><span id="tectonic-status">READY · HISTORY NOT BUILT</span><span id="tectonic-percent">0%</span></div>
+        <div id="history-workspace" class="history-workspace hidden">
+        <button class="button small wide" id="cancel-tectonics" disabled>Cancel world creation</button>
+        <div class="simulation-progress" role="progressbar" aria-label="Geological history progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
+        <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">4.5 Gyr</output></label><input id="tectonic-time" type="range" min="0" max="4500" step="10" value="0" disabled><div class="range-ends"><span>Oldest</span><span>Present</span></div></div>
+        <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
+        <div class="simulation-meta"><span id="tectonic-status">READY · WORLD NOT CREATED</span><span id="tectonic-percent">0%</span></div>
+        <div class="simulation-progress" role="progressbar" aria-label="Present-day surface preparation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="generation-progress-fill"></div></div>
+        <div class="simulation-meta"><span id="generation-status">READY · INITIAL CONDITIONS CALCULATED</span><span id="generation-percent">0%</span></div>
+        </div>
+        
         <button class="button quiet wide" id="exit-development">Return to solar system</button>
-        <p class="dropdown-note">The terrain, seasonal climate, geology and food layers are calculated from the same generated planet. Satellite uses seasonal atmospheric clouds. Food describes what the land could grow, not who would live there.</p>
+        <p class="dropdown-note">Geological frames, plate evolution, terrain and paleoclimate are archived together. The Biosphere satellite timeline reuses the images recorded during world creation.</p>
       </div>
     </details>    <div class="renderer-message" id="renderer-message">Initializing WebGPU renderer…</div>
     <div class="renderer-status" id="renderer-status">WAITING FOR WEBGPU</div>

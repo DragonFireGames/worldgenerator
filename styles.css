@@ -210,3 +210,10 @@ main{padding:0!important}
  .viewport-hint{display:none}
  .renderer-status{bottom:78px!important}
 }
+
+/* Geological world creation */
+.world-creation-panel{padding:12px;border:1px solid #35454d;background:rgba(19,29,34,.76);}
+.world-creation-panel>.button{margin-bottom:12px;min-height:38px;letter-spacing:.06em;text-transform:uppercase;}
+.world-creation-panel .orogen-stats{max-height:220px;overflow:auto;}
+.history-workspace{margin:12px 0;padding:10px;border:1px solid #34434a;background:rgba(16,24,28,.82);}
+.history-workspace .simulation-actions{margin-top:8px;}

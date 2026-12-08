@@ -6,7 +6,12 @@ import { buildSphere } from '../../../js/sphere-mesh.js';
 import { makeRng } from '../../../js/rng.js';
 import { SphereIndex } from './sphere-index.js';
 
-export const PLANET_RADIUS_KM = 6371;
+export let PLANET_RADIUS_KM = 6371;
+export function setPlanetRadiusKm(value) {
+    const radius = Number(value);
+    if (!Number.isFinite(radius) || radius < 500 || radius > 100000) throw new RangeError('Planet radius must be between 500 and 100,000 km.');
+    PLANET_RADIUS_KM = radius;
+}
 
 /**
  * @typedef {Object} SimMesh

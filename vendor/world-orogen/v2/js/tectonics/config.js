@@ -6,7 +6,12 @@
 import { GEOLOGY } from '../geology/geology-config.js';          // (the guide's rules: the history's coal follows one)
 
 export const CM_PER_YR_TO_KM_PER_MYR = 10;          // 1 cm/yr = 10 km/Myr
-export const CM_PER_YR_TO_RAD_PER_MYR = 10 / 6371; // … = 10/6371 rad/Myr on an Earth-radius sphere
+export let CM_PER_YR_TO_RAD_PER_MYR = 10 / 6371;
+export function setTectonicPlanetRadiusKm(radiusKm) {
+    const radius = Number(radiusKm);
+    if (!Number.isFinite(radius) || radius < 500 || radius > 100000) throw new RangeError('Planet radius must be between 500 and 100,000 km.');
+    CM_PER_YR_TO_RAD_PER_MYR = 10 / radius;
+}
 
 export const TECTONICS = {
     // ── Simulation grid & clock ──

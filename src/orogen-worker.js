@@ -1,14 +1,18 @@
 import Delaunator from "https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm";
 import { setDelaunator } from "../vendor/world-orogen/js/sphere-mesh.js";
-import { buildSimMesh, meshFromArrays } from "../vendor/world-orogen/v2/js/core/sim-mesh.js";
+import { buildSimMesh, meshFromArrays, setPlanetRadiusKm } from "../vendor/world-orogen/v2/js/core/sim-mesh.js";
+import { setTectonicPlanetRadiusKm } from "../vendor/world-orogen/v2/js/tectonics/config.js";
 import { PackedFrame, packFrame } from "../vendor/world-orogen/v2/js/tectonics/frame-pack.js";
 import { locate } from "../vendor/world-orogen/v2/js/core/mesh-locate.js";
 import { createPhase } from "../vendor/world-orogen/v2/js/app/phases/phase8a-terrain.js";
+import { CrustType } from "../vendor/world-orogen/v2/js/tectonics/model/crust.js";
+import { archivePaleoclimateFrame } from "./paleoclimate.js";
 
 globalThis.__OROGEN_DISABLE_NESTED_WORKERS = true;
 setDelaunator(Delaunator);
 
 let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed = 0;
+let climateFrames = [], previewFrames = [], activeInitialConditions = null;
 const PI = Math.PI, TAU = PI * 2;
 const SIM_QUALITY = new Set([20000, 40000, 80000]);
 const TERRAIN_QUALITY = new Set([160000, 640000, 2500000]);
@@ -57,24 +61,94 @@ async function rasterize(mesh,rgb,width,height,token) {
  return token===renderToken?output:null;
 }
 function reportProgress(message){postMessage({type:"progress",message});}
+async function buildSatelliteArchive(){
+ previewFrames=[];
+ const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
+ const context=canvas?.getContext("2d",{alpha:false})||null;
+ const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
+ const frames=phase?.historyFrames||[];
+ for(let index=0;index<frames.length;index++){
+  const frame=frames[index],pixels=satelliteRaster(frame,512,256,climateFrames[index]||null);
+  const entry={time:Number(frame.time)||0,width:512,height:256};
+  if(canEncode){
+   const image=context.createImageData(512,256);image.data.set(pixels);context.putImageData(image,0,0);
+   try{entry.blob=await canvas.convertToBlob({type:"image/webp",quality:.86});}
+   catch{entry.pixels=pixels;}
+  }else entry.pixels=pixels;
+  previewFrames.push(entry);
+  if(index%10===0)reportProgress("Rendering and encoding satellite history · "+Math.round((index+1)/Math.max(1,frames.length)*100)+"%");
+ }
+}
+function satelliteRaster(frame,width,height,climate=null) {
+ const n=width*height,out=new Uint8Array(n*4),cells=new Int32Array(3),weights=new Float32Array(3);
+ const type=frame.type,formedAt=frame.formedAt,thick=frame.thickKm,oro=frame.oroWork;
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ for(let y=0;y<height;y++){
+  const lat=PI/2-(y+.5)/height*PI,cl=Math.cos(lat),z=Math.sin(lat),absLat=Math.abs(lat*180/PI);
+  for(let x=0;x<width;x++){
+   const lon=(x+.5)/width*TAU-PI,dx=cl*Math.cos(lon),dy=cl*Math.sin(lon);
+   locate(simMesh,dx,dy,z,cells,weights);
+   let selected=weights[1]>weights[0]?1:0;if(weights[2]>weights[selected])selected=2;
+   const cell=cells[selected],crust=type[cell],k=(y*width+x)*4;
+   const age=formedAt?Math.max(0,frame.time-formedAt[cell]):0;
+   const thickness=thick?Math.max(0,thick[cell]):0;
+   const mountain=oro?Math.max(0,oro[cell]):0;
+   const temperature=climate?.temperatureDeciK?climate.temperatureDeciK[cell]/10:288-24*Math.sin(lat)**2;
+   const rain=climate?.precipitationMmYr?climate.precipitationMmYr[cell]:Math.max(0,260+1760*Math.cos(lat)**2);
+   const ice=climate?.icePotential?climate.icePotential[cell]>0:temperature<273.15;
+   let r=0,g=0,b=0;
+   if(crust===CrustType.OCEAN){
+    const depth=clamp(age/350,0,1);
+    r=8+5*depth;g=43+19*depth;b=88+43*depth;
+   }else{
+    const relief=thickness*.035+mountain*.0015;
+    if(ice||absLat>78){r=190;g=198;b=195;}
+    else if(relief>2.2){const a=clamp((relief-2.2)/4,0,1);r=116+70*a;g=111+67*a;b=100+62*a;}
+    else if(rain<220){r=174;g=143;b=93;}
+    else if(temperature>291&&rain>1350){r=39;g=105;b=58;}
+    else if(rain>850&&temperature>276){r=61;g=125;b=70;}
+    else if(rain>430){r=117;g=133;b=75;}
+    else if(absLat>45){r=117;g=119;b=91;}
+    else{r=153;g=132;b=94;}
+    if(crust===CrustType.CRATON){r*=.96;g*=.94;b*=.88;}
+   }
+   const texture=.93+.07*Math.sin(lon*37+Math.sin(lat*19))*Math.cos(lat*31-lon*7);
+   const shade=clamp(.88+.12*Math.sin(lon+1.1)*Math.cos(lat-.5)+Math.min(.08,mountain*.00008),.68,1.03)*texture;
+   out[k]=clamp(r*shade,0,255);out[k+1]=clamp(g*shade,0,255);out[k+2]=clamp(b*shade,0,255);out[k+3]=255;
+  }
+ }
+ return out;
+}
 async function build(data) {
  if(building)throw new Error("A tectonic history is already building.");
  building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
+ climateFrames=[];previewFrames=[];activeInitialConditions=data.initialConditions||{};
+ const durationMyr=Math.max(100,Math.min(5000,Number(data.durationMyr)||1200));
  const simCells=SIM_QUALITY.has(Number(data.simCells))?Number(data.simCells):20000;
  const terrainCells=TERRAIN_QUALITY.has(Number(data.terrainCells))?Number(data.terrainCells):160000;
  try {
   reportProgress("Building spherical simulation mesh…");
+  const radiusKm=Number(activeInitialConditions?.body?.radiusKm)||6371;
+  setPlanetRadiusKm(radiusKm);setTectonicPlanetRadiusKm(radiusKm);
   simMesh=buildSimMesh(simCells,12345);
-  const current=await createPhase(simMesh,activeSeed,{scene:"cycle",cells:terrainCells},{
+  const climateForcing=activeInitialConditions.climate||{};
+  const current=await createPhase(simMesh,activeSeed,{scene:"cycle",cells:terrainCells,lengthMyr:durationMyr,initialConditions:activeInitialConditions.tectonics||{}},{
    progress:reportProgress,
    onFrame(frame,index){
     reportProgress("Tectonic history · "+Math.round(frame.time)+" Myr");
-    if(index===0||index%20===0){
-     try{const pixels=plateRaster(frame,512,256);postMessage({type:"preview",width:512,height:256,pixels,time:frame.time},[pixels.buffer]);}catch(error){postMessage({type:"warning",message:"Plate preview failed: "+error.message});}
+    try{climateFrames.push(archivePaleoclimateFrame(frame,simMesh,climateForcing));}
+    catch(error){postMessage({type:"warning",message:"Paleoclimate archive failed at "+Math.round(frame.time)+" Myr: "+error.message});}
+    if(index===0||index%5===0){
+     try{
+      const pixels=satelliteRaster(frame,512,256,climateFrames.at(-1)),display=pixels.slice();
+      postMessage({type:"preview",width:512,height:256,pixels:display,time:frame.time,layer:"Satellite"},[display.buffer]);
+     }catch(error){postMessage({type:"warning",message:"Satellite preview failed: "+error.message});}
     }
    }
   });
   phase=current;
+  reportProgress("Rendering the saved satellite timeline…");
+  await buildSatelliteArchive();
   const layers=current.layers.map(layer=>layer.label);
   if(!layers.includes("Plates"))layers.push("Plates");
   postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:false});
@@ -83,16 +157,23 @@ async function build(data) {
 async function restore(data) {
  if(building)throw new Error("A tectonic history is already building.");
  building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
+ climateFrames=[];previewFrames=[];activeInitialConditions=data.history?.initialConditions||null;
  try {
   const saved=data.history;
   if(!saved?.mesh||!Array.isArray(saved.frames)||!saved.frames.length)throw new Error("The saved tectonic history is incomplete.");
+  const radiusKm=Number(saved.initialConditions?.body?.radiusKm)||6371;
+  setPlanetRadiusKm(radiusKm);setTectonicPlanetRadiusKm(radiusKm);
   const simCells=Number(saved.mesh.numCells)||Number(data.simCells)||20000;
   const terrainCells=TERRAIN_QUALITY.has(Number(data.terrainCells))?Number(data.terrainCells):160000;
   reportProgress("Restoring saved tectonic frames…");
   simMesh=meshFromArrays(saved.mesh);
   const frames=saved.frames.map(frame=>new PackedFrame(frame));
+  climateFrames=saved.climate?.frames||[];
+  previewFrames=saved.satellite?.frames||[];
   const current=await createPhase(simMesh,activeSeed,{
-   scene:"cycle",cells:terrainCells,historyFrames:frames,historySteps:saved.steps
+   scene:"cycle",cells:terrainCells,lengthMyr:saved.maxTime,
+   initialConditions:saved.initialConditions?.tectonics||{},
+   historyFrames:frames,historySteps:saved.steps
   },{progress:reportProgress});
   phase=current;
   const layers=current.layers.map(layer=>layer.label);
@@ -109,7 +190,23 @@ function historySnapshot() {
   return structuredClone(packed);
  });
  const mesh={numCells:simMesh.numCells,xyz:simMesh.xyz.slice(),adjOffset:simMesh.adjOffset.slice(),adjList:simMesh.adjList.slice()};
- const data={mesh,frames,steps:phase.historySteps||0,maxTime:phase.maxTime,timeStep:phase.timeStep,initialTime:phase.initialTime};
+ const data={
+  mesh,frames,steps:phase.historySteps||0,maxTime:phase.maxTime,timeStep:phase.timeStep,initialTime:phase.initialTime,
+  initialConditions:activeInitialConditions,
+  events:phase.historyFrames.at(-1)?.events||[],
+  climate:{
+   formatVersion:1,model:"latitudinal-energy-balance-proxy-v1",
+   grid:{kind:"tectonic-simulation-mesh",cells:simMesh.numCells},
+   units:{temperature:"0.1 K",precipitation:"mm/year",icePotential:"boolean",weatheringPotential:"0–255"},
+   forcing:activeInitialConditions?.climate||{},frames:climateFrames
+  },
+  satellite:{
+   formatVersion:1,projection:"equirectangular",width:512,height:256,
+   frames:previewFrames.map(frame=>frame.blob
+    ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
+    : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})
+  }
+ };
  const transfers=new Set();
  const visit=value=>{
   if(!value||typeof value!=="object")return;
@@ -120,10 +217,27 @@ function historySnapshot() {
  visit(data);
  return {data,transfer:[...transfers]};
 }
+async function decodeSatelliteFrame(frame){
+ if(frame.pixels)return frame.pixels.slice();
+ if(!frame.blob||typeof createImageBitmap!=="function"||typeof OffscreenCanvas==="undefined")throw new Error("Saved satellite frame cannot be decoded in this worker.");
+ const bitmap=await createImageBitmap(frame.blob);
+ try{
+  const canvas=new OffscreenCanvas(frame.width,frame.height),context=canvas.getContext("2d",{willReadFrequently:true});
+  context.drawImage(bitmap,0,0,frame.width,frame.height);
+  return new Uint8Array(context.getImageData(0,0,frame.width,frame.height).data);
+ }finally{bitmap.close();}
+}
 async function render(data) {
  if(!phase)throw new Error("Build the tectonic history first.");
  const token=++renderToken,width=Math.max(512,Math.min(4096,Number(data.width)||2048)),height=Math.max(256,Math.floor(width/2)),time=Math.max(0,Math.min(phase.maxTime,Number(data.time)||0)),layerName=String(data.layer||"Terrain");
  const frame=phase.frameAt(time);if(!frame)throw new Error("No recorded frame at "+time+" Myr.");
+ if(layerName==="Satellite"&&previewFrames.length){
+  let selected=previewFrames[0];
+  for(const item of previewFrames)if(Math.abs(item.time-time)<Math.abs(selected.time-time))selected=item;
+  const pixels=await decodeSatelliteFrame(selected);
+  if(token!==renderToken)return;
+  postMessage({type:data.requestId?"surface-render":"surface",requestId:data.requestId,width:selected.width,height:selected.height,pixels,time:selected.time,layer:"Satellite"},[pixels.buffer]);return;
+ }
  if(layerName==="Plates"){
   const pixels=plateRaster(frame,width,height);
   if(token!==renderToken)return;

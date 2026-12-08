@@ -21,6 +21,7 @@ import { colorByCrustType, colorByOrogeny, colorByMantleHeat, colorByFarField, O
 import { quatToMat3 } from '../../core/rotation.js';
 import { EventKind } from '../../tectonics/model/world.js';
 import { TECTONICS } from '../../tectonics/config.js';
+import { PLANET_RADIUS_KM } from '../../core/sim-mesh.js';
 import { flowOfCycle } from '../../tectonics/step/supercontinent.js';
 import { ENDINGS, framesEnding } from '../../tectonics/ending.js';
 import { describeCell, recordedFrameAt, latLonOf, orogenyLegend } from './phase-kit.js';
@@ -219,27 +220,38 @@ export function terrainPhase(spec) {
     const scene = TERRAIN_SCENES.find(s => s.id === overrides.scene) ?? TERRAIN_SCENES[0];
     const TUNABLES = [...TERRAIN_TUNABLES, ...(spec.tunables ?? [])], carve = !!spec.carve;
     const cells = RESOLUTIONS.some(r => Number(r.value) === Number(overrides.cells)) ? Number(overrides.cells) : DEFAULT_CELLS;
-    const snapshotMyr = scene.maxMyr > 200 ? 10 : 2;
+    const lengthMyr = Math.max(100, Math.min(5000, Number(overrides.lengthMyr) || scene.maxMyr));
+    // Record on the engine's native 2 Myr grid for the entire world history.
+    const snapshotMyr = 2;
+    const start = overrides.initialConditions || overrides.start || {};
     // the height constants the history evolves its heights with (the history itself is the same whatever they are)
     const heights = Object.fromEntries(TUNABLES.filter(t => t.evolves && overrides[t.id] !== undefined).map(t => [t.id, overrides[t.id]]));
-    const key = `${scene.id}|${seed}|${simMesh.numCells}|${JSON.stringify(heights)}`;
+    const key = `${scene.id}|${seed}|${simMesh.numCells}|${lengthMyr}|${JSON.stringify(start)}|${JSON.stringify(heights)}`;
     const meshReady = terrainMeshAsync(cells);                 // (built in a worker, alongside the history)
     // a whole planet's history may be asked to end in a stage of the supercontinent cycle (tectonics/ending.js): it runs
     // on past its length until it is. The history is the same whatever its ending — an ending only says where it stops —
     // so the frames of a run that went further already hold it: they are cut, not run again
     const ending = scene.endings && ENDINGS.some(e => e.id === overrides.ending) ? overrides.ending : 'none';
-    let frames = simCache?.key === key ? framesEnding(simCache.frames, scene.maxMyr, ending, TECTONICS, simCache.complete) : null;
+    const restoredFrames = Array.isArray(overrides.historyFrames) && overrides.historyFrames.length
+        ? overrides.historyFrames : null;
+    let frames = restoredFrames
+        ?? (simCache?.key === key ? framesEnding(simCache.frames, lengthMyr, ending, TECTONICS, simCache.complete) : null);
+    if (restoredFrames) {
+        frames = restoredFrames;
+        simCache = { key, frames, steps: Number(overrides.historySteps) || 0, complete: true, simMs: 0 };
+    }
     if (!frames) {
         const started = performance.now(), label = ENDINGS.find(e => e.id === ending).phrase;
-        const run = await runHistory({ list: 'terrain', scene, heights, ending }, simMesh, seed, snapshotMyr,
-            t => hooks.progress?.(t <= scene.maxMyr ? `Simulating the history… ${t.toFixed(0)} of ${scene.maxMyr} Myr` : `Running on until it ends as ${label}… ${t.toFixed(0)} Myr`));
-        // (keep the longer of the two runs: it holds the other's endings too)
+        const run = await runHistory({ list: 'terrain', scene, heights, ending, start, lengthMyr }, simMesh, seed, snapshotMyr,
+            t => hooks.progress?.(t <= lengthMyr ? `Simulating the history… ${t.toFixed(0)} of ${lengthMyr} Myr` : `Running on until it ends as ${label}… ${t.toFixed(0)} Myr`),
+            (frame, index) => hooks.onFrame?.(frame, index));
+        // A cache entry is valid only for the same duration and initial conditions.
         if (simCache?.key !== key || run.frames.at(-1).time >= simCache.frames.at(-1).time) simCache = { key, frames: run.frames, steps: run.steps, complete: run.complete, simMs: performance.now() - started };
-        frames = framesEnding(run.frames, scene.maxMyr, ending, TECTONICS, true);
+        frames = framesEnding(run.frames, lengthMyr, ending, TECTONICS, true);
     }
     hooks.progress?.('Building terrain…');
     const { steps, simMs } = simCache, endMyr = frames.at(-1).time;
-    const reached = ending === 'none' || framesEnding(frames, scene.maxMyr, ending, TECTONICS) !== null;
+    const reached = ending === 'none' || framesEnding(frames, lengthMyr, ending, TECTONICS) !== null;
     const view = Object.fromEntries(VIEW_TUNABLES.map(t => [t.id, overrides[t.id] ?? t.value]));
     const cfgOverrides = Object.fromEntries(TUNABLES.filter(t => overrides[t.id] !== undefined).map(t => [t.id, overrides[t.id]]));
     const cfg = terrainConfig(cfgOverrides);
@@ -400,13 +412,44 @@ export function terrainPhase(spec) {
     const cycle = cycleView(frames);
 
     const layers = [
+        { label: 'Satellite', paint(frame, out) {
+            const T = terrainOf(frame), { cells, weights } = T.sampler, { xyz } = tMesh;
+            for (let t = 0; t < tMesh.numCells; t++) {
+                const h = T.heightKm[t], k = 3 * t;
+                let pick = weights[k + 1] > weights[k] ? 1 : 0;
+                if (weights[k + 2] > weights[k + pick]) pick = 2;
+                const crust = frame.type[cells[k + pick]];
+                const lat = Math.abs(Math.asin(Math.max(-1, Math.min(1, xyz[3 * t + 2]))) * 180 / Math.PI);
+                let r, g, b;
+                if (h < -0.12) {
+                    const depth = Math.max(0, Math.min(1, (-h - 0.12) / 5.8));
+                    r = 12 + 4 * (1 - depth); g = 91 - 53 * depth; b = 132 - 35 * depth;
+                } else if (h > 3.2) {
+                    const rock = Math.min(1, (h - 3.2) / 3.5);
+                    r = 115 + 88 * rock; g = 111 + 83 * rock; b = 103 + 82 * rock;
+                } else if (lat > 68 || h > 2.2) {
+                    r = 190; g = 196; b = 188;
+                } else if (lat > 23 && lat < 43) {
+                    r = crust === CrustType.CRATON ? 150 : 174;
+                    g = crust === CrustType.CRATON ? 129 : 151; b = crust === CrustType.CRATON ? 91 : 103;
+                } else if (lat < 28) {
+                    r = 54; g = 112; b = 69;
+                } else {
+                    r = 78; g = 119; b = 74;
+                }
+                const shade = 0.58 + 0.42 * T.shade[t];
+                out[3 * t] = Math.min(255, r * shade);
+                out[3 * t + 1] = Math.min(255, g * shade);
+                out[3 * t + 2] = Math.min(255, b * shade);
+            }
+        } },
         { label: 'Terrain', paint(frame, out) { const T = terrainOf(frame); paintRelief(T.heightKm, T.shade, out, { seaLevelKm: view.seaLevelKm }); } },
         { label: 'Hillshade', paint(frame, out) { const T = terrainOf(frame); paintRelief(T.heightKm, T.shade, out, { mode: 'shade' }); } },
         {
             label: 'Belts', paint: simLayer(colorByOrogeny),
             // ridge directions: a tick along the strike at every belt cell, as the stripes are laid out
             overlay(g, raster, frame) {
-                const { rec } = terrainOf(frame), { xyz } = simMesh, L = 55 / 6371;
+                const { rec } = terrainOf(frame), { xyz } = simMesh, L = 55 / PLANET_RADIUS_KM;
                 g.save(); g.lineWidth = 1.6;
                 for (let w = 0; w < simMesh.numCells; w++) {
                     const ax = rec.across[3 * w], ay = rec.across[3 * w + 1], az = rec.across[3 * w + 2];
@@ -437,7 +480,7 @@ export function terrainPhase(spec) {
             label: 'Far field', paint: simLayer(colorByFarField),
             overlay(g, raster, frame) {
                 if (!frame.farDir) return;
-                const { xyz } = simMesh, L = 45 / 6371, m = new Float64Array(9);
+                const { xyz } = simMesh, L = 45 / PLANET_RADIUS_KM, m = new Float64Array(9);
                 g.save(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,255,255,0.85)';
                 for (let w = 0; w < simMesh.numCells; w += 2) {
                     const o = frame.owner[w];
@@ -500,6 +543,22 @@ export function terrainPhase(spec) {
         seriesUnit: cycle ? '%' : undefined,
 
         frameAt(t) { return recordedFrameAt(frames, t); },
+        historyFrames: frames,
+        historySteps: steps,
+        heightmap(frame, width, height) {
+            const T = terrainOf(frame), output = new Float32Array(width * height);
+            const cells = new Int32Array(3), weights = new Float32Array(3);
+            for (let y = 0; y < height; y++) {
+                const lat = Math.PI / 2 - (y + 0.5) / height * Math.PI, cl = Math.cos(lat), z = Math.sin(lat);
+                for (let x = 0; x < width; x++) {
+                    const lon = (x + 0.5) / width * Math.PI * 2 - Math.PI;
+                    locate(tMesh, cl * Math.cos(lon), cl * Math.sin(lon), z, cells, weights);
+                    output[y * width + x] = weights[0] * T.heightKm[cells[0]]
+                        + weights[1] * T.heightKm[cells[1]] + weights[2] * T.heightKm[cells[2]];
+                }
+            }
+            return output;
+        },
         prepare,
         isReady,
 
@@ -552,7 +611,7 @@ export function terrainPhase(spec) {
                 let x = ka * a[0] + kb * b[0], y = ka * a[1] + kb * b[1], z = ka * a[2] + kb * b[2];
                 const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
                 locate(tMesh, x, y, z, c3, w3);
-                kms.push(f * ang * 6371);
+                kms.push(f * ang * PLANET_RADIUS_KM);
                 heightKm.push(w3[0] * T.heightKm[c3[0]] + w3[1] * T.heightKm[c3[1]] + w3[2] * T.heightKm[c3[2]] - view.seaLevelKm);
             }
             return { km: kms, heightKm, note: `Terrain at ${tMesh.numCells.toLocaleString()} cells.` };

@@ -1,7 +1,7 @@
 import { paintOrogenView } from "./orogen-display.js";
 
 const MAP_WIDTH=2048;
-const LAYERS=["Terrain","Satellite","Plates"];
+const LAYERS=["Satellite","Terrain","Plates"];
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
@@ -167,7 +167,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  canvas.setAttribute("aria-label","Projected planetary surface map");
  const toolbar=createElement("nav","atlas-toolbar");
  const planetButton=makeButton(planet.name||"Planet","atlas-toolbar-button","Planet details");
- const layerButton=makeButton("Terrain ▾","atlas-toolbar-button","Choose map layer");
+ const layerButton=makeButton("Satellite ▾","atlas-toolbar-button","Choose map layer");
  const mapButton=makeButton("Map ▾","atlas-toolbar-button","Map projection, coordinate grid, and orientation");
  const detailsButton=makeButton("ⓘ","atlas-toolbar-icon","Planet information");
  const backButton=makeButton("×","atlas-toolbar-icon","Return to planet development");
@@ -206,7 +206,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  const playButton=makeButton("▶","atlas-play-button","Play geological history");
  timeline.append(createElement("span","atlas-timeline-label","GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
  workspace.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,timeline);root.append(workspace);
- let renderer=null,frames=[],playTimer=null,historyMeta=null,assets=[];
+ let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let disposed=false,renderToken=0;
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
  const cleanup=()=>{if(disposed)return;disposed=true;pause();renderToken++;renderer?.destroy();};
@@ -224,32 +224,23 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAP";layerSelect.disabled=true;
   try{
    if(layer==="Satellite"){
-    frames=[];slider.disabled=true;playButton.disabled=true;timeValue.textContent="Present-day surface";
-    const saved=await WorldStorage.loadWorld(world.id);
-    const checkpoint=saved.checkpoints.filter(item=>item.stage==="planet"&&item.data?.planetId===planet.id&&item.data?.result)
-     .sort((a,b)=>Number(b.version||0)-Number(a.version||0))[0];
-    if(!checkpoint)throw new Error("Satellite imagery is unavailable. Complete and save Planet Development for this world first.");
-    const cacheName=planet.id+"|checkpoint-"+checkpoint.version+"|annual-satellite-v1";
-    let asset=assets.find(item=>item.kind==="biosphere-satellite"&&item.name===cacheName);
-    let blob=asset?.blob;
-    if(!blob){
-     status.textContent="STYLING PRESENT-DAY SATELLITE SURFACE";
-     const surface=await paintOrogenView(checkpoint.data.result,"satellite",{season:"year",clouds:false});
-     blob=await createSurfaceBlob(surface);
+    const previews=historyData?.satellite?.frames||[];
+    if(!previews.length)throw new Error("The saved world does not contain the satellite frames created during geological simulation.");
+    frames=[];
+    for(let index=0;index<previews.length;index++){
+     const preview=previews[index],time=Number(preview.time)||0;
+     const blob=preview.blob||await createSurfaceBlob(preview);
+     frames.push({time,blob});
+     if(index%25===0)status.textContent="LOADING SAVED SATELLITE FRAMES · "+Math.round((index+1)/previews.length*100)+"%";
      if(disposed||token!==renderToken)return;
-     asset=await WorldStorage.saveAsset(world.id,"biosphere-satellite",cacheName,blob);assets.push(asset);
     }
-    if(disposed||token!==renderToken)return;
-    await renderer.setSource(blob,()=>token===renderToken&&!disposed);
-    if(token!==renderToken||disposed)return;
-    status.textContent="SATELLITE · PRESENT-DAY SURFACE";
-    return;
+   }else{
+    frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
    }
-   playButton.disabled=false;
-   frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
    if(disposed||token!==renderToken)return;
+   playButton.disabled=false;
    slider.max=String(frames.length-1);slider.disabled=false;await setFrame(frames.length-1);
-   status.textContent=layer.toUpperCase()+" · "+frames.length+" CACHED FRAMES";
+   status.textContent=layer.toUpperCase()+" · "+frames.length+" HISTORICAL FRAMES";
   }finally{if(!disposed)layerSelect.disabled=false;}
  };
  try{
@@ -277,10 +268,10 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   if(!historyMeta?.enabled)throw new Error("Generate tectonic history for this planet in Planet Development first.");
   oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||1200)).toUpperCase();
   presentLabel.textContent="PRESENT";
-  const historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
+  historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
   if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing. Rebuild the history in Planet Development.");
   assets=await WorldStorage.listAssets(world.id);
-  await loadLayer("Terrain");
+  await loadLayer("Satellite");
  }catch(error){status.textContent=error.message||"Could not load geological atlas.";status.classList.add("atlas-error");console.error(error);}
  return root;
 }
