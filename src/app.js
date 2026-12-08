@@ -485,6 +485,7 @@ async function selectPrimaryPlanet(id){
   });
   state.renderer?.clearPlanetSurface();
   if(!state.renderer?.beginPlanetDevelopment(id,false)){state.development=null;render();toast("Could not focus the selected habitable world.");return;}
+  if(mapView.rotationSet)state.renderer.setPlanetPrimeMeridian(mapView.centralMeridian);
   state.renderer.setPlanetAtmosphere(settings);
   if(saved?.result)restoreOrogenWorld(saved.result);
   render();
@@ -589,7 +590,8 @@ function updatePlanetMapView(){
  const canvas=$("planet-map-view"),d=state.development,active=mapView.projection!=="globe"&&d?.currentPixels;
  if(!canvas)return;
  canvas.hidden=!active;
- $("map-coordinate-controls").hidden=mapView.projection==="globe";
+ $("map-coordinate-controls").hidden=false;
+ $("map-grid-controls").hidden=mapView.projection==="globe";
  $("scene-workspace").classList.toggle("map-projection-active",Boolean(active));
  if(!active)return;
  const source=d.currentPixels,sw=d.currentPixelsWidth,sh=d.currentPixelsHeight;
@@ -1068,7 +1070,7 @@ async function start(){
  $("tectonic-time").addEventListener("input",()=>{const age=Number($("tectonic-time").value),time=Math.max(0,(state.development?.maxTime||1200)-age);$("tectonic-time-label").textContent=formatGeologicTime(age);if(state.development)state.development.currentTime=time;requestOrogenRender();});
  $("tectonic-time").addEventListener("change",()=>persistTectonicHistory().catch(error=>console.error(error)));
  $("map-projection").addEventListener("change",event=>{mapView.projection=event.target.value;updatePlanetMapView();});
- $("prime-meridian").addEventListener("input",event=>{mapView.centralMeridian=Number(event.target.value);$("prime-meridian-value").textContent=mapView.centralMeridian+"°";updatePlanetMapView();});
+ $("prime-meridian").addEventListener("input",event=>{mapView.centralMeridian=Number(event.target.value);mapView.rotationSet=true;$("prime-meridian-value").textContent=mapView.centralMeridian+"°";state.renderer?.setPlanetPrimeMeridian(mapView.centralMeridian);updatePlanetMapView();});
  $("show-latitudes").addEventListener("change",event=>{mapView.latitudes=event.target.checked;updatePlanetMapView();});
  $("show-longitudes").addEventListener("change",event=>{mapView.longitudes=event.target.checked;updatePlanetMapView();});
  $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
