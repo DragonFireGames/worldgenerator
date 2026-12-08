@@ -31,6 +31,7 @@ function createEqualEarthRenderer(canvas){
  precision highp float;
  in vec2 mapUv;
  uniform sampler2D sourceMap;
+ uniform float viewportAspect;
  out vec4 outputColour;
  const float PI=3.141592653589793;
  const float A1=1.340264;
@@ -38,8 +39,11 @@ function createEqualEarthRenderer(canvas){
  const float A3=0.000893;
  const float A4=0.003796;
  void main(){
-  float x=(mapUv.x*2.0-1.0)*2.70663;
-  float y=(1.0-mapUv.y*2.0)*1.31736;
+  vec2 projected=mapUv*2.0-1.0;
+  if(viewportAspect>2.055){projected.x*=viewportAspect/2.055;}else{projected.y*=2.055/viewportAspect;}
+  if(abs(projected.x)>1.0||abs(projected.y)>1.0){outputColour=vec4(.008,.018,.026,1.0);return;}
+  float x=projected.x*2.70663;
+  float y=-projected.y*1.31736;
   float theta=y;
   for(int i=0;i<6;i++){
    float t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
@@ -71,13 +75,14 @@ function createEqualEarthRenderer(canvas){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
  gl.uniform1i(gl.getUniformLocation(program,"sourceMap"),0);
+ const aspectLocation=gl.getUniformLocation(program,"viewportAspect");
  let bitmap=null,disposed=false;
  function resize(){
   if(disposed)return;
   const bounds=canvas.getBoundingClientRect(),ratio=Math.min(2,window.devicePixelRatio||1);
   const width=Math.max(1,Math.round(bounds.width*ratio)),height=Math.max(1,Math.round(bounds.height*ratio));
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
-  gl.viewport(0,0,width,height);gl.clearColor(.008,.018,.026,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  gl.viewport(0,0,width,height);gl.uniform1f(aspectLocation,width/height);gl.clearColor(.008,.018,.026,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  }
  async function setSource(blob){
   const nextBitmap=await createImageBitmap(blob);if(disposed){nextBitmap.close();return;}
@@ -150,7 +155,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   await renderer.setSource(frame.blob);if(token!==renderToken||disposed)return;
  };
  const loadLayer=async layer=>{
-  pause();activeLayer=layer;layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
+  pause();layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
   const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAPS";
   frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
   if(disposed||token!==renderToken)return;
