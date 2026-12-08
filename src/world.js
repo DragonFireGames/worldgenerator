@@ -148,17 +148,28 @@ function makeAtmosphere(kind,temperature,r){
 function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random){
  if(kind!=="Rocky")return baseAtmosphere;
  const lifeType=surfacePalette?.lifeType||"";
- let regime,composition,breathable=false,pressure=1;
- if(lifeType==="chlorophyll-like biosphere"){
-  // Keep the requested ranges physically consistent: N₂ stays 70–80%, so
-  // O₂ cannot reach 40% in the same atmosphere. Values cluster near 21%.
-  regime="oxygenated-nitrogen";
+ let regime,composition,breathable=false,pressure=1,inspiredOxygenPartialPressureBar=null;
+ if(lifeType==="chlorophyll-like biosphere"||lifeType==="green chlorophyll-like biosphere"){
+  // Choose total pressure and inspired O₂ pressure independently, then derive
+  // the gas fraction. Inspired pressure accounts for water vapour in the lungs:
+  // PIO₂ = FiO₂ * (surface pressure - 0.0627 bar).
+  pressure=between(rng,.7,1.5);
+  const q=rng();
+  // Most worlds cluster around terrestrial normoxia; a smaller tail is
+  // oxygen-rich enough to plausibly support unusually large active animals.
+  inspiredOxygenPartialPressureBar=q<.80
+   ?.19+((rng()+rng())*.5)*.02
+   :q<.94
+    ?.21+((rng()+rng())*.5)*.06
+    :.27+((rng()+rng())*.5)*.07;
+  const oxygen=inspiredOxygenPartialPressureBar/(pressure-.0627);
   const argon=between(rng,0,.04),carbonDioxide=between(rng,.0002,.0015);
-  const oxygen=Math.min(between(rng,20.2,29.5)/100,(.30-argon-carbonDioxide));
   const nitrogen=1-oxygen-argon-carbonDioxide;
   composition={nitrogen,oxygen,argon,carbonDioxide};
-  pressure=between(rng,.9,1.1);
-  breathable=true;
+  regime=inspiredOxygenPartialPressureBar>.23?"oxygen-enriched-nitrogen":"oxygenated-nitrogen";
+  // This is a broad worldbuilding breathability envelope, not a medical
+  // guarantee: reject hypoxic or strongly hyperoxic mixtures.
+  breathable=inspiredOxygenPartialPressureBar>=.17&&inspiredOxygenPartialPressureBar<=.36&&nitrogen>0;
  }else if(lifeType==="sparse microbial biosphere"){
   regime="low-oxygen-nitrogen";
   composition={nitrogen:.98,oxygen:.01,argon:.009,carbonDioxide:.001};
@@ -170,7 +181,9 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
   regime="abiotic-nitrogen";
   composition={nitrogen:.987,carbonDioxide:.004,argon:.009};
  }
- return{regime,surfacePressureBar:round(pressure,4),composition,breathable};
+ return{regime,surfacePressureBar:round(pressure,4),composition,breathable,
+  inspiredOxygenPartialPressureBar:inspiredOxygenPartialPressureBar==null?null:round(inspiredOxygenPartialPressureBar,4),
+  oxygenEnriched:composition.oxygen>.235};
 }
 function surfaceRegimeFor(kind,temperature,composition){
  if(kind==="Lava world")return "molten-rock";
@@ -401,7 +414,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
   meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
   composition,surfaceRegime,thermalRegime:temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic",
   iceCoverageFraction,subsurfaceOceanPossible,
-  atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,
+  atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched===true,
   orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
   orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg)))/C.YEAR,8),
   eccentricity:index===0?.0167:round(between(r,.005,.055),7),
@@ -571,7 +584,7 @@ function updatePlanetOrbit(planet,host,totalMassKg,luminositySolar,axisAU,hz){
  planet.atmosphereRegime=atmosphere.regime;
  planet.atmosphereComposition=atmosphere.composition;
  planet.surfacePressureBar=atmosphere.surfacePressureBar;
- if(planet.isHabitableCandidate)planet.atmosphereBreathable=atmosphere.breathable===true;
+ if(planet.isHabitableCandidate){planet.atmosphereBreathable=atmosphere.breathable===true;planet.inspiredOxygenPartialPressureBar=atmosphere.inspiredOxygenPartialPressureBar;planet.oxygenEnriched=atmosphere.oxygenEnriched===true;}
  planet.conservativeHabitableZone=axisAU>=hz.innerAU&&axisAU<=hz.outerAU;
  planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(C.G*totalMassKg));
  planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
