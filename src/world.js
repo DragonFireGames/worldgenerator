@@ -548,7 +548,7 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
    }
    for(let i=0;i<minorCount;i++){
     const q=r();
-    types.push(cold&&q<.24?"enceladus":q<.62?"asteroid":"irregular");
+    types.push(q<.58?"asteroid":"irregular");
    }
   }
 
@@ -560,7 +560,19 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
    if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
   }
   return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex,forceMutualPair)).map((moon,index)=>{
-    if(giant){moon.minorSatellite=index>=majorCount;moon.satelliteRole=index>=majorCount?"minor":"major";}
+    if(giant){
+     const minor=index>=majorCount,minorIndex=index-majorCount;
+     moon.minorSatellite=minor;moon.satelliteRole=minor?"minor":"major";
+     if(minor){
+      // Keep the small captured population beyond the regular major-moon system.
+      // Low eccentricities make these low-mass outer satellites easier to fit.
+      moon.semiMajorAxisM=planet.radiusM*(82+minorIndex*14+between(r,0,8));
+      moon.eccentricity=round(between(r,.004,.075),7);
+      const centralMass=Math.max(1,Number(planet.massKg)||C.MEARTH);
+      const period=2*Math.PI*Math.sqrt(moon.semiMajorAxisM**3/(C.G*(centralMass+moon.massKg)));
+      moon.orbitalPeriodSeconds=period;moon.orbitalPeriodDays=round(period/86400,6);
+     }
+    }
     return moon;
    });
  };
