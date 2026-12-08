@@ -940,7 +940,7 @@ function requestOrogenRender(){
  const age=Number($("tectonic-time").value),time=Math.max(0,(development.maxTime||1200)-age),layer=$("tectonic-layer").value;
  development.currentTime=time;development.activeLayer=layer;
  if(development.tectonicHistory){development.tectonicHistory.currentTime=time;development.tectonicHistory.layer=layer;}
- $("tectonic-time-label").textContent=formatGeologicTime(time);
+ $("tectonic-time-label").textContent=formatGeologicTime(age);
  try{WorldOrogenBridge.render({time,layer,width:2048});}
  catch(error){console.error(error);toast(error.message||"Could not render selected layer.");}
 }
@@ -982,7 +982,7 @@ async function exitPlanetDevelopment(){
   }
   await persistTectonicHistory(development);
  }catch(error){console.error(error);toast("Planet data could not be fully saved: "+(error.message||"storage error"));}
- stopTectonicLoop();state.development=null;state.selected=null;
+ stopTectonicLoop();state.development=null;state.selected=null;updatePlanetMapView();
  state.renderer?.endPlanetDevelopment();
  try{
   if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.ready||development.orogenResult?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates,planetSettings:development.settings});}
