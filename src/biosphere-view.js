@@ -75,10 +75,11 @@ function makeButton(label,className){
 }
 async function buildAtlasFrames(world,planet,history,assets,status,onFrame){
  const seed=String(history.seed),maxTime=Number(history.maxTime||1200),step=Math.max(1,Number(history.timeStep||10));
+ const cachePrefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|";
  const times=[];
  for(let time=maxTime;time>=-1e-6;time-=step)times.push(Math.max(0,Math.round(time*1000)/1000));
  if(times[times.length-1]!==0)times.push(0);
- const cache=new Map(assets.filter(asset=>asset.kind==="biosphere-geology"&&asset.name.startsWith(planet.id+"|"+seed+"|")).map(asset=>[Number(asset.name.split("|").at(-1)),asset.blob]));
+ const cache=new Map(assets.filter(asset=>asset.kind==="biosphere-geology"&&asset.name.startsWith(cachePrefix)).map(asset=>[Number(asset.name.slice(cachePrefix.length)),asset.blob]));
  const missing=times.filter(time=>!cache.has(time));
  if(missing.length){
   status.textContent="RESTORING GEOLOGICAL HISTORY · PREPARING "+missing.length+" MAPS";
@@ -88,7 +89,7 @@ async function buildAtlasFrames(world,planet,history,assets,status,onFrame){
     const time=missing[index],sample=await WorldOrogenBridge.heightmap({time,width:HEIGHTMAP_WIDTH});
     if(!sample)throw new Error("Geological snapshot generation was cancelled.");
     const blob=await createMapBlob(sample.heightKm);
-    const name=planet.id+"|"+seed+"|"+time;
+    const name=cachePrefix+time;
     await WorldStorage.saveAsset(world.id,"biosphere-geology",name,blob);
     cache.set(time,blob);
     status.textContent="PRE-RENDERING GEOLOGICAL HISTORY · "+Math.round((index+1)/missing.length*100)+"%";
@@ -101,6 +102,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  if(!root||root.id!=="biosphere-view")throw new Error("The permanent biosphere workspace element is missing.");
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  const biosphere=await loadBiosphere(world.id,planet.id);
+ root.biosphereCleanup?.();
  const stageStates=Object.assign({},world.stageStates||{},{biosphere:"in-progress"});
  await WorldStorage.updateWorld(world.id,{currentStage:"biosphere",stageStates});
  root.replaceChildren();
@@ -154,6 +156,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   info.querySelector(".atlas-info-description").textContent="Cached geological reconstruction · "+Math.round(frame.time)+" Ma before present. The map is displayed in Equal Earth projection.";
  };
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;play.textContent="▶";play.setAttribute("aria-label","Play geological history");};
+ root.biosphereCleanup=()=>{pause();if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;};
  play.addEventListener("click",()=>{
   if(playTimer!==null){pause();return;}
   if(!frames.length)return;
