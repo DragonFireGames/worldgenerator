@@ -318,7 +318,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false,forceMutualPair=fals
   radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));material="icy";
  }else if(kind==="binary-companion"){
   massEarth=Math.min((Number(planet.massEarth)||1)*between(r,.16,.34),.32);density=between(r,1650,2350);radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));material="icy";
- }else if(asteroid){radiusM=between(r,2500,35000);density=between(r,1800,3300);const massKg=(4/3)*Math.PI*radiusM**3*density;massEarth=massKg/C.MEARTH;material="rocky";}
+ }else if(asteroid||kind==="irregular"){radiusM=between(r,asteroid?2500:5000,asteroid?35000:140000);density=between(r,asteroid?1800:900,3300);const massKg=(4/3)*Math.PI*radiusM**3*density;massEarth=massKg/C.MEARTH;material=planet.classification==="Ice giant"&&r()<.72?"icy":"rocky";}
  else{const range=planet.classification==="Gas giant"?[.00008,.018]:planet.classification==="Ice giant"?[.000015,.004]:[.00002,.006];massEarth=between(r,range[0],range[1]);const densityFactor=planet.classification==="Ice giant"?.88:1;const radiusEarth=massEarth**.29*between(r,.94,1.08)*densityFactor**(-1/3);radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material=planet.classification==="Ice giant"&&r()<.7?"icy":"rocky";}
  const massKg=massEarth*C.MEARTH,surfaceGravityMS2=C.G*massKg/radiusM**2;
  const icyMoon=["europa","ganymede","callisto","enceladus"].includes(kind);
@@ -499,12 +499,13 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
    :(q<.60?0:q<.85?1:q<.95?2:3);
  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
   const q=r();count=q<.37?1:q<.67?2:q<.86?3:0;
- }else if(planet.classification==="Gas giant"){
-  count=Math.floor(between(r,5,10));
- }else if(planet.classification==="Ice giant"){
-  count=Math.floor(between(r,3,7));
+ }else if(planet.classification==="Gas giant"||planet.classification==="Ice giant"){
+  count=Math.floor(between(r,2,10))+Math.floor(between(r,3,5));
  }
  if(!count)return[];
+ const giant=planet.classification==="Gas giant"||planet.classification==="Ice giant";
+ const majorCount=giant?Math.max(2,Math.min(10,count-3)):0;
+ const minorCount=giant?count-majorCount:0;
 
  // Keep the requested moon count fixed, but regenerate the entire type/physical/orbital
  // combination when the stability screen rejects any member. The old implementation
@@ -536,13 +537,17 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
   }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
    const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
    for(let i=0;i<count;i++)types.push(i===0?"major":coldSatelliteRegime&&r()<.3?"europa":r()<.5?"irregular":"major");
-  }else if(planet.classification==="Gas giant"){
-   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<260;
-   const regular=coldSatelliteRegime?["major","europa","ganymede","callisto"]:["major","water","titan-like","irregular"];
-   for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:coldSatelliteRegime?(i%3===0?"enceladus":r()<.60?"europa":"irregular"):(r()<.58?"major":r()<.5?"irregular":"asteroid"));
-  }else if(planet.classification==="Ice giant"){
-   const regular=["ganymede","callisto","water","titan-like"];
-   for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:r()<.60?"enceladus":"irregular");
+  }else if(planet.classification==="Gas giant"||planet.classification==="Ice giant"){
+   const cold=(Number(planet.equilibriumTemperatureK)||180)<260;
+   const majorTypes=planet.classification==="Ice giant"?["ganymede","callisto","water","major"]:cold?["major","europa","ganymede","callisto"]:["major","water","major","major"];
+   for(let i=0;i<majorCount;i++){
+    const base=majorTypes[i%majorTypes.length];
+    types.push(base==="major"&&i>=majorTypes.length&&cold&&r()<.22?"europa":base);
+   }
+   for(let i=0;i<minorCount;i++){
+    const q=r();
+    types.push(cold&&q<.24?"enceladus":q<.62?"asteroid":"irregular");
+   }
   }
 
   let titanIndex=-1;
@@ -552,7 +557,10 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
    const majorIndices=types.map((kind,index)=>kind==="major"||kind==="binary-companion"?index:-1).filter(index=>index>=0);
    if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
   }
-  return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex,forceMutualPair));
+  return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex,forceMutualPair)).map((moon,index)=>{
+    if(giant&&index>=majorCount)moon.minorSatellite=true;
+    return moon;
+   });
  };
 
  let best=[];
