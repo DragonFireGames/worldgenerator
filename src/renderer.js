@@ -993,11 +993,16 @@ class Renderer{
    ctx.stroke();
   }
   const moonLabelsZoomedOut=planet=>{
-   if(!(planet.moons||[]).length)return false;
+   const moons=planet.moons||[];
+   if(!moons.length)return false;
    const parentPosition=this.positions.get(planet.id)||planet.positionM||[0,0,0];
    const parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
-   // Keep the host green until moon labels reach their outer visibility limit.
-   return parentDistance>planet.radiusM*140;
+   const largestOrbitRadius=Math.max(0,...moons.map(moon=>{
+    const semiMajorAxis=Number(moon.semiMajorAxisM)||0;
+    const eccentricity=Math.max(0,Number(moon.eccentricity)||0);
+    return semiMajorAxis*(1+eccentricity);
+   }));
+   return largestOrbitRadius>0&&parentDistance>largestOrbitRadius*5;
   };
   for(const planet of this.system.planets){
    const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25&&!planet.isHabitableMoonHost)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
@@ -1042,7 +1047,7 @@ class Renderer{
     ctx.lineWidth=selected?1.5:1.15;
     ctx.beginPath();ctx.arc(moonPoint[0],moonPoint[1],markerRadius,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(moonPoint[0]-2.5,moonPoint[1]);ctx.lineTo(moonPoint[0]+2.5,moonPoint[1]);ctx.moveTo(moonPoint[0],moonPoint[1]-2.5);ctx.lineTo(moonPoint[0],moonPoint[1]+2.5);ctx.stroke();
-    ctx.font="9px ui-monospace,monospace";ctx.fillStyle=habitableMoonVisible?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(moon.name,moonPoint[0]+markerRadius+4,moonPoint[1]-markerRadius-1);
+    if(!moonZoomedOut){ctx.font="9px ui-monospace,monospace";ctx.fillStyle=habitableMoonVisible?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(moon.name,moonPoint[0]+markerRadius+4,moonPoint[1]-markerRadius-1);}
    }
   }
   }
