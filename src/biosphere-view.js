@@ -22,7 +22,7 @@ function createSurfaceBlob(surface){
 }
 function createEqualEarthRenderer(canvas){
  const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,powerPreference:"high-performance"});
- if(!gl)throw new Error("WebGL 2 is required to display the Equal Earth map.");
+ if(!gl)throw new Error("WebGL 2 is required to display the geological map.");
  const vertexSource=`#version 300 es
  in vec2 position;
  out vec2 mapUv;
@@ -32,41 +32,58 @@ function createEqualEarthRenderer(canvas){
  in vec2 mapUv;
  uniform sampler2D sourceMap;
  uniform float viewportAspect;
+ uniform float centralMeridian;
+ uniform float projectionMode;
+ uniform float showLatitudes;
+ uniform float showLongitudes;
  out vec4 outputColour;
  const float PI=3.141592653589793;
  const float A1=1.340264;
- const float A2=-0.081106;
- const float A3=0.000893;
- const float A4=0.003796;
+ const float A2=-.081106;
+ const float A3=.000893;
+ const float A4=.003796;
  void main(){
   vec2 projected=mapUv*2.0-1.0;
-  if(viewportAspect>2.055){projected.y*=viewportAspect/2.055;}else{projected.x*=2.055/viewportAspect;}
+  float mapAspect=projectionMode<.5?2.0:2.055;
+  if(viewportAspect>mapAspect){projected.y*=viewportAspect/mapAspect;}else{projected.x*=mapAspect/viewportAspect;}
   if(abs(projected.x)>1.0||abs(projected.y)>1.0){outputColour=vec4(.008,.018,.026,1.0);return;}
-  float x=projected.x*2.70663;
-  float y=projected.y*1.31736;
-  float theta=y;
-  for(int i=0;i<6;i++){
+  float longitude,latitude;
+  if(projectionMode<.5){
+   longitude=projected.x*PI;
+   latitude=-projected.y*PI*.5;
+  }else{
+   float x=projected.x*2.70663;
+   float y=projected.y*1.31736;
+   float theta=y;
+   for(int i=0;i<6;i++){
+    float t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
+    float value=theta*(A1+A2*t2+A3*t6+A4*t8)-y;
+    float derivative=A1+3.0*A2*t2+7.0*A3*t6+9.0*A4*t8;
+    theta-=value/derivative;
+   }
    float t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
-   float value=theta*(A1+A2*t2+A3*t6+A4*t8)-y;
-   float derivative=A1+3.0*A2*t2+7.0*A3*t6+9.0*A4*t8;
-   theta-=value/derivative;
+   float denominator=3.0*(9.0*A1*t8+7.0*A2*t6+3.0*A3*t2+A1);
+   latitude=asin(clamp(2.0/sqrt(3.0)*sin(theta),-1.0,1.0));
+   longitude=x*denominator/(2.0*sqrt(3.0)*cos(theta));
+   if(abs(longitude)>PI||abs(latitude)>PI*.5){outputColour=vec4(.008,.018,.026,1.0);return;}
   }
-  float t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
-  float denominator=3.0*(9.0*A1*t8+7.0*A2*t6+3.0*A3*t2+A1);
-  float latitude=asin(clamp(2.0/sqrt(3.0)*sin(theta),-1.0,1.0));
-  float longitude=x*denominator/(2.0*sqrt(3.0)*cos(theta));
-  if(abs(longitude)>PI||abs(latitude)>PI*.5){outputColour=vec4(.008,.018,.026,1.0);return;}
-  vec2 sourceUv=vec2(fract(longitude/(2.0*PI)+.5),.5-latitude/PI);
-  outputColour=texture(sourceMap,sourceUv);
+  vec2 sourceUv=vec2(fract((longitude+centralMeridian)/(2.0*PI)+.5),.5-latitude/PI);
+  vec4 colour=texture(sourceMap,sourceUv);
+  float lineWidth=max(fwidth(longitude),fwidth(latitude))*1.5;
+  float longitudeLine=1.0-smoothstep(lineWidth,lineWidth*2.0,abs(sin(longitude*12.0)));
+  float latitudeLine=1.0-smoothstep(lineWidth,lineWidth*2.0,abs(sin(latitude*12.0)));
+  float grid=max(showLongitudes*longitudeLine,showLatitudes*latitudeLine);
+  colour.rgb=mix(colour.rgb,vec3(.72,.84,.88),grid*.38);
+  outputColour=colour;
  }`;
  const compile=(type,source)=>{
   const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
-  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(shader)||"Unknown shader compilation error.";gl.deleteShader(shader);throw new Error("Equal Earth shader failed: "+message);}
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(shader)||"Unknown shader compilation error.";gl.deleteShader(shader);throw new Error("Geological map shader failed: "+message);}
   return shader;
  };
  const program=gl.createProgram(),vertex=compile(gl.VERTEX_SHADER,vertexSource),fragment=compile(gl.FRAGMENT_SHADER,fragmentSource);
  gl.attachShader(program,vertex);gl.attachShader(program,fragment);gl.linkProgram(program);
- if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error("Equal Earth renderer failed to link: "+(gl.getProgramInfoLog(program)||"Unknown link error."));
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error("Geological map renderer failed to link: "+(gl.getProgramInfoLog(program)||"Unknown link error."));
  gl.useProgram(program);
  const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
@@ -76,22 +93,36 @@ function createEqualEarthRenderer(canvas){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
  gl.uniform1i(gl.getUniformLocation(program,"sourceMap"),0);
  const aspectLocation=gl.getUniformLocation(program,"viewportAspect");
+ const optionLocations={
+  centralMeridian:gl.getUniformLocation(program,"centralMeridian"),
+  projectionMode:gl.getUniformLocation(program,"projectionMode"),
+  showLatitudes:gl.getUniformLocation(program,"showLatitudes"),
+  showLongitudes:gl.getUniformLocation(program,"showLongitudes")
+ };
  let bitmap=null,disposed=false;
- function resize(){
+ const options={projection:"equal-earth",centralMeridian:0,latitudes:true,longitudes:true};
+ function draw(){
   if(disposed)return;
   const bounds=canvas.getBoundingClientRect(),ratio=Math.min(2,window.devicePixelRatio||1);
   const width=Math.max(1,Math.round(bounds.width*ratio)),height=Math.max(1,Math.round(bounds.height*ratio));
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
-  gl.viewport(0,0,width,height);gl.uniform1f(aspectLocation,width/height);gl.clearColor(.008,.018,.026,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  gl.viewport(0,0,width,height);gl.uniform1f(aspectLocation,width/height);
+  gl.uniform1f(optionLocations.centralMeridian,options.centralMeridian*Math.PI/180);
+  gl.uniform1f(optionLocations.projectionMode,options.projection==="equal-earth"?1:0);
+  gl.uniform1f(optionLocations.showLatitudes,options.latitudes?1:0);
+  gl.uniform1f(optionLocations.showLongitudes,options.longitudes?1:0);
+  gl.clearColor(.008,.018,.026,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  if(bitmap)gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  }
  async function setSource(blob,isCurrent=()=>true){
   const nextBitmap=await createImageBitmap(blob);if(disposed||!isCurrent()){nextBitmap.close();return;}
   gl.bindTexture(gl.TEXTURE_2D,texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,nextBitmap);
-  bitmap?.close();bitmap=nextBitmap;resize();
+  bitmap?.close();bitmap=nextBitmap;draw();
  }
- const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
- return {setSource,resize,destroy(){disposed=true;observer.disconnect();bitmap?.close();gl.deleteTexture(texture);gl.deleteBuffer(buffer);gl.deleteProgram(program);gl.deleteShader(vertex);gl.deleteShader(fragment);}};
+ function setOptions(next){Object.assign(options,next);draw();}
+ const observer=new ResizeObserver(draw);observer.observe(canvas);draw();
+ return {setSource,setOptions,resize:draw,destroy(){disposed=true;observer.disconnect();bitmap?.close();gl.deleteTexture(texture);gl.deleteBuffer(buffer);gl.deleteProgram(program);gl.deleteShader(vertex);gl.deleteShader(fragment);}};
 }
 async function buildAtlasFrames(world,planet,history,assets,layer,status){
  const seed=String(history.seed),maxTime=Number(history.maxTime||1200),step=Math.max(1,Number(history.timeStep||10));
@@ -128,14 +159,29 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  const toolbar=createElement("nav","atlas-toolbar");
  const planetButton=makeButton(planet.name||"Planet","atlas-toolbar-button","Planet details");
  const layerButton=makeButton("Terrain ▾","atlas-toolbar-button","Choose map layer");
+ const mapButton=makeButton("Map ▾","atlas-toolbar-button","Map projection and coordinate grid");
  const detailsButton=makeButton("ⓘ","atlas-toolbar-icon","Planet information");
  const backButton=makeButton("×","atlas-toolbar-icon","Return to planet development");
- toolbar.append(planetButton,layerButton,detailsButton,backButton);
+ toolbar.append(planetButton,layerButton,mapButton,detailsButton,backButton);
  const layerPopover=createElement("div","atlas-popover atlas-layer-popover");layerPopover.hidden=true;
  layerPopover.append(createElement("div","atlas-popover-title","MAP LAYER"));
  const layerSelect=createElement("select","atlas-layer-select");
  for(const layer of LAYERS){const option=createElement("option","",layer);option.value=layer;layerSelect.append(option);}
  layerPopover.append(layerSelect);
+ const mapPopover=createElement("div","atlas-popover atlas-map-popover");mapPopover.hidden=true;
+ mapPopover.append(createElement("div","atlas-popover-title","MAP PROJECTION"));
+ const projectionSelect=createElement("select","atlas-layer-select");
+ for(const [value,label] of [["equal-earth","Equal Earth"],["equirectangular","Equirectangular"]]){const option=createElement("option","",label);option.value=value;projectionSelect.append(option);}
+ mapPopover.append(projectionSelect);
+ const meridianLabel=createElement("label","atlas-map-label","Prime meridian");
+ const meridianValue=createElement("output","atlas-map-value","0°");
+ const meridianInput=createElement("input","atlas-map-range");meridianInput.type="range";meridianInput.min="-180";meridianInput.max="180";meridianInput.step="1";meridianInput.value="0";meridianInput.setAttribute("aria-label","Prime meridian");
+ meridianLabel.append(meridianValue);mapPopover.append(meridianLabel,meridianInput);
+ const latitudeLabel=createElement("label","atlas-map-check","Latitude lines");
+ const latitudeInput=createElement("input");latitudeInput.type="checkbox";latitudeInput.checked=true;latitudeLabel.prepend(latitudeInput);
+ const longitudeLabel=createElement("label","atlas-map-check","Longitude lines");
+ const longitudeInput=createElement("input");longitudeInput.type="checkbox";longitudeInput.checked=true;longitudeLabel.prepend(longitudeInput);
+ mapPopover.append(latitudeLabel,longitudeLabel);
  const infoPopover=createElement("div","atlas-popover atlas-info-popover");infoPopover.hidden=true;
  infoPopover.append(createElement("strong","atlas-info-name",planet.name||"Unnamed planet"),createElement("span","atlas-info-meta",parent?"Moon of "+parent.name:(planet.classification||planet.habitabilityClass||"Planet")),createElement("span","atlas-info-meta","Geological reconstruction"));
  const status=createElement("div","atlas-status","LOADING GEOLOGICAL HISTORY");
@@ -144,7 +190,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  const slider=createElement("input","atlas-slider");slider.type="range";slider.min="0";slider.max="0";slider.step="1";slider.value="0";slider.disabled=true;slider.setAttribute("aria-label","Geological history");
  const playButton=makeButton("▶","atlas-play-button","Play geological history");
  timeline.append(createElement("span","atlas-timeline-label","DEEP TIME"),slider,timeValue,playButton);
- workspace.append(canvas,toolbar,layerPopover,infoPopover,status,timeline);root.append(workspace);
+ workspace.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,timeline);root.append(workspace);
  let renderer=null,frames=[],playTimer=null,historyMeta=null,assets=[];
  let disposed=false,renderToken=0;
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
@@ -169,8 +215,13 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  try{
   renderer=createEqualEarthRenderer(canvas);
   planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;});
-  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;});
-  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;infoPopover.hidden=true;});
+  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
+  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;infoPopover.hidden=true;mapPopover.hidden=true;});
+  mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;});
+  const updateMapOptions=()=>renderer?.setOptions({projection:projectionSelect.value,centralMeridian:Number(meridianInput.value),latitudes:latitudeInput.checked,longitudes:longitudeInput.checked});
+  projectionSelect.addEventListener("change",updateMapOptions);
+  meridianInput.addEventListener("input",()=>{meridianValue.textContent=meridianInput.value+"°";updateMapOptions();});
+  latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
   backButton.addEventListener("click",()=>{cleanup();Promise.resolve(onReturn?.()).catch(error=>console.error(error));});
   layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(error=>{status.textContent="MAP EXPORT FAILED";console.error(error);}));
   slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(error=>{status.textContent="MAP DISPLAY FAILED";console.error(error);});});
