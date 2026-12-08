@@ -601,7 +601,6 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   view="terrain";d.view=view;setViewTab(view);
  }
  if(view==="plates"&&d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
-  state.renderer?.setAtmospherePreview(false);
   const layer=$("tectonic-layer").value||d.tectonicHistory.layer||"Plates";
   d.tectonicHistory.layer=layer;
   d.tectonicHistory.currentTime=Number($("tectonic-time").value||d.tectonicHistory.currentTime||1200);
@@ -619,8 +618,6 @@ async function showOrogenView(view=state.development?.view||"terrain"){
    if(!applied||token!==d.viewToken||state.development!==d)return;
   }
   if(!d.orogenResult)return;
-  // Atmospheric scattering is a Satellite-view effect, never a permanent overlay on analysis layers.
-  state.renderer?.setAtmospherePreview(view==="satellite");
   const options={
    season:view==="satellite"?$("satellite-season").value:$("climate-season").value,
    clouds:$("satellite-clouds").checked,
