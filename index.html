@@ -39,7 +39,6 @@
   <section id="scene-workspace" class="scene-workspace" aria-label="Solar system path-traced viewport">
     <canvas id="solar-view" aria-label="Path-traced solar system. Drag to orbit, right-drag or shift-drag to pan, scroll to zoom, and click a body to focus it."></canvas>
     <canvas id="orbit-overlay" aria-hidden="true"></canvas>
-    <canvas id="planet-map-view" aria-label="Projected planetary map" hidden></canvas>
 
     <details class="floating-dropdown setup-dropdown" id="setup-dropdown" open>
       <summary><span class="dropdown-icon">01</span><span>System setup</span><span class="chevron">⌄</span></summary>
@@ -127,14 +126,6 @@
           <div class="development-section-title">VIEWS</div>
           <div class="world-view-tabs" role="group" aria-label="Planet views">
             <button class="active" data-world-view="terrain">Terrain</button><button data-world-view="satellite">Satellite</button><button data-world-view="climate">Climate</button><button data-world-view="geology">Geology</button><button data-world-view="food">Food</button><button data-world-view="heightmap">Heightmap</button><button data-world-view="plates">Plates</button>
-          </div>
-          <div class="view-options map-projection-controls">
-            <label for="map-projection">Map projection</label><select id="map-projection"><option value="globe">Globe</option><option value="equirectangular">Equirectangular</option><option value="equal-earth">Equal Earth</option></select>
-            <div id="map-coordinate-controls">
-              <div class="field"><label for="prime-meridian">Prime meridian <output id="prime-meridian-value">0°</output></label><input id="prime-meridian" type="range" min="-180" max="180" step="1" value="0"></div>
-              <div id="map-grid-controls" hidden><label class="check-control"><input id="show-latitudes" type="checkbox" checked> Latitude lines</label>
-              <label class="check-control"><input id="show-longitudes" type="checkbox" checked> Longitude lines</label></div>
-            </div>
           </div>
           <div class="view-options" id="satellite-view-options" hidden>
             <label for="satellite-season">Season</label><select id="satellite-season"><option value="year">Annual</option><option value="jan">January</option><option value="jul">July</option></select>
