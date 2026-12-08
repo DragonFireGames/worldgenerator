@@ -132,7 +132,7 @@ function renderInspector(){
    property("Tidal locking",moon.tidallyLocked?"Tidally locked · same hemisphere faces parent":"Independent rotation")+
    property("Eccentricity",number(moon.eccentricity,5))+
    property("Inclination",number(moon.inclinationDeg,3)+"°")+
-   property("Moon type",moon.moonType)+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>0?property("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar"):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
+   property("Moon type",moon.moonType)+(moon.satelliteRole?property("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet"):"")+(moon.ringEmbedded?property("Ring environment","Embedded within planetary rings · ring gap not modeled"):"")+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>0?property("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar"):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
  }else{
   html+=property("Orbit type",planet.orbitType||"single-star")+(planet.hostStarId?property("Host star",state.system.stars.find(star=>star.id===planet.hostStarId)?.name||planet.hostStarId):planet.orbitType==="P-type"?property("Host system","Binary barycentre"):"")+
    property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
