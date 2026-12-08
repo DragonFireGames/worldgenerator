@@ -148,7 +148,9 @@ function planetSurfacePosition(system,planet,meanDegrees){
  return add(systemPlanetPosition(system,planet,meanDegrees),satelliteBarycenterOffset(planet,meanDegrees));
 }
 function moonSurfacePosition(system,planet,moon,meanDegrees){
- const center=moon.orbitAroundMutualPair?systemPlanetBarycenterPosition(system,planet):systemPlanetPosition(system,planet);
+ // Ordinary moon elements are relative to the physical planet, which itself
+  // moves around the planet–moon barycenter.
+  const center=moon.orbitAroundMutualPair?systemPlanetBarycenterPosition(system,planet):planetSurfacePosition(system,planet,meanDegrees);
  return add(center,moonOffset(planet,moon,meanDegrees));
 }
 function systemStarPosition(system,star,meanDegrees,activeLevelId){
@@ -631,7 +633,8 @@ class Renderer{
    const planetRecord=this.bodyRecords.get(planet.id);if(planetRecord)planetRecord.position=planetPosition;
    for(const moon of planet.moons||[]){
     const periodDays=Number(moon.orbitalPeriodDays)||0,mean=(Number(moon.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0);
-    const moonCenter=moon.orbitAroundMutualPair?planetBarycenter:planetPhysical;
+    // Ordinary moons are positioned relative to the reflex-displaced planet.
+     const moonCenter=moon.orbitAroundMutualPair?planetBarycenter:planetPosition;
     const moonPosition=add(moonCenter,moonOffset(planet,moon,mean));
     this.positions.set(moon.id,moonPosition);
     const moonRecord=this.bodyRecords.get(moon.id);if(moonRecord)moonRecord.position=moonPosition;
@@ -1019,11 +1022,12 @@ class Renderer{
     const mean=((Number(satellite.meanAnomalyAtEpochDeg)||0)+(periodDays>0?360*this.simulationElapsedDays/periodDays:0))%360;
     satelliteWeighted=add(satelliteWeighted,mul(moonOffset(planet,satellite,mean),(satellite.massKg||0)/Math.max(satelliteMass,1)));
    }
-   const physicalCenter=add(this.positions.get(planet.id)||parentPosition,satelliteWeighted);
+   const physicalCenter=this.positions.get(planet.id)||parentPosition;
    const pair=planet.mutualBinary,pairPeriodDays=(Number(pair?.orbitalPeriodSeconds)||0)/86400;
    const pairMean=((Number(pair?.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0))%360;
    const barycenterCenter=sub(physicalCenter,mutualPairOffset(planet,pairMean));
    for(const moon of planet.moons||[]){
+    // Ordinary moon guides are centered on the physical planet.
     const orbitCenter=moon.orbitAroundMutualPair?barycenterCenter:physicalCenter;
     ctx.strokeStyle="rgba(177,198,211,.22)";ctx.lineWidth=Math.max(.55,w/2200);ctx.beginPath();let drawing=false;
     for(let k=0;k<=120;k++){const phase=k*3,orbitPoint=project(add(orbitCenter,moonOffset(planet,moon,phase)));if(!orbitPoint){drawing=false;continue;}if(!drawing){ctx.moveTo(orbitPoint[0],orbitPoint[1]);drawing=true;}else ctx.lineTo(orbitPoint[0],orbitPoint[1]);}
