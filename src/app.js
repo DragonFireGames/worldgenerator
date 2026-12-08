@@ -247,6 +247,7 @@ function render(){
  if(state.biosphereActive)return;
  const inDevelopment=Boolean(state.development);
  $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
+ if(!inDevelopment)updatePlanetMapView();
  $("setup-dropdown").classList.toggle("hidden",inDevelopment);
  $("planet-development").classList.toggle("hidden",!inDevelopment);
  if(inDevelopment){
