@@ -369,10 +369,11 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    const density=Math.max(300,Number(moon.meanDensityKgM3)||2000);
    const parentDensity=Math.max(300,Number(planet.meanDensityKgM3)||5500);
    const roche=2.44*planet.radiusM*Math.cbrt(parentDensity/density);
-   const minimum=Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5);
+   const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
+   // Roche and physical-clearance limits apply at periapsis, not at a.
+   const minimum=Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5)/(1-eccentricity);
    let axis=Math.max(Number(moon.semiMajorAxisM)||0,minimum);
    let requiredMinimum=minimum;
-   const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
    if(previous){
     const previousE=clamp(Number(previous.eccentricity)||0,0,.8);
     // Solve the radial-clearance condition directly. The selected 4.05 mutual
@@ -444,8 +445,8 @@ function fitStableTwoMoonOrbits(planet,moons,hostMassKg,r){
    const density=Math.max(300,Number(moon.meanDensityKgM3)||2000);
    const parentDensity=Math.max(300,Number(planet.meanDensityKgM3)||5500);
    const roche=2.44*planet.radiusM*Math.cbrt(parentDensity/density);
-   const minimum=Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5);
    const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
+   const minimum=Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5)/(1-eccentricity);
    const maximum=Number.isFinite(hillRadius)
     ?Math.max(0,0.4895*(1-1.0305*planetEccentricity-.2738*eccentricity)*hillRadius*.92)
     :Infinity;
@@ -568,7 +569,7 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
    const hillRadius=hostMass>0&&planetAxis>0?planetAxis*(1-planetEccentricity)*Math.cbrt(centralMass/(3*hostMass)):Infinity;
    const stableOuter=Number.isFinite(hillRadius)?0.4895*(1-1.0305*planetEccentricity-.2738*.025)*hillRadius*.92:planet.radiusM*180;
    const rocheFloor=Math.max(planet.radiusM*5.5,2.44*planet.radiusM*Math.cbrt(Math.max(300,Number(planet.meanDensityKgM3)||3000)/2200)*1.25);
-   const outerLimit=Math.max(rocheFloor*1.15,stableOuter*.90);
+   const outerLimit=Number.isFinite(stableOuter)?stableOuter*.90:planet.radiusM*180;
    const majorMoons=moons.slice(0,majorCount),minorMoons=moons.slice(majorCount);
    const majorOuter=Math.min(outerLimit*.58,planet.radiusM*58);
    const minorInner=Math.max(majorOuter*1.12,planet.radiusM*34);
