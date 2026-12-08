@@ -91,6 +91,33 @@ function hierarchicalStarPositionMap(system,meanDegrees,activeLevelId){
  }
  return positions;
 }
+function trojanPlanetPosition(system,planet,starPositions){
+ const orbit=planet?.trojanOrbit,hierarchy=system?.stellarHierarchy;
+ if(!orbit||!hierarchy?.levels?.length)return null;
+ const level=hierarchy.levels.find(item=>item.id===orbit.levelId);
+ if(!level)return null;
+ const stars=system.stars||[],byId=id=>stars.find(star=>star.id===id);
+ const getPosition=id=>{
+  const value=starPositions instanceof Map?starPositions.get(id):starPositions?.[id];
+  return value||byId(id)?.positionM||[0,0,0];
+ };
+ const innerStars=(level.innerStarIds||[]).map(byId).filter(Boolean);
+ const innerMass=innerStars.reduce((sum,star)=>sum+star.massKg,0);
+ const companion=byId(level.companionStarId);
+ if(!(innerMass>0&&companion?.massKg>0))return null;
+ const innerCenter=innerStars.reduce((center,star)=>add(center,mul(getPosition(star.id),star.massKg/innerMass)),[0,0,0]);
+ const companionPosition=getPosition(companion.id);
+ const companionIsPrimary=companion.massKg>innerMass;
+ const primary=companionIsPrimary?companionPosition:innerCenter;
+ const secondary=companionIsPrimary?innerCenter:companionPosition;
+ const relative=sub(secondary,primary);
+ const angle=(orbit.point==="L5"?-1:1)*Math.PI/3,cos=Math.cos(angle),sin=Math.sin(angle);
+ // Accessory-star orbits are generated in the system XY plane. Rotate the
+ // heavier-to-lighter separation vector by ±60° to obtain the equilateral
+ // L4/L5 vertex while preserving its instantaneous eccentric separation.
+ const rotated=[relative[0]*cos-relative[1]*sin,relative[0]*sin+relative[1]*cos,relative[2]];
+ return add(primary,rotated);
+}
 function stellarGroupPosition(system,starIds,meanDegrees){
  const stars=system.stars||[],positions=hierarchicalStarPositionMap(system,meanDegrees)||Object.fromEntries(stars.map(star=>[star.id,star.positionM||[0,0,0]]));
  let total=0,center=[0,0,0];for(const id of starIds||[]){const star=stars.find(item=>item.id===id);if(!star)continue;const p=positions[id]||[0,0,0];total+=star.massKg;center=add(center,mul(p,star.massKg));}
@@ -98,6 +125,11 @@ function stellarGroupPosition(system,starIds,meanDegrees){
 }
 function systemPlanetBarycenterPosition(system,planet,meanDegrees){
  const local=position(planet,meanDegrees),hierarchy=system.stellarHierarchy;
+ if(planet.trojanOrbit){
+  const initialPositions=Object.fromEntries((system.stars||[]).map(star=>[star.id,star.positionM||[0,0,0]]));
+  const trojanPosition=trojanPlanetPosition(system,planet,initialPositions);
+  if(trojanPosition)return trojanPosition;
+ }
  if(planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length)return add(local,stellarGroupPosition(system,hierarchy.centralStarIds,meanDegrees));
  const host=planet.hostStarId&&system.stars.find(star=>star.id===planet.hostStarId);
  return host?add(local,systemStarPosition(system,host,meanDegrees)):local;
@@ -576,7 +608,9 @@ class Renderer{
    const host=planet.hostStarId&&stars.find(star=>star.id===planet.hostStarId);
    const orbitCenter=planet.orbitingGroup==="central"&&hierarchy?.centralStarIds?.length?centralCenter:host?(starPositions[host.id]||[0,0,0]):systemCenter;
    const orbitalPeriodDays=(Number(planet.orbitalPeriodYears)||0)*365.25,planetMean=((Number(planet.meanAnomalyAtEpochDeg)||0)+(orbitalPeriodDays>0?360*this.simulationElapsedDays/orbitalPeriodDays:0))%360;
-   const planetBarycenter=add(orbitCenter,position(planet,planetMean));
+   const planetBarycenter=planet.trojanOrbit
+    ?(trojanPlanetPosition(this.system,planet,starPositions)||add(orbitCenter,position(planet,planetMean)))
+    :add(orbitCenter,position(planet,planetMean));
    const pair=planet.mutualBinary,pairPeriodDays=(Number(pair?.orbitalPeriodSeconds)||0)/86400,pairMean=((Number(pair?.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0))%360;
    const planetPhysical=add(planetBarycenter,mutualPairOffset(planet,pairMean));
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair),satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
@@ -934,7 +968,13 @@ class Renderer{
    const currentCompanionOffset=mutualPairOffset(planet,pairMean);
    ctx.beginPath();let drawing=false;
    for(let k=0;k<=240;k++){
-    const local=add(position(planet,k*1.5),currentCompanionOffset),point=project(add(orbitCenter,local));
+    let orbitPosition;
+    if(planet.trojanOrbit){
+     const phase=k*1.5,level=this.system.stellarHierarchy?.levels?.find(item=>item.id===planet.trojanOrbit.levelId);
+     const positions=level?hierarchicalStarPositionMap(this.system,phase,level.id):null;
+     orbitPosition=trojanPlanetPosition(this.system,planet,positions);
+    }else orbitPosition=add(orbitCenter,add(position(planet,k*1.5),currentCompanionOffset));
+    const point=orbitPosition?project(orbitPosition):null;
     if(!point){drawing=false;continue;}
     if(!drawing){ctx.moveTo(point[0],point[1]);drawing=true;}else ctx.lineTo(point[0],point[1]);
    }
