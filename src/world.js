@@ -371,6 +371,7 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    const roche=2.44*planet.radiusM*Math.cbrt(parentDensity/density);
    const minimum=Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5);
    let axis=Math.max(Number(moon.semiMajorAxisM)||0,minimum);
+   let requiredMinimum=minimum;
    const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
    if(previous){
     const previousE=clamp(Number(previous.eccentricity)||0,0,.8);
@@ -383,17 +384,17 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
     const halfGap=2.025*hillScale;
     const denominator=1-eccentricity-halfGap;
     if(denominator<=0)continue;
-    const required=previous.semiMajorAxisM*(1+previousE+halfGap)/denominator;
-    axis=Math.max(axis,required);
+    requiredMinimum=previous.semiMajorAxisM*(1+previousE+halfGap)/denominator;
+    axis=Math.max(axis,requiredMinimum);
    }
    const criticalOrbit=Number.isFinite(hillRadius)
     ?Math.max(0,0.4895*(1-1.0305*planetEccentricity-.2738*eccentricity)*hillRadius*.92)
     :Infinity;
-   // Preserve the requested satellite population when an orbit can fit
-   // stably: compress an over-wide sampled orbit to the outer stability
-   // boundary instead of silently dropping that moon.
+   // A sampled orbit may be pulled inward to the outer stability boundary,
+   // but never below the minimum separation from the preceding moon. Doing
+   // both at once used to stack multiple moons at nearly the same outer edge.
    if(axis>criticalOrbit){
-    if(criticalOrbit<minimum)continue;
+    if(criticalOrbit<minimum||criticalOrbit<requiredMinimum)continue;
     axis=criticalOrbit;
    }
    moon.semiMajorAxisM=axis;
