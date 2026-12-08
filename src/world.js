@@ -256,14 +256,11 @@ function makeHabitableSurfaceProfile(starType,composition,r){
  const roll=r();
  let renderClass,lifeType,oceanType,landType,vegetationCoverageFraction;
  const ironOxideFraction=round(clamp((Number(composition.ironMassFraction)||.28)*1.75+between(r,-.12,.16),.06,.92),3);
- // Purple-pigmented microbial mats are a minority alternative, with a modest
- // M-dwarf bias rather than becoming the dominant outcome around red dwarfs.
- const purpleThreshold=starType==="M"?.10:.06;
- if(roll<purpleThreshold){
+ if(roll<.19||(starType==="M"&&roll<.36)){
   renderClass=1;lifeType="purple microbial biosphere";oceanType="purple microbial pigment";landType=ironOxideFraction>.44?"red iron-rich land":"rose and dark basalt";vegetationCoverageFraction=between(r,.18,.55);
- }else if(roll<.66){
+ }else if(roll<.62){
   renderClass=0;lifeType="chlorophyll-like biosphere";oceanType="blue water";landType="green vegetation and mineral continents";vegetationCoverageFraction=between(r,.28,.68);
- }else if(roll<.84){
+ }else if(roll<.82){
   renderClass=2;lifeType="sparse microbial biosphere";oceanType=composition.waterMassFraction>.2?"dark teal water":"briny dark basins";landType=ironOxideFraction>.5?"rust-brown regolith":"grey-brown mineral plains";vegetationCoverageFraction=between(r,.025,.18);
  }else{
   renderClass=3;lifeType="abiotic or no detected surface biosphere";oceanType="dark mineral-rich water";landType=ironOxideFraction>.5?"rust-red mineral land":"brown-grey rock";vegetationCoverageFraction=0;
@@ -322,9 +319,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
   const model=archetypes[kind];massEarth=model.mass*between(r,.94,1.06);density=model.density*between(r,.96,1.04);
   radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));material="icy";
  }else if(kind==="binary-companion"){
-  // Still a substantial, barycentric companion, but small enough to coexist
-  // with other regular satellites inside the host planet's stable satellite zone.
-  massEarth=Math.min((Number(planet.massEarth)||1)*between(r,.055,.075),.12);density=between(r,1650,2350);radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));material="icy";
+  massEarth=Math.min((Number(planet.massEarth)||1)*between(r,.16,.34),.32);density=between(r,1650,2350);radiusM=Math.cbrt(3*massEarth*C.MEARTH/(4*Math.PI*density));material="icy";
  }else if(asteroid){radiusM=between(r,2500,35000);density=between(r,1800,3300);const massKg=(4/3)*Math.PI*radiusM**3*density;massEarth=massKg/C.MEARTH;material="rocky";}
  else{const range=planet.classification==="Gas giant"?[.00008,.018]:planet.classification==="Ice giant"?[.000015,.004]:[.00002,.006];massEarth=between(r,range[0],range[1]);const densityFactor=planet.classification==="Ice giant"?.88:1;const radiusEarth=massEarth**.29*between(r,.94,1.08)*densityFactor**(-1/3);radiusM=radiusEarth*C.REARTH;density=massEarth*C.MEARTH/((4/3)*Math.PI*radiusM**3);material=planet.classification==="Ice giant"&&r()<.7?"icy":"rocky";}
  const massKg=massEarth*C.MEARTH,surfaceGravityMS2=C.G*massKg/radiusM**2;
@@ -337,7 +332,7 @@ function makeMoon(planet,index,total,r,kind,titanLike=false){
  const atmospherePressureBar=titanLike?between(r,surfaceTemperatureK<90?0.15:1.15,surfaceTemperatureK<90?0.55:1.65):holdsAtmosphere?between(r,.25,2.2):0;
  const atmosphereScaleHeightM=holdsAtmosphere?296.8*atmosphereTemperature/surfaceGravityMS2:0;
  const atmosphereTopAltitudeM=holdsAtmosphere?8*atmosphereScaleHeightM:0;
- const mutual=planet.mutualBinary,majorAxisR=kind==="binary-companion"?between(r,20,24):asteroid?between(r,36,56)+index*8:kind==="irregular"?between(r,48,76)+index*10:kind==="callisto"?between(r,34,52):kind==="ganymede"?between(r,26,40):kind==="europa"?between(r,16,27):kind==="enceladus"?between(r,9,15):waterMoon?between(r,16,30):between(r,14,29)+index*5;
+ const mutual=planet.mutualBinary,majorAxisR=kind==="binary-companion"?between(r,18,27):asteroid?between(r,36,56)+index*8:kind==="irregular"?between(r,48,76)+index*10:kind==="callisto"?between(r,34,52):kind==="ganymede"?between(r,26,40):kind==="europa"?between(r,16,27):kind==="enceladus"?between(r,9,15):waterMoon?between(r,16,30):between(r,14,29)+index*5;
  const rocheLimitM=2.44*planet.radiusM*Math.cbrt(Math.max(300,Number(planet.meanDensityKgM3)||3000)/Math.max(300,density));
  const individualAxis=planet.radiusM*majorAxisR,individualMinimum=Math.max(planet.radiusM*5.5,rocheLimitM*1.25,planet.radiusM+radiusM*1.5),individualMaximum=mutual?mutual.semiMajorAxisM*.20:Infinity;
  const orbitAroundMutualPair=Boolean(mutual&&(r()<.28||individualMaximum<individualMinimum||individualAxis>individualMaximum));
@@ -427,60 +422,91 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
 }
 
 function generateMoons(planet,r,hostMassKg=null){
- let count=0,types=[];
+ let count=0;
  if(planet.isHabitableCandidate){
-  // Habitable terrestrial worlds commonly retain a compact multi-moon system:
-  // 5% moonless, 45% one moon, 35% two, 15% three.
-  const q=r();count=q<.05?0:q<.50?1:q<.85?2:3;
-  for(let i=0;i<count;i++){
-   if(i===0){types.push("major");continue;}
-   const mix=r();
-   if(mix<.10&&(Number(planet.massEarth)||1)>=.8)types.push("binary-companion");
-   else if(mix<.43)types.push("major");
-   else if(mix<.61)types.push(r()<.5?"europa":"ganymede");
-   else if(mix<.80)types.push("asteroid");
-   else types.push("irregular");
-  }
+  // Preserve the original count prior: 10% moonless, 70% one, 15% two, 5% three.
+  const q=r();count=q<.10?0:q<.80?1:q<.95?2:3;
  }else if(planet.classification==="Super-Earth"){
   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
-  // Warm inner Super-Earths are less likely to retain large satellite systems.
   const q=r();
   count=coldSatelliteRegime
-   ?(q<.05?0:q<.50?1:q<.87?2:3)
-   :(q<.25?0:q<.70?1:q<.94?2:3);
-  for(let i=0;i<count;i++){
-   const mix=r();
-   types.push(mix<(coldSatelliteRegime?.08:.02)?"binary-companion":mix<.48?"major":mix<.70?"asteroid":mix<.86?"irregular":r()<.5?"europa":"ganymede");
-  }
+   ?(q<.05?0:q<.60?1:q<.85?2:3)
+   :(q<.35?0:q<.90?1:q<.99?2:3);
  }else if(planet.classification==="Rocky"||["Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){
   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
-  // Warm inner terrestrial planets usually have zero or one moon; multiple moons are rare.
   const q=r();
   count=coldSatelliteRegime
-   ?(q<.08?0:q<.55?1:q<.87?2:Math.floor(between(r,3,5)))
-   :(q<.40?0:q<.75?1:q<.95?2:3);
-  for(let i=0;i<count;i++){
-   const mix=r();
-   types.push(mix<(coldSatelliteRegime?.10:.015)?"binary-companion":mix<.34?"major":mix<.55?"asteroid":coldSatelliteRegime&&mix<.72?"europa":"irregular");
-  }
+   ?(q<.10?0:q<.68?1:q<.88?2:Math.floor(between(r,3,5)))
+   :(q<.60?0:q<.85?1:q<.95?2:3);
  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
-  const q=r(),coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;count=q<.37?1:q<.67?2:q<.86?3:0;for(let i=0;i<count;i++)types.push(i===0?"major":coldSatelliteRegime&&r()<.3?"europa":r()<.5?"irregular":"major");
+  const q=r();count=q<.37?1:q<.67?2:q<.86?3:0;
  }else if(planet.classification==="Gas giant"){
-  const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<260;
-  count=Math.floor(between(r,5,10));const regular=coldSatelliteRegime?["major","europa","ganymede","callisto"]:["major","water","titan-like","irregular"];
-  for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:coldSatelliteRegime?(i%3===0?"enceladus":r()<.60?"europa":"irregular"):(r()<.58?"major":r()<.5?"irregular":"asteroid"));
+  count=Math.floor(between(r,5,10));
  }else if(planet.classification==="Ice giant"){
-  count=Math.floor(between(r,3,7));const regular=["ganymede","callisto","water","titan-like"];
-  for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:r()<.60?"enceladus":"irregular");
+  count=Math.floor(between(r,3,7));
  }
- let titanIndex=-1;
- const temp=Number(planet.equilibriumTemperatureK)||999,terrestrial=["Rocky","Super-Earth","Ice world","Ocean world","Icy super-Earth","Carbon-rich rocky planet","Stripped core"].includes(planet.classification);
- const coldGiant=planet.classification==="Gas giant"&&temp>=65&&temp<=240,terrestrialTitan=terrestrial&&(temp<270?r()<.13:r()<.025);
- if((coldGiant&&r()<.38)||terrestrialTitan){
-  const majorIndices=types.map((kind,index)=>kind==="major"||kind==="binary-companion"?index:-1).filter(index=>index>=0);
-  if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
+ if(!count)return[];
+
+ // Keep the requested moon count fixed, but regenerate the entire type/physical/orbital
+ // combination when the stability screen rejects any member. The old implementation
+ // generated once and silently returned the surviving subset.
+ const buildCandidate=()=>{
+  const types=[];
+  if(planet.isHabitableCandidate){
+   for(let i=0;i<count;i++){
+    if(i===0){types.push("major");continue;}
+    const mix=r();
+    if(mix<.25&&(Number(planet.massEarth)||1)>=.8)types.push("binary-companion");
+    else if(mix<.43)types.push("major");
+    else if(mix<.61)types.push(r()<.5?"europa":"ganymede");
+    else if(mix<.80)types.push("asteroid");
+    else types.push("irregular");
+   }
+  }else if(planet.classification==="Super-Earth"){
+   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
+   for(let i=0;i<count;i++){
+    const mix=r();
+    types.push(mix<(coldSatelliteRegime?.15:.04)?"binary-companion":mix<.48?"major":mix<.70?"asteroid":mix<.86?"irregular":r()<.5?"europa":"ganymede");
+   }
+  }else if(planet.classification==="Rocky"||["Ice world","Ocean world","Icy super-Earth","Hycean world","Carbon-rich rocky planet","Lava world","Stripped core"].includes(planet.classification)){
+   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
+   for(let i=0;i<count;i++){
+    const mix=r();
+    types.push(mix<(coldSatelliteRegime?.18:.025)?"binary-companion":mix<.34?"major":mix<.55?"asteroid":coldSatelliteRegime&&mix<.72?"europa":"irregular");
+   }
+  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
+   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<240;
+   for(let i=0;i<count;i++)types.push(i===0?"major":coldSatelliteRegime&&r()<.3?"europa":r()<.5?"irregular":"major");
+  }else if(planet.classification==="Gas giant"){
+   const coldSatelliteRegime=(Number(planet.equilibriumTemperatureK)||300)<260;
+   const regular=coldSatelliteRegime?["major","europa","ganymede","callisto"]:["major","water","titan-like","irregular"];
+   for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:coldSatelliteRegime?(i%3===0?"enceladus":r()<.60?"europa":"irregular"):(r()<.58?"major":r()<.5?"irregular":"asteroid"));
+  }else if(planet.classification==="Ice giant"){
+   const regular=["ganymede","callisto","water","titan-like"];
+   for(let i=0;i<count;i++)types.push(i<regular.length?regular[i]:r()<.60?"enceladus":"irregular");
+  }
+
+  let titanIndex=-1;
+  const temp=Number(planet.equilibriumTemperatureK)||999,terrestrial=["Rocky","Super-Earth","Ice world","Ocean world","Icy super-Earth","Carbon-rich rocky planet","Stripped core"].includes(planet.classification);
+  const coldGiant=planet.classification==="Gas giant"&&temp>=65&&temp<=240,terrestrialTitan=terrestrial&&(temp<270?r()<.13:r()<.025);
+  if((coldGiant&&r()<.38)||terrestrialTitan){
+   const majorIndices=types.map((kind,index)=>kind==="major"||kind==="binary-companion"?index:-1).filter(index=>index>=0);
+   if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
+  }
+  return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex));
+ };
+
+ let best=[];
+ const maxAttempts=count>=3?256:count===2?512:96;
+ for(let attempt=0;attempt<maxAttempts;attempt++){
+  const candidate=buildCandidate();
+  const stable=finalizeMoonOrbits(planet,candidate,hostMassKg,r);
+  if(stable.length===count)return stable;
+  if(stable.length>best.length)best=stable;
  }
- return finalizeMoonOrbits(planet,types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex)),hostMassKg,r);
+ // A host with insufficient stable satellite space may not be able to retain the
+ // requested count. In that exceptional case, return the largest stable subset.
+ return best;
 }
 function makeRings(planet,r){
  if(planet.classification==="Ice giant"){
