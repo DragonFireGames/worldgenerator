@@ -256,11 +256,14 @@ function makeHabitableSurfaceProfile(starType,composition,r){
  const roll=r();
  let renderClass,lifeType,oceanType,landType,vegetationCoverageFraction;
  const ironOxideFraction=round(clamp((Number(composition.ironMassFraction)||.28)*1.75+between(r,-.12,.16),.06,.92),3);
- if(roll<.19||(starType==="M"&&roll<.36)){
+ // Purple-pigmented microbial mats remain an uncommon alternative, with a
+ // modest M-dwarf preference; chlorophyll-like biospheres are more frequent.
+ const purpleThreshold=starType==="M"?.10:.06;
+ if(roll<purpleThreshold){
   renderClass=1;lifeType="purple microbial biosphere";oceanType="purple microbial pigment";landType=ironOxideFraction>.44?"red iron-rich land":"rose and dark basalt";vegetationCoverageFraction=between(r,.18,.55);
- }else if(roll<.62){
+ }else if(roll<.66){
   renderClass=0;lifeType="chlorophyll-like biosphere";oceanType="blue water";landType="green vegetation and mineral continents";vegetationCoverageFraction=between(r,.28,.68);
- }else if(roll<.82){
+ }else if(roll<.84){
   renderClass=2;lifeType="sparse microbial biosphere";oceanType=composition.waterMassFraction>.2?"dark teal water":"briny dark basins";landType=ironOxideFraction>.5?"rust-brown regolith":"grey-brown mineral plains";vegetationCoverageFraction=between(r,.025,.18);
  }else{
   renderClass=3;lifeType="abiotic or no detected surface biosphere";oceanType="dark mineral-rich water";landType=ironOxideFraction>.5?"rust-red mineral land":"brown-grey rock";vegetationCoverageFraction=0;
@@ -421,6 +424,60 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
  return moons.filter(moon=>keptIds.has(moon.id));
 }
 
+function fitStableTwoMoonOrbits(planet,moons,hostMassKg,r){
+ const planetMass=Math.max(1,Number(planet.massKg)||C.MEARTH);
+ const hostMass=Number(hostMassKg),planetAxis=Math.max(0,Number(planet.semiMajorAxisM)||0);
+ const planetEccentricity=clamp(Number(planet.eccentricity)||0,0,.95);
+ for(const aroundPair of [false,true]){
+  const group=moons.filter(moon=>Boolean(moon.orbitAroundMutualPair)===aroundPair)
+   .sort((a,b)=>a.semiMajorAxisM-b.semiMajorAxisM);
+  if(group.length!==2)continue;
+  const centralMass=aroundPair
+   ?planetMass+Math.max(0,Number(planet.mutualBinary?.partnerMassKg)||0)
+   :planetMass;
+  const hillRadius=hostMass>0&&planetAxis>0&&centralMass>0
+   ?planetAxis*(1-planetEccentricity)*Math.cbrt(centralMass/(3*hostMass))
+   :Infinity;
+  const limits=moon=>{
+   const density=Math.max(300,Number(moon.meanDensityKgM3)||2000);
+   const parentDensity=Math.max(300,Number(planet.meanDensityKgM3)||5500);
+   const roche=2.44*planet.radiusM*Math.cbrt(parentDensity/density);
+   const minimum=Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5);
+   const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
+   const maximum=Number.isFinite(hillRadius)
+    ?Math.max(0,0.4895*(1-1.0305*planetEccentricity-.2738*eccentricity)*hillRadius*.92)
+    :Infinity;
+   return{minimum,maximum,eccentricity};
+  };
+  const inner=group[0],outer=group[1],a=limits(inner),b=limits(outer);
+  const hillScale=Math.cbrt(
+   (Math.max(0,inner.massKg)+Math.max(0,outer.massKg))/(3*centralMass)
+  );
+  const halfGap=2.025*hillScale;
+  const denominator=1-b.eccentricity-halfGap;
+  if(!(denominator>0))return false;
+  const separationFactor=(1+a.eccentricity+halfGap)/denominator;
+  const outerMinimum=Math.max(b.minimum,a.minimum*separationFactor);
+  const outerMaximum=b.maximum;
+  if(!(outerMinimum<=outerMaximum))return false;
+  const sampleLogRange=(minimum,maximum,target)=>{
+   if(!Number.isFinite(maximum))return Math.max(minimum,Number(target)||minimum);
+   const desired=Math.max(minimum,Number(target)||minimum);
+   const low=Math.max(minimum,desired/1.18);
+   const high=Math.min(maximum,desired*1.18);
+   const lo=low<=high?low:minimum,hi=low<=high?high:maximum;
+   return hi>lo?lo*Math.pow(hi/lo,r()):lo;
+  };
+  const outerAxis=sampleLogRange(outerMinimum,outerMaximum,outer.semiMajorAxisM);
+  const innerMaximum=Math.min(a.maximum,outerAxis/separationFactor);
+  if(!(a.minimum<=innerMaximum))return false;
+  const innerAxis=sampleLogRange(a.minimum,innerMaximum,inner.semiMajorAxisM);
+  inner.semiMajorAxisM=innerAxis;
+  outer.semiMajorAxisM=outerAxis;
+ }
+ return true;
+}
+
 function generateMoons(planet,r,hostMassKg=null){
  let count=0;
  if(planet.isHabitableCandidate){
@@ -500,6 +557,7 @@ function generateMoons(planet,r,hostMassKg=null){
  const maxAttempts=count>=3?256:count===2?512:96;
  for(let attempt=0;attempt<maxAttempts;attempt++){
   const candidate=buildCandidate();
+  if(count===2&&!fitStableTwoMoonOrbits(planet,candidate,hostMassKg,r))continue;
   const stable=finalizeMoonOrbits(planet,candidate,hostMassKg,r);
   if(stable.length===count)return stable;
   if(stable.length>best.length)best=stable;
