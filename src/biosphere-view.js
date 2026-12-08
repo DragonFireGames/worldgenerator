@@ -84,8 +84,8 @@ function createEqualEarthRenderer(canvas){
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   gl.viewport(0,0,width,height);gl.uniform1f(aspectLocation,width/height);gl.clearColor(.008,.018,.026,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  }
- async function setSource(blob){
-  const nextBitmap=await createImageBitmap(blob);if(disposed){nextBitmap.close();return;}
+ async function setSource(blob,isCurrent=()=>true){
+  const nextBitmap=await createImageBitmap(blob);if(disposed||!isCurrent()){nextBitmap.close();return;}
   gl.bindTexture(gl.TEXTURE_2D,texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,nextBitmap);
   bitmap?.close();bitmap=nextBitmap;resize();
@@ -152,7 +152,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   if(!frames.length||disposed)return;
   const selected=Math.max(0,Math.min(frames.length-1,index)),frame=frames[selected],token=++renderToken;
   slider.value=String(selected);timeValue.textContent=formatGeologicTime(frame.time);status.textContent=formatGeologicTime(frame.time).toUpperCase();
-  await renderer.setSource(frame.blob);if(token!==renderToken||disposed)return;
+  await renderer.setSource(frame.blob,()=>token===renderToken&&!disposed);if(token!==renderToken||disposed)return;
  };
  const loadLayer=async layer=>{
   pause();layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
@@ -181,9 +181,6 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   const historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
   if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing. Rebuild the history in Planet Development.");
   assets=await WorldStorage.listAssets(world.id);
-  const restored=await WorldOrogenBridge.restore({seed:String(historyMeta.seed),simCells:Number(historyMeta.simCells),terrainCells:Number(historyMeta.terrainCells)},historyData,()=>{});
-  WorldOrogenBridge.stop();
-  for(const layer of restored.layers||LAYERS)if(!Array.from(layerSelect.options).some(option=>option.value===layer)){const option=createElement("option","",layer);option.value=layer;layerSelect.append(option);}
   await loadLayer("Terrain");
  }catch(error){status.textContent=error.message||"Could not load geological atlas.";status.classList.add("atlas-error");console.error(error);}
  return root;
