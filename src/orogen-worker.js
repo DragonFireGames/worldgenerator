@@ -5,7 +5,6 @@ import { setTectonicPlanetRadiusKm } from "../vendor/world-orogen/v2/js/tectonic
 import { PackedFrame, packFrame } from "../vendor/world-orogen/v2/js/tectonics/frame-pack.js";
 import { locate } from "../vendor/world-orogen/v2/js/core/mesh-locate.js";
 import { createPhase } from "../vendor/world-orogen/v2/js/app/phases/phase8a-terrain.js";
-import { CrustType } from "../vendor/world-orogen/v2/js/tectonics/model/crust.js";
 import { archivePaleoclimateFrame } from "./paleoclimate.js";
 
 globalThis.__OROGEN_DISABLE_NESTED_WORKERS = true;
@@ -198,7 +197,7 @@ async function build(data) {
    }
   });
   phase=current;
-  reportProgress("Archiving satellite, terrain and plate views…");
+  reportProgress("Saving Orogen Satellite frames and archiving other geological views…");
   await buildViewArchives();
   const layers=current.layers.map(layer=>layer.label);
   if(!layers.includes("Plates"))layers.push("Plates");
