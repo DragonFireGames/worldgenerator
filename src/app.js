@@ -68,6 +68,13 @@ async function generate(){
  finally{button.disabled=false;button.textContent="Generate system";}
 }
 function property(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
+function formatGasMixture(composition,separator=", "){
+ const names={nitrogen:"nitrogen (N₂)",oxygen:"oxygen (O₂)",argon:"argon (Ar)",carbonDioxide:"carbon dioxide (CO₂)",carbonMonoxide:"carbon monoxide (CO)",waterVapor:"water vapor (H₂O)",methane:"methane (CH₄)",hydrogen:"hydrogen (H₂)",helium:"helium (He)"};
+ return Object.entries(composition||{}).filter(([,fraction])=>Number.isFinite(Number(fraction))&&Number(fraction)>0).map(([gas,fraction])=>{
+  const percent=Number(fraction)*100,digits=percent<0.01?4:percent<0.1?3:percent<1?2:1;
+  return(names[gas]||gas)+" "+number(percent,digits)+"%";
+ }).join(separator);
+}
 function findSystemBody(id){
  if(!state.system||!id)return null;
  for(const planet of state.system.planets){
@@ -166,8 +173,9 @@ function renderInspector(){
   if(planet.surfacePressureBar==null)html+=property("Surface pressure","No defined solid surface");
   else html+=property("Surface pressure",number(planet.surfacePressureBar,3)+" bar");
   if(planet.atmosphereComposition){
-   const mix=Object.entries(planet.atmosphereComposition).map(([gas,fraction])=>gas+" "+number(fraction*100,1)+"%").join(", ");
+   const mix=formatGasMixture(planet.atmosphereComposition);
    html+=property("Estimated gases",mix);
+   if(planet.isHabitableCandidate)html+=property("Breathability",planet.atmosphereBreathable?"Breathable · Earth-range O₂ and CO₂":"Not breathable · atmosphere is not Earth-compatible");
   }
  }
  if(body&&body.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">'+(moon?'Select as primary habitable moon':'Select as primary planet')+'</button><p class="dropdown-note">Enter world development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
@@ -569,7 +577,7 @@ function updateInitializationSummary(development){
   ["Stellar flux",number(Number(body.incidentFluxEarth),2)+" Earth flux"],
   ["Rotation / tilt",number(Number(body.rotationPeriodHours),1)+" h · "+number(Number(body.axialTiltDeg),1)+"°"],
   ["Water fraction",number(Number(composition.waterMassFraction)*100,1)+"% of bulk composition"],
-  ["Atmosphere",Object.entries(gas).map(([name,value])=>name+" "+number(Number(value)*100,1)+"%").join(" · ")||"Automatically estimated"],
+  ["Atmosphere",formatGasMixture(gas," · ")||"Automatically estimated"],
   ["Surface pressure",body.surfacePressureBar==null?"Not estimated":number(Number(body.surfacePressureBar),2)+" bar"]
  ];
  target.innerHTML=rows.map(([label,value])=>property(label,value)).join("")+(parent?property("Primary body","Moon of "+parent.name):"");
