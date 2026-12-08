@@ -790,18 +790,21 @@ class Renderer{
    // Exclude the star's own photosphere and every nearer opaque body from
    // all screen-space optical effects. This prevents halos and diffraction
    // from appearing over foreground planets, moons, companion stars or the BH.
-   ctx.beginPath();
-   ctx.rect(0,0,w,h);
-   if(apparentRadius>0.15){
-    ctx.moveTo(starPoint[0]+apparentRadius*1.012,starPoint[1]);
-    ctx.arc(starPoint[0],starPoint[1],apparentRadius*1.012,0,Math.PI*2,true);
-   }
+   // Intersect separate cutout masks. Combining overlapping silhouettes in
+   // one even-odd path makes them XOR, which re-opens the overlap and leaks
+   // the star halo through planet/moon silhouettes.
+   const clipOutsideCircle=(point,radius)=>{
+    ctx.beginPath();
+    ctx.rect(0,0,w,h);
+    ctx.moveTo(point[0]+radius,point[1]);
+    ctx.arc(point[0],point[1],radius,0,Math.PI*2,true);
+    ctx.clip("evenodd");
+   };
+   if(apparentRadius>0.15)clipOutsideCircle(starPoint,apparentRadius*1.012);
    for(const occluder of overlayOccluders){
     if(occluder.id===star.id||occluder.depth>=depth)continue;
-    ctx.moveTo(occluder.point[0]+occluder.radius,occluder.point[1]);
-    ctx.arc(occluder.point[0],occluder.point[1],occluder.radius,0,Math.PI*2,true);
+    clipOutsideCircle(occluder.point,occluder.radius);
    }
-   ctx.clip("evenodd");
    ctx.globalCompositeOperation="lighter";
    // The point-source halo should yield to diffraction before the stellar disk
    // becomes large enough for the corona transition to begin.
