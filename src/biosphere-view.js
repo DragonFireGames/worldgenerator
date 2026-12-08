@@ -107,7 +107,7 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
    for(let index=0;index<missing.length;index++){
     const time=missing[index],surface=await WorldOrogenBridge.render({time,layer,width:MAP_WIDTH});
     const blob=await createSurfaceBlob(surface);
-    await WorldStorage.saveAsset(world.id,"biosphere-geology",prefix+time,blob);cache.set(time,blob);
+    const savedAsset=await WorldStorage.saveAsset(world.id,"biosphere-geology",prefix+time,blob);assets.push(savedAsset);cache.set(time,blob);
     status.textContent="RENDERING "+layer.toUpperCase()+" · "+Math.round((index+1)/missing.length*100)+"%";
    }
   }finally{WorldOrogenBridge.stop();}
@@ -146,7 +146,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  let renderer=null,frames=[],playTimer=null,historyMeta=null,assets=[];
  let disposed=false,renderToken=0;
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
- const cleanup=()=>{disposed=true;pause();renderToken++;renderer?.destroy();};
+ const cleanup=()=>{if(disposed)return;disposed=true;pause();renderToken++;renderer?.destroy();};
  root.biosphereCleanup=cleanup;
  const setFrame=async index=>{
   if(!frames.length||disposed)return;
@@ -156,11 +156,13 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  };
  const loadLayer=async layer=>{
   pause();layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
-  const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAPS";
-  frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
-  if(disposed||token!==renderToken)return;
-  slider.max=String(frames.length-1);slider.disabled=false;await setFrame(frames.length-1);
-  status.textContent=layer.toUpperCase()+" · "+frames.length+" CACHED FRAMES";
+  const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAPS";layerSelect.disabled=true;
+  try{
+   frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
+   if(disposed||token!==renderToken)return;
+   slider.max=String(frames.length-1);slider.disabled=false;await setFrame(frames.length-1);
+   status.textContent=layer.toUpperCase()+" · "+frames.length+" CACHED FRAMES";
+  }finally{if(!disposed)layerSelect.disabled=false;}
  };
  try{
   renderer=createEqualEarthRenderer(canvas);
