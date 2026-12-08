@@ -853,7 +853,7 @@ function handleOrogenMessage(data){
    development.currentPixels=new Uint8Array(data.pixels);development.currentPixelsWidth=data.width;development.currentPixelsHeight=data.height;
    $("tectonic-time").value=String(Math.max(0,(development.maxTime||1200)-development.currentTime));
    updatePlanetMapView();
-   development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(development.currentTime);
+   development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(Math.max(0,(development.maxTime||1200)-development.currentTime));
    if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
   }
   updateTectonicUi(development);
