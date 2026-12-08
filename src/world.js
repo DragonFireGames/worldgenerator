@@ -620,6 +620,28 @@ function makeRings(planet,r){
  const inner=planet.radiusM*between(r,1.28,1.55),outer=planet.radiusM*between(r,2.35,3.75);
  return{type:"planetary ring system",innerRadiusM:inner,outerRadiusM:outer,innerRadiusPlanetRadii:round(inner/planet.radiusM,4),outerRadiusPlanetRadii:round(outer/planet.radiusM,4),opticalDepth:round(between(r,.18,.82),3),opacity:round(between(r,.58,.92),3),albedo:[round(between(r,.48,.72),3),round(between(r,.43,.64),3),round(between(r,.32,.5),3)],tiltDeg:planet.axialTiltDeg,nodeDeg:round(Number(planet.axialTiltAzimuthDeg)||0,5)};
 }
+function placeRingMoonlets(planet,r){
+ if(!planet.rings||planet.classification!=="Gas giant"||r()>=.32)return;
+ const candidates=(planet.moons||[]).filter(moon=>moon.minorSatellite&&(moon.moonType==="asteroid"||moon.moonType==="irregular"));
+ if(!candidates.length)return;
+ const moon=candidates[Math.floor(r()*candidates.length)],ring=planet.rings;
+ const low=Math.max(ring.innerRadiusM*1.04,planet.radiusM+moon.radiusM*1.6);
+ const high=ring.outerRadiusM*.96;
+ if(!(high>low))return;
+ // Dense, coherent moonlets can occupy gaps within the Roche-zone ring
+ // environment; the current renderer depicts the body but not its cleared gap.
+ moon.semiMajorAxisM=between(r,low,high);
+ moon.eccentricity=round(between(r,.0002,.008),7);
+ moon.inclinationDeg=round(between(r,.02,.8),6);
+ const centralMass=Math.max(1,Number(planet.massKg)||C.MEARTH);
+ const period=2*Math.PI*Math.sqrt(moon.semiMajorAxisM**3/(C.G*(centralMass+moon.massKg)));
+ moon.orbitalPeriodSeconds=period;
+ moon.orbitalPeriodDays=round(period/86400,6);
+ moon.tidallyLocked=r()<.12;
+ moon.rotationPeriodHours=moon.tidallyLocked?round(period/3600,4):round(between(r,5,36),4);
+ moon.ringEmbedded=true;
+ moon.ringGapRendered=false;
+}
 function planetAnalogueFor(planet){
  const kind=planet.classification||"Unknown";
  if(planet.isDwarfPlanet||kind==="Dwarf planet")return "Pluto-like";
@@ -788,7 +810,7 @@ function generateSingleSystem(options){
   }
  }
  generateMoonSystems(planets,r,()=>star.massKg);
- for(const planet of planets){planet.rings=makeRings(planet,r);}
+ for(const planet of planets){planet.rings=makeRings(planet,r);placeRingMoonlets(planet,r);}
  return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:14,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},habitableOrbitsAU:habitableIndices.map(i=>round(planets[i].semiMajorAxisAU,6)),outerRockyOrbitsAU:planets.filter(p=>p.classification==="Rocky"&&!p.isHabitableCandidate&&p.semiMajorAxisAU>=outerStart).map(p=>round(p.semiMajorAxisAU,6)),snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Compact inner system, one guaranteed Earth analogue with occasional additional temperate worlds, occasional distant rocky planets, a gap around the approximate snow line, and a widely spaced outer system; procedural architecture rather than a formation simulation."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.", "Bulk composition and atmosphere mixes are seeded scenario priors; mass and radius alone cannot uniquely determine an exoplanet interior or atmosphere.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
 }
 
@@ -1148,7 +1170,7 @@ function generateBinarySystem(options){
  }
  const planets=[...primaryPlanets,...secondaryPlanets];
  generateMoonSystems(secondaryPlanets,rng,()=>secondary.massKg);
- for(const p of secondaryPlanets)p.rings=makeRings(p,rng);
+ for(const p of secondaryPlanets){p.rings=makeRings(p,rng);placeRingMoonlets(p,rng);}
  primarySystem.stars=stars;primarySystem.planets=planets;primarySystem.totalLuminositySolar=totalLum;
  primarySystem.binary={...binary,...binaryOrbitData};primarySystem.architecture={type:"hierarchical-binary",starCount:2,planetaryOrbit:"circumstellar-and-circumbinary"};
  primarySystem.habitableZones=[{starId:primary.id,innerAU:round(Math.sqrt(primary.luminositySolar/1.1),6),outerAU:round(Math.sqrt(primary.luminositySolar/.53),6)},{starId:secondary.id,innerAU:round(Math.sqrt(secondary.luminositySolar/1.1),6),outerAU:round(Math.sqrt(secondary.luminositySolar/.53),6)}];
@@ -1357,7 +1379,7 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
   }
  }
  generateMoonSystems(allPlanets,rng,planet=>{const host=stars.find(star=>star.id===planet.hostStarId);return host?.massKg||(planet.orbitingGroup==="system"?totalMassKg:centralMassKg);});
- for(const planet of allPlanets){planet.rings=makeRings(planet,rng);planet.analogue=planetAnalogueFor(planet);}
+ for(const planet of allPlanets){planet.rings=makeRings(planet,rng);placeRingMoonlets(planet,rng);planet.analogue=planetAnalogueFor(planet);}
  system.stars=stars;system.planets=allPlanets;system.totalLuminositySolar=totalLuminositySolar;
  system.planetaryGeneration="host-first";
  const planetaryGroups={central:centralDomain.planets.map(planet=>planet.id),system:systemDomain.planets.map(planet=>planet.id)};
