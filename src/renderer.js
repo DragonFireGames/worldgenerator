@@ -29,6 +29,7 @@ function moonOffset(parent,moon,meanDegrees){
  const local=position(moon,meanDegrees),basis=equatorialBasis(bodyPole(parent));
  return[basis.east[0]*local[0]+basis.north[0]*local[1]+basis.pole[0]*local[2],basis.east[1]*local[0]+basis.north[1]*local[1]+basis.pole[1]*local[2],basis.east[2]*local[0]+basis.north[2]*local[1]+basis.pole[2]*local[2]];
 }
+function stableBodySeed(id){let h=2166136261;for(const ch of String(id)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0)/4294967295*31;}
 function ringNormal(planet,ring){return orbitalPlaneVector(planet,ring.tiltDeg==null?planet.axialTiltDeg||0:ring.tiltDeg,ring.nodeDeg==null?planet.axialTiltAzimuthDeg||0:ring.nodeDeg);}
 function cameraFrame(camera){const yaw=camera.yaw,pitch=camera.pitch,cp=Math.cos(pitch),offset=[cp*Math.cos(yaw),cp*Math.sin(yaw),Math.sin(pitch)],forward=mul(offset,-1),right=[Math.sin(yaw),-Math.cos(yaw),0],up=norm(cross(right,forward));return{offset,forward,right,up};}
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,n)=>a.map(x=>x*n);
@@ -653,7 +654,7 @@ class Renderer{
     const atmosphere=this.atmosphere?[this.planetAtmosphere.topAltitudeM/moon.radiusM,this.planetAtmosphere.scaleHeightM/moon.radiusM,this.planetAtmosphere.pressureBar,0]:[0,0,0,0];
     const material=[surfaceBody||developedSurface?0:40+Math.max(0,Math.min(3,Number(moon.surfacePalette?.renderClass)||0)),stableBodySeed(moon.id),1,0];
     const albedo=surfaceBody?[.12,.48,.20,0]:developedSurface?[.12,.48,.20,developedSurface.slot+1]:[.12,.48,.20];
-    const spin=this.objectSpinAngle(moon),spinAxis=record?.parent?moonPole(record.parent,moon):[0,0,1];
+    const spin=this.objectSpinAngle(moon),spinAxis=developmentRecord?.parent?moonPole(developmentRecord.parent,moon):[0,0,1];
     if(surfaceBody||developedSurface)pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,1],material,spin,spinAxis);
     else pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,0],material,spin,spinAxis);
    }
