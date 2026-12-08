@@ -121,6 +121,8 @@ function renderInspector(){
   html+=property("Parent body",parentPlanet.name)+
    property("Orbital distance",number(moon.semiMajorAxisM/1000,0)+" km")+
    property("Orbital period",number(moon.orbitalPeriodDays,4)+" days")+
+   property("Rotation period",number(moon.rotationPeriodHours,2)+" h")+
+   property("Tidal locking",moon.tidallyLocked?"Tidally locked · same hemisphere faces parent":"Independent rotation")+
    property("Eccentricity",number(moon.eccentricity,5))+
    property("Inclination",number(moon.inclinationDeg,3)+"°")+
    property("Moon type",moon.moonType)+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>0?property("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar"):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
