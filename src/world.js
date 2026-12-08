@@ -500,7 +500,8 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
   const q=r();count=q<.37?1:q<.67?2:q<.86?3:0;
  }else if(planet.classification==="Gas giant"||planet.classification==="Ice giant"){
-  count=Math.floor(between(r,2,10))+Math.floor(between(r,3,5));
+  const majorCountSample=2+Math.floor(r()*9),minorCountSample=3+Math.floor(r()*3);
+  count=majorCountSample+minorCountSample;
  }
  if(!count)return[];
  const giant=planet.classification==="Gas giant"||planet.classification==="Ice giant";
@@ -558,7 +559,7 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
    if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
   }
   return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex,forceMutualPair)).map((moon,index)=>{
-    if(giant&&index>=majorCount)moon.minorSatellite=true;
+    if(giant){moon.minorSatellite=index>=majorCount;moon.satelliteRole=index>=majorCount?"minor":"major";}
     return moon;
    });
  };
