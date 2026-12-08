@@ -1172,7 +1172,7 @@ async function start(){
   const fallback=String(state.system?.seed||state.world?.seed||"world-001")+"|"+development.planetId;
   development.settings.seed=$("surface-seed").value.trim()||fallback;
   $("surface-seed").value=development.settings.seed;
- });;
+ });
  $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}});
  $("surface-temperature").addEventListener("input",()=>{const value=Number($("surface-temperature").value);$("surface-temperature-value").textContent=value+" K";if(state.development){state.development.settings.surfaceTemperatureK=value;state.renderer?.setPlanetAtmosphere({pressureBar:Number($("atmosphere-pressure").value),surfaceTemperatureK:value});}});
  $("skybox-file").addEventListener("change",async event=>{
