@@ -30,6 +30,36 @@ function moonOffset(parent,moon,meanDegrees){
  return[basis.east[0]*local[0]+basis.north[0]*local[1]+basis.pole[0]*local[2],basis.east[1]*local[0]+basis.north[1]*local[1]+basis.pole[1]*local[2],basis.east[2]*local[0]+basis.north[2]*local[1]+basis.pole[2]*local[2]];
 }
 function stableBodySeed(id){let h=2166136261;for(const ch of String(id)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0)/4294967295*31;}
+function planetAppearance(planet,index){
+ let feature=14,atmosphereType=0;
+ const kind=planet.classification||"Rocky",surface=planet.surfaceRegime||"";
+ if(kind==="Ice world"||(surface==="ice-covered"&&kind!=="Icy super-Earth")){feature=16;atmosphereType=10;}
+ else if(kind==="Icy super-Earth"){feature=18;atmosphereType=10;}
+ else if(kind==="Ocean world"){feature=surface==="ice-covered-ocean"?16:17;atmosphereType=surface==="ice-covered-ocean"?10:8;}
+ else if(kind==="Hycean world"){feature=19;atmosphereType=9;}
+ else if(kind==="Carbon-rich rocky planet"){feature=20;atmosphereType=11;}
+ else if(kind==="Lava world"){feature=21;atmosphereType=12;}
+ else if(kind==="Super-puff"){feature=22;atmosphereType=9;}
+ else if(kind==="Stripped core"){feature=23;atmosphereType=3;}
+ else if(kind==="Dwarf planet"){feature=44;atmosphereType=10;}
+ else if(planet.isHabitableCandidate){feature=40+Math.max(0,Math.min(3,Number(planet.surfacePalette?.renderClass)||0));atmosphereType=1;}
+ else if(planet.isHabitableMoonHost){feature=28;atmosphereType=4;}
+ else if(kind==="Gas giant"){feature=index%2===0?9:10;atmosphereType=4;}
+ else if(kind==="Ice giant"){feature=index%2===0?11:12;atmosphereType=5;}
+ else if(kind==="Mini-Neptune"){feature=8;atmosphereType=7;}
+ else if(kind==="Super-Earth"){feature=7;atmosphereType=6;}
+ else if(planet.atmosphereRegime==="dense-co2-greenhouse"){feature=5;atmosphereType=13;}
+ else{
+  const temperature=Number(planet.equilibriumTemperatureK)||240;
+  if(temperature>500){feature=4;atmosphereType=0;}
+  else if(temperature>300){feature=5;atmosphereType=2;}
+  else if(temperature<235){feature=6;atmosphereType=3;}
+ }
+ const profiles={1:[0.018,0.0014,1.0],2:[0.035,0.0040,0.42],3:[0.024,0.0032,0.085],4:[0.035,0.0060,0.24],5:[0.030,0.0050,0.20],6:[0.030,0.0040,0.32],7:[0.040,0.0060,0.28],8:[0.035,0.0060,0.85],9:[0.052,0.0080,0.78],10:[0.022,0.0018,0.34],11:[0.042,0.0055,0.82],12:[0.018,0.0016,0.45],13:[0.045,0.0025,1.0]};
+ const atmosphere=profiles[atmosphereType]||[0,0,0];
+ const surfaceParameter=feature>=40&&feature<=43?Math.max(.06,Math.min(.92,Number(planet.surfacePalette?.ironOxideFraction)||.35)):(feature===16||feature===18?Math.max(0,Math.min(1,Number(planet.iceCoverageFraction)||0)):0);
+ return{feature,seed:stableBodySeed(planet.id),atmosphere:[atmosphere[0],atmosphere[1],atmosphere[2],0],atmosphereType,surfaceParameter};
+}
 function ringNormal(planet,ring){return orbitalPlaneVector(planet,ring.tiltDeg==null?planet.axialTiltDeg||0:ring.tiltDeg,ring.nodeDeg==null?planet.axialTiltAzimuthDeg||0:ring.nodeDeg);}
 function cameraFrame(camera){const yaw=camera.yaw,pitch=camera.pitch,cp=Math.cos(pitch),offset=[cp*Math.cos(yaw),cp*Math.sin(yaw),Math.sin(pitch)],forward=mul(offset,-1),right=[Math.sin(yaw),-Math.cos(yaw),0],up=norm(cross(right,forward));return{offset,forward,right,up};}
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,n)=>a.map(x=>x*n);
