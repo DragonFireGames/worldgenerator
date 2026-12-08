@@ -263,9 +263,10 @@ export function terrainPhase(spec) {
     const view = Object.fromEntries(VIEW_TUNABLES.map(t => [t.id, overrides[t.id] ?? t.value]));
     const cfgOverrides = Object.fromEntries(TUNABLES.filter(t => overrides[t.id] !== undefined).map(t => [t.id, overrides[t.id]]));
     const cfg = terrainConfig(cfgOverrides);
-    const tMesh = await meshReady;
+    const capturesSatelliteFrames = typeof hooks.onSatelliteFrame === 'function';
+    let tMesh = capturesSatelliteFrames ? await meshReady : null;
     const satelliteShading = { exaggeration: view.exaggeration, seaLevelKm: view.seaLevelKm };
-    const satelliteSampler = typeof hooks.onSatelliteFrame === 'function' ? sampleOnto(simMesh, tMesh, cfg, seed) : null;
+    const satelliteSampler = capturesSatelliteFrames ? sampleOnto(simMesh, tMesh, cfg, seed) : null;
     // a whole planet's history may be asked to end in a stage of the supercontinent cycle (tectonics/ending.js): it runs
     // on past its length until it is. The history is the same whatever its ending — an ending only says where it stops —
     // so the frames of a run that went further already hold it: they are cut, not run again
@@ -299,6 +300,7 @@ export function terrainPhase(spec) {
         frames = framesEnding(run.frames, lengthMyr, ending, TECTONICS, true);
     }
     hooks.progress?.('Building terrain…');
+    tMesh ??= await meshReady;
     const { steps, simMs } = simCache, endMyr = frames.at(-1).time;
     const reached = ending === 'none' || framesEnding(frames, lengthMyr, ending, TECTONICS) !== null;
     // ── terrain per frame ── The frame the shell asks for is built on the pool (prepare); then, while the page is idle,
