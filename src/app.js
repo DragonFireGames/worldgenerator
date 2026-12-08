@@ -152,12 +152,6 @@ function renderInspector(){
    property("Barycentre",planet.mutualBinary.barycenterOutsidePrimary&&planet.mutualBinary.barycenterOutsideSecondary?"Outside both bodies":"Between / inside the pair");
  }
  if(planet?.isDwarfPlanet)html+=property("Body class","Dwarf planet")+(planet.subsurfaceOceanPossible?property("Subsurface ocean","Possible"):"");
- if(planet&&(planet.moons||[]).length){
-  html+='</section><section class="info-section"><h3>Satellite system</h3>';
-  for(const satellite of planet.moons){
-   html+='<button class="secondary-button satellite-focus" type="button" data-satellite-id="'+satellite.id+'">'+satellite.name+' · '+(satellite.moonType||"moon")+' · '+number(satellite.semiMajorAxisM/1000,0)+' km</button>';
-  }
- }
  if(body?.surfacePalette){
   const p=body.surfacePalette;
   html+=property("Possible biosphere",p.lifeType)+property("Ocean colour",p.oceanType)+property("Land colour",p.landType)+property("Iron oxide proxy",number(p.ironOxideFraction*100,0)+"%");
@@ -195,6 +189,12 @@ function renderInspector(){
  }
  if(body&&body.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">'+(moon?'Select as primary habitable moon':'Select as primary planet')+'</button><p class="dropdown-note">Enter world development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
  if(state.system.binary){html+=property("Stellar system",state.system.binary.label)+property("Binary separation",number(state.system.binary.semiMajorAxisAU,3)+" AU")+(planet&&Number.isFinite(planet.stabilityLimitAU)?property("Stability boundary",number(planet.stabilityLimitAU,3)+" AU"):"");}
+ if(planet&&(planet.moons||[]).length){
+  html+='</section><section class="info-section"><h3>Satellite system</h3>';
+  for(const satellite of planet.moons){
+   html+='<button class="secondary-button satellite-focus" type="button" data-satellite-id="'+satellite.id+'">'+satellite.name+' · '+(satellite.moonType||"moon")+' · '+number(satellite.semiMajorAxisM/1000,0)+' km</button>';
+  }
+ }
  html+='</section><div class="dropdown-note">Binary stability limits are empirical screening estimates, not long-term N-body integrations.</div>';
  $("inspector").innerHTML=html;
  panel.classList.remove("hidden");
