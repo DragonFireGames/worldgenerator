@@ -261,6 +261,7 @@ function render(){
 }
 async function leaveBiosphere(){
  const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
+ biosphereView.biosphereCleanup?.();
  biosphereView.hidden=true;
  sceneWorkspace.hidden=false;
  state.renderer?.setRenderingPaused(false);
