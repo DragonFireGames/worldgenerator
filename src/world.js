@@ -192,16 +192,16 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
    oxygenEnriched,hyperoxic:oxygenPartialPressureBar>.30,
    extremeHyperoxia:oxygenPartialPressureBar>.36};
  }else if(lifeType==="sparse microbial biosphere"){
-  pressure=clamp(Math.pow(gravityRatio,.65),.7,1.5);
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
   regime="low-oxygen-nitrogen";
   composition={nitrogen:.98,oxygen:.01,argon:.009,carbonDioxide:.001};
  }else if(lifeType==="purple microbial biosphere"){
   // Anoxygenic microbial photosynthesis does not require an oxygen-rich atmosphere.
-  pressure=clamp(Math.pow(gravityRatio,.65),.7,1.5);
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
   regime="anoxic-nitrogen";
   composition={nitrogen:.984,carbonDioxide:.006,argon:.009,methane:.001};
  }else{
-  pressure=clamp(Math.pow(gravityRatio,.65),.7,1.5);
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
   regime="abiotic-nitrogen";
   composition={nitrogen:.987,carbonDioxide:.004,argon:.009};
  }
