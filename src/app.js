@@ -593,7 +593,7 @@ function updateInitializationSummary(development){
 }
 function currentPlanetSettings(){
  const d=state.development;
- const settings={...readDevelopmentSettings()};settings.seed=d?.settings?.seed??(String(state.system?.seed??"world-001")+"|"+d?.planetId);return settings;
+ const settings={...readDevelopmentSettings()},seed=String(settings.seed??"").trim();settings.seed=seed||String(d?.settings?.seed??(String(state.system?.seed??"world-001")+"|"+d?.planetId));return settings;
 }
 function tectonicHistorySnapshot(d){
  const h=d?.tectonicHistory;if(!h?.enabled)return null;
@@ -1172,17 +1172,7 @@ async function start(){
   const fallback=String(state.system?.seed||state.world?.seed||"world-001")+"|"+development.planetId;
   development.settings.seed=$("surface-seed").value.trim()||fallback;
   $("surface-seed").value=development.settings.seed;
-  if(!state.world)return;
-  const planetStates=Object.assign({},state.world.planetStates||{});
-  planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{
-   settings:Object.assign({},planetStates[development.planetId]?.settings||{},{seed:development.settings.seed})
-  });
-  const changes={planetStates};
-  if(state.world.primaryPlanetId===development.planetId)changes.planetSettings=Object.assign({},state.world.planetSettings||{},{seed:development.settings.seed});
-  WorldStorage.updateWorld(state.world.id,changes).then(world=>{
-   if(state.development===development)state.world=world;
-  }).catch(error=>{console.error(error);toast("Could not save the surface seed: "+(error.message||"storage error"));});
- });
+ });;
  $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}});
  $("surface-temperature").addEventListener("input",()=>{const value=Number($("surface-temperature").value);$("surface-temperature-value").textContent=value+" K";if(state.development){state.development.settings.surfaceTemperatureK=value;state.renderer?.setPlanetAtmosphere({pressureBar:Number($("atmosphere-pressure").value),surfaceTemperatureK:value});}});
  $("skybox-file").addEventListener("change",async event=>{
