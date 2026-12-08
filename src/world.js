@@ -389,7 +389,13 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    const criticalOrbit=Number.isFinite(hillRadius)
     ?Math.max(0,0.4895*(1-1.0305*planetEccentricity-.2738*eccentricity)*hillRadius*.92)
     :Infinity;
-   if(!(axis<=criticalOrbit))continue;
+   // Preserve the requested satellite population when an orbit can fit
+   // stably: compress an over-wide sampled orbit to the outer stability
+   // boundary instead of silently dropping that moon.
+   if(axis>criticalOrbit){
+    if(criticalOrbit<minimum)continue;
+    axis=criticalOrbit;
+   }
    moon.semiMajorAxisM=axis;
    const period=2*Math.PI*Math.sqrt(axis**3/(C.G*(centralMass+moon.massKg)));
    moon.orbitalPeriodSeconds=period;
