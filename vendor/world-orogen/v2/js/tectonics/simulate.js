@@ -56,25 +56,42 @@ import { CM_PER_YR_TO_RAD_PER_MYR } from './config.js';
  *          or the snapshot where stopAt said stop (stopped: true). Empty with keepFrames false
  */
 export function simulate(world, opts) {
-    const run = stepsOf(world, opts);
+    const run = stepsOf(world, { ...opts, awaitFrames: false });
     for (let r = run.next(); ; r = run.next(searchJunctions(world, r.value))) if (r.done) return r.value;
 }
 
 /**
- * simulate, with each rift's search over its junctions handed to `helpers` (app/helper-pool.js: workers side by side) —
- * the junctions' answers come back in order, so it is the same history. @returns {Promise} simulate's result
+ * simulate with optional asynchronous frame consumers and the helper pool used by the full Orogen page.
+ * Frame callbacks are awaited at their exact simulation checkpoint, without changing the tectonic stepping order.
  */
-export async function simulateAsync(world, opts, helpers) {
-    const run = stepsOf(world, opts);
-    for (let r = run.next(); ; r = run.next(await helpers.searchJunctions(world, r.value))) if (r.done) return r.value;
+export async function simulateAsync(world, opts, helpers = null) {
+    const run = stepsOf(world, { ...opts, awaitFrames: true });
+    let r = run.next();
+    while (!r.done) {
+        if (r.value?.type === 'frame') {
+            await opts.onFrame?.(r.value.frame);
+            r = run.next();
+            continue;
+        }
+        const result = helpers?.searchJunctions
+            ? await helpers.searchJunctions(world, r.value)
+            : searchJunctions(world, r.value);
+        r = run.next(result);
+    }
+    return r.value;
 }
 
 // The history's steps, as a generator: it yields each rift's request for its junctions' searches (step/rifting.js).
 const SLOW_ROTATION_MYR = 20;        // (a plate's averaged rotation: in the step loop)
 
-function* stepsOf(world, { untilMyr, drive, snapshotEveryMyr = world.config.snapshotEveryMyr, events = true, onFrame = null, stopAt = null, resume = false, keepFrames = true, onStage = null }) {
+function* stepsOf(world, { untilMyr, drive, snapshotEveryMyr = world.config.snapshotEveryMyr, events = true, onFrame = null, stopAt = null, resume = false, keepFrames = true, onStage = null, awaitFrames = false }) {
     const frames = [], stepLog = [];
-    const record = frame => { if (keepFrames) frames.push(frame); onFrame?.(frame); };
+    function* record(frame) {
+        if (keepFrames) frames.push(frame);
+        if (!onFrame) return;
+        if (awaitFrames) yield { type: 'frame', frame };
+        else onFrame(frame);
+    }
     const stage = onStage ? name => onStage(name, world) : null;
     if (!resume) {
         for (const p of world.plates) p.refreshExtent(world.mesh.xyz);
@@ -87,7 +104,7 @@ function* stepsOf(world, { untilMyr, drive, snapshotEveryMyr = world.config.snap
         if (events) trackCycle(world);                            // (is the start a supercontinent? — then the mantle already flows out from under it)
         drive(world);
         steerBackArcStrips(world);
-        record(captureFrame(world));
+        yield* record(captureFrame(world));
     }
 
     // Steps never cross a multiple of stepGridMyr (and end exactly at untilMyr); snapshots are taken on that grid.
@@ -163,7 +180,7 @@ function* stepsOf(world, { untilMyr, drive, snapshotEveryMyr = world.config.snap
         for (const p of world.plates) if (!p.alive && p.crust.count === 0 && p.crust !== world.goneCrust) p.crust = world.goneCrust ??= new CrustRaster(world.mesh.numCells);
         stepLog.push({ time: world.time, dt, cellsMoved, ...tally });
         if (world.time >= nextSnapshot - 1e-9) {
-            record(captureFrame(world));
+            yield* record(captureFrame(world));
             nextSnapshot = Math.min(nextSnapshot + snapshotEveryMyr, untilMyr);
             if (stopAt?.(world)) return { frames, steps: world.step, stepLog, stopped: true };
         }
