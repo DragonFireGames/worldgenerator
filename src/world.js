@@ -1182,6 +1182,27 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
   levels.push({id:"stellar-orbit-accessory-"+(i+1),role:"accessory",innerStarIds:stars.map(item=>item.id),companionStarId:star.id,semiMajorAxisAU:round(axis,7),eccentricity,meanAnomalyAtEpochDeg,orbitalPeriodSeconds:period});
   stars.push(star);previousAxis=axis;
  }
+ // Routh's criterion for the circular restricted three-body problem:
+ // mu = m_small/(m_large+m_small) must be below 0.0385208965.
+ // Trojan-bearing pairs are additionally made nearly circular because
+ // eccentricity narrows the stable tadpole region.
+ const ROUTH_CRITICAL_MU=(1-Math.sqrt(23/27))/2;
+ const eligibleTrojanLevels=levels.filter(level=>{
+  if(level.role!=="accessory")return false;
+  const companion=stars.find(item=>item.id===level.companionStarId);
+  const innerMass=(level.innerStarIds||[]).reduce((sum,id)=>sum+(stars.find(item=>item.id===id)?.massKg||0),0);
+  if(!companion||!(innerMass>0&&companion.massKg>0))return false;
+  return Math.min(innerMass,companion.massKg)/(innerMass+companion.massKg)<ROUTH_CRITICAL_MU;
+ });
+ let trojanSelection=null;
+ if(eligibleTrojanLevels.length&&rng()<.06){
+  const level=eligibleTrojanLevels[Math.floor(rng()*eligibleTrojanLevels.length)];
+  const companion=stars.find(item=>item.id===level.companionStarId);
+  const innerMass=(level.innerStarIds||[]).reduce((sum,id)=>sum+(stars.find(item=>item.id===id)?.massKg||0),0);
+  const smallerMass=Math.min(innerMass,companion.massKg),largerMass=Math.max(innerMass,companion.massKg);
+  level.eccentricity=between(rng,.001,.012);
+  trojanSelection={levelId:level.id,point:rng()<.5?"L4":"L5",massRatio:smallerMass/(largerMass+smallerMass),primaryToSecondaryMassRatio:largerMass/smallerMass};
+ }
  const positions=hierarchyStarPositions(stars,levels);
  for(const star of stars)star.positionM=positions[star.id]||[0,0,0];
  const totalMassKg=stars.reduce((sum,star)=>sum+star.massKg,0),totalLuminositySolar=stars.reduce((sum,star)=>sum+star.luminositySolar,0);
@@ -1277,6 +1298,26 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
   domain.planets.sort((a,b)=>a.semiMajorAxisAU-b.semiMajorAxisAU);
  }
  const allPlanets=domainOrder.flatMap(domain=>domain.planets);
+ if(trojanSelection){
+  const level=levels.find(item=>item.id===trojanSelection.levelId);
+  const companion=stars.find(item=>item.id===level?.companionStarId);
+  const innerStars=(level?.innerStarIds||[]).map(id=>stars.find(item=>item.id===id)).filter(Boolean);
+  const innerMass=innerStars.reduce((sum,item)=>sum+item.massKg,0);
+  const pairMass=innerMass+(companion?.massKg||0);
+  const pairLuminosity=innerStars.reduce((sum,item)=>sum+item.luminositySolar,0)+(companion?.luminositySolar||0);
+  const axis=Number(level?.semiMajorAxisAU)||1;
+  const pairTemplate={...centralStars[0],massKg:pairMass,luminositySolar:pairLuminosity};
+  const trojan=makePlanet(nextPlanetNumber,1,axis,pairTemplate,rng,{innerAU:Infinity,outerAU:-Infinity},"Rocky");
+  trojan.id="planet-"+String(nextPlanetNumber++).padStart(2,"0");
+  trojan.name=trojanSelection.point+" Trojan Planet";
+  trojan.hostStarId=null;trojan.orbitType="Lagrange-point co-orbital";trojan.orbitingGroup="trojan";
+  trojan.stabilityLimitAU=null;trojan.conservativeHabitableZone=false;
+  trojan.orbitalPeriodSeconds=Number(level.orbitalPeriodSeconds)||trojan.orbitalPeriodSeconds;
+  trojan.orbitalPeriodYears=round(trojan.orbitalPeriodSeconds/C.YEAR,8);
+  trojan.eccentricity=Number(level.eccentricity)||0;
+  trojan.trojanOrbit={point:trojanSelection.point,levelId:level.id,companionStarId:companion.id,innerStarIds:level.innerStarIds.slice(),massRatio:round(trojanSelection.massRatio,8),primaryToSecondaryMassRatio:round(trojanSelection.primaryToSecondaryMassRatio,3),routhCriticalMu:ROUTH_CRITICAL_MU,stabilityModel:"Routh/Gascheau triangular-point criterion; near-circular restricted three-body approximation"};
+  allPlanets.push(trojan);
+ }
  if(plan.allowMutualPairs!==false&&rng()<.08){
   const habitable=allPlanets.filter(planet=>planet.isHabitableCandidate&&!planet.mutualBinary);
   for(const habitablePlanet of habitable){
