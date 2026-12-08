@@ -152,6 +152,12 @@ function renderInspector(){
    property("Barycentre",planet.mutualBinary.barycenterOutsidePrimary&&planet.mutualBinary.barycenterOutsideSecondary?"Outside both bodies":"Between / inside the pair");
  }
  if(planet?.isDwarfPlanet)html+=property("Body class","Dwarf planet")+(planet.subsurfaceOceanPossible?property("Subsurface ocean","Possible"):"");
+ if(planet&&(planet.moons||[]).length){
+  html+='</section><section class="info-section"><h3>Satellite system</h3>';
+  for(const satellite of planet.moons){
+   html+='<button class="secondary-button satellite-focus" type="button" data-satellite-id="'+satellite.id+'">'+satellite.name+' · '+(satellite.moonType||"moon")+' · '+number(satellite.semiMajorAxisM/1000,0)+' km</button>';
+  }
+ }
  if(body?.surfacePalette){
   const p=body.surfacePalette;
   html+=property("Possible biosphere",p.lifeType)+property("Ocean colour",p.oceanType)+property("Land colour",p.landType)+property("Iron oxide proxy",number(p.ironOxideFraction*100,0)+"%");
@@ -1168,7 +1174,12 @@ async function start(){
   $("exposure-modifier-value").textContent=(value>0?"+":"")+value.toFixed(2)+" · ×"+multiplier.toFixed(2);
   state.renderer?.setExposureModifier(value);
  });
- $("inspector").addEventListener("click",event=>{const button=event.target.closest("#make-primary");if(button)selectPrimaryPlanet(state.selected);});
+ $("inspector").addEventListener("click",event=>{
+  const satellite=event.target.closest("[data-satellite-id]");
+  if(satellite){state.renderer?.focusPlanet(satellite.dataset.satelliteId);return;}
+  const button=event.target.closest("#make-primary");
+  if(button)selectPrimaryPlanet(state.selected);
+ });
  $("make-biosphere").addEventListener("click",()=>enterBiosphere().catch(error=>{console.error(error);toast(error.message||"Could not open the biosphere workspace.");}));
  $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic history.");}));
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
