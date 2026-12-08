@@ -142,6 +142,16 @@ function renderInspector(){
    property("Axial tilt",number(planet.axialTiltDeg,2)+"°")+
    property("Rotation period",number(planet.rotationPeriodHours,2)+" h")+
    property("Natural satellites",(planet.moons||[]).length);
+  if(planet.trojanOrbit){
+   const trojan=planet.trojanOrbit,level=state.system.stellarHierarchy?.levels?.find(item=>item.id===trojan.levelId);
+   const companion=state.system.stars.find(item=>item.id===trojan.companionStarId);
+   const innerNames=(trojan.innerStarIds||level?.innerStarIds||[]).map(id=>state.system.stars.find(item=>item.id===id)?.name||id);
+   const pairName=innerNames.join(" + ")+" / "+(companion?.name||trojan.companionStarId);
+   html+=property("Lagrange point",trojan.point+" · triangular equilibrium")+
+    property("Trojan pair",pairName)+
+    property("Primary-to-secondary mass ratio",number(trojan.primaryToSecondaryMassRatio,2)+":1")+
+    property("Stability criterion","Routh limit · μ < "+number(trojan.routhCriticalMu,5));
+  }
   if(planet.rings)html+=property("Ring system",(planet.rings.type||"planetary ring system")+" · "+number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
  }
  if(planet?.mutualBinary){
