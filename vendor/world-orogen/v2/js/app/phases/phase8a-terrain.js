@@ -32,6 +32,7 @@ const RESOLUTIONS = [
     { value: '2500000', label: '2.5M cells · 15 km (slow)' },
 ];
 const DEFAULT_CELLS = 640000;
+export const SATELLITE_CAPTURE_INTERVAL_MYR = 10;
 // the sim mesh the history runs on (the lab shell builds it from the `sim` setting; Phase 12)
 const SIM_RESOLUTIONS = [
     { value: '40000', label: '40K cells · 121 km (quick)' },
@@ -287,7 +288,7 @@ export function terrainPhase(spec) {
             (frame, index) => {
                 hooks.onFrame?.(frame, index);
                 const time = Number(frame.time);
-                if (typeof hooks.onSatelliteFrame !== 'function' || time - lastSatelliteFrameTime < 10 - 1e-7) return;
+                if (typeof hooks.onSatelliteFrame !== 'function' || time - lastSatelliteFrameTime < SATELLITE_CAPTURE_INTERVAL_MYR - 1e-7) return;
                 lastSatelliteFrameTime = time;
                 const terrain = synthesizeTerrain(frame, simMesh, tMesh, { cfg, seed, sampler: satelliteSampler });
                 const T = { ...terrain, shade: hillshade(tMesh, terrain.heightKm, satelliteShading) };
