@@ -531,7 +531,7 @@ function generateSingleSystem(options){
    surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
    composition,surfaceRegime,thermalRegime,iceCoverageFraction,
    subsurfaceOceanPossible,
-   atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched===true,
+   atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,oxygenPartialPressureBar:atmosphere.oxygenPartialPressureBar,nitrogenPartialPressureBar:atmosphere.nitrogenPartialPressureBar,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched===true,hyperoxic:atmosphere.hyperoxic===true,extremeHyperoxia:atmosphere.extremeHyperoxia===true,
    semiMajorAxisM:axis*C.AU,semiMajorAxisAU:round(axis,9),
    orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg))),
    orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*(star.massKg+massKg)))/C.YEAR,8),
