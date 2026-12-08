@@ -694,13 +694,13 @@ async function restoreTectonicHistory(d){
   throw error;
  }
  if(state.development!==d)return false;
- if(restoration?.satelliteRebuilt){
+ if(restoration?.archivesUpdated){
   try{
    const rebuiltHistory=await WorldOrogenBridge.snapshot();
    await WorldStorage.savePlanetHistory(state.world.id,d.planetId,{...saved,...rebuiltHistory});
   }catch(error){
-   console.error("The Orogen Satellite archive was rebuilt but could not be saved.",error);
-   toast("Orogen Satellite frames were rebuilt, but the updated archive could not be saved: "+(error.message||"storage error"));
+   console.error("The Orogen geological archives were updated but could not be saved.",error);
+   toast("Orogen geological archives were updated, but the changes could not be saved: "+(error.message||"storage error"));
   }
  }
  h.ready=true;h.missing=false;h.persisted=true;
