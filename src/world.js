@@ -917,8 +917,8 @@ function stabilizePlanetaryOrbits(system,seed){
   groups.get(key).push(planet);
  }
  const starById=new Map(stars.map(star=>[star.id,star]));
- const positiveMin=values=>values.filter(value=>Number.isFinite(value)&&value>0).reduce((a,b)=>Math.max(a,b),0);
- const positiveMax=values=>values.filter(value=>Number.isFinite(value)&&value>0).reduce((a,b)=>Math.min(a,b),Infinity);
+ const maxPositive=values=>values.filter(value=>Number.isFinite(value)&&value>0).reduce((a,b)=>Math.max(a,b),0);
+ const minPositive=values=>values.filter(value=>Number.isFinite(value)&&value>0).reduce((a,b)=>Math.min(a,b),Infinity);
  const moved=new Set(),reducedE=new Set(),issues=[];
  let orbitCount=0;
  const resolveCentralMass=(members,key)=>{
@@ -976,8 +976,8 @@ function stabilizePlanetaryOrbits(system,seed){
     eccentricity:Math.max(...bodyGroup.map(planet=>clamp(Number(planet.eccentricity)||0,0,.8))),
     habitable:bodyGroup.some(planet=>planet.isHabitableCandidate),
     hasSatellites:bodyGroup.some(planet=>Array.isArray(planet.moons)&&planet.moons.length>0),
-    minAxis:positiveMin(bodyGroup.map(planet=>Number(planet.stabilityInnerLimitAU))),
-    maxAxis:positiveMax(bodyGroup.map(planet=>Number(planet.stabilityOuterLimitAU)))
+    minAxis:maxPositive(bodyGroup.map(planet=>Number(planet.stabilityInnerLimitAU))),
+    maxAxis:minPositive(bodyGroup.map(planet=>Number(planet.stabilityOuterLimitAU)))
    };
   }).sort((a,b)=>a.axis-b.axis);
   orbitCount+=entries.length;
@@ -987,9 +987,9 @@ function stabilizePlanetaryOrbits(system,seed){
   const luminosity=host?.luminositySolar??(Number(hierarchy.centralLuminositySolar)||Number(system.totalLuminositySolar)||stars.reduce((sum,star)=>sum+(Number(star.luminositySolar)||0),0));
   const defaultInner=Math.max(.006,(Number(host?.radiusM)||0)/C.AU*8,.025*Math.sqrt(Math.max(0,Number(luminosity)||0)));
   const fallbackOuter=Math.max(30*Math.sqrt(Math.max(0,Number(luminosity)||0)),entries[entries.length-1].axis*1.08);
-  let minimum=positiveMin(entries.map(entry=>entry.minAxis))||defaultInner;
-  let maximum=positiveMax(entries.map(entry=>entry.maxAxis));
-  const stability=positiveMin(members.map(planet=>Number(planet.stabilityLimitAU)));
+  let minimum=maxPositive(entries.map(entry=>entry.minAxis))||defaultInner;
+  let maximum=minPositive(entries.map(entry=>entry.maxAxis));
+  const stability=maxPositive(members.map(planet=>Number(planet.stabilityLimitAU)));
   if(!Number.isFinite(maximum)){
    if(type==="S-type"&&stability>0)maximum=stability;
    else if(type==="P-type")maximum=Math.max(fallbackOuter,stability*8,entries[entries.length-1].axis*1.35);
@@ -1045,11 +1045,8 @@ function stabilizePlanetaryOrbits(system,seed){
    }
    return{overflow,failedPairs};
   };
-  let result=runPlacement(false),usedLowE=false;
-  if(result.overflow||result.failedPairs){
-   result=runPlacement(true);
-   usedLowE=true;
-  }
+  let result=runPlacement(false);
+  if(result.overflow||result.failedPairs)result=runPlacement(true);
   for(const entry of entries){
    const axis=entry.axis;
    if(axis>entry.initialAxis+1e-10||axis<entry.initialAxis-1e-10)refreshOrbit(entry,axis,centralMassKg);
