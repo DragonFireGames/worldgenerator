@@ -1011,7 +1011,7 @@ class Renderer{
   }
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
-   if(parentDistance>planet.radiusM*140)continue;
+   // Keep moon markers and names available at system scale; projection culling below naturally hides off-screen moons.
    const moonZoomedOut=moonLabelsZoomedOut(planet);
    if(parentDistance<planet.radiusM*5&&!moonZoomedOut)continue;
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);
