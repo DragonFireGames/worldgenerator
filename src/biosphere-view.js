@@ -69,9 +69,10 @@ function createEqualEarthRenderer(canvas){
   }
   vec2 sourceUv=vec2(fract((longitude+centralMeridian)/(2.0*PI)+.5),.5-latitude/PI);
   vec4 colour=texture(sourceMap,sourceUv);
-  float lineWidth=max(fwidth(longitude),fwidth(latitude))*1.5;
-  float longitudeLine=1.0-smoothstep(lineWidth,lineWidth*2.0,abs(sin(longitude*12.0)));
-  float latitudeLine=1.0-smoothstep(lineWidth,lineWidth*2.0,abs(sin(latitude*12.0)));
+  float longitudeWidth=max(fwidth(sin(longitude*12.0))*1.5,.00001);
+  float latitudeWidth=max(fwidth(sin(latitude*12.0))*1.5,.00001);
+  float longitudeLine=1.0-smoothstep(longitudeWidth,longitudeWidth*2.0,abs(sin(longitude*12.0)));
+  float latitudeLine=1.0-smoothstep(latitudeWidth,latitudeWidth*2.0,abs(sin(latitude*12.0)));
   float grid=max(showLongitudes*longitudeLine,showLatitudes*latitudeLine);
   colour.rgb=mix(colour.rgb,vec3(.72,.84,.88),grid*.38);
   outputColour=colour;
@@ -214,7 +215,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  };
  try{
   renderer=createEqualEarthRenderer(canvas);
-  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;});
+  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
   detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
   layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;infoPopover.hidden=true;mapPopover.hidden=true;});
   mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;});
