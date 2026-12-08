@@ -84,6 +84,13 @@ async function buildViewArchives(){
   // Reuse the exact pixels already shown in the live preview; rasterize only skipped timesteps.
   const live=liveSatelliteFrames.get(index);
   const satellitePixels=live||satelliteRaster(frame,512,256,climateFrames[index]||null);
+  // Show every archived satellite frame on the live planet without detaching
+  // the pixels retained for the history snapshot.
+  const previewPixels=satellitePixels.slice();
+  postMessage({
+   type:"preview",phase:"archive",index,total:frames.length,
+   width:512,height:256,pixels:previewPixels,time:Number(frame.time)||0,layer:"Satellite"
+  },[previewPixels.buffer]);
   previewFrames.push(await encodeArchivePixels(satellitePixels,Number(frame.time)||0,canvas,context,canEncode));
   // Use the same terrain preparation and paint path as interactive terrain rendering.
   await phase.prepare(frame,terrainLayer);
