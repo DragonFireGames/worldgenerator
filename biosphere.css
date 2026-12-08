@@ -20,8 +20,11 @@
 .atlas-status.atlas-error{color:#f0a99e}
 .atlas-timeline-popout{position:absolute;z-index:4;left:50%;bottom:18px;display:flex;align-items:center;gap:12px;width:min(760px,calc(100% - 36px));min-height:54px;padding:9px 13px;transform:translateX(-50%);border:1px solid #52616a9c;border-radius:6px;background:#101a20e8;box-shadow:0 5px 26px #0008;backdrop-filter:blur(16px)}
 .atlas-timeline-label{flex:0 0 auto;color:#8fa4ae;font:9px var(--mono);letter-spacing:.12em}
-.atlas-slider{flex:1;min-width:40px;margin:0;accent-color:#b4cbd3;cursor:pointer}
+.atlas-slider-wrap{display:flex;flex:1;flex-direction:column;justify-content:center;gap:3px;min-width:40px}
+.atlas-slider{display:block;width:100%;min-width:40px;margin:0;accent-color:#b4cbd3;cursor:pointer}
 .atlas-slider:disabled{cursor:not-allowed;opacity:.4}
+.atlas-slider-ends{display:flex;justify-content:space-between;color:#82969f;font:7px var(--mono);letter-spacing:.08em}
+.atlas-time-end:last-child{text-align:right}
 .atlas-time-value{flex:0 0 auto;min-width:135px;color:#d7e4e8;font:10px var(--mono);text-align:right}
 .atlas-play-button{flex:0 0 34px;width:34px;height:34px;border:1px solid #52616a;border-radius:4px;background:#1b2a31;color:#e2ecef;cursor:pointer}
 .atlas-play-button:hover{background:#2a4049}
