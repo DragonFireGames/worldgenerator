@@ -5,7 +5,7 @@ import { setTectonicPlanetRadiusKm } from "../vendor/world-orogen/v2/js/tectonic
 import { PackedFrame, packFrame } from "../vendor/world-orogen/v2/js/tectonics/frame-pack.js";
 import { locate } from "../vendor/world-orogen/v2/js/core/mesh-locate.js";
 import { createPhase, SATELLITE_CAPTURE_INTERVAL_MYR } from "../vendor/world-orogen/v2/js/app/phases/phase8a-terrain.js";
-import { FinishService } from "../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
+import { FinishService, DELAUNATOR_MODULE_URL } from "../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
 import { FRAME_FIELDS } from "../vendor/world-orogen/full/v2/js/terrain/terrain-pool.js";
 import { GEO_FRAME_FIELDS, GEOLOGY_READS } from "../vendor/world-orogen/full/v2/js/tectonics/model/geology.js";
 import { paintOrogenSatelliteInto } from "./orogen-satellite.js";
@@ -16,7 +16,7 @@ setDelaunator(Delaunator);
 
 let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed = 0;
 let climateFrames = [], previewFrames = [], archivedViews = {}, activeInitialConditions = null;
-const satelliteFinisher = new FinishService();
+const satelliteFinisher = new FinishService({delaunatorUrl:DELAUNATOR_MODULE_URL});
 const SATELLITE_FINISH_CELLS = 160000;
 const SATELLITE_RENDERER_ID = "orogen-finished-satellite-v1";
 let satelliteArchiveCanvas = null, satelliteArchiveContext = null, satelliteArchiveCanEncode = false;
