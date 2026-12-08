@@ -1,18 +1,33 @@
-.biosphere-view{position:relative;flex:1;min-height:0;overflow:auto;padding:clamp(18px,4vw,54px);background:radial-gradient(ellipse at 50% -15%,#263b43 0%,#11191e 48%,#0b1013 100%);color:#dce6e9}
+.biosphere-view{position:relative;flex:1;min-height:0;overflow:auto;padding:clamp(16px,3vw,38px);background:radial-gradient(ellipse at 50% -15%,#263b43 0%,#11191e 48%,#0b1013 100%);color:#dce6e9}
 .biosphere-view[hidden]{display:none}
-.biosphere-header{display:flex;align-items:flex-start;gap:24px;max-width:1400px;margin:0 auto;padding-bottom:26px;border-bottom:1px solid #35434a}
+.biosphere-header{display:flex;align-items:center;gap:24px;max-width:1500px;margin:0 auto 22px;padding-bottom:18px;border-bottom:1px solid #35434a}
 .biosphere-header .button{flex:0 0 auto}
 .biosphere-identity{flex:1;min-width:0}
-.biosphere-eyebrow{margin:0 0 8px;color:#91a8b1;font:9px var(--mono);letter-spacing:.15em}
-.biosphere-identity h1{margin:0;color:#e8f0f2;font-size:clamp(24px,4vw,38px);font-weight:560}
-.biosphere-subtitle{margin:7px 0 0;color:#9eafb6;font-size:11px}
+.biosphere-identity h1{margin:0;color:#e8f0f2;font-size:clamp(21px,3vw,30px);font-weight:560}
+.biosphere-subtitle{margin:5px 0 0;color:#9eafb6;font-size:11px}
+.biosphere-eyebrow{margin:0 0 7px;color:#91a8b1;font:9px var(--mono);letter-spacing:.15em}
 .biosphere-stage-label{padding:7px 9px;border:1px solid #43545c;color:#9fb4bd;font:9px var(--mono);letter-spacing:.12em}
-.biosphere-intro{max-width:1400px;margin:clamp(42px,8vh,90px) auto 34px}
-.biosphere-intro h2{max-width:780px;margin:0;color:#e4ecef;font-size:clamp(24px,4vw,42px);font-weight:520;letter-spacing:-.025em}
-.biosphere-intro>p:last-child{max-width:700px;color:#a0b0b7;font-size:13px;line-height:1.8}
-.biosphere-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:1400px;margin:0 auto}
-.biosphere-panel{min-height:210px;padding:22px;border:1px solid #35434a;background:linear-gradient(145deg,rgba(31,45,51,.9),rgba(16,23,27,.92))}
-.biosphere-panel h2{margin:0 0 10px;color:#dce7ea;font-size:18px;font-weight:550}
-.biosphere-description{max-width:360px;color:#9cabb2;font-size:11px;line-height:1.75}
-.biosphere-footer{max-width:1400px;margin:32px auto 0;padding-top:13px;border-top:1px solid #2e3a40;color:#72858e;font:8px var(--mono);letter-spacing:.1em}
-@media(max-width:760px){.biosphere-header{flex-wrap:wrap;gap:16px}.biosphere-identity{order:2;flex-basis:100%}.biosphere-stage-label{margin-left:auto}.biosphere-grid{grid-template-columns:1fr}.biosphere-panel{min-height:150px}.biosphere-intro{margin-top:42px}}
+.geological-atlas{max-width:1500px;margin:0 auto;border:1px solid #34434a;background:#10191e}
+.atlas-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:17px 20px;border-bottom:1px solid #2b3940}
+.atlas-heading h2{margin:0;color:#e3ecef;font-size:19px;font-weight:540}
+.atlas-status{color:#9bb3bc;font:9px var(--mono);letter-spacing:.1em;text-align:right}
+.atlas-map-frame{position:relative;display:grid;place-items:center;min-height:250px;padding:12px;background:radial-gradient(ellipse,#172b32,#091116 72%)}
+.atlas-map{display:block;width:100%;max-height:min(56vh,650px);aspect-ratio:2/1;object-fit:contain;image-rendering:auto}
+.atlas-map-overlay{position:absolute;inset:12px;display:grid;place-items:center;padding:20px;color:#a7bdc5;background:#0b151bc9;font:10px var(--mono);letter-spacing:.12em;text-align:center}
+.atlas-map-overlay.atlas-error{color:#e1a69a}
+.atlas-timeline{padding:16px 20px 18px;border-top:1px solid #2b3940}
+.atlas-timeline-header,.atlas-timeline-ends,.atlas-playback{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.atlas-time-label{color:#d6e2e6;font-size:12px;font-weight:550}
+.atlas-time-value{color:#b7cbd1;font:11px var(--mono)}
+.atlas-slider{display:block;width:100%;margin:18px 0 8px;accent-color:#a8c5cc;cursor:pointer}
+.atlas-slider:disabled{cursor:not-allowed;opacity:.4}
+.atlas-timeline-ends{color:#71858d;font:8px var(--mono);letter-spacing:.12em}
+.atlas-playback{justify-content:flex-start;margin-top:15px}
+.atlas-control{width:32px;height:30px;border:1px solid #43545c;background:#1c2a30;color:#dce7ea;cursor:pointer}
+.atlas-control:hover:not(:disabled){background:#2b4048}
+.atlas-playback-hint{margin-left:auto;color:#8398a0;font:8px var(--mono);letter-spacing:.12em}
+.atlas-info{max-width:1500px;margin:15px auto 0;padding:15px 18px;border:1px solid #2e3c43;background:#111a1f}
+.atlas-info h3{margin:0 0 6px;color:#e2ecef;font-size:15px;font-weight:550}
+.atlas-info-description{max-width:850px;margin:0;color:#9cabb2;font-size:11px;line-height:1.7}
+.biosphere-footer{max-width:1500px;margin:18px auto 0;padding-top:12px;border-top:1px solid #2e3a40;color:#72858e;font:8px var(--mono);letter-spacing:.1em}
+@media(max-width:760px){.biosphere-header{flex-wrap:wrap;gap:12px}.biosphere-identity{order:2;flex-basis:100%}.biosphere-stage-label{margin-left:auto}.atlas-heading{align-items:flex-start;flex-direction:column}.atlas-status{text-align:left}.atlas-map-frame{min-height:170px;padding:5px}.atlas-timeline{padding:13px}.atlas-playback-hint{font-size:7px}}
