@@ -749,7 +749,12 @@ class Renderer{
    if(depth<=0)return;
    const point=project(position);if(!point)return;
    const physicalRadius=radius*(isBlackHole?2.6:1);
-   const projectedRadius=(physicalRadius/scene.scale)/(depth*tan)*h*.5;
+   // Match the projected tangent silhouette used by ray/sphere intersection.
+   // radius/depth is only the small-angle approximation and undershoots the
+   // visible limb at close range, leaving a thin strip for the star overlay.
+   const depthSquared=depth*depth, radiusSquared=(physicalRadius/scene.scale)**2;
+   const tangentDepth=Math.sqrt(Math.max(depthSquared-radiusSquared,1e-12));
+   const projectedRadius=(physicalRadius/scene.scale)/(tangentDepth*tan)*h*.5+0.75;
    if(projectedRadius>0.15)overlayOccluders.push({id,point,depth,radius:projectedRadius});
   };
   for(const body of this.system.stars){
