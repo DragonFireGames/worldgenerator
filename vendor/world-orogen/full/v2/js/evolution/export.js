@@ -12,7 +12,7 @@
 // farming's (farming-view.js): each of its views as shown, and its numbers as data.
 
 import { paintFinished, paintWindow, riverPaths, drawRivers, rasterAt, lakeColor } from './finish-view.js';
-import { finishedClimateColor, finishedClimateValue } from './climate-view.js';
+import { finishedClimateColor, finishedClimateValue, SATELLITE_RELIEF_EXAGGERATION } from './climate-view.js';
 import { finishedFarmingColor, finishedFarmingValue } from './farming-view.js';
 import { KOPPEN_CLASSES } from '../climate/koppen.js';
 import { canvasOf } from '../view/png.js';
@@ -152,7 +152,7 @@ export function colorMap(fin, W, look) {
 /** The Satellite view as shown, for the year, January or July: no grid, no glint (and, as on screen, no rivers' lines). */
 export function satelliteMap(fin, W, season, look, clouds = false) {
     const H = W >> 1, image = new ImageData(W, H);
-    paintAt(fin, W, image, look.lut, { exaggeration: look.exaggeration * 1.25, lakes: true, shaded: look.shaded !== false,
+    paintAt(fin, W, image, look.lut, { exaggeration: look.exaggeration * SATELLITE_RELIEF_EXAGGERATION, lakes: true, shaded: look.shaded !== false,
         colorAt: finishedClimateColor('satellite', season, fin.climate, W, look.lut, fin) });
     // (with clouds: theirs — view/clouds.js, one still moment — laid over)
     if (clouds) cloudOver(cloudsOf(fin, season, W, look), image.data, W);
