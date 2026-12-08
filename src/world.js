@@ -244,7 +244,7 @@ function makePlanet(i,total,a,star,r,hz,forcedKind){
  const surfaceRegime=surfaceRegimeFor(kind,temperature,composition),iceCoverageFraction=iceCoverageFor(surfaceRegime,r);
  const thermalRegime=temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic";
  const subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
- return{id:"planet-"+String(i+1).padStart(2,"0"),name:"Planet "+String(i+1).padStart(2,"0"),classification:kind,massKg:mass,massEarth:round(size.massEarth,6),radiusM:radius,radiusEarth:round(size.radiusEarth,6),meanDensityKgM3:round(density,2),surfaceGravityMS2:round(gravity,4),semiMajorAxisM:axis,semiMajorAxisAU:round(a,9),orbitalPeriodSeconds:period,orbitalPeriodYears:round(period/C.YEAR,8),eccentricity:round(between(r,.001,.1),7),inclinationDeg:round(between(r,0,2.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),axialTiltDeg:round(between(r,0,45),4),axialTiltAzimuthDeg:round(between(r,0,360),4),rotationPeriodHours:round(between(r,7,80),4),equilibriumTemperatureK:temperature,incidentFluxEarth:round(star.luminositySolar/(a*a),6),thermalRegime,composition,surfaceRegime,iceCoverageFraction,subsurfaceOceanPossible,atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,conservativeHabitableZone:a>=hz.innerAU&&a<=hz.outerAU,moons:[]};
+ return{id:"planet-"+String(i+1).padStart(2,"0"),name:"Planet "+String(i+1).padStart(2,"0"),classification:kind,massKg:mass,massEarth:round(size.massEarth,6),radiusM:radius,radiusEarth:round(size.radiusEarth,6),meanDensityKgM3:round(density,2),surfaceGravityMS2:round(gravity,4),semiMajorAxisM:axis,semiMajorAxisAU:round(a,9),orbitalPeriodSeconds:period,orbitalPeriodYears:round(period/C.YEAR,8),eccentricity:round(between(r,.001,.055),7),inclinationDeg:round(between(r,0,1.5),6),longitudeAscendingNodeDeg:round(between(r,0,360),6),argumentOfPeriapsisDeg:round(between(r,0,360),6),meanAnomalyAtEpochDeg:round(between(r,0,360),6),axialTiltDeg:round(between(r,0,45),4),axialTiltAzimuthDeg:round(between(r,0,360),4),rotationPeriodHours:round(between(r,7,80),4),equilibriumTemperatureK:temperature,incidentFluxEarth:round(star.luminositySolar/(a*a),6),thermalRegime,composition,surfaceRegime,iceCoverageFraction,subsurfaceOceanPossible,atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,conservativeHabitableZone:a>=hz.innerAU&&a<=hz.outerAU,moons:[]};
 }
 
 function makeHabitableSurfaceProfile(starType,composition,r){
@@ -559,22 +559,45 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
    const majorIndices=types.map((kind,index)=>kind==="major"||kind==="binary-companion"?index:-1).filter(index=>index>=0);
    if(majorIndices.length)titanIndex=majorIndices[Math.floor(r()*majorIndices.length)];
   }
-  return types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex,forceMutualPair)).map((moon,index)=>{
-    if(giant){
-     const minor=index>=majorCount,minorIndex=index-majorCount;
-     moon.minorSatellite=minor;moon.satelliteRole=minor?"minor":"major";
-     if(minor){
-      // Keep the small captured population beyond the regular major-moon system.
-      // Low eccentricities make these low-mass outer satellites easier to fit.
-      moon.semiMajorAxisM=planet.radiusM*(32+minorIndex*8+between(r,0,5));
-      moon.eccentricity=round(between(r,.004,.035),7);
-      const centralMass=Math.max(1,Number(planet.massKg)||C.MEARTH);
-      const period=2*Math.PI*Math.sqrt(moon.semiMajorAxisM**3/(C.G*(centralMass+moon.massKg)));
-      moon.orbitalPeriodSeconds=period;moon.orbitalPeriodDays=round(period/86400,6);
-     }
+  const moons=types.map((kind,index)=>makeMoon(planet,index,count,r,kind,index===titanIndex,forceMutualPair));
+  if(giant){
+   const centralMass=Math.max(1,Number(planet.massKg)||C.MEARTH);
+   const hostMass=Number(hostMassKg)||centralMass;
+   const planetAxis=Math.max(0,Number(planet.semiMajorAxisM)||0);
+   const planetEccentricity=clamp(Number(planet.eccentricity)||0,0,.95);
+   const hillRadius=hostMass>0&&planetAxis>0?planetAxis*(1-planetEccentricity)*Math.cbrt(centralMass/(3*hostMass)):Infinity;
+   const stableOuter=Number.isFinite(hillRadius)?0.4895*(1-1.0305*planetEccentricity-.2738*.025)*hillRadius*.92:planet.radiusM*180;
+   const rocheFloor=Math.max(planet.radiusM*5.5,2.44*planet.radiusM*Math.cbrt(Math.max(300,Number(planet.meanDensityKgM3)||3000)/2200)*1.25);
+   const outerLimit=Math.max(rocheFloor*1.15,stableOuter*.90);
+   const majorMoons=moons.slice(0,majorCount),minorMoons=moons.slice(majorCount);
+   const majorOuter=Math.min(outerLimit*.58,planet.radiusM*58);
+   const minorInner=Math.max(majorOuter*1.12,planet.radiusM*34);
+   const assignBand=(group,inner,outer,minor)=>{
+    if(!group.length)return;
+    const usableOuter=Math.max(inner*1.04,outer);
+    for(let i=0;i<group.length;i++){
+     const moon=group[i],fraction=(i+1)/(group.length+1);
+     moon.semiMajorAxisM=inner*Math.pow(usableOuter/inner,fraction)*between(r,.985,1.015);
+     moon.eccentricity=round(between(r,minor?.015:.001,minor?.16:.035),7);
+     moon.inclinationDeg=round(between(r,minor?8:0,minor?28:2.2),6);
+     const period=2*Math.PI*Math.sqrt(moon.semiMajorAxisM**3/(C.G*(centralMass+moon.massKg)));
+     moon.orbitalPeriodSeconds=period;moon.orbitalPeriodDays=round(period/86400,6);
     }
-    return moon;
-   });
+   };
+   assignBand(majorMoons,rocheFloor,majorOuter,false);
+   assignBand(minorMoons,Math.min(minorInner,outerLimit*.68),outerLimit*.88,true);
+   for(let i=0;i<moons.length;i++){
+    const minor=i>=majorCount;
+    moons[i].minorSatellite=minor;moons[i].satelliteRole=minor?"minor":"major";
+   }
+  }else{
+   for(const moon of moons){
+    const irregular=moon.moonType==="asteroid"||moon.moonType==="irregular";
+    moon.eccentricity=round(between(r,irregular?.015:.001,irregular?.18:.045),7);
+    moon.inclinationDeg=round(between(r,irregular?5:0,irregular?28:2.5),6);
+   }
+  }
+  return moons;
  };
 
  let best=[];
