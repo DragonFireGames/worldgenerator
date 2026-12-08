@@ -102,7 +102,9 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  const missing=times.filter(time=>!cache.has(time));
  if(missing.length){
   status.textContent="PREPARING "+missing.length+" GEOLOGICAL FRAMES";
-  await WorldOrogenBridge.restore({seed,simCells:Number(history.simCells),terrainCells:Number(history.terrainCells)},history.data,()=>{});
+  const historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
+  if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing.");
+  await WorldOrogenBridge.restore({seed,simCells:Number(history.simCells),terrainCells:Number(history.terrainCells)},historyData,()=>{});
   try{
    for(let index=0;index<missing.length;index++){
     const time=missing[index],surface=await WorldOrogenBridge.render({time,layer,width:MAP_WIDTH});
