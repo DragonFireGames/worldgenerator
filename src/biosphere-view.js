@@ -1,5 +1,7 @@
+import { paintOrogenView } from "./orogen-display.js";
+
 const MAP_WIDTH=2048;
-const LAYERS=["Terrain","Plates"];
+const LAYERS=["Terrain","Satellite","Plates"];
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
@@ -10,6 +12,7 @@ function makeButton(label,className,title){
  const button=createElement("button",className,label);button.type="button";if(title)button.title=title;return button;
 }
 function formatGeologicTime(time){
+ if(time<=1e-3)return "Present";
  if(time>=1000)return (time/1000).toFixed(time>=10000?0:2)+" billion years ago";
  if(time>=1)return Math.round(time)+" million years ago";
  return Math.round(time*1000)+" thousand years ago";
@@ -36,6 +39,7 @@ function createEqualEarthRenderer(canvas){
  uniform float projectionMode;
  uniform float showLatitudes;
  uniform float showLongitudes;
+ uniform float flipPoles;
  out vec4 outputColour;
  const float PI=3.141592653589793;
  const float A1=1.340264;
@@ -50,7 +54,7 @@ function createEqualEarthRenderer(canvas){
   float longitude,latitude;
   if(projectionMode<.5){
    longitude=projected.x*PI;
-   latitude=-projected.y*PI*.5;
+   latitude=projected.y*PI*.5;
   }else{
    float x=projected.x*2.70663;
    float y=projected.y*1.31736;
@@ -62,12 +66,13 @@ function createEqualEarthRenderer(canvas){
     theta-=value/derivative;
    }
    float t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
-   float denominator=3.0*(9.0*A1*t8+7.0*A2*t6+3.0*A3*t2+A1);
+   float denominator=3.0*(A1+3.0*A2*t2+7.0*A3*t6+9.0*A4*t8);
    latitude=asin(clamp(2.0/sqrt(3.0)*sin(theta),-1.0,1.0));
    longitude=x*denominator/(2.0*sqrt(3.0)*cos(theta));
    if(abs(longitude)>PI||abs(latitude)>PI*.5){outputColour=vec4(.008,.018,.026,1.0);return;}
   }
-  vec2 sourceUv=vec2(fract((longitude+centralMeridian)/(2.0*PI)+.5),.5-latitude/PI);
+  float sourceLatitude=flipPoles>.5?-latitude:latitude;
+  vec2 sourceUv=vec2(fract((longitude+centralMeridian)/(2.0*PI)+.5),.5-sourceLatitude/PI);
   vec4 colour=texture(sourceMap,sourceUv);
   float longitudeWidth=max(fwidth(sin(longitude*12.0))*1.5,.00001);
   float latitudeWidth=max(fwidth(sin(latitude*12.0))*1.5,.00001);
@@ -98,10 +103,11 @@ function createEqualEarthRenderer(canvas){
   centralMeridian:gl.getUniformLocation(program,"centralMeridian"),
   projectionMode:gl.getUniformLocation(program,"projectionMode"),
   showLatitudes:gl.getUniformLocation(program,"showLatitudes"),
-  showLongitudes:gl.getUniformLocation(program,"showLongitudes")
+  showLongitudes:gl.getUniformLocation(program,"showLongitudes"),
+  flipPoles:gl.getUniformLocation(program,"flipPoles")
  };
  let bitmap=null,disposed=false;
- const options={projection:"equal-earth",centralMeridian:0,latitudes:true,longitudes:true};
+ const options={projection:"equal-earth",centralMeridian:0,latitudes:true,longitudes:true,flipPoles:false};
  function draw(){
   if(disposed)return;
   const bounds=canvas.getBoundingClientRect(),ratio=Math.min(2,window.devicePixelRatio||1);
@@ -112,6 +118,7 @@ function createEqualEarthRenderer(canvas){
   gl.uniform1f(optionLocations.projectionMode,options.projection==="equal-earth"?1:0);
   gl.uniform1f(optionLocations.showLatitudes,options.latitudes?1:0);
   gl.uniform1f(optionLocations.showLongitudes,options.longitudes?1:0);
+  gl.uniform1f(optionLocations.flipPoles,options.flipPoles?1:0);
   gl.clearColor(.008,.018,.026,1);gl.clear(gl.COLOR_BUFFER_BIT);
   if(bitmap)gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  }
@@ -127,9 +134,10 @@ function createEqualEarthRenderer(canvas){
 }
 async function buildAtlasFrames(world,planet,history,assets,layer,status){
  const seed=String(history.seed),maxTime=Number(history.maxTime||1200),step=Math.max(1,Number(history.timeStep||10));
- const prefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|equal-earth-v2-2048|"+layer+"|";
- const times=[];for(let time=maxTime;time>=-1e-6;time-=step)times.push(Math.max(0,Math.round(time*1000)/1000));
- if(times[times.length-1]!==0)times.push(0);
+ const prefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|biosphere-atlas-v3-2048|"+layer+"|";
+ const times=[];for(let time=0;time<=maxTime+1e-6;time+=step)times.push(Math.max(0,Math.round(time*1000)/1000));
+ const roundedMax=Math.max(0,Math.round(maxTime*1000)/1000);
+ if(times[times.length-1]!==roundedMax)times.push(roundedMax);
  const cache=new Map(assets.filter(asset=>asset.kind==="biosphere-geology"&&asset.name.startsWith(prefix)).map(asset=>[Number(asset.name.slice(prefix.length)),asset.blob]));
  const missing=times.filter(time=>!cache.has(time));
  if(missing.length){
@@ -160,7 +168,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  const toolbar=createElement("nav","atlas-toolbar");
  const planetButton=makeButton(planet.name||"Planet","atlas-toolbar-button","Planet details");
  const layerButton=makeButton("Terrain ▾","atlas-toolbar-button","Choose map layer");
- const mapButton=makeButton("Map ▾","atlas-toolbar-button","Map projection and coordinate grid");
+ const mapButton=makeButton("Map ▾","atlas-toolbar-button","Map projection, coordinate grid, and orientation");
  const detailsButton=makeButton("ⓘ","atlas-toolbar-icon","Planet information");
  const backButton=makeButton("×","atlas-toolbar-icon","Return to planet development");
  toolbar.append(planetButton,layerButton,mapButton,detailsButton,backButton);
@@ -182,15 +190,21 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  const latitudeInput=createElement("input");latitudeInput.type="checkbox";latitudeInput.checked=true;latitudeLabel.prepend(latitudeInput);
  const longitudeLabel=createElement("label","atlas-map-check","Longitude lines");
  const longitudeInput=createElement("input");longitudeInput.type="checkbox";longitudeInput.checked=true;longitudeLabel.prepend(longitudeInput);
- mapPopover.append(latitudeLabel,longitudeLabel);
+ const flipPolesLabel=createElement("label","atlas-map-check","Swap north and south poles");
+ const flipPolesInput=createElement("input");flipPolesInput.type="checkbox";flipPolesInput.checked=false;flipPolesLabel.prepend(flipPolesInput);
+ mapPopover.append(latitudeLabel,longitudeLabel,flipPolesLabel);
  const infoPopover=createElement("div","atlas-popover atlas-info-popover");infoPopover.hidden=true;
  infoPopover.append(createElement("strong","atlas-info-name",planet.name||"Unnamed planet"),createElement("span","atlas-info-meta",parent?"Moon of "+parent.name:(planet.classification||planet.habitabilityClass||"Planet")),createElement("span","atlas-info-meta","Geological reconstruction"));
  const status=createElement("div","atlas-status","LOADING GEOLOGICAL HISTORY");
  const timeline=createElement("div","atlas-timeline-popout");
  const timeValue=createElement("strong","atlas-time-value","—");
  const slider=createElement("input","atlas-slider");slider.type="range";slider.min="0";slider.max="0";slider.step="1";slider.value="0";slider.disabled=true;slider.setAttribute("aria-label","Geological history");
+ const sliderWrap=createElement("div","atlas-slider-wrap");
+ const oldestLabel=createElement("span","atlas-time-end","OLDEST");
+ const presentLabel=createElement("span","atlas-time-end","PRESENT");
+ const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
  const playButton=makeButton("▶","atlas-play-button","Play geological history");
- timeline.append(createElement("span","atlas-timeline-label","DEEP TIME"),slider,timeValue,playButton);
+ timeline.append(createElement("span","atlas-timeline-label","GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
  workspace.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,timeline);root.append(workspace);
  let renderer=null,frames=[],playTimer=null,historyMeta=null,assets=[];
  let disposed=false,renderToken=0;
@@ -200,13 +214,38 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  const setFrame=async index=>{
   if(!frames.length||disposed)return;
   const selected=Math.max(0,Math.min(frames.length-1,index)),frame=frames[selected],token=++renderToken;
-  slider.value=String(selected);timeValue.textContent=formatGeologicTime(frame.time);status.textContent=formatGeologicTime(frame.time).toUpperCase();
+  slider.value=String(selected);
+  const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
+  timeValue.textContent=formatGeologicTime(age);status.textContent=formatGeologicTime(age).toUpperCase();
   await renderer.setSource(frame.blob,()=>token===renderToken&&!disposed);if(token!==renderToken||disposed)return;
  };
  const loadLayer=async layer=>{
   pause();layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
-  const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAPS";layerSelect.disabled=true;
+  const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAP";layerSelect.disabled=true;
   try{
+   if(layer==="Satellite"){
+    frames=[];slider.disabled=true;playButton.disabled=true;timeValue.textContent="Present-day surface";
+    const saved=await WorldStorage.loadWorld(world.id);
+    const checkpoint=saved.checkpoints.filter(item=>item.stage==="planet"&&item.data?.planetId===planet.id&&item.data?.result)
+     .sort((a,b)=>Number(b.version||0)-Number(a.version||0))[0];
+    if(!checkpoint)throw new Error("Satellite imagery is unavailable. Complete and save Planet Development for this world first.");
+    const cacheName=planet.id+"|checkpoint-"+checkpoint.version+"|annual-satellite-v1";
+    let asset=assets.find(item=>item.kind==="biosphere-satellite"&&item.name===cacheName);
+    let blob=asset?.blob;
+    if(!blob){
+     status.textContent="STYLING PRESENT-DAY SATELLITE SURFACE";
+     const surface=await paintOrogenView(checkpoint.data.result,"satellite",{season:"year",clouds:false});
+     blob=await createSurfaceBlob(surface);
+     if(disposed||token!==renderToken)return;
+     asset=await WorldStorage.saveAsset(world.id,"biosphere-satellite",cacheName,blob);assets.push(asset);
+    }
+    if(disposed||token!==renderToken)return;
+    await renderer.setSource(blob,()=>token===renderToken&&!disposed);
+    if(token!==renderToken||disposed)return;
+    status.textContent="SATELLITE · PRESENT-DAY SURFACE";
+    return;
+   }
+   playButton.disabled=false;
    frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
    if(disposed||token!==renderToken)return;
    slider.max=String(frames.length-1);slider.disabled=false;await setFrame(frames.length-1);
@@ -219,10 +258,11 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
   layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;infoPopover.hidden=true;mapPopover.hidden=true;});
   mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;});
-  const updateMapOptions=()=>renderer?.setOptions({projection:projectionSelect.value,centralMeridian:Number(meridianInput.value),latitudes:latitudeInput.checked,longitudes:longitudeInput.checked});
+  const updateMapOptions=()=>renderer?.setOptions({projection:projectionSelect.value,centralMeridian:Number(meridianInput.value),latitudes:latitudeInput.checked,longitudes:longitudeInput.checked,flipPoles:flipPolesInput.checked});
   projectionSelect.addEventListener("change",updateMapOptions);
   meridianInput.addEventListener("input",()=>{meridianValue.textContent=meridianInput.value+"°";updateMapOptions();});
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
+  flipPolesInput.addEventListener("change",updateMapOptions);
   backButton.addEventListener("click",()=>{cleanup();Promise.resolve(onReturn?.()).catch(error=>console.error(error));});
   layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(error=>{status.textContent="MAP EXPORT FAILED";console.error(error);}));
   slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(error=>{status.textContent="MAP DISPLAY FAILED";console.error(error);});});
@@ -235,6 +275,8 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   const planetState=world.planetStates?.[planet.id]||{};
   historyMeta=planetState.tectonicHistory||(world.primaryPlanetId===planet.id?world.tectonicHistory:null);
   if(!historyMeta?.enabled)throw new Error("Generate tectonic history for this planet in Planet Development first.");
+  oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||1200)).toUpperCase();
+  presentLabel.textContent="PRESENT";
   const historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
   if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing. Rebuild the history in Planet Development.");
   assets=await WorldStorage.listAssets(world.id);
