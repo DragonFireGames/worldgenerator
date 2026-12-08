@@ -12,7 +12,7 @@ globalThis.__OROGEN_DISABLE_NESTED_WORKERS = true;
 setDelaunator(Delaunator);
 
 let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed = 0;
-let climateFrames = [], previewFrames = [], activeInitialConditions = null;
+let climateFrames = [], previewFrames = [], liveSatelliteFrames = new Map(), archivedViews = {}, activeInitialConditions = null;
 const PI = Math.PI, TAU = PI * 2;
 const SIM_QUALITY = new Set([20000, 40000, 80000]);
 const TERRAIN_QUALITY = new Set([160000, 640000, 2500000]);
@@ -42,7 +42,7 @@ function plateRaster(frame,width,height) {
  }
  return out;
 }
-async function rasterize(mesh,rgb,width,height,token) {
+async function rasterize(mesh,rgb,width,height,token,notify=true) {
  const output=new Uint8Array(width*height*4),cells=new Int32Array(3),weights=new Float32Array(3);
  for(let y=0;y<height;y++){
   if(token!==renderToken)return null;
@@ -56,28 +56,51 @@ async function rasterize(mesh,rgb,width,height,token) {
    output[k+2]=Math.min(255,Math.round(rgb[a+2]*weights[0]+rgb[b+2]*weights[1]+rgb[c+2]*weights[2]));
    output[k+3]=255;
   }
-  if((y&15)===15){postMessage({type:"render-progress",progress:(y+1)/height});await new Promise(resolve=>setTimeout(resolve,0));}
+  if((y&15)===15){if(notify)postMessage({type:"render-progress",progress:(y+1)/height});await new Promise(resolve=>setTimeout(resolve,0));}
  }
  return token===renderToken?output:null;
 }
 function reportProgress(message){postMessage({type:"progress",message});}
-async function buildSatelliteArchive(){
- previewFrames=[];
+async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
+ const entry={time,width:512,height:256};
+ if(canEncode){
+  const image=context.createImageData(512,256);image.data.set(pixels);context.putImageData(image,0,0);
+  try{entry.blob=await canvas.convertToBlob({type:"image/webp",quality:.86});}
+  catch{entry.pixels=pixels;}
+ }else entry.pixels=pixels;
+ return entry;
+}
+async function buildViewArchives(){
+ previewFrames=[];archivedViews={terrain:[],plates:[]};
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
  const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
  const frames=phase?.historyFrames||[];
+ const terrainLayer=phase.layers.find(layer=>layer.label==="Terrain");
+ if(!terrainLayer)throw new Error("The geological history has no terrain view to archive.");
+ const token=renderToken;
  for(let index=0;index<frames.length;index++){
-  const frame=frames[index],pixels=satelliteRaster(frame,512,256,climateFrames[index]||null);
-  const entry={time:Number(frame.time)||0,width:512,height:256};
-  if(canEncode){
-   const image=context.createImageData(512,256);image.data.set(pixels);context.putImageData(image,0,0);
-   try{entry.blob=await canvas.convertToBlob({type:"image/webp",quality:.86});}
-   catch{entry.pixels=pixels;}
-  }else entry.pixels=pixels;
-  previewFrames.push(entry);
-  if(index%10===0)reportProgress("Rendering and encoding satellite history · "+Math.round((index+1)/Math.max(1,frames.length)*100)+"%");
+  const frame=frames[index];
+  // Reuse the exact pixels already shown in the live preview; rasterize only skipped timesteps.
+  const live=liveSatelliteFrames.get(index);
+  const satellitePixels=live||satelliteRaster(frame,512,256,climateFrames[index]||null);
+  previewFrames.push(await encodeArchivePixels(satellitePixels,Number(frame.time)||0,canvas,context,canEncode));
+  // Use the same terrain preparation and paint path as interactive terrain rendering.
+  await phase.prepare(frame,terrainLayer);
+  if(token!==renderToken)throw new Error("View archive generation was cancelled.");
+  const terrainMesh=phase.displayMesh,terrainRgb=new Uint8Array(terrainMesh.numCells*3);
+  terrainLayer.paint(frame,terrainRgb);
+  const terrainPixels=await rasterize(terrainMesh,terrainRgb,512,256,token,false);
+  if(!terrainPixels)throw new Error("Terrain view archive generation was cancelled.");
+  archivedViews.terrain.push(await encodeArchivePixels(terrainPixels,Number(frame.time)||0,canvas,context,canEncode));
+  const platePixels=plateRaster(frame,512,256);
+  archivedViews.plates.push(await encodeArchivePixels(platePixels,Number(frame.time)||0,canvas,context,canEncode));
+  if(index%5===0){
+   reportProgress("Archiving geological views · "+Math.round((index+1)/Math.max(1,frames.length)*100)+"%");
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
  }
+ liveSatelliteFrames.clear();
 }
 function satelliteRaster(frame,width,height,climate=null) {
  const n=width*height,out=new Uint8Array(n*4),cells=new Int32Array(3),weights=new Float32Array(3);
@@ -122,7 +145,7 @@ function satelliteRaster(frame,width,height,climate=null) {
 async function build(data) {
  if(building)throw new Error("A tectonic history is already building.");
  building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
- climateFrames=[];previewFrames=[];activeInitialConditions=data.initialConditions||{};
+ climateFrames=[];previewFrames=[];liveSatelliteFrames=new Map();archivedViews={};activeInitialConditions=data.initialConditions||{};
  const durationMyr=Math.max(100,Math.min(5000,Number(data.durationMyr)||1200));
  const simCells=SIM_QUALITY.has(Number(data.simCells))?Number(data.simCells):20000;
  const terrainCells=TERRAIN_QUALITY.has(Number(data.terrainCells))?Number(data.terrainCells):160000;
@@ -141,14 +164,15 @@ async function build(data) {
     if(index===0||index%5===0){
      try{
       const pixels=satelliteRaster(frame,512,256,climateFrames.at(-1)),display=pixels.slice();
+      liveSatelliteFrames.set(index,pixels);
       postMessage({type:"preview",width:512,height:256,pixels:display,time:frame.time,layer:"Satellite"},[display.buffer]);
      }catch(error){postMessage({type:"warning",message:"Satellite preview failed: "+error.message});}
     }
    }
   });
   phase=current;
-  reportProgress("Rendering the saved satellite timeline…");
-  await buildSatelliteArchive();
+  reportProgress("Archiving satellite, terrain and plate views…");
+  await buildViewArchives();
   const layers=current.layers.map(layer=>layer.label);
   if(!layers.includes("Plates"))layers.push("Plates");
   postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:false});
@@ -157,7 +181,7 @@ async function build(data) {
 async function restore(data) {
  if(building)throw new Error("A tectonic history is already building.");
  building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
- climateFrames=[];previewFrames=[];activeInitialConditions=data.history?.initialConditions||null;
+ climateFrames=[];previewFrames=[];liveSatelliteFrames=new Map();archivedViews={};activeInitialConditions=data.history?.initialConditions||null;
  try {
   const saved=data.history;
   if(!saved?.mesh||!Array.isArray(saved.frames)||!saved.frames.length)throw new Error("The saved tectonic history is incomplete.");
@@ -170,6 +194,7 @@ async function restore(data) {
   const frames=saved.frames.map(frame=>new PackedFrame(frame));
   climateFrames=saved.climate?.frames||[];
   previewFrames=saved.satellite?.frames||[];
+  archivedViews=saved.views||{};
   const current=await createPhase(simMesh,activeSeed,{
    scene:"cycle",cells:terrainCells,lengthMyr:saved.maxTime,
    initialConditions:saved.initialConditions?.tectonics||{},
@@ -205,7 +230,10 @@ function historySnapshot() {
    frames:previewFrames.map(frame=>frame.blob
     ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
     : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})
-  }
+  },
+  views:Object.fromEntries(Object.entries(archivedViews).map(([layer,frames])=>[layer,frames.map(frame=>frame.blob
+   ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
+   : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})]))
  };
  const transfers=new Set();
  const visit=value=>{
