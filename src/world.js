@@ -371,7 +371,7 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    const roche=2.44*planet.radiusM*Math.cbrt(parentDensity/density);
    const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
    // Roche and physical-clearance limits apply at periapsis, not at a.
-   const minimum=Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5)/(1-eccentricity);
+   const minimum=(moon.ringEmbedded?Math.max(planet.radiusM*1.05,planet.radiusM+moon.radiusM*1.1):Math.max(planet.radiusM*5.5,roche*1.25,planet.radiusM+moon.radiusM*1.5))/(1-eccentricity);
    let axis=Math.max(Number(moon.semiMajorAxisM)||0,minimum);
    let requiredMinimum=minimum;
    if(previous){
@@ -1002,6 +1002,7 @@ function stabilizePlanetaryOrbits(system,seed){
   if(type==="P-type"&&String(example.orbitingGroup||"")==="system"){
    maximum=Math.max(maximum,minimum*8,entries[entries.length-1].axis*1.5);
   }
+  if(type==="P-type"&&String(example.orbitingGroup||"")!=="central")maximum=Infinity;
   const hillFactor=(a,b)=>Math.cbrt((Math.max(0,a.mass)+Math.max(0,b.mass))/(3*centralMassKg));
   const requiredOuter=(inner,outer)=>{
    const halfGap=criterion*.5*hillFactor(inner,outer);
@@ -1071,6 +1072,25 @@ function stabilizePlanetaryOrbits(system,seed){
   crowdedGroups:issues,
   passed:issues.length===0
  };
+}
+function refinalizeMoonOrbitsAfterPlanetPlacement(system,seed){
+ const stars=Array.isArray(system.stars)?system.stars:[];
+ const hierarchy=system.stellarHierarchy||{};
+ let parentCount=0,moonCountBefore=0,moonCountAfter=0;
+ const removed=[];
+ for(const planet of system.planets||[]){
+  if(!Array.isArray(planet.moons)||!planet.moons.length)continue;
+  const host=stars.find(star=>star.id===planet.hostStarId);
+  const group=String(planet.orbitingGroup||"");
+  const hostMass=host?.massKg||(group==="central"?hierarchy.centralMassKg:group==="system"?hierarchy.totalMassKg:stars.reduce((sum,star)=>sum+(Number(star.massKg)||0),0));
+  if(!(hostMass>0))continue;
+  const before=planet.moons.length;
+  const rng=randomFrom(String(seed)+"|final-moon-orbits|"+String(planet.id));
+  planet.moons=finalizeMoonOrbits(planet,planet.moons,hostMass,rng);
+  parentCount++;moonCountBefore+=before;moonCountAfter+=planet.moons.length;
+  if(planet.moons.length<before)removed.push({planetId:planet.id,requested:before,placed:planet.moons.length});
+ }
+ return{parentsRechecked:parentCount,moonsBefore:moonCountBefore,moonsAfter:moonCountAfter,unplacedMoons:removed};
 }
 function makeHabitableMoonSurfaceProfile(starType,composition,r){
  const profile=makeHabitableSurfaceProfile(starType,composition,r);
@@ -1648,6 +1668,7 @@ function generateSystem(options){
   system.dwarfPlanetBinary={id:pair[0].dwarfPairId,bodyIds:pair.map(p=>p.id),type:"icy rocky dwarf-planet binary",barycentreOrbitAU:pair[0].semiMajorAxisAU};
  }
  system.orbitalPlacement=stabilizePlanetaryOrbits(system,seed);
+ system.moonOrbitalPlacement=refinalizeMoonOrbitsAfterPlanetPlacement(system,seed);
  for(const planet of system.planets)planet.analogue=planetAnalogueFor(planet);
  system.requestedBodyCount=requestedCount;system.actualBodyCount=system.planets.length;
  system.habitableWorldCount=requestedHabitableWorldCount;
