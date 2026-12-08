@@ -163,7 +163,8 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
   // At comparable atmospheric inventory, stronger surface gravity supports a
   // modestly higher surface pressure. This is a deliberately weak heuristic,
   // not a full volatile-retention or atmospheric-escape simulation.
-  const gravityRatio=clamp((Number(surfaceGravityMS2)||C.G)/C.G,.65,1.4);
+  const EARTH_SURFACE_GRAVITY_MS2=9.80665;
+  const gravityRatio=clamp((Number(surfaceGravityMS2)||EARTH_SURFACE_GRAVITY_MS2)/EARTH_SURFACE_GRAVITY_MS2,.65,1.4);
   pressure=clamp(between(rng,.7,1.5)*Math.pow(gravityRatio,.65),.7,1.5);
   const q=rng(),bell=()=>((rng()+rng()+rng())/3);
   let oxygenPartialPressureBar=q<.03
