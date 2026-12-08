@@ -37,3 +37,11 @@
  .atlas-timeline-label{font-size:8px}
  .atlas-play-button{width:30px;flex-basis:30px;height:30px}
 }
+
+.atlas-map-popover{left:16px;top:60px;display:flex;flex-direction:column;gap:10px;min-width:220px}
+.atlas-map-popover[hidden]{display:none}
+.atlas-map-label{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#c6d3d8;font-size:11px}
+.atlas-map-value{color:#a9bec7;font:10px var(--mono)}
+.atlas-map-range{width:100%;margin:0;accent-color:#b4cbd3}
+.atlas-map-check{display:flex;align-items:center;gap:8px;color:#c6d3d8;font-size:11px;cursor:pointer}
+.atlas-map-check input{width:14px;height:14px;min-height:0;margin:0;accent-color:#b4cbd3}
