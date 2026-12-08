@@ -6,6 +6,9 @@ const STARS={"black-hole":{name:"Stellar-mass black hole",spectral:"Black hole",
 function hashSeed(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 function randomFrom(seed){let s=hashSeed(seed);return()=>{s+=0x6D2B79F5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
 function between(r,a,b){return a+(b-a)*r();}
+function triangular(r,min,mode,max){const q=r(),split=(mode-min)/(max-min);return q<split?min+Math.sqrt(q*(max-min)*(mode-min)):max-Math.sqrt((1-q)*(max-min)*(max-mode));}
+function habitableRockyMass(r){return triangular(r,.8,.975,1.1);}
+function habitableRockyRadius(massEarth,r){return massEarth**.27*between(r,.97,1.03);}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function round(n,p=7){const f=10**p;return Math.round(n*f)/f;}
 function weightedStarType(r){const q=r();return q<.36?"G":q<.68?"K":q<.94?"M":"A";}
@@ -145,7 +148,7 @@ function makeAtmosphere(kind,temperature,r){
  }
  return{regime,surfacePressureBar:pressure==null?null:round(pressure,5),composition};
 }
-function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random){
+function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random,surfaceGravityMS2=C.G){
  if(kind!=="Rocky")return baseAtmosphere;
  const lifeType=surfacePalette?.lifeType||"";
  const SEA_LEVEL_PRESSURE_BAR=1.01325;
@@ -157,7 +160,11 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
   // Choose ambient O₂ partial pressure directly, using the requested limits
   // as 15–40% of standard sea-level pressure. Derive the gas fraction from
   // total surface pressure; do not confuse ambient with humidified inspired O₂.
-  pressure=between(rng,.7,1.5);
+  // At comparable atmospheric inventory, stronger surface gravity supports a
+  // modestly higher surface pressure. This is a deliberately weak heuristic,
+  // not a full volatile-retention or atmospheric-escape simulation.
+  const gravityRatio=clamp((Number(surfaceGravityMS2)||C.G)/C.G,.65,1.4);
+  pressure=clamp(between(rng,.7,1.5)*Math.pow(gravityRatio,.65),.7,1.5);
   const q=rng(),bell=()=>((rng()+rng()+rng())/3);
   let oxygenPartialPressureBar=q<.03
    ?MIN_OXYGEN_PARTIAL_PRESSURE_BAR+bell()*(.19-MIN_OXYGEN_PARTIAL_PRESSURE_BAR)
@@ -424,21 +431,21 @@ function planetAnalogueFor(planet){
 }
 function applyHabitableCandidateProfile(planet,index,star,r){
  const axis=planet.semiMajorAxisAU,temperature=planet.equilibriumTemperatureK;
- let kind="Rocky",massEarth=1,radiusEarth=1,habitabilityClass="Earth analogue";
+ let kind="Rocky",massEarth=habitableRockyMass(r),radiusEarth=habitableRockyRadius(massEarth,r),habitabilityClass="Earth analogue";
  if(index>0){
   const q=r();
   if(q<.27){kind="Ocean world";massEarth=between(r,1.25,3.8);radiusEarth=massEarth**.27*between(r,1.12,1.22);habitabilityClass="Temperate ocean-world candidate";}
   else if(q<.36){kind="Hycean world";massEarth=between(r,2.2,5.8);radiusEarth=between(r,1.65,2.45);habitabilityClass="Temperate Hycean candidate";}
-  else{massEarth=between(r,.82,1.22);radiusEarth=between(r,.91,1.08);habitabilityClass="Temperate terrestrial";}
+  else{massEarth=habitableRockyMass(r);radiusEarth=habitableRockyRadius(massEarth,r);habitabilityClass="Temperate terrestrial";}
  }
  const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,composition=makeComposition(kind,r,temperature),baseAtmosphere=makeAtmosphere(kind,temperature,r),surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
  const iceCoverageFraction=iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
- const surfacePalette=makeHabitableSurfaceProfile(star.type||"G",composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,r);
+ const surfaceGravityMS2=C.G*massKg/(radiusM**2),surfacePalette=makeHabitableSurfaceProfile(star.type||"G",composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,r,surfaceGravityMS2);
  Object.assign(planet,{
   name:kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":index===0?"Habitable World":"Habitable World "+(index+1),
   classification:kind,isHabitableCandidate:true,habitabilityClass,
   massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),
-  meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
+  meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),surfaceGravityMS2:round(surfaceGravityMS2,4),
   composition,surfaceRegime,thermalRegime:temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic",
   iceCoverageFraction,subsurfaceOceanPossible,
   atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,oxygenPartialPressureBar:atmosphere.oxygenPartialPressureBar,nitrogenPartialPressureBar:atmosphere.nitrogenPartialPressureBar,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched===true,hyperoxic:atmosphere.hyperoxic===true,extremeHyperoxia:atmosphere.extremeHyperoxia===true,
@@ -510,25 +517,25 @@ function generateSingleSystem(options){
  const earthMassKg=C.MEARTH,earthRadiusM=C.REARTH;
  const makeHabitableCandidate=(planet,index)=>{
   const axis=planet.semiMajorAxisAU,temperature=Math.round(278.5*thermalStar.luminositySolar**.25/Math.sqrt(axis));
-  let kind="Rocky",massEarth=1,radiusEarth=1,habitabilityClass="Earth analogue";
+  let kind="Rocky",massEarth=habitableRockyMass(r),radiusEarth=habitableRockyRadius(massEarth,r),habitabilityClass="Earth analogue";
   if(index>0){
    const q=r();
    if(q<.27){kind="Ocean world";massEarth=between(r,1.25,3.8);radiusEarth=massEarth**.27*between(r,1.12,1.22);habitabilityClass="Temperate ocean-world candidate";}
    else if(q<.36){kind="Hycean world";massEarth=between(r,2.2,5.8);radiusEarth=between(r,1.65,2.45);habitabilityClass="Temperate Hycean candidate";}
-   else{massEarth=between(r,.82,1.22);radiusEarth=between(r,.91,1.08);habitabilityClass="Temperate terrestrial";}
+   else{massEarth=habitableRockyMass(r);radiusEarth=habitableRockyRadius(massEarth,r);habitabilityClass="Temperate terrestrial";}
   }
   const massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH;
   const composition=makeComposition(kind,r,temperature),baseAtmosphere=makeAtmosphere(kind,temperature,r);
   const surfaceRegime=surfaceRegimeFor(kind,temperature,composition);
   const thermalRegime=temperature>1200?"ultra-hot":temperature>500?"hot":temperature>250?"temperate":temperature>150?"cold":"cryogenic";
   const iceCoverageFraction=iceCoverageFor(surfaceRegime,r),subsurfaceOceanPossible=composition.waterMassFraction>.16&&temperature<225&&r()<.68;
-  const surfacePalette=makeHabitableSurfaceProfile(thermalStar.type,composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,r);
+  const surfaceGravityMS2=C.G*massKg/(radiusM**2),surfacePalette=makeHabitableSurfaceProfile(thermalStar.type,composition,r),atmosphere=makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,r,surfaceGravityMS2);
   Object.assign(planet,{
    name:index===0?"Habitable World":kind==="Ocean world"?"Ocean World Candidate":kind==="Hycean world"?"Hycean World Candidate":"Habitable World "+(index+1),
    classification:kind,isHabitableCandidate:true,habitabilityClass,
    massKg,massEarth:round(massEarth,6),radiusM,radiusEarth:round(radiusEarth,6),
    meanDensityKgM3:round(massKg/((4/3)*Math.PI*radiusM**3),2),
-   surfaceGravityMS2:round(C.G*massKg/radiusM**2,4),
+   surfaceGravityMS2:round(surfaceGravityMS2,4),
    composition,surfaceRegime,thermalRegime,iceCoverageFraction,
    subsurfaceOceanPossible,
    atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable===true,oxygenPartialPressureBar:atmosphere.oxygenPartialPressureBar,nitrogenPartialPressureBar:atmosphere.nitrogenPartialPressureBar,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched===true,hyperoxic:atmosphere.hyperoxic===true,extremeHyperoxia:atmosphere.extremeHyperoxia===true,
@@ -607,7 +614,7 @@ function updatePlanetOrbit(planet,host,totalMassKg,luminositySolar,axisAU,hz){
  planet.iceCoverageFraction=iceCoverageFor(planet.surfaceRegime,thermalRng);
  planet.subsurfaceOceanPossible=Number(composition.waterMassFraction)>.16&&temperature<225&&thermalRng()<.68;
  const baseAtmosphere=makeAtmosphere(planet.classification||"Rocky",temperature,thermalRng);
- const atmosphere=planet.isHabitableCandidate?makeHabitableAtmosphere(planet.classification||"Rocky",planet.surfacePalette,baseAtmosphere,thermalRng):baseAtmosphere;
+ const atmosphere=planet.isHabitableCandidate?makeHabitableAtmosphere(planet.classification||"Rocky",planet.surfacePalette,baseAtmosphere,thermalRng,planet.surfaceGravityMS2):baseAtmosphere;
  planet.atmosphereRegime=atmosphere.regime;
  planet.atmosphereComposition=atmosphere.composition;
  planet.surfacePressureBar=atmosphere.surfacePressureBar;
@@ -627,7 +634,7 @@ function makeHabitableMoonSurfaceProfile(starType,composition,r){
  return profile;
 }
 function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
- const massEarth=between(r,.82,1.08),radiusEarth=between(r,.96,1.04),massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,density=massKg/((4/3)*Math.PI*radiusM**3);
+ const massEarth=habitableRockyMass(r),radiusEarth=habitableRockyRadius(massEarth,r),massKg=massEarth*C.MEARTH,radiusM=radiusEarth*C.REARTH,density=massKg/((4/3)*Math.PI*radiusM**3);
  const hillRadius=parent.semiMajorAxisM*Math.cbrt(parent.massKg/(3*centralMassKg));
  const roche=2.44*parent.radiusM*Math.cbrt(Math.max(parent.meanDensityKgM3,300)/Math.max(density,300));
  const stableOuter=.35*hillRadius;
@@ -638,7 +645,7 @@ function makeHabitableExomoon(parent,index,r,centralMassKg,starType="G"){
  const gravity=C.G*massKg/(radiusM*radiusM),temperature=Math.max(240,Math.min(310,Number(parent.equilibriumTemperatureK)||278));
  const scaleHeight=287.05*temperature/gravity;
  const surfacePalette=makeHabitableMoonSurfaceProfile(starType,makeComposition("Rocky",r,temperature),r);
- const atmosphere=makeHabitableAtmosphere("Rocky",surfacePalette,null,r);
+ const atmosphere=makeHabitableAtmosphere("Rocky",surfacePalette,null,r,gravity);
  return{id:"moon-"+parent.id+"-habitable",name:"Habitable Moon",parentPlanetId:parent.id,classification:"Earth-sized habitable exomoon candidate",moonType:"habitable-terrestrial",material:"rocky",isHabitableCandidate:true,habitabilityClass:"Earth-like exomoon candidate",massKg,massEarth:round(massEarth,8),radiusM,radiusEarth:round(radiusEarth,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:round(gravity,4),surfaceTemperatureK:temperature,equilibriumTemperatureK:temperature,atmosphereType:1,atmosphereRegime:atmosphere.regime,atmosphereComposition:atmosphere.composition,atmospherePressureBar:atmosphere.surfacePressureBar,surfacePressureBar:atmosphere.surfacePressureBar,atmosphereBreathable:atmosphere.breathable,oxygenPartialPressureBar:atmosphere.oxygenPartialPressureBar,nitrogenPartialPressureBar:atmosphere.nitrogenPartialPressureBar,atmosphereInspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,inspiredOxygenPartialPressureBar:atmosphere.inspiredOxygenPartialPressureBar,oxygenEnriched:atmosphere.oxygenEnriched,hyperoxic:atmosphere.hyperoxic,extremeHyperoxia:atmosphere.extremeHyperoxia,atmosphereScaleHeightM:scaleHeight,atmosphereTopAltitudeM:12*scaleHeight,semiMajorAxisM,orbitalPeriodSeconds:period,orbitalPeriodDays:round(period/86400,6),eccentricity:round(between(r,.001,.035),6),inclinationDeg:round(between(r,0,1.2),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),rotationPeriodHours:round(period/3600,4),tidallyLocked:true,surfacePalette,barycentreDistanceM:semiMajorAxisM*massEarth/(parent.massEarth+massEarth),barycentreOutsideParent:semiMajorAxisM*massEarth/(parent.massEarth+massEarth)>parent.radiusM,stability:{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:semiMajorAxisM/hillRadius,stableWithinApproximateHillSphere:semiMajorAxisM<.3*hillRadius}};
 }
 function applyHabitableMoonScenario(system){
