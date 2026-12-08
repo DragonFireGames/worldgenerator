@@ -134,7 +134,7 @@ function createEqualEarthRenderer(canvas){
 }
 async function buildAtlasFrames(world,planet,history,assets,layer,status){
  const seed=String(history.seed),maxTime=Number(history.maxTime||1200),step=Math.max(1,Number(history.timeStep||10));
- const prefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|biosphere-atlas-v3-2048|"+layer+"|";
+ const prefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|equal-earth-v2-2048|"+layer+"|";
  const times=[];for(let time=0;time<=maxTime+1e-6;time+=step)times.push(Math.max(0,Math.round(time*1000)/1000));
  const roundedMax=Math.max(0,Math.round(maxTime*1000)/1000);
  if(times[times.length-1]!==roundedMax)times.push(roundedMax);
