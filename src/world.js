@@ -1307,7 +1307,9 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
   const pairLuminosity=innerStars.reduce((sum,item)=>sum+item.luminositySolar,0)+(companion?.luminositySolar||0);
   const axis=Number(level?.semiMajorAxisAU)||1;
   const pairTemplate={...centralStars[0],massKg:pairMass,luminositySolar:pairLuminosity};
-  const trojan=makePlanet(nextPlanetNumber,1,axis,pairTemplate,rng,{innerAU:Infinity,outerAU:-Infinity},"Rocky");
+  const trojanTemperature=Math.round(278.5*Math.max(pairLuminosity,0)**.25/Math.sqrt(axis));
+  const trojanKind=trojanTemperature<180?"Ice world":"Rocky";
+  const trojan=makePlanet(nextPlanetNumber,1,axis,pairTemplate,rng,{innerAU:Infinity,outerAU:-Infinity},trojanKind);
   trojan.id="planet-"+String(nextPlanetNumber++).padStart(2,"0");
   trojan.name=trojanSelection.point+" Trojan Planet";
   trojan.hostStarId=null;trojan.orbitType="Lagrange-point co-orbital";trojan.orbitingGroup="trojan";
@@ -1346,8 +1348,10 @@ function generateHierarchicalPlanetarySystem(system,requestedMode,seed){
  system.planetaryGeneration="host-first";
  const planetaryGroups={central:centralDomain.planets.map(planet=>planet.id),system:systemDomain.planets.map(planet=>planet.id)};
  for(const domain of accessoryDomains)planetaryGroups[domain.groupId]=domain.planets.map(planet=>planet.id);
- system.stellarHierarchy={model:"Nested Jacobi hierarchy: stars and stable orbital zones established before host-specific planet generation",centralStarIds,accessoryStarIds:stars.slice(centralCount).map(star=>star.id),levels,centralMassKg,centralLuminositySolar,totalMassKg,totalLuminositySolar,centralBarycenterPositionM,systemBarycenterPositionM,systemInnerStableAU,criticalOuterAU,centralStableOuterAU:planetOuterAU,planetOuterAU,planetaryGroups,stabilityModel:"Nested Jacobi stellar orbits with circumstellar planetary stability screened by the Holman–Wiegert S-type critical-orbit fit"};
- system.architecture={...(system.architecture||{}),type:"hierarchical-stellar-multiple",centralSystemType:system.binary?"close-binary":"single",starCount:stars.length,accessoryStarCount:accessories.length,planetaryOrbit:centralCount===1?"Circumstellar planets around the central and accessory stars":"Circumbinary central planets plus accessory-star circumstellar systems"};
+ const trojanPlanets=allPlanets.filter(planet=>planet.trojanOrbit);
+ if(trojanSelection)planetaryGroups["trojan-"+trojanSelection.levelId]=trojanPlanets.map(planet=>planet.id);
+ system.stellarHierarchy={model:"Nested Jacobi hierarchy: stars and stable orbital zones established before host-specific planet generation",centralStarIds,accessoryStarIds:stars.slice(centralCount).map(star=>star.id),levels,centralMassKg,centralLuminositySolar,totalMassKg,totalLuminositySolar,centralBarycenterPositionM,systemBarycenterPositionM,systemInnerStableAU,criticalOuterAU,centralStableOuterAU:planetOuterAU,planetOuterAU,planetaryGroups,trojanPlanets:trojanPlanets.map(planet=>({planetId:planet.id,point:planet.trojanOrbit.point,levelId:planet.trojanOrbit.levelId})),stabilityModel:"Nested Jacobi stellar orbits; circumstellar planets screened with the Holman–Wiegert S-type fit; L4/L5 candidates screened with the Routh/Gascheau mass-ratio criterion"};
+ system.architecture={...(system.architecture||{}),type:"hierarchical-stellar-multiple",centralSystemType:system.binary?"close-binary":"single",starCount:stars.length,accessoryStarCount:accessories.length,trojanPlanetCount:trojanPlanets.length,planetaryOrbit:centralCount===1?"Circumstellar planets around the central and accessory stars":"Circumbinary central planets plus accessory-star circumstellar systems"};
  system.habitableZones=[{starId:centralCount===1?centralStars[0].id:null,innerAU:round(centralHZInner,6),outerAU:round(centralHZOuter,6)},...accessoryDomains.map(domain=>({starId:domain.hostStarId,innerAU:round(domain.habitableInner,6),outerAU:round(domain.habitableOuter,6)}))];
  system.habitableZone={innerAU:round(centralHZInner,6),outerAU:round(centralHZOuter,6),model:"Stellar flux zones evaluated after constructing the complete hierarchical stellar system; planetary candidates are generated directly around their final hosts."};
  system.orbitalArchitecture={...(system.orbitalArchitecture||{}),model:"Planetary populations are allocated to stable central, accessory-star, and outer circumsystem zones before the bodies are generated."};
