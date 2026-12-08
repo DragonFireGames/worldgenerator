@@ -939,7 +939,7 @@ function stabilizePlanetaryOrbits(system,seed){
   return temperature>0?Math.pow(temperature/278.5,4)*oldAxis*oldAxis:0;
  };
  const refreshOrbit=(entry,axis,centralMassKg)=>{
-  const oldAxis=Math.max(1e-9,entry.axis);
+  const oldAxis=Math.max(1e-9,entry.initialAxis);
   if(Math.abs(axis-oldAxis)<1e-10)return;
   for(const planet of entry.members){
    const luminosity=resolveLuminosity(planet,oldAxis);
@@ -947,7 +947,7 @@ function stabilizePlanetaryOrbits(system,seed){
    const flux=Math.max(0,luminosity/(axis*axis)+background);
    planet.semiMajorAxisAU=round(axis,9);
    planet.semiMajorAxisM=axis*C.AU;
-   planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt((planet.semiMajorAxisM**3)/(C.G*(centralMassKg+Math.max(0,Number(planet.massKg)||0))));
+   planet.orbitalPeriodSeconds=2*Math.PI*Math.sqrt((planet.semiMajorAxisM**3)/(C.G*(centralMassKg+entry.mass)));
    planet.orbitalPeriodYears=round(planet.orbitalPeriodSeconds/C.YEAR,8);
    planet.incidentFluxEarth=round(flux,6);
    planet.equilibriumTemperatureK=Math.round(278.5*Math.pow(flux,.25));
