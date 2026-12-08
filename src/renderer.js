@@ -556,7 +556,7 @@ class Renderer{
  setOrbitalGuidesVisible(value){this.orbitalGuidesVisible=Boolean(value);this.drawOverlay(this.scene());}
  scene(){
   if(!this.system)return{data:new Float32Array(this.maxBodies*16),count:0,camera:[0,0,8],right:[1,0,0],up:[0,1,0],forward:[0,0,-1],scale:1,starRay:[0,0,-8],starRadius:0};
-  const t=this.camera.target,{offset:dir,forward,right,up}=cameraFrame(this.camera),cameraPos=add(t,mul(dir,this.camera.distance)),scale=Math.max(this.camera.distance/8,1),camera=mul(sub(cameraPos,t),1/scale),data=new Float32Array(this.maxBodies*24);
+  const t=this.camera.target,{offset:dir,forward,right,up}=cameraFrame(this.camera),cameraPos=add(t,mul(dir,this.camera.distance)),scale=Math.max(this.camera.distance/8,1),camera=mul(sub(cameraPos,t),1/scale),pixelScale=this.canvas.height/Math.tan(55*Math.PI/360),data=new Float32Array(this.maxBodies*24);
   let count=0;
   const pushSphere=(center,radius,albedo,atmosphere=[0,0,0,0],emission=[0,0,0,0],material=[0,0,0,0],rotation=0)=>{
    if(count>=this.maxBodies)return;
@@ -595,6 +595,8 @@ class Renderer{
    
    if(!pos||pos.length<3||!pos.every(Number.isFinite))continue;
     const dist=Math.hypot(cameraPos[0]-pos[0],cameraPos[1]-pos[1],cameraPos[2]-pos[2]);
+   const viewDepth=dot(sub(pos,cameraPos),forward);
+   const planetPixelDiameter=viewDepth>0?planet.radiusM*pixelScale/viewDepth:0;
    let atmosphere=this.atmosphere?appearance.atmosphere.slice():[0,0,0,0],atmosphereType=appearance.atmosphereType;
    if(this.atmosphere&&this.planetModeId===planet.id){atmosphere=[this.planetAtmosphere.topAltitudeM/planet.radiusM,this.planetAtmosphere.scaleHeightM/planet.radiusM,this.planetAtmosphere.pressureBar,0];atmosphereType=1;}
    else if(this.atmosphere&&dist<planet.radiusM*80&&atmosphereType===0){const height=287.05*288/Math.max(.1,planet.surfaceGravityMS2);atmosphere=[12*height/planet.radiusM,height/planet.radiusM,1,0];atmosphereType=1;}
@@ -603,16 +605,20 @@ class Renderer{
    const feature=surfaceBody||developedSurface?0:appearance.feature;
    const material=[feature,appearance.seed,atmosphereType,appearance.surfaceParameter];
    const spin=this.objectSpinAngle(planet);
-   if(surfaceBody){albedo=[...albedo,0];pushSphere(pos,planet.radiusM,albedo,atmosphere,[0,0,0,1],material,spin);}
-   else if(developedSurface){albedo=[...albedo,developedSurface.slot+1];pushSphere(pos,planet.radiusM,albedo,atmosphere,[0,0,0,1],material,spin);}
-   else pushSphere(pos,planet.radiusM,albedo,atmosphere,[0,0,0,0],material,spin);
+   if(planetPixelDiameter>=1){
+    if(surfaceBody){albedo=[...albedo,0];pushSphere(pos,planet.radiusM,albedo,atmosphere,[0,0,0,1],material,spin);}
+    else if(developedSurface){albedo=[...albedo,developedSurface.slot+1];pushSphere(pos,planet.radiusM,albedo,atmosphere,[0,0,0,1],material,spin);}
+    else pushSphere(pos,planet.radiusM,albedo,atmosphere,[0,0,0,0],material,spin);
+   }
    for(const moon of planet.moons||[]){
     const titanLike=moon.moonType==="titan-like",habitableMoon=moon.moonType==="habitable-terrestrial";
     const moonPos=this.positions.get(moon.id);
     let moonAlbedo=titanLike?[.28,.16,.075]:habitableMoon?moon.surfacePalette?.renderClass===1?[.34,.12,.36]:moon.surfacePalette?.renderClass===2?[.24,.27,.22]:moon.surfacePalette?.renderClass===3?[.26,.25,.21]:[.12,.48,.20]:moon.moonType==="water-world"?[.10,.34,.52]:moon.moonType==="atmosphere-bearing"?[.34,.39,.43]:moon.moonType==="europa"?[.67,.76,.82]:moon.moonType==="ganymede"?[.48,.56,.61]:moon.moonType==="callisto"?[.34,.39,.43]:moon.moonType==="enceladus"?[.86,.90,.94]:moon.material==="icy"?[.55,.67,.78]:moon.moonType==="asteroid"?[.38,.35,.3]:[.48,.45,.4];
     const moonFeature=titanLike?15:habitableMoon?40+Math.max(0,Math.min(3,Number(moon.surfacePalette?.renderClass)||0)):moon.moonType==="water-world"?40:moon.moonType==="atmosphere-bearing"?15:moon.moonType==="europa"?24:moon.moonType==="ganymede"?25:moon.moonType==="callisto"?26:moon.moonType==="enceladus"?27:moon.material==="icy"?2:moon.moonType==="asteroid"?3:1;
     const moonAtmosphere=this.atmosphere&&((Number(moon.atmospherePressureBar)>0&&Number(moon.atmosphereScaleHeightM)>0)||habitableMoon)?[moon.atmosphereTopAltitudeM/moon.radiusM,moon.atmosphereScaleHeightM/moon.radiusM,moon.atmospherePressureBar,0]:[0,0,0,0];
-    pushSphere(moonPos,moon.radiusM,moonAlbedo,moonAtmosphere,[0,0,0,0],[moonFeature,stableBodySeed(moon.id),moon.atmosphereType||0,0],this.objectSpinAngle(moon));
+    const moonDepth=moonPos?dot(sub(moonPos,cameraPos),forward):-1;
+    const moonPixelDiameter=moonDepth>0?moon.radiusM*pixelScale/moonDepth:0;
+    if(moonPixelDiameter>=1)pushSphere(moonPos,moon.radiusM,moonAlbedo,moonAtmosphere,[0,0,0,0],[moonFeature,stableBodySeed(moon.id),moon.atmosphereType||0,0],this.objectSpinAngle(moon));
    }
    if(planet.rings&&count<this.maxBodies){
     const ring=planet.rings,center=mul(sub(pos,t),1/scale),normal=ringNormal(planet,ring),j=count++*24;
@@ -621,13 +627,17 @@ class Renderer{
   }
   if(developmentMoon){
    const moon=developmentMoon,pos=this.positions.get(moon.id),surfaceBody=this.surfaceReady;
-   const developedSurface=!surfaceBody?this.developedPlanetSurfaces?.get(moon.id):null;
-   const atmosphere=this.atmosphere?[this.planetAtmosphere.topAltitudeM/moon.radiusM,this.planetAtmosphere.scaleHeightM/moon.radiusM,this.planetAtmosphere.pressureBar,0]:[0,0,0,0];
-   const material=[surfaceBody||developedSurface?0:40+Math.max(0,Math.min(3,Number(moon.surfacePalette?.renderClass)||0)),stableBodySeed(moon.id),1,0];
-   const albedo=surfaceBody?[.12,.48,.20,0]:developedSurface?[.12,.48,.20,developedSurface.slot+1]:[.12,.48,.20];
-   const spin=this.objectSpinAngle(moon);
-   if(surfaceBody||developedSurface)pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,1],material,spin);
-   else pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,0],material,spin);
+   const moonDepth=pos?dot(sub(pos,cameraPos),forward):-1;
+   const moonPixelDiameter=moonDepth>0?moon.radiusM*pixelScale/moonDepth:0;
+   if(moonPixelDiameter>=1){
+    const developedSurface=!surfaceBody?this.developedPlanetSurfaces?.get(moon.id):null;
+    const atmosphere=this.atmosphere?[this.planetAtmosphere.topAltitudeM/moon.radiusM,this.planetAtmosphere.scaleHeightM/moon.radiusM,this.planetAtmosphere.pressureBar,0]:[0,0,0,0];
+    const material=[surfaceBody||developedSurface?0:40+Math.max(0,Math.min(3,Number(moon.surfacePalette?.renderClass)||0)),stableBodySeed(moon.id),1,0];
+    const albedo=surfaceBody?[.12,.48,.20,0]:developedSurface?[.12,.48,.20,developedSurface.slot+1]:[.12,.48,.20];
+    const spin=this.objectSpinAngle(moon);
+    if(surfaceBody||developedSurface)pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,1],material,spin);
+    else pushSphere(pos,moon.radiusM,albedo,atmosphere,[0,0,0,0],material,spin);
+   }
   }
   return{data,count,camera,right,up,forward,scale,starRay:mul(cameraPos,-1/scale),starRadius:Math.max(...this.system.stars.map(star=>star.radiusM))/scale};
  }
