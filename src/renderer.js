@@ -616,8 +616,9 @@ class Renderer{
    
    if(!pos||pos.length<3||!pos.every(Number.isFinite))continue;
     const dist=Math.hypot(cameraPos[0]-pos[0],cameraPos[1]-pos[1],cameraPos[2]-pos[2]);
-   const viewDepth=dot(sub(pos,cameraPos),forward);
-   const planetPixelDiameter=viewDepth>0?planet.radiusM*pixelScale/viewDepth:0;
+   // Keep off-camera planets in the scene as shadow casters. Camera rays
+   // cannot hit a body behind the eye, but direct-light rays still can.
+   const planetPixelDiameter=dist>0?planet.radiusM*pixelScale/dist:0;
    let atmosphere=this.atmosphere?appearance.atmosphere.slice():[0,0,0,0],atmosphereType=appearance.atmosphereType;
    if(this.atmosphere&&this.planetModeId===planet.id){atmosphere=[this.planetAtmosphere.topAltitudeM/planet.radiusM,this.planetAtmosphere.scaleHeightM/planet.radiusM,this.planetAtmosphere.pressureBar,0];atmosphereType=1;}
    else if(this.atmosphere&&dist<planet.radiusM*80&&atmosphereType===0){const height=287.05*288/Math.max(.1,planet.surfaceGravityMS2);atmosphere=[12*height/planet.radiusM,height/planet.radiusM,1,0];atmosphereType=1;}
