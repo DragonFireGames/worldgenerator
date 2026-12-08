@@ -3,7 +3,7 @@ import { heightLutOf } from "../vendor/world-orogen/full/v2/js/evolution/looks.j
 import { finishedClimateColor, drawLegend as drawClimateLegend } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
 import { finishedGeologyColor, geologyLegendHTML } from "../vendor/world-orogen/full/v2/js/evolution/geology-view.js";
 import { finishedFarmingColor, farmingLegendHTML, farmOptions } from "../vendor/world-orogen/full/v2/js/evolution/farming-view.js";
-import { prepareSatellite, satelliteReady } from "../vendor/world-orogen/full/v2/js/evolution/sat-style.js";
+import { paintOrogenSatelliteInto } from "./orogen-satellite.js";
 import { plateColors, inspectColors } from "../vendor/world-orogen/full/js/generate-plates.js";
 import { meshFromArrays } from "../vendor/world-orogen/full/v2/js/core/sim-mesh.js";
 import { locate } from "../vendor/world-orogen/full/v2/js/core/mesh-locate.js";
@@ -52,23 +52,10 @@ function buildCloudLayers(result,season,onProgress){
  promise.catch(()=>bySeason.delete(season));
  return promise;
 }
-const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
 function canvasTexture(width=MAP_WIDTH,height=MAP_HEIGHT){
  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext("2d",{willReadFrequently:true});
  return{canvas,ctx,width,height,image:ctx.createImageData(width,height)};
-}
-async function readySatellite(fin,season,onProgress){
- const R=fin.climate?.raster;
- if(!R?.sat)throw new Error("The climate finish did not return satellite inputs.");
- let loops=0;
- while(!satelliteReady(R,season)){
-  const done=prepareSatellite(R,season,fin.raster.heightM,fin.raster.w,fin.rivers,fin.raster.water,fin.raster,18);
-  loops++;
-  if(onProgress&&loops%8===0)onProgress(Math.min(.96,loops/80),"Styling seasonal satellite surface…");
-  if(!done)await yieldUI();
-  if(loops>5000)throw new Error("Satellite styling exceeded its processing limit.");
- }
 }
 function mapDirection(x,y,width,height){
  const lat=Math.PI/2-(y+.5)/height*Math.PI,lon=(x+.5)/width*Math.PI*2-Math.PI,c=Math.cos(lat);
@@ -107,7 +94,6 @@ export async function paintOrogenView(result,view,options={}){
  let layer="terrain",colorAt=null,legend="",lakes=false,palette="natural",shaded=true;
  if(view==="heightmap"){palette="heightmap";shaded=false;layer="heightmap";}
  else if(view==="satellite"){
-  await readySatellite(finished,season,options.onProgress);
   layer="satellite";lakes=true;
   colorAt=finishedClimateColor("satellite",season,finished.climate,MAP_WIDTH,heightLutOf("natural"),finished);
   const temp=document.createElement("div");drawClimateLegend(temp,"satellite",season,finished.climate,null);legend=temp.innerHTML;
@@ -128,9 +114,13 @@ export async function paintOrogenView(result,view,options={}){
   lakes=true;
  }
  const texture=canvasTexture(),lut=heightLutOf(palette);
- paintFinished(finished.raster,texture,lut,{
-  lakes,shaded,exaggeration:20,colorAt,keep:false
- });
+ if(view==="satellite"){
+  await paintOrogenSatelliteInto(finished,texture,{season,onProgress:options.onProgress,exaggeration:20});
+ }else{
+  paintFinished(finished.raster,texture,lut,{
+   lakes,shaded,exaggeration:20,colorAt,keep:false
+  });
+ }
  texture.ctx.putImageData(texture.image,0,0);
  const pixels=new Uint8Array(texture.image.data);
  let cloudLayers=null,cloudWidth=0,cloudHeight=0;
