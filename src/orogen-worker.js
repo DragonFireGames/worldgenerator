@@ -112,7 +112,6 @@ async function renderFinishedSatellite(frame,time){
  const image={data:new Uint8ClampedArray(512*256*4)};
  await paintOrogenSatelliteInto(finished,{width:512,image},{
   season:"year",
-  exaggeration:20,
   budgetMs:18,
   onProgress:(share,message)=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+message+" "+Math.round(share*100)+"%")
  });
