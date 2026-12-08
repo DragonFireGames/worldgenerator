@@ -138,12 +138,26 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  const times=[];for(let time=0;time<=maxTime+1e-6;time+=step)times.push(Math.max(0,Math.round(time*1000)/1000));
  const roundedMax=Math.max(0,Math.round(maxTime*1000)/1000);
  if(times[times.length-1]!==roundedMax)times.push(roundedMax);
+ const historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
+ if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing.");
+ const archived=historyData.views?.[layer.toLowerCase()];
+ if(Array.isArray(archived)&&archived.length===times.length){
+  status.textContent="LOADING ARCHIVED "+layer.toUpperCase()+" FRAMES";
+  const byTime=new Map(archived.map(frame=>[Number(frame.time)||0,frame]));
+  const frames=[];
+  for(let index=0;index<times.length;index++){
+   const time=times[index],saved=byTime.get(time);
+   if(!saved)break;
+   const blob=saved.blob||await createSurfaceBlob(saved);
+   frames.push({time,blob});
+   if(index%50===0)status.textContent="LOADING ARCHIVED "+layer.toUpperCase()+" · "+Math.round((index+1)/times.length*100)+"%";
+  }
+  if(frames.length===times.length)return frames;
+ }
  const cache=new Map(assets.filter(asset=>asset.kind==="biosphere-geology"&&asset.name.startsWith(prefix)).map(asset=>[Number(asset.name.slice(prefix.length)),asset.blob]));
  const missing=times.filter(time=>!cache.has(time));
  if(missing.length){
   status.textContent="PREPARING "+missing.length+" GEOLOGICAL FRAMES";
-  const historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
-  if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing.");
   await WorldOrogenBridge.restore({seed,simCells:Number(history.simCells),terrainCells:Number(history.terrainCells)},historyData,()=>{});
   try{
    for(let index=0;index<missing.length;index++){
