@@ -481,7 +481,7 @@ function fitStableTwoMoonOrbits(planet,moons,hostMassKg,r){
 }
 
 function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
- let count=0;
+ let count=0,giantMajorCount=0,giantMinorCount=0;
  if(planet.isHabitableCandidate){
   // Preserve the original count prior: 10% moonless, 70% one, 15% two, 5% three.
   const q=r();count=q<.10?0:q<.80?1:q<.95?2:3;
@@ -500,13 +500,14 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
  }else if(planet.classification==="Mini-Neptune"||planet.classification==="Super-puff"){
   const q=r();count=q<.37?1:q<.67?2:q<.86?3:0;
  }else if(planet.classification==="Gas giant"||planet.classification==="Ice giant"){
-  const majorCountSample=2+Math.floor(r()*9),minorCountSample=3+Math.floor(r()*3);
-  count=majorCountSample+minorCountSample;
+  giantMajorCount=2+Math.floor(r()*9);
+  giantMinorCount=3+Math.floor(r()*3);
+  count=giantMajorCount+giantMinorCount;
  }
  if(!count)return[];
  const giant=planet.classification==="Gas giant"||planet.classification==="Ice giant";
- const majorCount=giant?Math.max(2,Math.min(10,count-3)):0;
- const minorCount=giant?count-majorCount:0;
+ const majorCount=giant?giantMajorCount:0;
+ const minorCount=giant?giantMinorCount:0;
 
  // Keep the requested moon count fixed, but regenerate the entire type/physical/orbital
  // combination when the stability screen rejects any member. The old implementation
