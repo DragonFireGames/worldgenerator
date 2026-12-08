@@ -76,8 +76,8 @@ function makeButton(label,className){
 async function buildAtlasFrames(world,planet,history,assets,status,onFrame){
  const seed=String(history.seed),maxTime=Number(history.maxTime||1200),step=Math.max(1,Number(history.timeStep||10));
  const times=[];
- for(let time=0;time<=maxTime+1e-6;time+=step)times.push(Math.min(maxTime,Math.round(time*1000)/1000));
- if(times[times.length-1]!==maxTime)times.push(maxTime);
+ for(let time=maxTime;time>=-1e-6;time-=step)times.push(Math.max(0,Math.round(time*1000)/1000));
+ if(times[times.length-1]!==0)times.push(0);
  const cache=new Map(assets.filter(asset=>asset.kind==="biosphere-geology"&&asset.name.startsWith(planet.id+"|"+seed+"|")).map(asset=>[Number(asset.name.split("|").at(-1)),asset.blob]));
  const missing=times.filter(time=>!cache.has(time));
  if(missing.length){
@@ -106,7 +106,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  root.replaceChildren();
  const header=createElement("header","biosphere-header");
  const back=makeButton("← Return to planet development","button quiet");
- back.addEventListener("click",()=>Promise.resolve(onReturn?.()).catch(error=>{console.error(error);}));
+ back.addEventListener("click",()=>{pause();Promise.resolve(onReturn?.()).catch(error=>{console.error(error);});});
  const identity=createElement("div","biosphere-identity");
  identity.append(createElement("p","biosphere-eyebrow","WORLD GENERATOR · STAGE 03"),createElement("h1","",planet.name||"Unnamed world"));
  const subtitle=parent?planet.classification+" · moon of "+parent.name:((planet.habitabilityClass||planet.classification||"Planet")+" · "+Number(planet.semiMajorAxisAU||0).toFixed(3)+" AU");
