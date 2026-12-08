@@ -263,6 +263,7 @@ async function leaveBiosphere(){
  const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
  biosphereView.hidden=true;
  sceneWorkspace.hidden=false;
+ state.renderer?.setRenderingPaused(false);
  state.biosphereActive=false;
  if(state.world)state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet"});
  render();
@@ -274,6 +275,7 @@ async function enterBiosphere(){
  if(!selected)throw new Error("The developed planet could not be found in this system.");
  if(state.biosphereActive)return;
  const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
+ state.renderer?.setRenderingPaused(true);
  sceneWorkspace.hidden=true;
  biosphereView.hidden=false;
  state.biosphereActive=true;
@@ -284,13 +286,14 @@ async function enterBiosphere(){
   biosphereView.hidden=true;
   sceneWorkspace.hidden=false;
   state.biosphereActive=false;
+  state.renderer?.setRenderingPaused(false);
   throw error;
  }
 }
 
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
- $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;
+ $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
  try{
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
@@ -331,7 +334,7 @@ async function openProject(){
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
 function newProject(){
- $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;
+ $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
  state.renderer?.setSystem(null);
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
@@ -339,7 +342,7 @@ function newProject(){
 }
 async function deleteCurrentWorld(){
  if(!state.world)return;
- $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;
+ $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
  const world=state.world;
  const confirmed=window.confirm('Delete "'+world.name+'" permanently? This will remove the saved world and all of its checkpoints and assets. This cannot be undone.');
  if(!confirmed)return;
