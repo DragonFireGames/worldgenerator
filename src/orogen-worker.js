@@ -4,7 +4,7 @@ import { buildSimMesh, meshFromArrays, setPlanetRadiusKm } from "../vendor/world
 import { setTectonicPlanetRadiusKm } from "../vendor/world-orogen/v2/js/tectonics/config.js";
 import { PackedFrame, packFrame } from "../vendor/world-orogen/v2/js/tectonics/frame-pack.js";
 import { locate } from "../vendor/world-orogen/v2/js/core/mesh-locate.js";
-import { createPhase } from "../vendor/world-orogen/v2/js/app/phases/phase8a-terrain.js";
+import { createPhase, SATELLITE_CAPTURE_INTERVAL_MYR } from "../vendor/world-orogen/v2/js/app/phases/phase8a-terrain.js";
 import { archivePaleoclimateFrame } from "./paleoclimate.js";
 
 globalThis.__OROGEN_DISABLE_NESTED_WORKERS = true;
@@ -85,7 +85,7 @@ async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
  }else entry.pixels=pixels;
  return entry;
 }
-function selectArchiveFrames(frames,intervalMyr=10){
+function selectArchiveFrames(frames,intervalMyr=SATELLITE_CAPTURE_INTERVAL_MYR){
  const selected=[];
  let lastTime=-Infinity;
  for(const frame of frames||[]){
@@ -100,7 +100,7 @@ function selectArchiveFrames(frames,intervalMyr=10){
 }
 async function rebuildSatelliteArchive(frames=phase?.historyFrames||[],options={}){
  previewFrames=[];
- frames=selectArchiveFrames(frames,10);
+ frames=selectArchiveFrames(frames,SATELLITE_CAPTURE_INTERVAL_MYR);
  const showPreview=options.showPreview!==false;
  const satelliteLayer=phase?.layers?.find(layer=>layer.label==="Satellite");
  const satelliteMesh=phase?.displayMesh;
@@ -139,7 +139,7 @@ async function buildViewArchives(){
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
  const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
- const frames=selectArchiveFrames(phase?.historyFrames||[],10);
+ const frames=selectArchiveFrames(phase?.historyFrames||[],SATELLITE_CAPTURE_INTERVAL_MYR);
  const terrainLayer=phase.layers.find(layer=>layer.label==="Terrain");
  if(!terrainLayer)throw new Error("The geological history has no terrain view to archive.");
  if(previewFrames.length!==frames.length)throw new Error("Orogen produced "+previewFrames.length+" in-simulation Satellite frames; expected "+frames.length+".");
@@ -193,7 +193,7 @@ async function build(data) {
     const pixels=rasterizeSync(mesh,colors,512,256),time=Number(frame.time)||0;
     previewFrames.push({time,width:512,height:256,pixels});
     const display=pixels.slice();
-    postMessage({type:"preview",phase:"simulation",index,total:Math.floor(durationMyr/10)+1,width:512,height:256,pixels:display,time,layer:"Satellite"},[display.buffer]);
+    postMessage({type:"preview",phase:"simulation",index,total:Math.floor(durationMyr/SATELLITE_CAPTURE_INTERVAL_MYR)+1,width:512,height:256,pixels:display,time,layer:"Satellite"},[display.buffer]);
    }
   });
   phase=current;
@@ -235,7 +235,7 @@ async function restore(data) {
    historyFrames:frames,historySteps:saved.steps
   },{progress:reportProgress});
   phase=current;
-  const satelliteRebuilt=saved.satellite?.renderer!=="orogen-phase-satellite-v3"||Number(saved.satellite?.intervalMyr)!==10;
+  const satelliteRebuilt=saved.satellite?.renderer!=="orogen-phase-satellite-v3"||Number(saved.satellite?.intervalMyr)!==SATELLITE_CAPTURE_INTERVAL_MYR;
   if(satelliteRebuilt){
    reportProgress("Rebuilding 10-million-year Orogen Satellite archive…");
    await rebuildSatelliteArchive(current.historyFrames,{showPreview:false});
@@ -265,9 +265,9 @@ function historySnapshot() {
    units:{temperature:"0.1 K",precipitation:"mm/year",icePotential:"boolean",weatheringPotential:"0–255"},
    forcing:activeInitialConditions?.climate||{},frames:climateFrames
   },
-  archiveIntervalMyr:10,
+  archiveIntervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,
   satellite:{
-   formatVersion:3,renderer:"orogen-phase-satellite-v3",intervalMyr:10,capture:"during-simulation",projection:"equirectangular",width:512,height:256,
+   formatVersion:3,renderer:"orogen-phase-satellite-v3",intervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,capture:"during-simulation",projection:"equirectangular",width:512,height:256,
    frames:previewFrames.map(frame=>frame.blob
     ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
     : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})
