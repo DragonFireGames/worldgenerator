@@ -49,7 +49,7 @@ function createEqualEarthRenderer(canvas){
  void main(){
   vec2 projected=mapUv*2.0-1.0;
   float mapAspect=projectionMode<.5?2.0:2.055;
-  if(viewportAspect>mapAspect){projected.x*=viewportAspect/mapAspect;}else{projected.y*=mapAspect/viewportAspect;}
+  if(viewportAspect>mapAspect){projected.x*=mapAspect/viewportAspect;}else{projected.y*=viewportAspect/mapAspect;}
   if(abs(projected.x)>1.0||abs(projected.y)>1.0){outputColour=vec4(.008,.018,.026,1.0);return;}
   float longitude,latitude;
   if(projectionMode<.5){
@@ -164,7 +164,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
  await WorldStorage.updateWorld(world.id,{currentStage:"biosphere",stageStates});
  root.replaceChildren();
  const workspace=createElement("div","atlas-workspace"),canvas=createElement("canvas","atlas-globe");
- canvas.setAttribute("aria-label","Equal Earth projected geological map");
+ canvas.setAttribute("aria-label","Projected planetary surface map");
  const toolbar=createElement("nav","atlas-toolbar");
  const planetButton=makeButton(planet.name||"Planet","atlas-toolbar-button","Planet details");
  const layerButton=makeButton("Terrain ▾","atlas-toolbar-button","Choose map layer");
@@ -220,7 +220,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   await renderer.setSource(frame.blob,()=>token===renderToken&&!disposed);if(token!==renderToken||disposed)return;
  };
  const loadLayer=async layer=>{
-  pause();layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
+  pause();status.classList.remove("atlas-error");layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
   const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAP";layerSelect.disabled=true;
   try{
    if(layer==="Satellite"){
@@ -264,7 +264,7 @@ export async function mountBiosphereView({root,world,planet,parent,onReturn}){
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
   flipPolesInput.addEventListener("change",updateMapOptions);
   backButton.addEventListener("click",()=>{cleanup();Promise.resolve(onReturn?.()).catch(error=>console.error(error));});
-  layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(error=>{status.textContent="MAP EXPORT FAILED";console.error(error);}));
+  layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(error=>{status.textContent=(error.message||"MAP EXPORT FAILED").toUpperCase();status.classList.add("atlas-error");console.error(error);}));
   slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(error=>{status.textContent="MAP DISPLAY FAILED";console.error(error);});});
   playButton.addEventListener("click",()=>{
    if(playTimer!==null){pause();return;}if(!frames.length)return;
