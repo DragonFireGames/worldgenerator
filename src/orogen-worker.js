@@ -154,7 +154,7 @@ async function rebuildSatelliteArchive(frames=phase?.historyFrames||[],options={
   }
  }
 }
-async function buildViewArchives(){
+async function buildViewArchives(token=renderToken){
  archivedViews={terrain:[],plates:[]};
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
@@ -166,11 +166,11 @@ async function buildViewArchives(){
  // Satellite pixels were rendered and previewed by Orogen at each 10 Myr
  // simulation checkpoint. This loop only encodes those saved pixels.
  for(let index=0;index<previewFrames.length;index++){
+  if(token!==renderToken)throw new Error("View archive generation was cancelled.");
   const frame=previewFrames[index];
   if(frame.pixels)previewFrames[index]=await encodeArchivePixels(frame.pixels,frame.time,canvas,context,canEncode);
   if(index%5===0)await new Promise(resolve=>setTimeout(resolve,0));
  }
- const token=renderToken;
  for(let index=0;index<frames.length;index++){
   const frame=frames[index];
   // Terrain and plate archives already use Orogen's own layer data and raster paths.
@@ -183,6 +183,7 @@ async function buildViewArchives(){
   archivedViews.terrain.push(await encodeArchivePixels(terrainPixels,Number(frame.time)||0,canvas,context,canEncode));
   const platePixels=plateRaster(frame,512,256);
   archivedViews.plates.push(await encodeArchivePixels(platePixels,Number(frame.time)||0,canvas,context,canEncode));
+  if(token!==renderToken)throw new Error("View archive generation was cancelled.");
   if(index%5===0){
    reportProgress("Archiving geological views · "+Math.round((index+1)/Math.max(1,frames.length)*100)+"%");
    await new Promise(resolve=>setTimeout(resolve,0));
@@ -191,7 +192,7 @@ async function buildViewArchives(){
 }
 async function build(data) {
  if(building)throw new Error("A tectonic history is already building.");
- building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
+ building=true;phase=null;renderToken++;const buildToken=renderToken;activeSeed=hashSeed(data.seed);
  climateFrames=[];previewFrames=[];archivedViews={};activeInitialConditions=data.initialConditions||{};
  const durationMyr=Math.max(100,Math.min(5000,Number(data.durationMyr)||1200));
  const simCells=SIM_QUALITY.has(Number(data.simCells))?Number(data.simCells):20000;
@@ -216,14 +217,17 @@ async function build(data) {
     const time=Number(frame.time)||0;
     reportProgress("Rendering Orogen Satellite at "+Math.round(time)+" Myr…");
     const pixels=await renderFinishedSatellite(frame,time);
+    if(buildToken!==renderToken)throw new Error("Orogen generation was cancelled.");
     const display=pixels.slice();
     postMessage({type:"preview",phase:"simulation",index,total:Math.floor(durationMyr/SATELLITE_CAPTURE_INTERVAL_MYR)+1,width:512,height:256,pixels:display,time,layer:"Satellite"},[display.buffer]);
     previewFrames.push(await encodeArchivePixels(pixels,time,satelliteArchiveCanvas,satelliteArchiveContext,satelliteArchiveCanEncode));
    }
   });
+  if(buildToken!==renderToken)throw new Error("Orogen generation was cancelled.");
   phase=current;
   reportProgress("Saving Orogen Satellite frames and archiving other geological views…");
-  await buildViewArchives();
+  await buildViewArchives(buildToken);
+  if(buildToken!==renderToken)throw new Error("Orogen generation was cancelled.");
   const layers=["Satellite",...current.layers.map(layer=>layer.label)];
   if(!layers.includes("Plates"))layers.push("Plates");
   postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:false});
@@ -235,7 +239,7 @@ async function build(data) {
 }
 async function restore(data) {
  if(building)throw new Error("A tectonic history is already building.");
- building=true;phase=null;renderToken++;activeSeed=hashSeed(data.seed);
+ building=true;phase=null;renderToken++;const restoreToken=renderToken;activeSeed=hashSeed(data.seed);
  climateFrames=[];previewFrames=[];archivedViews={};activeInitialConditions=data.history?.initialConditions||null;
  try {
   const saved=data.history;
@@ -263,12 +267,14 @@ async function restore(data) {
    initialConditions:saved.initialConditions?.tectonics||{},
    historyFrames:frames,historySteps:saved.steps
   },{progress:reportProgress});
+  if(restoreToken!==renderToken)throw new Error("Orogen restore was cancelled.");
   phase=current;
   const satelliteRebuilt=saved.satellite?.renderer!==SATELLITE_RENDERER_ID||Number(saved.satellite?.intervalMyr)!==SATELLITE_CAPTURE_INTERVAL_MYR;
   if(satelliteRebuilt){
    reportProgress("Rebuilding 10-million-year Orogen Satellite archive…");
    await rebuildSatelliteArchive(current.historyFrames,{showPreview:false});
   }
+  if(restoreToken!==renderToken)throw new Error("Orogen restore was cancelled.");
   const archivesUpdated=satelliteRebuilt||archivedViewsDecimated;
   const layers=["Satellite",...current.layers.map(layer=>layer.label)];
   if(!layers.includes("Plates"))layers.push("Plates");
