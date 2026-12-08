@@ -567,7 +567,6 @@ function generateMoons(planet,r,hostMassKg=null){
  // still sampled only from the analytically feasible interval above.
  if(count===2){
   const fallback=[makeMoon(planet,0,2,r,"major"),makeMoon(planet,1,2,r,"major")];
-  for(const moon of fallback)moon.orbitAroundMutualPair=false;
   if(fitStableTwoMoonOrbits(planet,fallback,hostMassKg,r)){
    const stable=finalizeMoonOrbits(planet,fallback,hostMassKg,r);
    if(stable.length===2)return stable;
