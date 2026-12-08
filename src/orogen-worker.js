@@ -70,29 +70,51 @@ async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
  }else entry.pixels=pixels;
  return entry;
 }
+async function buildSatelliteArchive(frames=phase?.historyFrames||[]){
+ previewFrames=[];
+ const satelliteLayer=phase?.layers?.find(layer=>layer.label==="Satellite");
+ const satelliteMesh=phase?.displayMesh;
+ if(!satelliteLayer||typeof satelliteLayer.paint!=="function")throw new Error("Orogen's geological phase does not expose its native Satellite renderer.");
+ if(!satelliteMesh?.numCells)throw new Error("Orogen's Satellite renderer has no display mesh.");
+ const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
+ const context=canvas?.getContext("2d",{alpha:false})||null;
+ const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
+ const token=renderToken,total=frames.length;
+ for(let index=0;index<total;index++){
+  const frame=frames[index];
+  await phase.prepare(frame,satelliteLayer);
+  if(token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
+  const satelliteRgb=new Uint8Array(satelliteMesh.numCells*3);
+  satelliteLayer.paint(frame,satelliteRgb);
+  const satellitePixels=await rasterize(satelliteMesh,satelliteRgb,512,256,token,false);
+  if(!satellitePixels||token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
+  // Both the planet preview and stored historical frame use Orogen's native
+  // Satellite layer rather than the lightweight live-preview rasterizer.
+  const previewPixels=satellitePixels.slice();
+  postMessage({
+   type:"preview",phase:"archive",index,total,
+   width:512,height:256,pixels:previewPixels,time:Number(frame.time)||0,layer:"Satellite"
+  },[previewPixels.buffer]);
+  previewFrames.push(await encodeArchivePixels(satellitePixels,Number(frame.time)||0,canvas,context,canEncode));
+  if(index%5===0){
+   reportProgress("Archiving Orogen Satellite frames · "+Math.round((index+1)/Math.max(1,total)*100)+"%");
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+ }
+}
 async function buildViewArchives(){
- previewFrames=[];archivedViews={terrain:[],plates:[]};
+ archivedViews={terrain:[],plates:[]};
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
  const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
  const frames=phase?.historyFrames||[];
  const terrainLayer=phase.layers.find(layer=>layer.label==="Terrain");
  if(!terrainLayer)throw new Error("The geological history has no terrain view to archive.");
+ await buildSatelliteArchive(frames);
  const token=renderToken;
  for(let index=0;index<frames.length;index++){
   const frame=frames[index];
-  // Reuse the exact pixels already shown in the live preview; rasterize only skipped timesteps.
-  const live=liveSatelliteFrames.get(index);
-  const satellitePixels=live||satelliteRaster(frame,512,256,climateFrames[index]||null);
-  // Show every archived satellite frame on the live planet without detaching
-  // the pixels retained for the history snapshot.
-  const previewPixels=satellitePixels.slice();
-  postMessage({
-   type:"preview",phase:"archive",index,total:frames.length,
-   width:512,height:256,pixels:previewPixels,time:Number(frame.time)||0,layer:"Satellite"
-  },[previewPixels.buffer]);
-  previewFrames.push(await encodeArchivePixels(satellitePixels,Number(frame.time)||0,canvas,context,canEncode));
-  // Use the same terrain preparation and paint path as interactive terrain rendering.
+  // Terrain and plate archives already use Orogen's own layer data and raster paths.
   await phase.prepare(frame,terrainLayer);
   if(token!==renderToken)throw new Error("View archive generation was cancelled.");
   const terrainMesh=phase.displayMesh,terrainRgb=new Uint8Array(terrainMesh.numCells*3);
@@ -208,9 +230,14 @@ async function restore(data) {
    historyFrames:frames,historySteps:saved.steps
   },{progress:reportProgress});
   phase=current;
+  const satelliteRebuilt=saved.satellite?.renderer!=="orogen-phase-satellite-v1";
+  if(satelliteRebuilt){
+   reportProgress("Rebuilding saved Satellite frames with Orogen's native renderer…");
+   await buildSatelliteArchive(current.historyFrames);
+  }
   const layers=current.layers.map(layer=>layer.label);
   if(!layers.includes("Plates"))layers.push("Plates");
-  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true});
+  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true,satelliteRebuilt});
  } finally {building=false;}
 }
 function historySnapshot() {
@@ -233,7 +260,7 @@ function historySnapshot() {
    forcing:activeInitialConditions?.climate||{},frames:climateFrames
   },
   satellite:{
-   formatVersion:1,projection:"equirectangular",width:512,height:256,
+   formatVersion:2,renderer:"orogen-phase-satellite-v1",projection:"equirectangular",width:512,height:256,
    frames:previewFrames.map(frame=>frame.blob
     ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
     : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})
