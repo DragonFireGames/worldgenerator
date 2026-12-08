@@ -61,7 +61,12 @@ function planetAppearance(planet,index){
  return{feature,seed:stableBodySeed(planet.id),atmosphere:[atmosphere[0],atmosphere[1],atmosphere[2],0],atmosphereType,surfaceParameter};
 }
 function ringNormal(planet,ring){return orbitalPlaneVector(planet,ring.tiltDeg==null?planet.axialTiltDeg||0:ring.tiltDeg,ring.nodeDeg==null?planet.axialTiltAzimuthDeg||0:ring.nodeDeg);}
-function cameraFrame(camera){const yaw=camera.yaw,pitch=camera.pitch,cp=Math.cos(pitch),offset=[cp*Math.cos(yaw),cp*Math.sin(yaw),Math.sin(pitch)],forward=mul(offset,-1),right=[Math.sin(yaw),-Math.cos(yaw),0],up=norm(cross(right,forward));return{offset,forward,right,up};}
+function cameraFrame(camera){
+ const yaw=camera.yaw,pitch=camera.pitch,cp=Math.cos(pitch),pole=norm(camera.referenceUp||[0,0,1]),{east,north}=equatorialBasis(pole);
+ const offset=add(add(mul(east,cp*Math.cos(yaw)),mul(north,cp*Math.sin(yaw))),mul(pole,Math.sin(pitch)));
+ const forward=mul(offset,-1),right=norm(add(mul(east,Math.sin(yaw)),mul(north,-Math.cos(yaw)))),up=norm(cross(right,forward));
+ return{offset,forward,right,up};
+}
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,n)=>a.map(x=>x*n);
 function position(p,meanDegrees){const a=p.semiMajorAxisM,e=p.eccentricity||0,r=Math.PI/180,M=(meanDegrees==null?(p.meanAnomalyAtEpochDeg||0):meanDegrees)*r;let E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));const x=a*(Math.cos(E)-e),y=a*Math.sqrt(1-e*e)*Math.sin(E),w=(p.argumentOfPeriapsisDeg||0)*r,inc=(p.inclinationDeg||0)*r,n=(p.longitudeAscendingNodeDeg||0)*r,px=x*Math.cos(w)-y*Math.sin(w),py=(x*Math.sin(w)+y*Math.cos(w))*Math.cos(inc),pz=(x*Math.sin(w)+y*Math.cos(w))*Math.sin(inc);const orbitalX=px*Math.cos(n)-py*Math.sin(n),orbitalY=px*Math.sin(n)+py*Math.cos(n);return[orbitalX,orbitalY,pz];}
 function mutualPairOffset(body,meanDegrees){
@@ -134,7 +139,7 @@ function massTransferDiskOuterRadius(system,hole,donor){
  return Math.max(hole.radiusM*3.3,separation*Math.min(0.9*rocheLobeFraction,0.6/(1+q)));
 }
 class Renderer{
- constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.bodyRecords=new Map();this.maxBodies=256;this.animationPlaying=false;this.animationDaysPerSecond=.25;this.objectRotationEnabled=true;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.followTargetId=null;this.onAnimationUpdate=()=>{};this.camera={yaw:Math.PI/2,pitch:70*Math.PI/180,distance:1,target:[0,0,0],baseTarget:[0,0,0]};this.viewportObstructionPx=0;this.selected=null;this.hovered=null;this.atmosphere=true;this.frame=0;this.maxSamples=96;this.running=false;this.renderingPaused=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;this.planetModeId=null;this.planetAtmosphere={pressureBar:1,surfaceTemperatureK:288,scaleHeightM:8427,topAltitudeM:101124};this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.surfaceColorMode=false;this.surfaceReady=false;this.nightSideDarkness=90;this.volumetricAccretionDisk=true;this.blackHoleQuality=0.5;this.exposureModifier=0;this.orbitalGuidesVisible=true;}
+ constructor(canvas,status,overlay,onPick){this.canvas=canvas;this.overlay=overlay||null;this.status=status||(()=>{});this.onPick=onPick||(()=>{});this.system=null;this.positions=new Map();this.bodyRecords=new Map();this.maxBodies=256;this.animationPlaying=false;this.animationDaysPerSecond=.25;this.objectRotationEnabled=true;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.followTargetId=null;this.onAnimationUpdate=()=>{};this.camera={yaw:Math.PI/2,pitch:70*Math.PI/180,distance:1,target:[0,0,0],baseTarget:[0,0,0],referenceUp:[0,0,1]};this.viewportObstructionPx=0;this.selected=null;this.hovered=null;this.atmosphere=true;this.frame=0;this.maxSamples=96;this.running=false;this.renderingPaused=false;this.dead=false;this.environmentName="Procedural starfield";this.environmentHDR=false;this.planetModeId=null;this.planetAtmosphere={pressureBar:1,surfaceTemperatureK:288,scaleHeightM:8427,topAltitudeM:101124};this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.surfaceColorMode=false;this.surfaceReady=false;this.nightSideDarkness=90;this.volumetricAccretionDisk=true;this.blackHoleQuality=0.5;this.exposureModifier=0;this.orbitalGuidesVisible=true;}
  static async create(canvas,status,overlay,onPick,onAnimationUpdate){if(!navigator.gpu)throw new Error("WebGPU is unavailable. Use a current Chromium-based browser with WebGPU enabled.");const r=new Renderer(canvas,status,overlay,onPick);r.onAnimationUpdate=onAnimationUpdate||(()=>{});await r.init();return r;}
  async init(){
   const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});if(!adapter)throw new Error("No compatible WebGPU adapter was found.");const optionalFeatures=adapter.features.has("bgra8unorm-storage")?["bgra8unorm-storage"]:[];this.device=await adapter.requestDevice({requiredFeatures:optionalFeatures});this.device.lost.then(x=>{if(!this.dead)this.status("GPU device lost: "+(x.message||x.reason));});
@@ -325,7 +330,7 @@ class Renderer{
   return Math.max(5000*149597870700,extent*12);
  }
  setSystem(system){
-  this.animationPlaying=false;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.onAnimationUpdate(0,false);this.followTargetId=null;this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;
+  this.animationPlaying=false;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.onAnimationUpdate(0,false);this.followTargetId=null;this.planetModeId=null;this.camera.referenceUp=[0,0,1];this.planetRotation=0;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;
   // Older saved systems predate the explicit tidal-lock flag; assign a stable state from each moon ID.
   for(const planet of system?.planets||[])for(const moon of planet.moons||[]){
    if(typeof moon.tidallyLocked==="boolean")continue;
@@ -348,7 +353,7 @@ class Renderer{
  }
  focusPlanet(id,notify=true){
   const record=this.bodyRecords.get(id);if(!record)return;
-  this.selected=id;this.focusedId=record.parent?record.parent.id:id;this.followTargetId=id;this.camera.distance=record.body.radiusM*5.5;this.setCameraTarget(record.position);this.reset();
+  this.selected=id;this.focusedId=record.parent?record.parent.id:id;this.followTargetId=id;this.camera.referenceUp=bodyPole(record.parent||record.body);this.camera.distance=record.body.radiusM*5.5;this.setCameraTarget(record.position);this.reset();
   if(notify)this.onPick(id);
  }
  focusStar(id,notify=true){
@@ -373,19 +378,19 @@ class Renderer{
    }
   }
   for(const planet of hosted){const point=this.positions.get(planet.id)||systemPlanetBarycenterPosition(this.system,planet),distance=Math.hypot(point[0]-center[0],point[1]-center[1],point[2]-center[2]);extent=Math.max(extent,distance+planet.radiusM);}
-  this.selected=id;this.focusedId=null;this.followTargetId=id;this.camera.distance=star.isBlackHole&&!feedingBlackHole?star.radiusM*90:extent*2.3;this.setCameraTarget(center);this.reset();
+  this.selected=id;this.focusedId=null;this.followTargetId=id;this.camera.referenceUp=[0,0,1];this.camera.distance=star.isBlackHole&&!feedingBlackHole?star.radiusM*90:extent*2.3;this.setCameraTarget(center);this.reset();
   if(notify)this.onPick(id);
  }
  beginPlanetDevelopment(id,notify=true){
   const record=this.bodyRecords.get(id);if(!record||!record.body.isHabitableCandidate)return false;
   this.animationPlaying=false;this.animationLastTimestamp=0;this.onAnimationUpdate(this.simulationElapsedDays,false);this.frame=0;
-  this.planetModeId=id;this.resize();this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.selected=id;this.focusedId=id;this.followTargetId=id;this.camera.distance=record.body.radiusM*3.7;this.setCameraTarget(record.position);this.reset();this.drawOverlay(this.scene());if(notify)this.onPick(id);return true;
+  this.planetModeId=id;this.camera.referenceUp=bodyPole(record.body);this.resize();this.planetRotation=0;this.surfaceSeaLevelNormalized=.5;this.selected=id;this.focusedId=id;this.followTargetId=id;this.camera.distance=record.body.radiusM*3.7;this.setCameraTarget(record.position);this.reset();this.drawOverlay(this.scene());if(notify)this.onPick(id);return true;
  }
  endPlanetDevelopment(notify=true){this.planetModeId=null;this.planetRotation=0;this.surfaceReady=false;this.focusSun(notify);}
  setPlanetAtmosphere(settings){const pressure=Number(settings&&settings.pressureBar),temperature=Number(settings&&settings.surfaceTemperatureK),body=this.bodyRecords.get(this.planetModeId)?.body,gravity=body&&body.surfaceGravityMS2>0?body.surfaceGravityMS2:9.81,temp=Math.max(230,Math.min(330,Number.isFinite(temperature)?temperature:288)),scaleHeightM=287.05*temp/gravity;this.planetAtmosphere={pressureBar:Math.max(.1,Math.min(5,Number.isFinite(pressure)?pressure:1)),surfaceTemperatureK:temp,scaleHeightM,topAltitudeM:12*scaleHeightM};this.reset();}
  focusSun(notify=true){
   if(!this.system)return;
-  this.planetModeId=null;this.resize();
+  this.planetModeId=null;this.camera.referenceUp=[0,0,1];this.resize();
   this.selected=null;this.focusedId=null;this.followTargetId=null;
   const extent=Math.max(1,...this.system.planets.map(item=>Math.hypot(...(this.positions.get(item.id)||[0,0,0]))+item.radiusM),...(this.system.stars||[]).map(item=>Math.hypot(...(this.positions.get(item.id)||item.positionM||[0,0,0]))+item.radiusM));
   this.camera.distance=Math.min(this.maxDistance(),extent*2.3);
