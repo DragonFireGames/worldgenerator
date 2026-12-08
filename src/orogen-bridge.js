@@ -2,8 +2,8 @@
 (function(){
  "use strict";
  let worker=null,ready=false,listener=null,requestId=0;
- let nextHeightmapId=0,nextSnapshotId=0;
- const heightmapJobs=new Map(),snapshotJobs=new Map();
+ let nextHeightmapId=0,nextSnapshotId=0,nextRenderId=0;
+ const heightmapJobs=new Map(),snapshotJobs=new Map(),renderJobs=new Map();
  function stop(){
   if(worker){worker.terminate();worker=null;}
   ready=false;listener=null;requestId++;
@@ -11,6 +11,8 @@
   heightmapJobs.clear();
   for(const job of snapshotJobs.values())job.reject(new DOMException("Tectonic history stopped","AbortError"));
   snapshotJobs.clear();
+  for(const job of renderJobs.values())job.reject(new DOMException("Tectonic history stopped","AbortError"));
+  renderJobs.clear();
  }
  function collectTransferables(value,seen=new Set(),out=new Set()){
   if(!value||typeof value!=="object"||seen.has(value))return out;
@@ -43,6 +45,11 @@
      }
      return;
     }
+    if(data.type==="surface-render"||data.type==="surface-render-error"){
+     const job=renderJobs.get(data.requestId);
+     if(job){renderJobs.delete(data.requestId);if(data.type==="surface-render")job.resolve(data);else job.reject(new Error(data.message||"Could not render Orogen surface."));}
+     return;
+    }
     if(data.type==="history-snapshot"||data.type==="history-snapshot-error"){
      const job=snapshotJobs.get(data.requestId);
      if(job){
@@ -65,6 +72,8 @@
     heightmapJobs.clear();
     for(const job of snapshotJobs.values())job.reject(error);
     snapshotJobs.clear();
+    for(const job of renderJobs.values())job.reject(error);
+    renderJobs.clear();
     if(worker){worker.terminate();worker=null;}
     if(!settled){settled=true;reject(error);}
    };
@@ -84,8 +93,12 @@
   });
  }
  function render(options){
-  if(!worker||!ready)throw new Error("The tectonic history is not ready.");
-  worker.postMessage({type:"render",...(options||{})});
+  if(!worker||!ready)return Promise.reject(new Error("The tectonic history is not ready."));
+  const id=++nextRenderId;
+  return new Promise((resolve,reject)=>{
+   renderJobs.set(id,{resolve,reject});
+   worker.postMessage({type:"render",...(options||{}),requestId:id});
+  });
  }
  function heightmap(options){
   if(!worker||!ready)return Promise.reject(new Error("The tectonic history is not ready."));
