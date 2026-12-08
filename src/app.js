@@ -603,24 +603,26 @@ function updatePlanetMapView(){
  const PI=Math.PI,TAU=2*PI,M=Math.sqrt(3)/2,A1=1.340264,A2=-.081106,A3=.000893,A4=.003796;
  const yMax=A1*PI/3+A2*Math.pow(PI/3,3)+A3*Math.pow(PI/3,7)+A4*Math.pow(PI/3,9);
  const xMax=PI/(M*A1),meridian=mapView.centralMeridian*PI/180;
- for(let py=0;py<height;py++)for(let px=0;px<width;px++){
-  let lon,lat;
+ for(let py=0;py<height;py++){
+  let rowLat,rowDen=0,rowCos=1,rowValid=true;
   if(equal){
-   const x=((px+.5)/width*2-1)*xMax,targetY=(1-2*(py+.5)/height)*yMax;
-   let theta=targetY/A1;
+   const targetY=(1-2*(py+.5)/height)*yMax;let theta=targetY/A1;
    for(let i=0;i<7;i++){const t2=theta*theta,t6=t2*t2*t2,f=theta*(A1+A2*t2+A3*t6+A4*t6*t2)-targetY,dv=A1+3*A2*t2+7*A3*t6+9*A4*t6*t2;theta-=f/dv;}
-   if(Math.abs(theta)>PI/3)continue;
-   const t2=theta*theta,t6=t2*t2*t2,den=M*(A1+3*A2*t2+7*A3*t6+9*A4*t6*t2);
-   const c=Math.cos(theta);if(c<1e-8)continue;
-   const delta=x*den/c;if(Math.abs(delta)>PI)continue;
-   lon=delta+meridian;lat=Math.asin(Math.max(-1,Math.min(1,Math.sin(theta)/M)));
-  }else{
-   lon=((px+.5)/width-.5)*TAU+meridian;
-   lat=(.5-(py+.5)/height)*PI;
+   if(Math.abs(theta)>PI/3)rowValid=false;
+   else{const t2=theta*theta,t6=t2*t2*t2;rowDen=M*(A1+3*A2*t2+7*A3*t6+9*A4*t6*t2);rowCos=Math.cos(theta);rowLat=Math.asin(Math.max(-1,Math.min(1,Math.sin(theta)/M)));if(rowCos<1e-8)rowValid=false;}
+  }else rowLat=(.5-(py+.5)/height)*PI;
+  if(!rowValid)continue;
+  const sy=Math.max(0,Math.min(sh-1,Math.floor((.5-rowLat/PI)*sh)));
+  for(let px=0;px<width;px++){
+   let lon;
+   if(equal){
+    const x=((px+.5)/width*2-1)*xMax,delta=x*rowDen/rowCos;
+    if(Math.abs(delta)>PI)continue;
+    lon=delta+meridian;
+   }else lon=((px+.5)/width-.5)*TAU+meridian;
+   const sx=((Math.floor(((lon+PI)/TAU*sw)%sw)+sw)%sw),si=(sy*sw+sx)*4,di=(py*width+px)*4;
+   dst[di]=source[si];dst[di+1]=source[si+1];dst[di+2]=source[si+2];dst[di+3]=255;
   }
-  const sx=((Math.floor(((lon+PI)/TAU*sw)%sw)+sw)%sw),sy=Math.max(0,Math.min(sh-1,Math.floor((.5-lat/PI)*sh)));
-  const si=(sy*sw+sx)*4,di=(py*width+px)*4;
-  dst[di]=source[si];dst[di+1]=source[si+1];dst[di+2]=source[si+2];dst[di+3]=255;
  }
  ctx.putImageData(image,0,0);
  const project=(lonDeg,latDeg)=>{
