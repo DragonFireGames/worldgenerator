@@ -1,7 +1,7 @@
 // A scene's history, run in a worker when the page has workers (history-worker.js) — the page never freezes, and
 // `onProgress(timeMyr)` reports each frame as it arrives — or right here where it has none (Node: the check scripts).
 
-import { simulate } from '../tectonics/simulate.js';
+import { simulate, simulateAsync } from '../tectonics/simulate.js';
 import { terrainConfig } from '../terrain/terrain-config.js';
 import { PackedFrame } from '../tectonics/frame-pack.js';
 import { historyEnding } from '../tectonics/ending.js';
@@ -21,20 +21,24 @@ import { SMALL_DEVICE } from '../core/device.js';
  * @returns {Promise<{frames: Object[], steps: number, stopped: boolean, complete: boolean}>}  stopped: it reached its
  *          ending; complete: it ran as far as a history may (so a longer run would not find more)
  */
-export function runHistory({ list, scene, heights = {}, ending = 'none', start = {}, lengthMyr = null, keep = false, collect = true }, simMesh, seed, snapshotEveryMyr, onProgress = () => {}, onFrame = null, signal = null) {
+export function runHistory({ list, scene, heights = {}, ending = 'none', start = {}, lengthMyr = null, keep = false, collect = true, asyncFrames = false }, simMesh, seed, snapshotEveryMyr, onProgress = () => {}, onFrame = null, signal = null) {
     if (typeof Worker === 'undefined' || globalThis.__OROGEN_DISABLE_NESTED_WORKERS) {
         const world = scene.build(simMesh, seed, start);
         world.config.heights = terrainConfig(heights);
         const { untilMyr, stopAt } = historyEnding(lengthMyr ?? scene.maxMyr, ending, world.config);
         let n = 0;
         const each = onFrame ? f => onFrame(f, n++) : null;
-        const r = simulate(world, { untilMyr, stopAt, drive: w => scene.drive(w), snapshotEveryMyr, onFrame: each });
-        const out = { ...r, complete: !r.stopped && ending !== 'none', time: world.time };
-        if (keep) {
-            out.more = to => { const m = simulate(world, { untilMyr: to, resume: true, drive: w => scene.drive(w), snapshotEveryMyr, onFrame: each }); out.frames.push(...m.frames); return Promise.resolve({ steps: m.steps, time: world.time }); };
-            out.close = () => {};
-        }
-        return Promise.resolve(out);
+        const options = { untilMyr, stopAt, drive: w => scene.drive(w), snapshotEveryMyr, onFrame: each, keepFrames: collect };
+        const finish = r => {
+            const out = { ...r, complete: !r.stopped && ending !== 'none', time: world.time };
+            if (keep) {
+                out.more = to => { const m = simulate(world, { untilMyr: to, resume: true, drive: w => scene.drive(w), snapshotEveryMyr, onFrame: each, keepFrames: collect }); out.frames.push(...m.frames); return Promise.resolve({ steps: m.steps, time: world.time }); };
+                out.close = () => {};
+            }
+            return out;
+        };
+        if (asyncFrames) return simulateAsync(world, options).then(finish);
+        return Promise.resolve(finish(simulate(world, options)));
     }
     return new Promise((resolve, reject) => {
         const worker = new Worker(new URL('./history-worker.js', import.meta.url), { type: 'module' }), frames = [];
