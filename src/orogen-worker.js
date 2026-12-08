@@ -5,6 +5,10 @@ import { setTectonicPlanetRadiusKm } from "../vendor/world-orogen/v2/js/tectonic
 import { PackedFrame, packFrame } from "../vendor/world-orogen/v2/js/tectonics/frame-pack.js";
 import { locate } from "../vendor/world-orogen/v2/js/core/mesh-locate.js";
 import { createPhase, SATELLITE_CAPTURE_INTERVAL_MYR } from "../vendor/world-orogen/v2/js/app/phases/phase8a-terrain.js";
+import { FinishService } from "../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
+import { FRAME_FIELDS } from "../vendor/world-orogen/full/v2/js/terrain/terrain-pool.js";
+import { GEO_FRAME_FIELDS, GEOLOGY_READS } from "../vendor/world-orogen/full/v2/js/tectonics/model/geology.js";
+import { paintOrogenSatelliteInto } from "./orogen-satellite.js";
 import { archivePaleoclimateFrame } from "./paleoclimate.js";
 
 globalThis.__OROGEN_DISABLE_NESTED_WORKERS = true;
@@ -12,6 +16,10 @@ setDelaunator(Delaunator);
 
 let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed = 0;
 let climateFrames = [], previewFrames = [], archivedViews = {}, activeInitialConditions = null;
+const satelliteFinisher = new FinishService();
+const SATELLITE_FINISH_CELLS = 160000;
+const SATELLITE_RENDERER_ID = "orogen-finished-satellite-v1";
+let satelliteArchiveCanvas = null, satelliteArchiveContext = null, satelliteArchiveCanEncode = false;
 const PI = Math.PI, TAU = PI * 2;
 const SIM_QUALITY = new Set([20000, 40000, 80000]);
 const TERRAIN_QUALITY = new Set([160000, 640000, 2500000]);
@@ -41,22 +49,6 @@ function plateRaster(frame,width,height) {
  }
  return out;
 }
-function rasterizeSync(mesh,rgb,width,height){
- const output=new Uint8Array(width*height*4),cells=new Int32Array(3),weights=new Float32Array(3);
- for(let y=0;y<height;y++){
-  const lat=PI/2-(y+.5)/height*PI,cl=Math.cos(lat),z=Math.sin(lat),row=y*width*4;
-  for(let x=0;x<width;x++){
-   const lon=(x+.5)/width*TAU-PI,dx=cl*Math.cos(lon),dy=cl*Math.sin(lon);
-   locate(mesh,dx,dy,z,cells,weights);
-   const a=cells[0]*3,b=cells[1]*3,c=cells[2]*3,k=row+x*4;
-   output[k]=Math.min(255,Math.round(rgb[a]*weights[0]+rgb[b]*weights[1]+rgb[c]*weights[2]));
-   output[k+1]=Math.min(255,Math.round(rgb[a+1]*weights[0]+rgb[b+1]*weights[1]+rgb[c+1]*weights[2]));
-   output[k+2]=Math.min(255,Math.round(rgb[a+2]*weights[0]+rgb[b+2]*weights[1]+rgb[c+2]*weights[2]));
-   output[k+3]=255;
-  }
- }
- return output;
-}
 async function rasterize(mesh,rgb,width,height,token,notify=true) {
  const output=new Uint8Array(width*height*4),cells=new Int32Array(3),weights=new Float32Array(3);
  for(let y=0;y<height;y++){
@@ -85,6 +77,47 @@ async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
  }else entry.pixels=pixels;
  return entry;
 }
+function finishFramePayload(frame){
+ const keys=[...new Set([...FRAME_FIELDS,...GEO_FRAME_FIELDS,...GEOLOGY_READS])];
+ const payload={};
+ for(const key of keys)if(frame[key]!==undefined)payload[key]=frame[key];
+ if(!Array.isArray(frame.plates))throw new Error("The tectonic snapshot has no plate rotations for Orogen's finish pipeline.");
+ payload.plates=frame.plates.map(plate=>plate&&{quat:plate.quat});
+ return payload;
+}
+function finishClimateOptions(climate={}){
+ const offset=Number(climate.precipitationOffset)||0;
+ const tilt=Number(climate.axialTiltDeg);
+ const options={
+  greenhouseWm2:Number(climate.greenhouseWm2)||0,
+  precipScale:Math.max(.1,Math.min(2,1+.5*offset))
+ };
+ if(Number.isFinite(tilt))options.tiltDeg=tilt;
+ return options;
+}
+async function renderFinishedSatellite(frame,time){
+ const finished=await satelliteFinisher.finish({
+  frame:finishFramePayload(frame),
+  simMesh:{numCells:simMesh.numCells,xyz:simMesh.xyz,adjOffset:simMesh.adjOffset,adjList:simMesh.adjList},
+  seed:activeSeed,
+  cells:SATELLITE_FINISH_CELLS,
+  width:512,
+  climateOptions:finishClimateOptions(activeInitialConditions?.climate||{}),
+  poolSize:3
+ },{
+  keep:true,
+  onStage:stage=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+stage+"…"),
+  onProgress:share=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · finishing image "+Math.round(share*100)+"%")
+ });
+ const image={data:new Uint8ClampedArray(512*256*4)};
+ await paintOrogenSatelliteInto(finished,{width:512,image},{
+  season:"year",
+  exaggeration:20,
+  budgetMs:18,
+  onProgress:(share,message)=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+message+" "+Math.round(share*100)+"%")
+ });
+ return new Uint8Array(image.data);
+}
 function selectArchiveFrames(frames,intervalMyr=SATELLITE_CAPTURE_INTERVAL_MYR){
  const selected=[];
  let lastTime=-Infinity;
@@ -102,34 +135,21 @@ async function rebuildSatelliteArchive(frames=phase?.historyFrames||[],options={
  previewFrames=[];
  frames=selectArchiveFrames(frames,SATELLITE_CAPTURE_INTERVAL_MYR);
  const showPreview=options.showPreview!==false;
- const satelliteLayer=phase?.layers?.find(layer=>layer.label==="Satellite");
- const satelliteMesh=phase?.displayMesh;
- if(!satelliteLayer||typeof satelliteLayer.paint!=="function")throw new Error("Orogen's geological phase does not expose its native Satellite renderer.");
- if(!satelliteMesh?.numCells)throw new Error("Orogen's Satellite renderer has no display mesh.");
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
  const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
  const token=renderToken,total=frames.length;
  for(let index=0;index<total;index++){
-  const frame=frames[index];
-  await phase.prepare(frame,satelliteLayer);
+  const frame=frames[index],time=Number(frame.time)||0;
+  const pixels=await renderFinishedSatellite(frame,time);
   if(token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
-  const satelliteRgb=new Uint8Array(satelliteMesh.numCells*3);
-  satelliteLayer.paint(frame,satelliteRgb);
-  const satellitePixels=await rasterize(satelliteMesh,satelliteRgb,512,256,token,false);
-  if(!satellitePixels||token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
-  // Both the planet preview and stored historical frame use Orogen's native
-  // Satellite layer rather than the lightweight live-preview rasterizer.
   if(showPreview){
-   const previewPixels=satellitePixels.slice();
-   postMessage({
-    type:"preview",phase:"archive",index,total,
-    width:512,height:256,pixels:previewPixels,time:Number(frame.time)||0,layer:"Satellite"
-   },[previewPixels.buffer]);
+   const display=pixels.slice();
+   postMessage({type:"preview",phase:"archive",index,total,width:512,height:256,pixels:display,time,layer:"Satellite"},[display.buffer]);
   }
-  previewFrames.push(await encodeArchivePixels(satellitePixels,Number(frame.time)||0,canvas,context,canEncode));
+  previewFrames.push(await encodeArchivePixels(pixels,time,canvas,context,canEncode));
   if(index%5===0){
-   reportProgress((showPreview?"Archiving Orogen Satellite frames · ":"Updating saved Orogen Satellite archive · ")+Math.round((index+1)/Math.max(1,total)*100)+"%");
+   reportProgress((showPreview?"Rebuilding Orogen Satellite archive · ":"Updating saved Orogen Satellite archive · ")+Math.round((index+1)/Math.max(1,total)*100)+"%");
    await new Promise(resolve=>setTimeout(resolve,0));
   }
  }
@@ -182,6 +202,9 @@ async function build(data) {
   setPlanetRadiusKm(radiusKm);setTectonicPlanetRadiusKm(radiusKm);
   simMesh=buildSimMesh(simCells,12345);
   const climateForcing=activeInitialConditions.climate||{};
+  satelliteArchiveCanvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
+  satelliteArchiveContext=satelliteArchiveCanvas?.getContext("2d",{alpha:false})||null;
+  satelliteArchiveCanEncode=Boolean(satelliteArchiveContext&&typeof satelliteArchiveCanvas.convertToBlob==="function");
   const current=await createPhase(simMesh,activeSeed,{scene:"cycle",cells:terrainCells,lengthMyr:durationMyr,initialConditions:activeInitialConditions.tectonics||{}},{
    progress:reportProgress,
    onFrame(frame,index){
@@ -189,20 +212,26 @@ async function build(data) {
     try{climateFrames.push(archivePaleoclimateFrame(frame,simMesh,climateForcing));}
     catch(error){postMessage({type:"warning",message:"Paleoclimate archive failed at "+Math.round(frame.time)+" Myr: "+error.message});}
    },
-   onSatelliteFrame({frame,index,colors,mesh}){
-    const pixels=rasterizeSync(mesh,colors,512,256),time=Number(frame.time)||0;
-    previewFrames.push({time,width:512,height:256,pixels});
+   async onSatelliteFrame({frame,index}){
+    const time=Number(frame.time)||0;
+    reportProgress("Rendering Orogen Satellite at "+Math.round(time)+" Myr…");
+    const pixels=await renderFinishedSatellite(frame,time);
     const display=pixels.slice();
     postMessage({type:"preview",phase:"simulation",index,total:Math.floor(durationMyr/SATELLITE_CAPTURE_INTERVAL_MYR)+1,width:512,height:256,pixels:display,time,layer:"Satellite"},[display.buffer]);
+    previewFrames.push(await encodeArchivePixels(pixels,time,satelliteArchiveCanvas,satelliteArchiveContext,satelliteArchiveCanEncode));
    }
   });
   phase=current;
   reportProgress("Saving Orogen Satellite frames and archiving other geological views…");
   await buildViewArchives();
-  const layers=current.layers.map(layer=>layer.label);
+  const layers=["Satellite",...current.layers.map(layer=>layer.label)];
   if(!layers.includes("Plates"))layers.push("Plates");
   postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:false});
- } finally {building=false;}
+ } finally {
+  satelliteFinisher.cancel();
+  satelliteArchiveCanvas=null;satelliteArchiveContext=null;satelliteArchiveCanEncode=false;
+  building=false;
+ }
 }
 async function restore(data) {
  if(building)throw new Error("A tectonic history is already building.");
@@ -235,16 +264,19 @@ async function restore(data) {
    historyFrames:frames,historySteps:saved.steps
   },{progress:reportProgress});
   phase=current;
-  const satelliteRebuilt=saved.satellite?.renderer!=="orogen-phase-satellite-v3"||Number(saved.satellite?.intervalMyr)!==SATELLITE_CAPTURE_INTERVAL_MYR;
+  const satelliteRebuilt=saved.satellite?.renderer!==SATELLITE_RENDERER_ID||Number(saved.satellite?.intervalMyr)!==SATELLITE_CAPTURE_INTERVAL_MYR;
   if(satelliteRebuilt){
    reportProgress("Rebuilding 10-million-year Orogen Satellite archive…");
    await rebuildSatelliteArchive(current.historyFrames,{showPreview:false});
   }
   const archivesUpdated=satelliteRebuilt||archivedViewsDecimated;
-  const layers=current.layers.map(layer=>layer.label);
+  const layers=["Satellite",...current.layers.map(layer=>layer.label)];
   if(!layers.includes("Plates"))layers.push("Plates");
   postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true,satelliteRebuilt,archivesUpdated});
- } finally {building=false;}
+ } finally {
+  satelliteFinisher.cancel();
+  building=false;
+ }
 }
 function historySnapshot() {
  if(!phase?.historyFrames?.length||!simMesh)throw new Error("There is no completed tectonic history to save.");
@@ -267,7 +299,7 @@ function historySnapshot() {
   },
   archiveIntervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,
   satellite:{
-   formatVersion:3,renderer:"orogen-phase-satellite-v3",intervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,capture:"during-simulation",projection:"equirectangular",width:512,height:256,
+   formatVersion:4,renderer:SATELLITE_RENDERER_ID,intervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,capture:"during-simulation",projection:"equirectangular",width:512,height:256,
    frames:previewFrames.map(frame=>frame.blob
     ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
     : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})
@@ -349,7 +381,7 @@ self.onmessage=async event=>{
   }
   else if(data.type==="render"){await render(data);}
   else if(data.type==="heightmap"){await exportHeightmap(data);}
-  else if(data.type==="cancel"){renderToken++;if(building)close();}
+  else if(data.type==="cancel"){renderToken++;satelliteFinisher.cancel();}
  }catch(error){
   if(data.type==="heightmap")postMessage({type:"heightmap-error",requestId:data.requestId,message:error&&error.message?error.message:String(error)});
   else if(data.type==="render"&&data.requestId)postMessage({type:"surface-render-error",requestId:data.requestId,message:error&&error.message?error.message:String(error)});
