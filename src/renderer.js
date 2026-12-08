@@ -362,7 +362,7 @@ class Renderer{
  }
  endPlanetDevelopment(notify=true){this.planetModeId=null;this.planetRotation=0;this.planetRotationManual=false;this.surfaceReady=false;this.focusSun(notify);}
  setPlanetAtmosphere(settings){const pressure=Number(settings&&settings.pressureBar),temperature=Number(settings&&settings.surfaceTemperatureK),body=this.bodyRecords.get(this.planetModeId)?.body,gravity=body&&body.surfaceGravityMS2>0?body.surfaceGravityMS2:9.81,temp=Math.max(230,Math.min(330,Number.isFinite(temperature)?temperature:288)),scaleHeightM=287.05*temp/gravity;this.planetAtmosphere={pressureBar:Math.max(.1,Math.min(5,Number.isFinite(pressure)?pressure:1)),surfaceTemperatureK:temp,scaleHeightM,topAltitudeM:12*scaleHeightM};this.reset();}
- setPlanetPrimeMeridian(degrees){if(!this.planetModeId)return;const angle=Number(degrees)*Math.PI/180;if(!Number.isFinite(angle))return;this.planetRotation=((angle%(Math.PI*2))+Math.PI*2)%(Math.PI*2);this.planetRotationManual=true;this.reset();}
+ setPlanetPrimeMeridian(degrees){if(!this.planetModeId)return;const angle=-Number(degrees)*Math.PI/180;if(!Number.isFinite(angle))return;this.planetRotation=((angle%(Math.PI*2))+Math.PI*2)%(Math.PI*2);this.planetRotationManual=true;this.reset();}
  focusSun(notify=true){
   if(!this.system)return;
   this.planetModeId=null;this.resize();
