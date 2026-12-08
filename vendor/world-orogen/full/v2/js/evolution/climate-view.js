@@ -358,6 +358,7 @@ function landBlend(R, S, W, x, y, out) {
 }
 /** The live layers' shading (0.45 + 0.55 × the light) from the finished picture's light kk (0.35…1). */
 const shadeK = kk => 0.45 + 0.55 * (kk - 0.35) / 0.65;
+export const SATELLITE_RELIEF_EXAGGERATION = 1.25;
 
 /**
  * A climate layer's colouring per pixel of a finished picture, for finish-view.js paintFinished (a texture W wide):
