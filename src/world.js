@@ -566,8 +566,8 @@ function generateMoons(planet,r,hostMassKg=null,forceMutualPair=false){
      if(minor){
       // Keep the small captured population beyond the regular major-moon system.
       // Low eccentricities make these low-mass outer satellites easier to fit.
-      moon.semiMajorAxisM=planet.radiusM*(82+minorIndex*14+between(r,0,8));
-      moon.eccentricity=round(between(r,.004,.075),7);
+      moon.semiMajorAxisM=planet.radiusM*(32+minorIndex*8+between(r,0,5));
+      moon.eccentricity=round(between(r,.004,.035),7);
       const centralMass=Math.max(1,Number(planet.massKg)||C.MEARTH);
       const period=2*Math.PI*Math.sqrt(moon.semiMajorAxisM**3/(C.G*(centralMass+moon.massKg)));
       moon.orbitalPeriodSeconds=period;moon.orbitalPeriodDays=round(period/86400,6);
