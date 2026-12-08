@@ -115,7 +115,7 @@ export async function paintOrogenView(result,view,options={}){
  }
  const texture=canvasTexture(),lut=heightLutOf(palette);
  if(view==="satellite"){
-  await paintOrogenSatelliteInto(finished,texture,{season,onProgress:options.onProgress,exaggeration:20});
+  await paintOrogenSatelliteInto(finished,texture,{season,onProgress:options.onProgress});
  }else{
   paintFinished(finished.raster,texture,lut,{
    lakes,shaded,exaggeration:20,colorAt,keep:false
