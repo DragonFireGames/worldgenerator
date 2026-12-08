@@ -40,10 +40,10 @@ function createEqualEarthRenderer(canvas){
  const float A4=0.003796;
  void main(){
   vec2 projected=mapUv*2.0-1.0;
-  if(viewportAspect>2.055){projected.x*=viewportAspect/2.055;}else{projected.y*=2.055/viewportAspect;}
+  if(viewportAspect>2.055){projected.y*=viewportAspect/2.055;}else{projected.x*=2.055/viewportAspect;}
   if(abs(projected.x)>1.0||abs(projected.y)>1.0){outputColour=vec4(.008,.018,.026,1.0);return;}
   float x=projected.x*2.70663;
-  float y=-projected.y*1.31736;
+  float y=projected.y*1.31736;
   float theta=y;
   for(int i=0;i<6;i++){
    float t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
