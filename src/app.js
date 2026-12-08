@@ -6,7 +6,6 @@ import { mountBiosphereView } from "./biosphere-view.js";
 "use strict";
 const $=id=>document.getElementById(id);
 const state={world:null,system:null,selected:null,renderer:null,development:null,biosphereActive:false};
-const mapView={projection:"globe",centralMeridian:0,latitudes:true,longitudes:true};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -247,7 +246,6 @@ function render(){
  if(state.biosphereActive)return;
  const inDevelopment=Boolean(state.development);
  $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
- if(!inDevelopment)updatePlanetMapView();
  $("setup-dropdown").classList.toggle("hidden",inDevelopment);
  $("planet-development").classList.toggle("hidden",!inDevelopment);
  if(inDevelopment){
@@ -486,7 +484,6 @@ async function selectPrimaryPlanet(id){
   });
   state.renderer?.clearPlanetSurface();
   if(!state.renderer?.beginPlanetDevelopment(id,false)){state.development=null;render();toast("Could not focus the selected habitable world.");return;}
-  if(mapView.rotationSet)state.renderer.setPlanetPrimeMeridian(mapView.centralMeridian);
   state.renderer.setPlanetAtmosphere(settings);
   if(saved?.result)restoreOrogenWorld(saved.result);
   render();
@@ -587,62 +584,6 @@ async function restoreTectonicHistory(d){
  return true;
 }
 
-function updatePlanetMapView(){
- const canvas=$("planet-map-view"),d=state.development,active=mapView.projection!=="globe"&&d?.currentPixels;
- if(!canvas)return;
- canvas.hidden=!active;
- $("map-coordinate-controls").hidden=false;
- $("map-grid-controls").hidden=mapView.projection==="globe";
- $("scene-workspace").classList.toggle("map-projection-active",Boolean(active));
- if(!active)return;
- const source=d.currentPixels,sw=d.currentPixelsWidth,sh=d.currentPixelsHeight;
- if(!source||!sw||!sh)return;
- const equal=mapView.projection==="equal-earth",width=1200,height=equal?584:600;
- if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
- const ctx=canvas.getContext("2d",{alpha:false}),image=ctx.createImageData(width,height),dst=image.data;
- const PI=Math.PI,TAU=2*PI,M=Math.sqrt(3)/2,A1=1.340264,A2=-.081106,A3=.000893,A4=.003796;
- const yMax=A1*PI/3+A2*Math.pow(PI/3,3)+A3*Math.pow(PI/3,7)+A4*Math.pow(PI/3,9);
- const xMax=PI/(M*A1),meridian=mapView.centralMeridian*PI/180;
- for(let py=0;py<height;py++){
-  let rowLat,rowDen=0,rowCos=1,rowValid=true;
-  if(equal){
-   const targetY=(1-2*(py+.5)/height)*yMax;let theta=targetY/A1;
-   for(let i=0;i<7;i++){const t2=theta*theta,t6=t2*t2*t2,f=theta*(A1+A2*t2+A3*t6+A4*t6*t2)-targetY,dv=A1+3*A2*t2+7*A3*t6+9*A4*t6*t2;theta-=f/dv;}
-   if(Math.abs(theta)>PI/3)rowValid=false;
-   else{const t2=theta*theta,t6=t2*t2*t2;rowDen=M*(A1+3*A2*t2+7*A3*t6+9*A4*t6*t2);rowCos=Math.cos(theta);rowLat=Math.asin(Math.max(-1,Math.min(1,Math.sin(theta)/M)));if(rowCos<1e-8)rowValid=false;}
-  }else rowLat=(.5-(py+.5)/height)*PI;
-  if(!rowValid)continue;
-  const sy=Math.max(0,Math.min(sh-1,Math.floor((.5-rowLat/PI)*sh)));
-  for(let px=0;px<width;px++){
-   let lon;
-   if(equal){
-    const x=((px+.5)/width*2-1)*xMax,delta=x*rowDen/rowCos;
-    if(Math.abs(delta)>PI)continue;
-    lon=delta+meridian;
-   }else lon=((px+.5)/width-.5)*TAU+meridian;
-   const sx=((Math.floor(((lon+PI)/TAU*sw)%sw)+sw)%sw),si=(sy*sw+sx)*4,di=(py*width+px)*4;
-   dst[di]=source[si];dst[di+1]=source[si+1];dst[di+2]=source[si+2];dst[di+3]=255;
-  }
- }
- ctx.putImageData(image,0,0);
- const project=(lonDeg,latDeg)=>{
-  const delta=((lonDeg*PI/180-meridian+PI)%TAU+TAU)%TAU-PI,phi=latDeg*PI/180;
-  if(!equal)return[(delta/TAU+.5)*width,(.5-phi/PI)*height];
-  const theta=Math.asin(M*Math.sin(phi)),t2=theta*theta,t6=t2*t2*t2;
-  const fx=delta*Math.cos(theta)/(M*(A1+3*A2*t2+7*A3*t6+9*A4*t6*t2));
-  const fy=theta*(A1+A2*t2+A3*t6+A4*t6*t2);
-  return[(fx/xMax*.5+.5)*width,(.5-fy/(2*yMax))*height];
- };
- ctx.save();ctx.lineWidth=1;ctx.strokeStyle="rgba(220,235,242,.38)";
- if(mapView.latitudes){
-  for(let lat=-75;lat<=75;lat+=15){ctx.beginPath();let started=false;for(let lon=-180;lon<=180;lon+=2){const [x,y]=project(lon,lat);if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);}ctx.stroke();}
- }
- if(mapView.longitudes){
-  ctx.strokeStyle="rgba(220,235,242,.32)";
-  for(let lon=-180;lon<180;lon+=15){ctx.beginPath();let started=false;for(let lat=-90;lat<=90;lat+=2){const [x,y]=project(lon,lat);if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);}ctx.stroke();}
- }
- ctx.restore();
-}
 
 function setViewTab(view){
  const d=state.development;if(!d)return;
@@ -700,7 +641,6 @@ async function showOrogenView(view=state.development?.view||"terrain"){
   if(result.cloudLayers)state.renderer?.uploadPlanetClouds(result.cloudWidth,result.cloudHeight,result.cloudLayers);
   else state.renderer?.uploadPlanetClouds(1,1,new Uint8Array([0]));
   d.currentPixels=result.pixels;d.currentPixelsWidth=result.width;d.currentPixelsHeight=result.height;
-  updatePlanetMapView();
   $("orogen-legend").innerHTML=result.legend||"";
   const stats=getOrogenStats(d.orogenResult);
   const finishStats=stats.finish||{};
@@ -857,7 +797,6 @@ function handleOrogenMessage(data){
   if(data.type==="surface"){
    development.currentPixels=new Uint8Array(data.pixels);development.currentPixelsWidth=data.width;development.currentPixelsHeight=data.height;
    $("tectonic-time").value=String(Math.max(0,(development.maxTime||1200)-development.currentTime));
-   updatePlanetMapView();
    development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(Math.max(0,(development.maxTime||1200)-development.currentTime));
    if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
   }
@@ -987,7 +926,6 @@ async function exitPlanetDevelopment(){
   }
   await persistTectonicHistory(development);
  }catch(error){console.error(error);toast("Planet data could not be fully saved: "+(error.message||"storage error"));}
- stopTectonicLoop();state.development=null;state.selected=null;updatePlanetMapView();
  state.renderer?.endPlanetDevelopment();
  try{
   if(state.world){const stageStates=Object.assign({},state.world.stageStates||{},{planet:development.ready||development.orogenResult?"complete":"ready"});state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"system",stageStates,planetSettings:development.settings});}
@@ -1072,10 +1010,6 @@ async function start(){
  $("tectonic-layer").addEventListener("change",()=>{requestOrogenRender();persistTectonicHistory().catch(error=>console.error(error));});
  $("tectonic-time").addEventListener("input",()=>{const age=Number($("tectonic-time").value),time=Math.max(0,(state.development?.maxTime||1200)-age);$("tectonic-time-label").textContent=formatGeologicTime(age);if(state.development)state.development.currentTime=time;requestOrogenRender();});
  $("tectonic-time").addEventListener("change",()=>persistTectonicHistory().catch(error=>console.error(error)));
- $("map-projection").addEventListener("change",event=>{mapView.projection=event.target.value;updatePlanetMapView();});
- $("prime-meridian").addEventListener("input",event=>{mapView.centralMeridian=Number(event.target.value);mapView.rotationSet=true;$("prime-meridian-value").textContent=mapView.centralMeridian+"°";state.renderer?.setPlanetPrimeMeridian(mapView.centralMeridian);updatePlanetMapView();});
- $("show-latitudes").addEventListener("change",event=>{mapView.latitudes=event.target.checked;updatePlanetMapView();});
- $("show-longitudes").addEventListener("change",event=>{mapView.longitudes=event.target.checked;updatePlanetMapView();});
  $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
  $("exit-development").addEventListener("click",exitPlanetDevelopment);
  $("atmosphere-pressure").addEventListener("input",()=>{const value=Number($("atmosphere-pressure").value);$("atmosphere-pressure-value").textContent=value.toFixed(2)+" bar";if(state.development){state.development.settings.pressureBar=value;state.renderer?.setPlanetAtmosphere({pressureBar:value,surfaceTemperatureK:Number($("surface-temperature").value)});}});
