@@ -47,7 +47,7 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;max-width:none;margi
 #solar-view,#orbit-overlay{position:absolute;inset:0;display:block;width:100%;height:100%}
 #solar-view{touch-action:none;cursor:crosshair}
 #orbit-overlay{pointer-events:none}
-#planet-map-view{position:absolute;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);z-index:1;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;aspect-ratio:attr(width) / attr(height);background:#020407;pointer-events:none}
+#planet-map-view{position:absolute;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);z-index:1;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;background:#020407;pointer-events:none}
 .scene-workspace.map-projection-active #solar-view,.scene-workspace.map-projection-active #orbit-overlay{visibility:hidden}
 .floating-dropdown{position:absolute;z-index:3;top:12px;width:280px;border:1px solid #354149;background:rgba(15,21,25,.94);box-shadow:0 6px 22px #0008;backdrop-filter:blur(8px)}
 .setup-dropdown{left:12px}
