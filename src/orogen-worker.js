@@ -70,8 +70,9 @@ async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
  }else entry.pixels=pixels;
  return entry;
 }
-async function buildSatelliteArchive(frames=phase?.historyFrames||[]){
+async function buildSatelliteArchive(frames=phase?.historyFrames||[],options={}){
  previewFrames=[];
+ const showPreview=options.showPreview!==false;
  const satelliteLayer=phase?.layers?.find(layer=>layer.label==="Satellite");
  const satelliteMesh=phase?.displayMesh;
  if(!satelliteLayer||typeof satelliteLayer.paint!=="function")throw new Error("Orogen's geological phase does not expose its native Satellite renderer.");
@@ -90,14 +91,16 @@ async function buildSatelliteArchive(frames=phase?.historyFrames||[]){
   if(!satellitePixels||token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
   // Both the planet preview and stored historical frame use Orogen's native
   // Satellite layer rather than the lightweight live-preview rasterizer.
-  const previewPixels=satellitePixels.slice();
-  postMessage({
-   type:"preview",phase:"archive",index,total,
-   width:512,height:256,pixels:previewPixels,time:Number(frame.time)||0,layer:"Satellite"
-  },[previewPixels.buffer]);
+  if(showPreview){
+   const previewPixels=satellitePixels.slice();
+   postMessage({
+    type:"preview",phase:"archive",index,total,
+    width:512,height:256,pixels:previewPixels,time:Number(frame.time)||0,layer:"Satellite"
+   },[previewPixels.buffer]);
+  }
   previewFrames.push(await encodeArchivePixels(satellitePixels,Number(frame.time)||0,canvas,context,canEncode));
   if(index%5===0){
-   reportProgress("Archiving Orogen Satellite frames · "+Math.round((index+1)/Math.max(1,total)*100)+"%");
+   reportProgress((showPreview?"Archiving Orogen Satellite frames · ":"Updating saved Orogen Satellite archive · ")+Math.round((index+1)/Math.max(1,total)*100)+"%");
    await new Promise(resolve=>setTimeout(resolve,0));
   }
  }
@@ -233,7 +236,7 @@ async function restore(data) {
   const satelliteRebuilt=saved.satellite?.renderer!=="orogen-phase-satellite-v1";
   if(satelliteRebuilt){
    reportProgress("Rebuilding saved Satellite frames with Orogen's native renderer…");
-   await buildSatelliteArchive(current.historyFrames);
+   await buildSatelliteArchive(current.historyFrames,{showPreview:false});
   }
   const layers=current.layers.map(layer=>layer.label);
   if(!layers.includes("Plates"))layers.push("Plates");
