@@ -867,7 +867,7 @@ function updateWorldViewControls(){
  const view=state.development?.view||"terrain";
  document.querySelectorAll("[data-world-view]").forEach(button=>button.classList.toggle("active",button.dataset.worldView===view));
  for(const [id,visible] of [
-  ["satellite-view-options",view==="satellite"],["climate-view-options",view==="climate"],
+  ["satellite-view-options",view==="satellite"&&!state.development?.tectonicHistory?.enabled],["climate-view-options",view==="climate"],
   ["geology-view-options",view==="geology"],["food-view-options",view==="food"],["plates-view-options",view==="plates"]
  ])$(id).hidden=!visible;
 }
