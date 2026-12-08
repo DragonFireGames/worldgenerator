@@ -708,7 +708,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
    "Pieces: "+stats.pieces,
    landShare!==undefined?"Land: "+Math.round(Number(landShare)*100)+"%":null,
    "Finish: "+number(stats.elapsed/1000,1)+" s",
-   d.tectonicHistory?.enabled?"Tectonic history · "+formatGeologicTime(d.tectonicHistory.currentTime||0):null
+   d.tectonicHistory?.enabled?"Tectonic history · "+formatGeologicTime(Math.max(0,(d.tectonicHistory.maxTime||d.maxTime||1200)-(d.tectonicHistory.currentTime||0))):null
   ].filter(Boolean).join(" · ");
   $("renderer-status").textContent=view.toUpperCase()+" · "+(result.layer||view).toUpperCase();
   updateGenerationUi(d);
