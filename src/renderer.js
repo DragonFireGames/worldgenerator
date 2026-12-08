@@ -1025,7 +1025,7 @@ class Renderer{
    const physicalCenter=this.positions.get(planet.id)||parentPosition;
    const pair=planet.mutualBinary,pairPeriodDays=(Number(pair?.orbitalPeriodSeconds)||0)/86400;
    const pairMean=((Number(pair?.meanAnomalyAtEpochDeg)||0)+(pairPeriodDays>0?360*this.simulationElapsedDays/pairPeriodDays:0))%360;
-   const barycenterCenter=sub(physicalCenter,mutualPairOffset(planet,pairMean));
+   const barycenterCenter=sub(add(physicalCenter,satelliteWeighted),mutualPairOffset(planet,pairMean));
    for(const moon of planet.moons||[]){
     // Ordinary moon guides are centered on the physical planet.
     const orbitCenter=moon.orbitAroundMutualPair?barycenterCenter:physicalCenter;
