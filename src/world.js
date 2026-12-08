@@ -290,7 +290,7 @@ function makeDwarfPlanetPair(system,r){
   id:"dwarf-"+binaryId+"-"+(index+1),name:"Dwarf Planet "+(index+1),classification:"Dwarf planet",isDwarfPlanet:true,
   massKg:mass,massEarth:round(mass/C.MEARTH,8),radiusM:radius,radiusEarth:round(radius/C.REARTH,8),meanDensityKgM3:round(density,1),surfaceGravityMS2:C.G*mass/(radius*radius),
   semiMajorAxisAU:round(axis,9),semiMajorAxisM:axis*C.AU,orbitalPeriodSeconds:2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*totalM)),orbitalPeriodYears:round(2*Math.PI*Math.sqrt((axis*C.AU)**3/(C.G*totalM))/C.YEAR,8),
-  eccentricity:round(between(r,.01,.12),6),inclinationDeg:round(between(r,0,3),5),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),
+  eccentricity:round(between(r,.01,.12),6),inclinationDeg:round(between(r,0,3),5),axialTiltDeg:round(between(r,0,60),4),axialTiltAzimuthDeg:round(between(r,0,360),4),longitudeAscendingNodeDeg:round(between(r,0,360),5),argumentOfPeriapsisDeg:round(between(r,0,360),5),meanAnomalyAtEpochDeg:round(between(r,0,360),5),
   equilibriumTemperatureK:Math.round(278.5*totalL**.25/Math.sqrt(axis)),incidentFluxEarth:round(totalL/(axis*axis),6),thermalRegime:"cryogenic",composition:{ironMassFraction:.12,silicateMassFraction:.25,waterMassFraction:.59,carbonMassFraction:.035,hydrogenHeliumMassFraction:.005},surfaceRegime:"ice-covered",iceCoverageFraction:between(r,.72,.99),subsurfaceOceanPossible:r()<.24,atmosphereRegime:"tenuous-cold",atmosphereComposition:{nitrogen:.78,methane:.16,carbonMonoxide:.06},surfacePressureBar:between(r,.00001,.003),moons:[],rings:null,hostStarId,orbitType,stabilityLimitAU,orbitingGroup:dwarfOrbitingGroup,dwarfPairId:binaryId
  });
  const a=make(0,primaryMass,radiusA,densityA),b=make(1,secondaryMass,radiusB,densityB);
@@ -376,18 +376,17 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    const eccentricity=clamp(Number(moon.eccentricity)||0,0,.8);
    if(previous){
     const previousE=clamp(Number(previous.eccentricity)||0,0,.8);
-    // Avoid radial orbit crossing and leave a 4-mutual-Hill-radius buffer.
-    // The circular, coplanar Hill boundary is 2*sqrt(3) mutual Hill radii;
-    // this extra margin is a conservative screening rule, not an N-body proof.
-    for(let iteration=0;iteration<12;iteration++){
-     const meanAxis=(previous.semiMajorAxisM+axis)*.5;
-     const mutualHill=meanAxis*Math.cbrt(
-      (Math.max(0,previous.massKg)+Math.max(0,moon.massKg))/(3*centralMass)
-     );
-     const required=(previous.semiMajorAxisM*(1+previousE)+4*mutualHill)/(1-eccentricity);
-     if(required<=axis*(1+1e-10))break;
-     axis=required;
-    }
+    // Solve the radial-clearance condition directly. The selected 4.05 mutual
+    // Hill radii exceeds the circular, coplanar 2*sqrt(3) boundary; eccentric
+    // periapses/apapses are included. This remains a screening rule, not N-body proof.
+    const hillScale=Math.cbrt(
+     (Math.max(0,previous.massKg)+Math.max(0,moon.massKg))/(3*centralMass)
+    );
+    const halfGap=2.025*hillScale;
+    const denominator=1-eccentricity-halfGap;
+    if(denominator<=0)continue;
+    const required=previous.semiMajorAxisM*(1+previousE+halfGap)/denominator;
+    axis=Math.max(axis,required);
    }
    const criticalOrbit=Number.isFinite(hillRadius)
     ?Math.max(0,0.4895*(1-1.0305*planetEccentricity-.2738*eccentricity)*hillRadius*.92)
@@ -399,6 +398,7 @@ function finalizeMoonOrbits(planet,moons,hostMassKg,r){
    moon.orbitalPeriodDays=round(period/86400,6);
    moon.barycentreDistanceM=axis*moon.massKg/(centralMass+moon.massKg);
    moon.barycentreOutsideParent=moon.barycentreDistanceM>planet.radiusM;
+   if(moon.stability&&Number.isFinite(hillRadius))Object.assign(moon.stability,{hillRadiusM:hillRadius,rocheLimitM:roche,moonOrbitHillFraction:axis/hillRadius,stableWithinApproximateHillSphere:axis<=criticalOrbit});
    if(moon.isHabitableCandidate){
     moon.tidallyLocked=true;
    }else{
@@ -560,7 +560,7 @@ function generateSingleSystem(options){
  else{const q=r();configuredHabitableCount=q<.16?0:q<.80?1:q<.95?2:3;}
  const desiredHabitableCount=Math.min(count,configuredHabitableCount);
  if(o.deferPlanetGeneration){
-  return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:10,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],planets:[],totalLuminositySolar:star.luminositySolar,habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},habitableOrbitsAU:[],outerRockyOrbitsAU:[],snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Planetary orbits will be generated after the complete stellar hierarchy and its stable orbital zones are established."},planetGenerationPlan:{count,habitableWorldCount:desiredHabitableCount,allowMutualPairs:o.allowMutualPairs!==false},limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.","Bulk composition and atmosphere mixes are seeded scenario priors; mass and radius alone cannot uniquely determine an exoplanet interior or atmosphere.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
+  return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:11,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],planets:[],totalLuminositySolar:star.luminositySolar,habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},habitableOrbitsAU:[],outerRockyOrbitsAU:[],snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Planetary orbits will be generated after the complete stellar hierarchy and its stable orbital zones are established."},planetGenerationPlan:{count,habitableWorldCount:desiredHabitableCount,allowMutualPairs:o.allowMutualPairs!==false},limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.","Bulk composition and atmosphere mixes are seeded scenario priors; mass and radius alone cannot uniquely determine an exoplanet interior or atmosphere.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
  }
  const habitableIndex=Math.max(0,Math.min(count-2,count-desiredHabitableCount,Math.round((count-1)*between(r,.24,.43))));
  const extraCapacity=Math.max(0,count-habitableIndex-1);
@@ -657,7 +657,7 @@ function generateSingleSystem(options){
   }
  }
  for(const planet of planets){planet.moons=generateMoons(planet,r,star.massKg);planet.rings=makeRings(planet,r);}
- return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:10,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},habitableOrbitsAU:habitableIndices.map(i=>round(planets[i].semiMajorAxisAU,6)),outerRockyOrbitsAU:planets.filter(p=>p.classification==="Rocky"&&!p.isHabitableCandidate&&p.semiMajorAxisAU>=outerStart).map(p=>round(p.semiMajorAxisAU,6)),snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Compact inner system, one guaranteed Earth analogue with occasional additional temperate worlds, occasional distant rocky planets, a gap around the approximate snow line, and a widely spaced outer system; procedural architecture rather than a formation simulation."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.", "Bulk composition and atmosphere mixes are seeded scenario priors; mass and radius alone cannot uniquely determine an exoplanet interior or atmosphere.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
+ return{schemaVersion:1,generator:"seeded-system-initial-conditions",generatorVersion:11,seed,generatedAt:new Date().toISOString(),epoch:{julianDate:2451545,label:"J2000.0"},ageGyr:round(age,3),architecture:{type:"single-star",starCount:1},units:{canonical:"SI",distance:"m",mass:"kg",time:"s",derived:["AU","Earth radii","Earth masses","years"]},constants:{gravitationalConstantM3KgS2:C.G,astronomicalUnitM:C.AU,julianYearS:C.YEAR},stars:[star],habitableZone:{innerAU:round(hz.innerAU,6),outerAU:round(hz.outerAU,6),model:"Simplified conservative stellar-flux bounds; screening estimate, not a habitability prediction."},orbitalArchitecture:{innerZoneAU:{inner:round(innerStart,6),outer:round(innerEnd,6)},habitableOrbitsAU:habitableIndices.map(i=>round(planets[i].semiMajorAxisAU,6)),outerRockyOrbitsAU:planets.filter(p=>p.classification==="Rocky"&&!p.isHabitableCandidate&&p.semiMajorAxisAU>=outerStart).map(p=>round(p.semiMajorAxisAU,6)),snowLineAU:round(snowLineAU,6),outerZoneAU:{inner:round(outerStart,6),outer:round(outerEnd,6)},model:"Compact inner system, one guaranteed Earth analogue with occasional additional temperate worlds, occasional distant rocky planets, a gap around the approximate snow line, and a widely spaced outer system; procedural architecture rather than a formation simulation."},planets,limitations:["This is an initial-condition generator, not a protoplanetary-disk accretion simulation.","Planet classes, masses, radii, and orbit spacing are procedural estimates, not outputs of a validated formation model.", "Bulk composition and atmosphere mixes are seeded scenario priors; mass and radius alone cannot uniquely determine an exoplanet interior or atmosphere.","Orbital periods use an isolated star-planet two-body Kepler model; perturbations from other bodies are not included.","Moon orbits and ring systems are procedural initial conditions; mutual perturbations, tidal evolution, and long-term N-body integration are not implemented."]};
 }
 
 function criticalSTypeAU(binary,hostIndex){
