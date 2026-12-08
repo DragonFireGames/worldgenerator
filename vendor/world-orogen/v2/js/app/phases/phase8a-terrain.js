@@ -200,6 +200,38 @@ const BUDGET = smallDevice ? 64e6 : 320e6;
 // not the whole history: building every frame kept every core busy for minutes after each change (developer: the fans)
 const AHEAD = 10;
 
+function paintSatelliteLayer(frame, out, T, tMesh) {
+    const { cells, weights } = T.sampler, { xyz } = tMesh;
+    for (let t = 0; t < tMesh.numCells; t++) {
+        const h = T.heightKm[t], k = 3 * t;
+        let pick = weights[k + 1] > weights[k] ? 1 : 0;
+        if (weights[k + 2] > weights[k + pick]) pick = 2;
+        const crust = frame.type[cells[k + pick]];
+        const lat = Math.abs(Math.asin(Math.max(-1, Math.min(1, xyz[3 * t + 2]))) * 180 / Math.PI);
+        let r, g, b;
+        if (h < -0.12) {
+            const depth = Math.max(0, Math.min(1, (-h - 0.12) / 5.8));
+            r = 12 + 4 * (1 - depth); g = 91 - 53 * depth; b = 132 - 35 * depth;
+        } else if (h > 3.2) {
+            const rock = Math.min(1, (h - 3.2) / 3.5);
+            r = 115 + 88 * rock; g = 111 + 83 * rock; b = 103 + 82 * rock;
+        } else if (lat > 68 || h > 2.2) {
+            r = 190; g = 196; b = 188;
+        } else if (lat > 23 && lat < 43) {
+            r = crust === CrustType.CRATON ? 150 : 174;
+            g = crust === CrustType.CRATON ? 129 : 151; b = crust === CrustType.CRATON ? 91 : 103;
+        } else if (lat < 28) {
+            r = 54; g = 112; b = 69;
+        } else {
+            r = 78; g = 119; b = 74;
+        }
+        const shade = 0.58 + 0.42 * T.shade[t];
+        out[3 * t] = Math.min(255, r * shade);
+        out[3 * t + 1] = Math.min(255, g * shade);
+        out[3 * t + 2] = Math.min(255, b * shade);
+    }
+}
+
 /** Phase 8a: the tectonic surface. */
 export const createPhase = terrainPhase({
     id: '8a',
@@ -228,6 +260,12 @@ export function terrainPhase(spec) {
     const heights = Object.fromEntries(TUNABLES.filter(t => t.evolves && overrides[t.id] !== undefined).map(t => [t.id, overrides[t.id]]));
     const key = `${scene.id}|${seed}|${simMesh.numCells}|${lengthMyr}|${JSON.stringify(start)}|${JSON.stringify(heights)}`;
     const meshReady = terrainMeshAsync(cells);                 // (built in a worker, alongside the history)
+    const view = Object.fromEntries(VIEW_TUNABLES.map(t => [t.id, overrides[t.id] ?? t.value]));
+    const cfgOverrides = Object.fromEntries(TUNABLES.filter(t => overrides[t.id] !== undefined).map(t => [t.id, overrides[t.id]]));
+    const cfg = terrainConfig(cfgOverrides);
+    const tMesh = await meshReady;
+    const satelliteShading = { exaggeration: view.exaggeration, seaLevelKm: view.seaLevelKm };
+    const satelliteSampler = sampleOnto(simMesh, tMesh, cfg, seed);
     // a whole planet's history may be asked to end in a stage of the supercontinent cycle (tectonics/ending.js): it runs
     // on past its length until it is. The history is the same whatever its ending — an ending only says where it stops —
     // so the frames of a run that went further already hold it: they are cut, not run again
@@ -244,7 +282,16 @@ export function terrainPhase(spec) {
         const started = performance.now(), label = ENDINGS.find(e => e.id === ending).phrase;
         const run = await runHistory({ list: 'terrain', scene, heights, ending, start, lengthMyr }, simMesh, seed, snapshotMyr,
             t => hooks.progress?.(t <= lengthMyr ? `Simulating the history… ${t.toFixed(0)} of ${lengthMyr} Myr` : `Running on until it ends as ${label}… ${t.toFixed(0)} Myr`),
-            (frame, index) => hooks.onFrame?.(frame, index));
+            (frame, index) => {
+                hooks.onFrame?.(frame, index);
+                const time = Number(frame.time);
+                if (typeof hooks.onSatelliteFrame !== 'function' || Math.abs(time / 10 - Math.round(time / 10)) > 1e-7) return;
+                const terrain = synthesizeTerrain(frame, simMesh, tMesh, { cfg, seed, sampler: satelliteSampler });
+                const T = { ...terrain, shade: hillshade(tMesh, terrain.heightKm, satelliteShading) };
+                const colors = new Uint8Array(tMesh.numCells * 3);
+                paintSatelliteLayer(frame, colors, T, tMesh);
+                hooks.onSatelliteFrame({ frame, index, colors, mesh: tMesh });
+            });
         // A cache entry is valid only for the same duration and initial conditions.
         if (simCache?.key !== key || run.frames.at(-1).time >= simCache.frames.at(-1).time) simCache = { key, frames: run.frames, steps: run.steps, complete: run.complete, simMs: performance.now() - started };
         frames = framesEnding(run.frames, lengthMyr, ending, TECTONICS, true);
@@ -252,11 +299,6 @@ export function terrainPhase(spec) {
     hooks.progress?.('Building terrain…');
     const { steps, simMs } = simCache, endMyr = frames.at(-1).time;
     const reached = ending === 'none' || framesEnding(frames, lengthMyr, ending, TECTONICS) !== null;
-    const view = Object.fromEntries(VIEW_TUNABLES.map(t => [t.id, overrides[t.id] ?? t.value]));
-    const cfgOverrides = Object.fromEntries(TUNABLES.filter(t => overrides[t.id] !== undefined).map(t => [t.id, overrides[t.id]]));
-    const cfg = terrainConfig(cfgOverrides);
-    const tMesh = await meshReady;
-
     // ── terrain per frame ── The frame the shell asks for is built on the pool (prepare); then, while the page is idle,
     // the frames near it (AHEAD), nearest first — heights only — as far as the budget allows. The store outlives this phase object: a
     // display-only setting (sea level, hillshade) makes a new phase that finds everything built and only re-shades.
@@ -265,6 +307,7 @@ export function terrainPhase(spec) {
     const storeKey = `${spec.id}|${key}|${cells}|${JSON.stringify(cfgOverrides)}`;
     if (store?.key !== storeKey) store = { key: storeKey, sampler: null, full: new Map(), heights: new Map(), bytes: 0, carving: new Map() };
     const S = store, shown = new Map(), token = ++prefetchToken, index = new Map(frames.map((f, i) => [f, i]));
+    S.sampler ??= satelliteSampler;
     let current = frames.length - 1, heading = 0, poolReady = null, prefetching = false;
     // the frame on screen, and which way the shown frames have been moving (playing: forward)
     const showing = frame => { const i = index.get(frame); if (i === undefined || i === current) return; heading = Math.sign(i - current); current = i; };
@@ -412,37 +455,7 @@ export function terrainPhase(spec) {
     const cycle = cycleView(frames);
 
     const layers = [
-        { label: 'Satellite', paint(frame, out) {
-            const T = terrainOf(frame), { cells, weights } = T.sampler, { xyz } = tMesh;
-            for (let t = 0; t < tMesh.numCells; t++) {
-                const h = T.heightKm[t], k = 3 * t;
-                let pick = weights[k + 1] > weights[k] ? 1 : 0;
-                if (weights[k + 2] > weights[k + pick]) pick = 2;
-                const crust = frame.type[cells[k + pick]];
-                const lat = Math.abs(Math.asin(Math.max(-1, Math.min(1, xyz[3 * t + 2]))) * 180 / Math.PI);
-                let r, g, b;
-                if (h < -0.12) {
-                    const depth = Math.max(0, Math.min(1, (-h - 0.12) / 5.8));
-                    r = 12 + 4 * (1 - depth); g = 91 - 53 * depth; b = 132 - 35 * depth;
-                } else if (h > 3.2) {
-                    const rock = Math.min(1, (h - 3.2) / 3.5);
-                    r = 115 + 88 * rock; g = 111 + 83 * rock; b = 103 + 82 * rock;
-                } else if (lat > 68 || h > 2.2) {
-                    r = 190; g = 196; b = 188;
-                } else if (lat > 23 && lat < 43) {
-                    r = crust === CrustType.CRATON ? 150 : 174;
-                    g = crust === CrustType.CRATON ? 129 : 151; b = crust === CrustType.CRATON ? 91 : 103;
-                } else if (lat < 28) {
-                    r = 54; g = 112; b = 69;
-                } else {
-                    r = 78; g = 119; b = 74;
-                }
-                const shade = 0.58 + 0.42 * T.shade[t];
-                out[3 * t] = Math.min(255, r * shade);
-                out[3 * t + 1] = Math.min(255, g * shade);
-                out[3 * t + 2] = Math.min(255, b * shade);
-            }
-        } },
+        { label: 'Satellite', paint(frame, out) { paintSatelliteLayer(frame, out, terrainOf(frame), tMesh); } },
         { label: 'Terrain', paint(frame, out) { const T = terrainOf(frame); paintRelief(T.heightKm, T.shade, out, { seaLevelKm: view.seaLevelKm }); } },
         { label: 'Hillshade', paint(frame, out) { const T = terrainOf(frame); paintRelief(T.heightKm, T.shade, out, { mode: 'shade' }); } },
         {
