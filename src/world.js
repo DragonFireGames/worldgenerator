@@ -562,8 +562,19 @@ function generateMoons(planet,r,hostMassKg=null){
   if(stable.length===count)return stable;
   if(stable.length>best.length)best=stable;
  }
- // A host with insufficient stable satellite space may not be able to retain the
- // requested count. In that exceptional case, return the largest stable subset.
+ // If stochastic type choices exhausted their budget, make one conservative
+ // final attempt with two low-mass regular moons. Their orbital distances are
+ // still sampled only from the analytically feasible interval above.
+ if(count===2){
+  const fallback=[makeMoon(planet,0,2,r,"major"),makeMoon(planet,1,2,r,"major")];
+  for(const moon of fallback)moon.orbitAroundMutualPair=false;
+  if(fitStableTwoMoonOrbits(planet,fallback,hostMassKg,r)){
+   const stable=finalizeMoonOrbits(planet,fallback,hostMassKg,r);
+   if(stable.length===2)return stable;
+  }
+ }
+ // If even the low-mass fallback cannot fit, the host has no room for the
+ // requested pair under the adopted Roche/Hill/spacing screening criteria.
  return best;
 }
 function makeRings(planet,r){
