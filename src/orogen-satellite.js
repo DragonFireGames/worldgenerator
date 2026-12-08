@@ -1,6 +1,6 @@
 import { paintFinished } from "../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
 import { heightLutOf } from "../vendor/world-orogen/full/v2/js/evolution/looks.js";
-import { finishedClimateColor } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
+import { finishedClimateColor, SATELLITE_RELIEF_EXAGGERATION } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
 import { prepareSatellite, satelliteReady } from "../vendor/world-orogen/full/v2/js/evolution/sat-style.js";
 
 const yieldFrame = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -57,7 +57,7 @@ export async function paintOrogenSatelliteInto(finished, texture, options = {}) 
     paintFinished(finished.raster, texture, palette, {
         lakes: true,
         shaded: true,
-        exaggeration: options.exaggeration ?? 20,
+        exaggeration: options.exaggeration ?? 20 * SATELLITE_RELIEF_EXAGGERATION,
         colorAt,
         keep: false
     });
