@@ -49,7 +49,7 @@ function createEqualEarthRenderer(canvas){
  void main(){
   vec2 projected=mapUv*2.0-1.0;
   float mapAspect=projectionMode<.5?2.0:2.055;
-  if(viewportAspect>mapAspect){projected.x*=mapAspect/viewportAspect;}else{projected.y*=viewportAspect/mapAspect;}
+  if(viewportAspect>mapAspect){projected.x*=viewportAspect/mapAspect;}else{projected.y*=mapAspect/viewportAspect;}
   if(abs(projected.x)>1.0||abs(projected.y)>1.0){outputColour=vec4(.008,.018,.026,1.0);return;}
   float longitude,latitude;
   if(projectionMode<.5){
