@@ -176,10 +176,14 @@ function renderInspector(){
    const mix=formatGasMixture(planet.atmosphereComposition);
    html+=property("Estimated gases",mix);
    if(planet.isHabitableCandidate){
+    const oxygenP=Number(planet.oxygenPartialPressureBar??planet.atmosphereOxygenPartialPressureBar);
+    const nitrogenP=Number(planet.nitrogenPartialPressureBar??planet.atmosphereNitrogenPartialPressureBar);
     const inspiredO2=Number(planet.inspiredOxygenPartialPressureBar??planet.atmosphereInspiredOxygenPartialPressureBar);
+    if(Number.isFinite(oxygenP))html+=property("Ambient O₂ partial pressure",number(oxygenP,3)+" bar");
     if(Number.isFinite(inspiredO2))html+=property("Inspired O₂ partial pressure",number(inspiredO2,3)+" bar");
-    html+=property("Breathability",planet.atmosphereBreathable?"Breathable · human-compatible oxygen pressure":"Not breathable · atmosphere is not human-compatible");
-    if(planet.oxygenEnriched)html+=property("Combustion risk","Oxygen-enriched air · fires ignite and spread more readily");
+    if(Number.isFinite(nitrogenP))html+=property("N₂ partial pressure",number(nitrogenP,3)+" bar");
+    html+=property("Breathability",planet.atmosphereBreathable?"Within configured human-atmosphere limits":"Outside configured human-atmosphere limits");
+    if(planet.oxygenEnriched)html+=property("Combustion risk","Oxygen-enriched atmosphere · fires ignite and spread more readily");
    }
   }
  }
