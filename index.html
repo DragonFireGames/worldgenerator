@@ -64,7 +64,7 @@
       <div class="dropdown-content">
         <label class="file-control">Load HDR skybox<input id="skybox-file" type="file" accept=".hdr,image/png,image/jpeg,image/webp"></label>
         <label class="check-control"><input id="show-orbital-guides" type="checkbox" checked> Orbital paths & labels</label>
-        <label class="check-control"><input id="atmosphere-preview" type="checkbox"> Illustrative atmosphere</label>
+        <label class="check-control"><input id="atmosphere-preview" type="checkbox" checked> Illustrative atmosphere</label>
         <label class="check-control"><input id="volumetric-accretion-disk" type="checkbox" checked> Volumetric accretion disk</label>
         <div class="field"><label for="black-hole-quality">Black-hole rendering quality</label><select id="black-hole-quality"><option value="0">Performance</option><option value="0.5" selected>Balanced</option><option value="1">Quality</option></select><small>Feeding-volume samples: Performance 128, Balanced 176, Quality 224. Progressive image passes: 1, 3, 4. Feeding systems use adaptive render resolution (62–87% of normal renderer scale), a Bezier-bounds cull for stream sampling, and adaptive strong-field ray steps. The full 1,200 Schwarzschild-radius ray domain and complete disk/stream intervals are retained.</small></div>
         <div class="field"><label for="night-darkness">Night-side darkness <output id="night-darkness-value">90%</output></label><input id="night-darkness" type="range" min="0" max="100" step="1" value="90"><div class="range-ends"><span>More fill light</span><span>Darker</span></div></div>
