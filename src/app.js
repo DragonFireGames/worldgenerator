@@ -685,7 +685,8 @@ async function restoreTectonicHistory(d){
   updateTectonicUi(d);
   return false;
  }
- try{await WorldOrogenBridge.restore(quality,saved,handleOrogenMessage);}
+ let restoration;
+ try{restoration=await WorldOrogenBridge.restore(quality,saved,handleOrogenMessage);}
  catch(error){
   h.ready=false;h.missing=true;d.ready=false;
   d.status="SAVED HISTORY COULD NOT BE RESTORED · "+(error.message||"REBUILD REQUIRED");
@@ -693,8 +694,18 @@ async function restoreTectonicHistory(d){
   throw error;
  }
  if(state.development!==d)return false;
+ if(restoration?.satelliteRebuilt){
+  try{
+   const rebuiltHistory=await WorldOrogenBridge.snapshot();
+   await WorldStorage.savePlanetHistory(state.world.id,d.planetId,{...saved,...rebuiltHistory});
+  }catch(error){
+   console.error("The Orogen Satellite archive was rebuilt but could not be saved.",error);
+   toast("Orogen Satellite frames were rebuilt, but the updated archive could not be saved: "+(error.message||"storage error"));
+  }
+ }
  h.ready=true;h.missing=false;h.persisted=true;
  if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||d.settings?.durationMyr||4500;
+ d.currentTime=Number(h.currentTime);
  if(!h.layer)h.layer="Terrain";
  $("tectonic-time").value=String(Math.max(0,Number(h.currentTime??0)));
  $("tectonic-layer").value=h.layer;
