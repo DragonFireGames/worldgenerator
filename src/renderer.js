@@ -1002,7 +1002,7 @@ class Renderer{
     const eccentricity=Math.max(0,Number(moon.eccentricity)||0);
     return semiMajorAxis*(1+eccentricity);
    }));
-   return largestOrbitRadius>0&&parentDistance>largestOrbitRadius*5;
+   return largestOrbitRadius>0&&parentDistance>largestOrbitRadius*10;
   };
   for(const planet of this.system.planets){
    const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25&&!planet.isHabitableMoonHost)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
@@ -1020,7 +1020,9 @@ class Renderer{
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
    // Keep moon markers and names available at system scale; projection culling below naturally hides off-screen moons.
    const moonZoomedOut=moonLabelsZoomedOut(planet);
-   if(parentDistance<planet.radiusM*5&&!moonZoomedOut)continue;
+   // At system scale, hide the entire moon overlay: labels, markers, and orbit guides.
+   if(moonZoomedOut)continue;
+   if(parentDistance<planet.radiusM*5)continue;
    const satellites=(planet.moons||[]).filter(moon=>!moon.orbitAroundMutualPair);
    const satelliteMass=planet.massKg+satellites.reduce((sum,moon)=>sum+(moon.massKg||0),0);
    let satelliteWeighted=[0,0,0];
