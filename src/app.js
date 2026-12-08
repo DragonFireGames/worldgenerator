@@ -929,6 +929,7 @@ function handleOrogenMessage(data){
    if(data.phase==="archive"){
     const archiveProgress=Math.min(1,(Number(data.index)+1)/Math.max(1,Number(data.total)||1));
     development.progress=Math.max(development.progress||0,.94+.05*archiveProgress);
+    if(development.tectonicHistory)development.tectonicHistory.currentTime=development.currentTime;
     development.status="ARCHIVING GEOLOGICAL VIEWS · "+Math.round(archiveProgress*100)+"% · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
    }else{
     development.status="LIVE SATELLITE PREVIEW · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
