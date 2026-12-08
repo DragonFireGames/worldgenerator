@@ -148,7 +148,7 @@ function makeAtmosphere(kind,temperature,r){
  }
  return{regime,surfacePressureBar:pressure==null?null:round(pressure,5),composition};
 }
-function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random,surfaceGravityMS2=C.G){
+function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random,surfaceGravityMS2=9.80665){
  if(kind!=="Rocky")return baseAtmosphere;
  const lifeType=surfacePalette?.lifeType||"";
  const SEA_LEVEL_PRESSURE_BAR=1.01325;
@@ -156,6 +156,8 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
  const MAX_OXYGEN_PARTIAL_PRESSURE_BAR=.40*SEA_LEVEL_PRESSURE_BAR;
  const MAX_NITROGEN_PARTIAL_PRESSURE_BAR=3;
  let regime,composition,breathable=false,pressure=1;
+ const EARTH_SURFACE_GRAVITY_MS2=9.80665;
+ const gravityRatio=clamp((Number(surfaceGravityMS2)||EARTH_SURFACE_GRAVITY_MS2)/EARTH_SURFACE_GRAVITY_MS2,.65,1.4);
  if(lifeType==="chlorophyll-like biosphere"||lifeType==="green chlorophyll-like biosphere"){
   // Choose ambient O₂ partial pressure directly, using the requested limits
   // as 15–40% of standard sea-level pressure. Derive the gas fraction from
@@ -163,8 +165,6 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
   // At comparable atmospheric inventory, stronger surface gravity supports a
   // modestly higher surface pressure. This is a deliberately weak heuristic,
   // not a full volatile-retention or atmospheric-escape simulation.
-  const EARTH_SURFACE_GRAVITY_MS2=9.80665;
-  const gravityRatio=clamp((Number(surfaceGravityMS2)||EARTH_SURFACE_GRAVITY_MS2)/EARTH_SURFACE_GRAVITY_MS2,.65,1.4);
   pressure=clamp(between(rng,.7,1.5)*Math.pow(gravityRatio,.65),.7,1.5);
   const q=rng(),bell=()=>((rng()+rng()+rng())/3);
   let oxygenPartialPressureBar=q<.03
@@ -197,13 +197,16 @@ function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.ran
    oxygenEnriched,hyperoxic:oxygenPartialPressureBar>.30,
    extremeHyperoxia:oxygenPartialPressureBar>.36};
  }else if(lifeType==="sparse microbial biosphere"){
+  pressure=clamp(Math.pow(gravityRatio,.65),.7,1.5);
   regime="low-oxygen-nitrogen";
   composition={nitrogen:.98,oxygen:.01,argon:.009,carbonDioxide:.001};
  }else if(lifeType==="purple microbial biosphere"){
   // Anoxygenic microbial photosynthesis does not require an oxygen-rich atmosphere.
+  pressure=clamp(Math.pow(gravityRatio,.65),.7,1.5);
   regime="anoxic-nitrogen";
   composition={nitrogen:.984,carbonDioxide:.006,argon:.009,methane:.001};
  }else{
+  pressure=clamp(Math.pow(gravityRatio,.65),.7,1.5);
   regime="abiotic-nitrogen";
   composition={nitrogen:.987,carbonDioxide:.004,argon:.009};
  }
