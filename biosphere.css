@@ -64,3 +64,5 @@
  .atlas-legend{left:9px;bottom:58px;max-width:calc(100% - 18px);font-size:9px}
  .atlas-popover{max-height:calc(100% - 70px);overflow:auto}
 }
+
+.atlas-timeline-popout[hidden]{display:none}
