@@ -310,7 +310,7 @@ async function build(data) {
  if(building)throw new Error("A tectonic history is already building.");
  building=true;phase=null;renderToken++;const buildToken=renderToken;activeSeed=hashSeed(data.seed);
  climateFrames=[];previewFrames=[];archivedViews={};activeInitialConditions=data.initialConditions||{};
- const durationMyr=Math.max(100,Math.min(5000,Number(data.durationMyr)||1200));
+ const durationMyr=Math.max(100,Math.min(1000,Number(data.durationMyr)||300));
  const simCells=SIM_QUALITY.has(Number(data.simCells))?Number(data.simCells):20000;
  const terrainCells=TERRAIN_QUALITY.has(Number(data.terrainCells))?Number(data.terrainCells):160000;
  try {
