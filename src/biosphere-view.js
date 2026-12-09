@@ -317,8 +317,9 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
   if(token!==renderToken)return;
   currentFrameIndex=selected;slider.value=String(selected);
   const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
-  timeValue.textContent=timelineMode?formatGeologicTime(age):"Present day";
-  status.textContent=timelineMode?formatGeologicTime(age).toUpperCase():"PRESENT-DAY "+currentLayer.toUpperCase();
+  const ageLabel=age<=1e-3?"Present day":formatGeologicTime(age);
+  timeValue.textContent=timelineMode?ageLabel:"At "+ageLabel.toLowerCase();
+  status.textContent=timelineMode?ageLabel.toUpperCase():ageLabel.toUpperCase()+" · "+currentLayer.toUpperCase();
   await renderer.setSource(frame.blob,()=>token===renderToken&&!disposed);
   if(token!==renderToken||disposed)return;
   exportButton.disabled=false;
