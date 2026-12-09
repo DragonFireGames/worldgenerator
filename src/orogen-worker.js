@@ -20,7 +20,7 @@ const SATELLITE_HARDWARE_THREADS = Math.max(2,Number(globalThis.navigator?.hardw
 const SATELLITE_LOW_MEMORY_DEVICE = Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator.deviceMemory)<=4;
 const SATELLITE_RENDER_WORKERS = SATELLITE_HARDWARE_THREADS>=8&&!SATELLITE_LOW_MEMORY_DEVICE?2:1;
 const SATELLITE_FINISH_POOL_SIZE = SATELLITE_HARDWARE_THREADS>=6&&!SATELLITE_LOW_MEMORY_DEVICE?2:1;
-const SATELLITE_MAX_PENDING_FRAMES = SATELLITE_RENDER_WORKERS + 1;
+const SATELLITE_MAX_PENDING_FRAMES = SATELLITE_RENDER_WORKERS * 2 + 1;
 const satelliteFinisherSlots = Array.from({length:SATELLITE_RENDER_WORKERS},()=>{
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
