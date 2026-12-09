@@ -214,6 +214,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
  const satelliteSeason=createSelectControl(satelliteOptions,"Season",[
   ["year","Annual"],["jan","January"],["jul","July"]
  ]);
+ const satelliteSeasonField=satelliteSeason.parentElement;
  layerPopover.append(satelliteOptions);
 
  const climateOptions=createElement("div","atlas-layer-options");climateOptions.hidden=true;
@@ -297,7 +298,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
   foodOptions.hidden=layer!=="Food";
   platesOptions.hidden=layer!=="Plates";
   const historicalSatellite=satelliteSource.value==="history";
-  satelliteSeason.disabled=historicalSatellite;
+  satelliteSeasonField.hidden=historicalSatellite;
   platesInspect.disabled=false;
  }
  function updateMapOptions(){
