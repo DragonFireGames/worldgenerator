@@ -16,6 +16,8 @@ setDelaunator(Delaunator);
 
 let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed = 0;
 let climateFrames = [], previewFrames = [], archivedViews = {}, activeInitialConditions = null;
+// Each concurrent slot owns a separate FinishService worker: finish-worker keeps mutable mesh and pool state,
+// so concurrent jobs must never share one service instance. Capture snapshots themselves are immutable frame records.
 const SATELLITE_HARDWARE_THREADS = Math.max(2,Number(globalThis.navigator?.hardwareConcurrency)||4);
 const SATELLITE_LOW_MEMORY_DEVICE = Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator.deviceMemory)<=4;
 const SATELLITE_RENDER_WORKERS = SATELLITE_HARDWARE_THREADS>=8&&!SATELLITE_LOW_MEMORY_DEVICE?2:1;
@@ -120,6 +122,7 @@ function beginSatellitePreviewSequence(phaseName,total){
  satelliteNextPreviewIndex=0;
  satelliteReadyPreviews.clear();
 }
+// Finish workers can complete out of order; publish previews in the original geological sequence.
 function publishSatellitePreview(index,pixels,time){
  satelliteReadyPreviews.set(index,{pixels,time});
  while(satelliteReadyPreviews.has(satelliteNextPreviewIndex)){
@@ -161,6 +164,7 @@ function startSatelliteCapturePipeline(phaseName,total){
  satelliteCaptureCapacityWaiters.length=0;
  beginSatellitePreviewSequence(phaseName,total);
 }
+// A small bounded queue lets tectonics run ahead without retaining an unbounded number of render jobs.
 async function enqueueSatelliteCapture(frame,token){
  await reserveSatelliteCaptureCapacity();
  if(satelliteCaptureError||token!==renderToken){
@@ -195,6 +199,7 @@ function cancelSatelliteFinishers(message="Orogen Satellite rendering was cancel
  failSatelliteCapturePipeline(error);
  for(const slot of satelliteFinisherSlots)slot.finisher.cancel();
 }
+// Keep a slot until native painting and encoding finish; each slot has its own canvas as well as its own finisher.
 async function renderFinishedSatellite(frame,time){
  const slot=await acquireSatelliteFinisher();
  try{
