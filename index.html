@@ -89,7 +89,7 @@
           <button class="button primary wide" id="start-tectonics">Create World</button>
           <div class="field"><label for="surface-seed">Surface generator seed</label><input id="surface-seed" type="text" autocomplete="off" spellcheck="false"><small>Independent for each planet. Defaults to the solar-system seed and this planet's ID; change it to generate a different surface.</small></div>
           <div class="field"><label for="simulation-age">Simulation age</label><select id="simulation-age">
-            <option value="100">100 million years</option><option value="250">250 million years</option><option value="500">500 million years</option><option value="750">750 million years</option><option value="1000">1 billion years</option><option value="1500">1.5 billion years</option><option value="2000">2 billion years</option><option value="2500">2.5 billion years</option><option value="3000">3 billion years</option><option value="3500">3.5 billion years</option><option value="4000">4 billion years</option><option value="4500" selected>4.5 billion years</option><option value="5000">5 billion years</option>
+            <option value="100">100 million years</option><option value="200">200 million years</option><option value="300" selected>300 million years</option><option value="500">500 million years</option><option value="750">750 million years</option><option value="1000">1 billion years</option>
           </select></div>
           <div class="development-section-title">AUTOMATICALLY DERIVED INITIAL CONDITIONS</div>
           <div class="orogen-stats" id="initial-condition-summary">Calculating conditions from the selected planet and its orbit…</div>
@@ -174,7 +174,7 @@
         <div id="history-workspace" class="history-workspace hidden">
         <button class="button small wide" id="cancel-tectonics" disabled>Cancel world creation</button>
         <div class="simulation-progress" role="progressbar" aria-label="Geological history progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
-        <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">4.5 Gyr</output></label><input id="tectonic-time" type="range" min="0" max="4500" step="10" value="0" disabled><div class="range-ends"><span>Oldest</span><span>Present</span></div></div>
+        <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">300 Myr</output></label><input id="tectonic-time" type="range" min="0" max="300" step="10" value="0" disabled><div class="range-ends"><span>Oldest</span><span>Present</span></div></div>
         <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
         <div class="simulation-meta"><span id="tectonic-status">READY · WORLD NOT CREATED</span><span id="tectonic-percent">0%</span></div>
         <div class="simulation-progress" role="progressbar" aria-label="Present-day surface preparation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="generation-progress-fill"></div></div>
