@@ -753,7 +753,7 @@ async function buildNewWorld(){
  // Give each primary planet a stable, independent seed while preserving the system's seed.
  d.settings.seed=String(d.settings.seed??(String(state.system?.seed??"world-001")+"|"+d.planetId));
  d.buildingWorld=true;d.generationProgress=0;d.generationError=null;d.generationStatus="SHAPING CONTINENTS…";
- d.viewToken=(d.viewToken||0)+1;state.renderer?.clearPlanetSurface();
+  state.renderer?.clearPlanetSurface();
  state.renderer?.setPlanetAtmosphere(d.settings);updateGenerationUi(d);
  try{
   const result=await generatePlanet(d.settings,generationHooks());
@@ -838,7 +838,6 @@ function handleOrogenMessage(data){
   $("tectonic-time").max=String(maxTime);$("tectonic-time").value=String(Math.max(0,development.currentTime));
   $("tectonic-time-label").textContent=formatGeologicTime(Math.max(0,maxTime-development.currentTime));
   if(data.type==="surface"){
-   development.currentPixels=new Uint8Array(data.pixels);development.currentPixelsWidth=data.width;development.currentPixelsHeight=data.height;
    development.activeLayer=data.layer;development.status=data.layer+" · "+formatGeologicTime(Math.max(0,maxTime-development.currentTime));
    if(development.tectonicHistory){development.tectonicHistory.currentTime=development.currentTime;development.tectonicHistory.layer=data.layer;}
   }else{
