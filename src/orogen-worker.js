@@ -90,10 +90,10 @@ async function rasterize(mesh,rgb,width,height,token,notify=true) {
  return token===renderToken?output:null;
 }
 function reportProgress(message){postMessage({type:"progress",message});}
-async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
- const entry={time,width:SATELLITE_IMAGE_WIDTH,height:SATELLITE_IMAGE_HEIGHT};
+async function encodeArchivePixels(pixels,time,canvas,context,canEncode,width=512,height=256){
+ const entry={time,width,height};
  if(canEncode){
-  const image=context.createImageData(SATELLITE_IMAGE_WIDTH,SATELLITE_IMAGE_HEIGHT);image.data.set(pixels);context.putImageData(image,0,0);
+  const image=context.createImageData(width,height);image.data.set(pixels);context.putImageData(image,0,0);
   try{entry.blob=await canvas.convertToBlob({type:"image/png"});}
   catch{entry.pixels=pixels;}
  }else entry.pixels=pixels;
@@ -224,7 +224,7 @@ async function renderFinishedSatellite(frame,time){
    onProgress:(share,message)=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+message+" "+Math.round(share*100)+"%")
   });
   const pixels=new Uint8Array(image.data);
-  const archive=await encodeArchivePixels(pixels,time,slot.canvas,slot.context,slot.canEncode);
+  const archive=await encodeArchivePixels(pixels,time,slot.canvas,slot.context,slot.canEncode,SATELLITE_IMAGE_WIDTH,SATELLITE_IMAGE_HEIGHT);
   return {pixels,archive};
  }finally{
   releaseSatelliteFinisher(slot);
@@ -285,14 +285,8 @@ async function buildViewArchives(token=renderToken){
  const terrainLayer=phase.layers.find(layer=>layer.label==="Terrain");
  if(!terrainLayer)throw new Error("The geological history has no terrain view to archive.");
  if(previewFrames.length!==frames.length)throw new Error("Orogen produced "+previewFrames.length+" in-simulation Satellite frames; expected "+frames.length+".");
- // Satellite pixels were rendered and previewed by Orogen at each 10 Myr
- // simulation checkpoint. This loop only encodes those saved pixels.
- for(let index=0;index<previewFrames.length;index++){
-  if(token!==renderToken)throw new Error("View archive generation was cancelled.");
-  const frame=previewFrames[index];
-  if(frame.pixels)previewFrames[index]=await encodeArchivePixels(frame.pixels,frame.time,canvas,context,canEncode);
-  if(index%5===0)await new Promise(resolve=>setTimeout(resolve,0));
- }
+ // Satellite frames are already encoded (or retained as their original pixels) by their render slot.
+ // Do not resize, recompress, or render them again during archive construction.
  for(let index=0;index<frames.length;index++){
   const frame=frames[index];
   // Terrain and plate archives already use Orogen's own layer data and raster paths.
