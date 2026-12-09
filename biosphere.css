@@ -48,3 +48,19 @@
 .atlas-map-range{width:100%;margin:0;accent-color:#b4cbd3}
 .atlas-map-check{display:flex;align-items:center;gap:8px;color:#c6d3d8;font-size:11px;cursor:pointer}
 .atlas-map-check input{width:14px;height:14px;min-height:0;margin:0;accent-color:#b4cbd3}
+
+.atlas-toolbar-button:disabled{opacity:.42;cursor:not-allowed}
+.atlas-control{display:flex;flex-direction:column;gap:5px;color:#c6d3d8;font-size:11px}
+.atlas-control-label{color:#a9bbc2;font-size:10px;letter-spacing:.04em}
+.atlas-layer-options{display:flex;flex-direction:column;gap:9px;margin-top:10px;padding-top:10px;border-top:1px solid #405058}
+.atlas-layer-options[hidden]{display:none}
+.atlas-legend{position:absolute;z-index:3;left:18px;bottom:88px;max-width:min(340px,calc(100% - 36px));max-height:32%;overflow:auto;padding:10px 12px;border:1px solid #52616a9c;border-radius:5px;background:#101a20e8;color:#d7e4e8;box-shadow:0 5px 26px #0008;backdrop-filter:blur(16px);font-size:10px}
+.atlas-legend[hidden]{display:none}
+.atlas-legend p{margin:0 0 5px}
+.atlas-legend p:last-child{margin-bottom:0}
+.atlas-legend table{border-collapse:collapse;font-size:9px}
+.atlas-legend td,.atlas-legend th{padding:2px 5px;text-align:left}
+@media(max-width:680px){
+ .atlas-legend{left:9px;bottom:58px;max-width:calc(100% - 18px);font-size:9px}
+ .atlas-popover{max-height:calc(100% - 70px);overflow:auto}
+}
