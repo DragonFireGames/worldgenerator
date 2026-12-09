@@ -16,7 +16,24 @@ setDelaunator(Delaunator);
 
 let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed = 0;
 let climateFrames = [], previewFrames = [], archivedViews = {}, activeInitialConditions = null;
-const satelliteFinisher = new FinishService({delaunatorUrl:DELAUNATOR_MODULE_URL});
+const SATELLITE_RENDER_WORKERS = 2;
+const SATELLITE_FINISH_POOL_SIZE = 2;
+const SATELLITE_MAX_PENDING_FRAMES = SATELLITE_RENDER_WORKERS + 1;
+const satelliteFinisherSlots = Array.from({length:SATELLITE_RENDER_WORKERS},()=>{
+ const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
+ const context=canvas?.getContext("2d",{alpha:false})||null;
+ return {
+  finisher:new FinishService({delaunatorUrl:DELAUNATOR_MODULE_URL}),
+  busy:false,canvas,context,canEncode:Boolean(context&&typeof canvas.convertToBlob==="function")
+ };
+});
+const satelliteFinisherWaiters = [];
+let satelliteCaptureInFlight = 0;
+const satelliteCaptureCapacityWaiters = [];
+let satelliteCaptureError = null;
+const satelliteCaptureTasks = new Set();
+let satellitePreviewPhase = "simulation", satellitePreviewTotal = 0, satelliteNextPreviewIndex = 0;
+const satelliteReadyPreviews = new Map();
 const SATELLITE_FINISH_CELLS = 160000;
 const SATELLITE_RENDERER_ID = "orogen-finished-satellite-v1";
 let satelliteArchiveCanvas = null, satelliteArchiveContext = null, satelliteArchiveCanEncode = false;
@@ -95,27 +112,115 @@ function finishClimateOptions(climate={}){
  if(Number.isFinite(tilt))options.tiltDeg=tilt;
  return options;
 }
+function beginSatellitePreviewSequence(phaseName,total){
+ satellitePreviewPhase=phaseName;
+ satellitePreviewTotal=total;
+ satelliteNextPreviewIndex=0;
+ satelliteReadyPreviews.clear();
+}
+function publishSatellitePreview(index,pixels,time){
+ satelliteReadyPreviews.set(index,{pixels,time});
+ while(satelliteReadyPreviews.has(satelliteNextPreviewIndex)){
+  const nextIndex=satelliteNextPreviewIndex;
+  const next=satelliteReadyPreviews.get(nextIndex);
+  satelliteReadyPreviews.delete(nextIndex);
+  const display=next.pixels.slice();
+  postMessage({type:"preview",phase:satellitePreviewPhase,index:nextIndex,total:satellitePreviewTotal,width:512,height:256,pixels:display,time:next.time,layer:"Satellite"},[display.buffer]);
+  satelliteNextPreviewIndex++;
+ }
+}
+function acquireSatelliteFinisher(){
+ const available=satelliteFinisherSlots.find(slot=>!slot.busy);
+ if(available){available.busy=true;return Promise.resolve(available);}
+ return new Promise((resolve,reject)=>satelliteFinisherWaiters.push({resolve,reject}));
+}
+function releaseSatelliteFinisher(slot){
+ const waiter=satelliteFinisherWaiters.shift();
+ if(waiter){waiter.resolve(slot);return;}
+ slot.busy=false;
+}
+function reserveSatelliteCaptureCapacity(){
+ if(satelliteCaptureError)return Promise.reject(satelliteCaptureError);
+ if(satelliteCaptureInFlight<SATELLITE_MAX_PENDING_FRAMES){satelliteCaptureInFlight++;return Promise.resolve();}
+ return new Promise((resolve,reject)=>satelliteCaptureCapacityWaiters.push({resolve,reject}));
+}
+function releaseSatelliteCaptureCapacity(){
+ const waiter=satelliteCaptureCapacityWaiters.shift();
+ if(waiter){waiter.resolve();return;}
+ satelliteCaptureInFlight=Math.max(0,satelliteCaptureInFlight-1);
+}
+function failSatelliteCapturePipeline(error){
+ satelliteCaptureError??=error;
+ for(const waiter of satelliteCaptureCapacityWaiters.splice(0))waiter.reject(satelliteCaptureError);
+}
+function startSatelliteCapturePipeline(phaseName,total){
+ if(satelliteCaptureTasks.size||satelliteCaptureInFlight)throw new Error("A previous Satellite capture pipeline is still active.");
+ satelliteCaptureError=null;
+ satelliteCaptureCapacityWaiters.length=0;
+ beginSatellitePreviewSequence(phaseName,total);
+}
+async function enqueueSatelliteCapture(frame,token){
+ await reserveSatelliteCaptureCapacity();
+ if(satelliteCaptureError||token!==renderToken){
+  releaseSatelliteCaptureCapacity();
+  throw satelliteCaptureError||new Error("Orogen generation was cancelled.");
+ }
+ const time=Number(frame.time)||0;
+ const archiveIndex=previewFrames.length;
+ previewFrames.push(null);
+ let task;
+ task=renderFinishedSatellite(frame,time).then(({pixels,archive})=>{
+  if(token!==renderToken)throw new Error("Orogen generation was cancelled.");
+  previewFrames[archiveIndex]=archive;
+  publishSatellitePreview(archiveIndex,pixels,time);
+ }).catch(error=>{
+  failSatelliteCapturePipeline(error);
+ }).finally(()=>{
+  satelliteCaptureTasks.delete(task);
+  releaseSatelliteCaptureCapacity();
+ });
+ satelliteCaptureTasks.add(task);
+}
+async function waitForSatelliteCaptures(token){
+ await Promise.all([...satelliteCaptureTasks]);
+ if(token!==renderToken)throw new Error("Orogen generation was cancelled.");
+ if(satelliteCaptureError)throw satelliteCaptureError;
+ if(previewFrames.some(frame=>!frame))throw new Error("Orogen did not finish every queued Satellite capture.");
+}
+function cancelSatelliteFinishers(message="Orogen Satellite rendering was cancelled."){
+ const error=new DOMException(message,"AbortError");
+ for(const waiter of satelliteFinisherWaiters.splice(0))waiter.reject(error);
+ failSatelliteCapturePipeline(error);
+ for(const slot of satelliteFinisherSlots)slot.finisher.cancel();
+}
 async function renderFinishedSatellite(frame,time){
- const finished=await satelliteFinisher.finish({
-  frame:finishFramePayload(frame),
-  simMesh:{numCells:simMesh.numCells,xyz:simMesh.xyz,adjOffset:simMesh.adjOffset,adjList:simMesh.adjList},
-  seed:activeSeed,
-  cells:SATELLITE_FINISH_CELLS,
-  width:512,
-  climateOptions:finishClimateOptions(activeInitialConditions?.climate||{}),
-  poolSize:3
- },{
-  keep:true,
-  onStage:stage=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+stage+"…"),
-  onProgress:share=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · finishing image "+Math.round(share*100)+"%")
- });
- const image={data:new Uint8ClampedArray(512*256*4)};
- await paintOrogenSatelliteInto(finished,{width:512,image},{
-  season:"year",
-  budgetMs:18,
-  onProgress:(share,message)=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+message+" "+Math.round(share*100)+"%")
- });
- return new Uint8Array(image.data);
+ const slot=await acquireSatelliteFinisher();
+ try{
+  const finished=await slot.finisher.finish({
+   frame:finishFramePayload(frame),
+   simMesh:{numCells:simMesh.numCells,xyz:simMesh.xyz,adjOffset:simMesh.adjOffset,adjList:simMesh.adjList},
+   seed:activeSeed,
+   cells:SATELLITE_FINISH_CELLS,
+   width:512,
+   climateOptions:finishClimateOptions(activeInitialConditions?.climate||{}),
+   poolSize:SATELLITE_FINISH_POOL_SIZE
+  },{
+   keep:true,
+   onStage:stage=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+stage+"…"),
+   onProgress:share=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · finishing image "+Math.round(share*100)+"%")
+  });
+  const image={data:new Uint8ClampedArray(512*256*4)};
+  await paintOrogenSatelliteInto(finished,{width:512,image},{
+   season:"year",
+   budgetMs:18,
+   onProgress:(share,message)=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+message+" "+Math.round(share*100)+"%")
+  });
+  const pixels=new Uint8Array(image.data);
+  const archive=await encodeArchivePixels(pixels,time,slot.canvas,slot.context,slot.canEncode);
+  return {pixels,archive};
+ }finally{
+  releaseSatelliteFinisher(slot);
+ }
 }
 function selectArchiveFrames(frames,intervalMyr=SATELLITE_CAPTURE_INTERVAL_MYR){
  const selected=[];
@@ -131,27 +236,37 @@ function selectArchiveFrames(frames,intervalMyr=SATELLITE_CAPTURE_INTERVAL_MYR){
  return selected;
 }
 async function rebuildSatelliteArchive(frames=phase?.historyFrames||[],options={}){
- previewFrames=[];
  frames=selectArchiveFrames(frames,SATELLITE_CAPTURE_INTERVAL_MYR);
+ previewFrames=Array(frames.length).fill(null);
  const showPreview=options.showPreview!==false;
- const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
- const context=canvas?.getContext("2d",{alpha:false})||null;
- const canEncode=Boolean(context&&typeof canvas.convertToBlob==="function");
  const token=renderToken,total=frames.length;
- for(let index=0;index<total;index++){
-  const frame=frames[index],time=Number(frame.time)||0;
-  const pixels=await renderFinishedSatellite(frame,time);
-  if(token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
-  if(showPreview){
-   const display=pixels.slice();
-   postMessage({type:"preview",phase:"archive",index,total,width:512,height:256,pixels:display,time,layer:"Satellite"},[display.buffer]);
-  }
-  previewFrames.push(await encodeArchivePixels(pixels,time,canvas,context,canEncode));
-  if(index%5===0){
-   reportProgress((showPreview?"Rebuilding Orogen Satellite archive · ":"Updating saved Orogen Satellite archive · ")+Math.round((index+1)/Math.max(1,total)*100)+"%");
-   await new Promise(resolve=>setTimeout(resolve,0));
+ beginSatellitePreviewSequence("archive",total);
+ let nextIndex=0,firstError=null;
+ async function renderNext(){
+  while(!firstError){
+   const index=nextIndex++;
+   if(index>=total)return;
+   const frame=frames[index],time=Number(frame.time)||0;
+   try{
+    const {pixels,archive}=await renderFinishedSatellite(frame,time);
+    if(token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
+    previewFrames[index]=archive;
+    if(showPreview)publishSatellitePreview(index,pixels,time);
+    if(index%5===0){
+     reportProgress((showPreview?"Rebuilding Orogen Satellite archive · ":"Updating saved Orogen Satellite archive · ")+Math.round((index+1)/Math.max(1,total)*100)+"%");
+    }
+   }catch(error){
+    firstError??=error;
+    throw error;
+   }
   }
  }
+ const workers=Array.from({length:Math.min(SATELLITE_RENDER_WORKERS,total)},()=>renderNext());
+ const results=await Promise.allSettled(workers);
+ const failed=results.find(result=>result.status==="rejected");
+ if(failed)throw failed.reason;
+ if(token!==renderToken)throw new Error("Satellite archive generation was cancelled.");
+ if(previewFrames.some(frame=>!frame))throw new Error("Orogen did not finish every rebuilt Satellite frame.");
 }
 async function buildViewArchives(token=renderToken){
  archivedViews={terrain:[],plates:[]};
@@ -205,6 +320,7 @@ async function build(data) {
   satelliteArchiveCanvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
   satelliteArchiveContext=satelliteArchiveCanvas?.getContext("2d",{alpha:false})||null;
   satelliteArchiveCanEncode=Boolean(satelliteArchiveContext&&typeof satelliteArchiveCanvas.convertToBlob==="function");
+  startSatelliteCapturePipeline("simulation",Math.floor(durationMyr/SATELLITE_CAPTURE_INTERVAL_MYR)+1);
   const current=await createPhase(simMesh,activeSeed,{scene:"cycle",cells:terrainCells,lengthMyr:durationMyr,initialConditions:activeInitialConditions.tectonics||{}},{
    progress:reportProgress,
    onFrame(frame,index){
@@ -214,16 +330,13 @@ async function build(data) {
    },
    async onSatelliteFrame({frame,index}){
     const time=Number(frame.time)||0;
-    reportProgress("Rendering Orogen Satellite at "+Math.round(time)+" Myr…");
-    const pixels=await renderFinishedSatellite(frame,time);
-    if(buildToken!==renderToken)throw new Error("Orogen generation was cancelled.");
-    const display=pixels.slice();
-    postMessage({type:"preview",phase:"simulation",index,total:Math.floor(durationMyr/SATELLITE_CAPTURE_INTERVAL_MYR)+1,width:512,height:256,pixels:display,time,layer:"Satellite"},[display.buffer]);
-    previewFrames.push(await encodeArchivePixels(pixels,time,satelliteArchiveCanvas,satelliteArchiveContext,satelliteArchiveCanEncode));
+    reportProgress("Queuing Orogen Satellite at "+Math.round(time)+" Myr…");
+    await enqueueSatelliteCapture(frame,buildToken);
    }
   });
   if(buildToken!==renderToken)throw new Error("Orogen generation was cancelled.");
   phase=current;
+  await waitForSatelliteCaptures(buildToken);
   reportProgress("Saving Orogen Satellite frames and archiving other geological views…");
   await buildViewArchives(buildToken);
   if(buildToken!==renderToken)throw new Error("Orogen generation was cancelled.");
@@ -231,7 +344,8 @@ async function build(data) {
   if(!layers.includes("Plates"))layers.push("Plates");
   postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:false});
  } finally {
-  satelliteFinisher.cancel();
+  cancelSatelliteFinishers();
+  await Promise.allSettled([...satelliteCaptureTasks]);
   satelliteArchiveCanvas=null;satelliteArchiveContext=null;satelliteArchiveCanEncode=false;
   building=false;
  }
@@ -279,7 +393,8 @@ async function restore(data) {
   if(!layers.includes("Plates"))layers.push("Plates");
   postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true,satelliteRebuilt,archivesUpdated});
  } finally {
-  satelliteFinisher.cancel();
+  cancelSatelliteFinishers();
+  await Promise.allSettled([...satelliteCaptureTasks]);
   building=false;
  }
 }
@@ -386,7 +501,7 @@ self.onmessage=async event=>{
   }
   else if(data.type==="render"){await render(data);}
   else if(data.type==="heightmap"){await exportHeightmap(data);}
-  else if(data.type==="cancel"){renderToken++;satelliteFinisher.cancel();}
+  else if(data.type==="cancel"){renderToken++;cancelSatelliteFinishers();}
  }catch(error){
   if(data.type==="heightmap")postMessage({type:"heightmap-error",requestId:data.requestId,message:error&&error.message?error.message:String(error)});
   else if(data.type==="render"&&data.requestId)postMessage({type:"surface-render-error",requestId:data.requestId,message:error&&error.message?error.message:String(error)});
