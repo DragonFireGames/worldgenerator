@@ -1,7 +1,7 @@
-import { paintOrogenView } from "./orogen-display.js";
+import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
 
 const MAP_WIDTH=2048;
-const LAYERS=["Satellite","Terrain","Plates"];
+const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
@@ -21,7 +21,20 @@ function createSurfaceBlob(surface){
  const canvas=document.createElement("canvas");canvas.width=surface.width;canvas.height=surface.height;
  const context=canvas.getContext("2d",{alpha:false}),image=context.createImageData(surface.width,surface.height);
  image.data.set(surface.pixels);context.putImageData(image,0,0);
- return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not cache Orogen surface export.")),"image/webp",.9));
+ return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not encode Orogen surface image.")),"image/png"));
+}
+function createSelectControl(parent,label,entries){
+ const field=createElement("label","atlas-control");
+ field.append(createElement("span","atlas-control-label",label));
+ const select=createElement("select","atlas-layer-select");
+ for(const [value,text] of entries){
+  const option=createElement("option","",text);option.value=value;select.append(option);
+ }
+ field.append(select);parent.append(field);return select;
+}
+function createCheckControl(parent,label,checked){
+ const field=createElement("label","atlas-map-check",label),input=createElement("input");
+ input.type="checkbox";input.checked=Boolean(checked);field.prepend(input);parent.append(field);return input;
 }
 function createEqualEarthRenderer(canvas){
  const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,powerPreference:"high-performance"});
@@ -170,122 +183,260 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  }
  return times.map(time=>({time,blob:cache.get(time)}));
 }
-export async function mountBiosphereView({root,world,planet,parent,onReturn}){
+export async function mountBiosphereView({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onReturn}){
  if(!root||root.id!=="biosphere-view")throw new Error("The permanent biosphere workspace element is missing.");
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  root.biosphereCleanup?.();
  const stageStates=Object.assign({},world.stageStates||{},{biosphere:"in-progress"});
  await WorldStorage.updateWorld(world.id,{currentStage:"biosphere",stageStates});
  root.replaceChildren();
+
  const workspace=createElement("div","atlas-workspace"),canvas=createElement("canvas","atlas-globe");
  canvas.setAttribute("aria-label","Projected planetary surface map");
  const toolbar=createElement("nav","atlas-toolbar");
  const planetButton=makeButton(planet.name||"Planet","atlas-toolbar-button","Planet details");
  const layerButton=makeButton("Satellite ▾","atlas-toolbar-button","Choose map layer");
  const mapButton=makeButton("Map ▾","atlas-toolbar-button","Map projection, coordinate grid, and orientation");
+ const exportButton=makeButton("Export map","atlas-toolbar-button","Export the selected map as a lossless PNG");
+ exportButton.disabled=true;
  const detailsButton=makeButton("ⓘ","atlas-toolbar-icon","Planet information");
  const backButton=makeButton("×","atlas-toolbar-icon","Return to planet development");
- toolbar.append(planetButton,layerButton,mapButton,detailsButton,backButton);
+ toolbar.append(planetButton,layerButton,mapButton,exportButton,detailsButton,backButton);
+
  const layerPopover=createElement("div","atlas-popover atlas-layer-popover");layerPopover.hidden=true;
  layerPopover.append(createElement("div","atlas-popover-title","MAP LAYER"));
- const layerSelect=createElement("select","atlas-layer-select");
- for(const layer of LAYERS){const option=createElement("option","",layer);option.value=layer;layerSelect.append(option);}
- layerPopover.append(layerSelect);
+ const layerSelect=createSelectControl(layerPopover,"View",LAYERS.map(layer=>[layer,layer]));
+
+ const satelliteOptions=createElement("div","atlas-layer-options");
+ const satelliteSource=createSelectControl(satelliteOptions,"Satellite source",[
+  ["history","Historical timeline"],["present","Present-day surface"]
+ ]);
+ const satelliteSeason=createSelectControl(satelliteOptions,"Season",[
+  ["year","Annual"],["jan","January"],["jul","July"]
+ ]);
+ layerPopover.append(satelliteOptions);
+
+ const climateOptions=createElement("div","atlas-layer-options");climateOptions.hidden=true;
+ const climateLayer=createSelectControl(climateOptions,"Climate layer",[
+  ["koppen","Köppen zones"],["temperature","Temperature"],["rain","Precipitation"],["wind","Wind speed"],
+  ["currents","Ocean currents"],["pressure","Pressure"],["upwelling","Ocean upwelling"],["ice","Sea ice"],
+  ["aridity","Aridity"],["growing","Growing season"],["rainSeason","Rainfall seasonality"]
+ ]);
+ const climateSeason=createSelectControl(climateOptions,"Season",[
+  ["year","Annual"],["jan","January"],["jul","July"]
+ ]);
+ layerPopover.append(climateOptions);
+
+ const geologyOptions=createElement("div","atlas-layer-options");geologyOptions.hidden=true;
+ const geologyLayer=createSelectControl(geologyOptions,"Geology layer",[
+  ["geoRocks","Rock types"],["geoDeposits","Mineral deposits"],["geoAges","Resource ages"]
+ ]);
+ layerPopover.append(geologyOptions);
+
+ const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
+ const foodLayer=createSelectControl(foodOptions,"Food layer",[
+  ["farmLand","Farmland potential"],["farmStaple","Staple foods"],["farmLife","Lifestyle"],
+  ["farmPeople","Population potential"],["farmSoil","Soil fertility"],["farmSeason","Growing season"]
+ ]);
+ const savedFarmOptions=farmingTechniques();
+ const foodControls=[
+  ["flood","Flood farming"],["canal","Canals"],["terrace","Terraces"],
+  ["raised","Raised fields"],["watered","Water brought"]
+ ].map(([key,label])=>[key,createCheckControl(foodOptions,label,savedFarmOptions[key])]);
+ layerPopover.append(foodOptions);
+
+ const platesOptions=createElement("div","atlas-layer-options");platesOptions.hidden=true;
+ const platesInspect=createSelectControl(platesOptions,"Present-day inspection",[
+  ["none","Historical plate timeline"],["presentFloorAge","Sea-floor age"],
+  ["presentBeltKind","Mountain belts by kind"],["presentBeltAge","Mountain belts by age"],["presentCraton","Cratons"]
+ ]);
+ layerPopover.append(platesOptions);
+
  const mapPopover=createElement("div","atlas-popover atlas-map-popover");mapPopover.hidden=true;
  mapPopover.append(createElement("div","atlas-popover-title","MAP PROJECTION"));
- const projectionSelect=createElement("select","atlas-layer-select");
- for(const [value,label] of [["equal-earth","Equal Earth"],["equirectangular","Equirectangular"]]){const option=createElement("option","",label);option.value=value;projectionSelect.append(option);}
- mapPopover.append(projectionSelect);
+ const projectionSelect=createSelectControl(mapPopover,"Projection",[
+  ["equal-earth","Equal Earth"],["equirectangular","Equirectangular"]
+ ]);
  const meridianLabel=createElement("label","atlas-map-label","Prime meridian");
  const meridianValue=createElement("output","atlas-map-value","0°");
- const meridianInput=createElement("input","atlas-map-range");meridianInput.type="range";meridianInput.min="-180";meridianInput.max="180";meridianInput.step="1";meridianInput.value="0";meridianInput.setAttribute("aria-label","Prime meridian");
- meridianLabel.append(meridianValue);mapPopover.append(meridianLabel,meridianInput);
- const latitudeLabel=createElement("label","atlas-map-check","Latitude lines");
- const latitudeInput=createElement("input");latitudeInput.type="checkbox";latitudeInput.checked=true;latitudeLabel.prepend(latitudeInput);
- const longitudeLabel=createElement("label","atlas-map-check","Longitude lines");
- const longitudeInput=createElement("input");longitudeInput.type="checkbox";longitudeInput.checked=true;longitudeLabel.prepend(longitudeInput);
- const flipPolesLabel=createElement("label","atlas-map-check","Swap north and south poles");
- const flipPolesInput=createElement("input");flipPolesInput.type="checkbox";flipPolesInput.checked=false;flipPolesLabel.prepend(flipPolesInput);
- mapPopover.append(latitudeLabel,longitudeLabel,flipPolesLabel);
+ const meridianInput=createElement("input","atlas-map-range");
+ meridianInput.type="range";meridianInput.min="-180";meridianInput.max="180";meridianInput.step="1";meridianInput.value="0";
+ meridianInput.setAttribute("aria-label","Prime meridian");meridianLabel.append(meridianValue);mapPopover.append(meridianLabel,meridianInput);
+ const latitudeInput=createCheckControl(mapPopover,"Latitude lines",true);
+ const longitudeInput=createCheckControl(mapPopover,"Longitude lines",true);
+ const flipPolesInput=createCheckControl(mapPopover,"Swap north and south poles",false);
+
  const infoPopover=createElement("div","atlas-popover atlas-info-popover");infoPopover.hidden=true;
- infoPopover.append(createElement("strong","atlas-info-name",planet.name||"Unnamed planet"),createElement("span","atlas-info-meta",parent?"Moon of "+parent.name:(planet.classification||planet.habitabilityClass||"Planet")),createElement("span","atlas-info-meta","Geological reconstruction"));
+ infoPopover.append(
+  createElement("strong","atlas-info-name",planet.name||"Unnamed planet"),
+  createElement("span","atlas-info-meta",parent?"Moon of "+parent.name:(planet.classification||planet.habitabilityClass||"Planet")),
+  createElement("span","atlas-info-meta","Geological and environmental reconstruction")
+ );
  const status=createElement("div","atlas-status","LOADING GEOLOGICAL HISTORY");
+ const legend=createElement("div","atlas-legend");legend.hidden=true;
  const timeline=createElement("div","atlas-timeline-popout");
  const timeValue=createElement("strong","atlas-time-value","—");
  const slider=createElement("input","atlas-slider");slider.type="range";slider.min="0";slider.max="0";slider.step="1";slider.value="0";slider.disabled=true;slider.setAttribute("aria-label","Geological history");
  const sliderWrap=createElement("div","atlas-slider-wrap");
- const oldestLabel=createElement("span","atlas-time-end","OLDEST");
- const presentLabel=createElement("span","atlas-time-end","PRESENT");
+ const oldestLabel=createElement("span","atlas-time-end","OLDEST"),presentLabel=createElement("span","atlas-time-end","PRESENT");
  const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
- const playButton=makeButton("▶","atlas-play-button","Play geological history");
+ const playButton=makeButton("▶","atlas-play-button","Play geological history");playButton.disabled=true;
  timeline.append(createElement("span","atlas-timeline-label","GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
- workspace.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,timeline);root.append(workspace);
+ workspace.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,legend,timeline);root.append(workspace);
+
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
- let disposed=false,renderToken=0;
+ let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0;
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
  const cleanup=()=>{if(disposed)return;disposed=true;pause();renderToken++;renderer?.destroy();};
  root.biosphereCleanup=cleanup;
+
+ function showLayerOptions(layer){
+  satelliteOptions.hidden=layer!=="Satellite";
+  climateOptions.hidden=layer!=="Climate";
+  geologyOptions.hidden=layer!=="Geology";
+  foodOptions.hidden=layer!=="Food";
+  platesOptions.hidden=layer!=="Plates";
+  const historicalSatellite=satelliteSource.value==="history";
+  satelliteSeason.disabled=historicalSatellite;
+  platesInspect.disabled=false;
+ }
+ function updateMapOptions(){
+  renderer?.setOptions({
+   projection:projectionSelect.value,centralMeridian:Number(meridianInput.value),
+   latitudes:latitudeInput.checked,longitudes:longitudeInput.checked,flipPoles:flipPolesInput.checked
+  });
+ }
+ const reportLayerError=error=>{
+  status.textContent=(error.message||"MAP RENDER FAILED").toUpperCase();
+  status.classList.add("atlas-error");console.error(error);
+ };
  const setFrame=async index=>{
   if(!frames.length||disposed)return;
   const selected=Math.max(0,Math.min(frames.length-1,index)),frame=frames[selected],token=++renderToken;
-  slider.value=String(selected);
+  currentFrameIndex=selected;slider.value=String(selected);
   const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
-  timeValue.textContent=formatGeologicTime(age);status.textContent=formatGeologicTime(age).toUpperCase();
-  await renderer.setSource(frame.blob,()=>token===renderToken&&!disposed);if(token!==renderToken||disposed)return;
+  timeValue.textContent=timelineMode?formatGeologicTime(age):"Present day";
+  status.textContent=timelineMode?formatGeologicTime(age).toUpperCase():"PRESENT-DAY "+currentLayer.toUpperCase();
+  await renderer.setSource(frame.blob,()=>token===renderToken&&!disposed);
+  if(token!==renderToken||disposed)return;
+  exportButton.disabled=false;
  };
  const loadLayer=async layer=>{
-  pause();status.classList.remove("atlas-error");layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
-  const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAP";layerSelect.disabled=true;
+  pause();status.classList.remove("atlas-error");currentLayer=layer;
+  layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
+  showLayerOptions(layer);
+  const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAP";
+  exportButton.disabled=true;layerSelect.disabled=true;legend.hidden=true;legend.replaceChildren();
+
   try{
-   if(layer==="Satellite"){
-    const previews=historyData?.satellite?.frames||[];
-    if(!previews.length)throw new Error("The saved world does not contain the satellite frames created during geological simulation.");
+   const historicalSatellite=layer==="Satellite"&&satelliteSource.value==="history";
+   const historicalTerrain=layer==="Terrain";
+   const historicalPlates=layer==="Plates"&&platesInspect.value==="none";
+   timelineMode=historicalSatellite||historicalTerrain||historicalPlates;
+
+   if(timelineMode){
     frames=[];
-    for(let index=0;index<previews.length;index++){
-     const preview=previews[index],time=Number(preview.time)||0;
-     const blob=preview.blob||await createSurfaceBlob(preview);
-     frames.push({time,blob});
-     if(index%25===0)status.textContent="LOADING SAVED SATELLITE FRAMES · "+Math.round((index+1)/previews.length*100)+"%";
-     if(disposed||token!==renderToken)return;
+    if(layer==="Satellite"){
+     const previews=historyData?.satellite?.frames||[];
+     if(!previews.length)throw new Error("The saved world does not contain the Satellite frames captured during geological simulation.");
+     for(let index=0;index<previews.length;index++){
+      const preview=previews[index],time=Number(preview.time)||0;
+      const blob=preview.blob||await createSurfaceBlob(preview);
+      frames.push({time,blob});
+      if(index%25===0)status.textContent="LOADING SAVED SATELLITE FRAMES · "+Math.round((index+1)/previews.length*100)+"%";
+      if(disposed||token!==renderToken)return;
+     }
+    }else{
+     frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
     }
+    if(disposed||token!==renderToken)return;
+    timeline.hidden=false;slider.disabled=false;playButton.disabled=false;
+    slider.max=String(frames.length-1);
+    oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
+    await setFrame(frames.length-1);
+    status.textContent=layer.toUpperCase()+" · "+frames.length+" HISTORICAL FRAMES";
    }else{
-    frames=await buildAtlasFrames(world,planet,historyMeta,assets,layer,status);
+    if(!orogenResult)throw new Error("The saved finished Orogen surface is missing; reopen Planet Development and restore the world first.");
+    const mode=layer.toLowerCase();
+    const options={
+     season:layer==="Satellite"?satelliteSeason.value:climateSeason.value,
+     clouds:false,
+     climateLayer:climateLayer.value,
+     geologyLayer:geologyLayer.value,
+     foodLayer:foodLayer.value,
+     inspect:layer==="Plates"?platesInspect.value:"none"
+    };
+    const surface=await paintOrogenView(orogenResult,mode,options);
+    if(disposed||token!==renderToken)return;
+    const blob=await createSurfaceBlob(surface);
+    if(disposed||token!==renderToken)return;
+    frames=[{time:Number(historyMeta.currentTime??historyMeta.maxTime??0),blob}];
+    timeline.hidden=true;slider.disabled=true;playButton.disabled=true;
+    legend.innerHTML=surface.legend||"";
+    legend.hidden=!surface.legend;
+    slider.max="0";await setFrame(0);
+    status.textContent="PRESENT-DAY "+layer.toUpperCase();
    }
    if(disposed||token!==renderToken)return;
-   playButton.disabled=false;
-   slider.max=String(frames.length-1);slider.disabled=false;await setFrame(frames.length-1);
-   status.textContent=layer.toUpperCase()+" · "+frames.length+" HISTORICAL FRAMES";
-  }finally{if(!disposed)layerSelect.disabled=false;}
+  }finally{
+   if(!disposed&&token===renderToken)layerSelect.disabled=false;
+  }
  };
+
  try{
   renderer=createEqualEarthRenderer(canvas);
   planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
   detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
   layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;infoPopover.hidden=true;mapPopover.hidden=true;});
   mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;});
-  const updateMapOptions=()=>renderer?.setOptions({projection:projectionSelect.value,centralMeridian:Number(meridianInput.value),latitudes:latitudeInput.checked,longitudes:longitudeInput.checked,flipPoles:flipPolesInput.checked});
+  exportButton.addEventListener("click",()=>{
+   const frame=frames[currentFrameIndex];if(!frame?.blob)return;
+   const url=URL.createObjectURL(frame.blob),anchor=document.createElement("a");
+   const worldName=(world.name||"world").replace(/[^a-z0-9-_]+/gi,"-");
+   const planetName=(planet.name||"planet").replace(/[^a-z0-9-_]+/gi,"-");
+   const timeSuffix=timelineMode?"-"+String(Math.round(frame.time))+"Myr":"-present-day";
+   anchor.href=url;anchor.download=worldName+"-"+planetName+"-"+currentLayer.toLowerCase()+timeSuffix+".png";
+   anchor.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  });
+  layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  satelliteSource.addEventListener("change",()=>{showLayerOptions(layerSelect.value);loadLayer(layerSelect.value).catch(reportLayerError);});
+  satelliteSeason.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  climateLayer.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  climateSeason.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  geologyLayer.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  foodLayer.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  platesInspect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  for(const [key,input] of foodControls)input.addEventListener("change",()=>{
+   const options={};options[key]=input.checked;setFarmingTechniques(options);
+   onFarmingTechniquesChange?.(farmingTechniques());
+   if(layerSelect.value==="Food")loadLayer("Food").catch(reportLayerError);
+  });
+
   projectionSelect.addEventListener("change",updateMapOptions);
   meridianInput.addEventListener("input",()=>{meridianValue.textContent=meridianInput.value+"°";updateMapOptions();});
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
   flipPolesInput.addEventListener("change",updateMapOptions);
   backButton.addEventListener("click",()=>{cleanup();Promise.resolve(onReturn?.()).catch(error=>console.error(error));});
-  layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(error=>{status.textContent=(error.message||"MAP EXPORT FAILED").toUpperCase();status.classList.add("atlas-error");console.error(error);}));
-  slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(error=>{status.textContent="MAP DISPLAY FAILED";console.error(error);});});
+  slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(reportLayerError);});
   playButton.addEventListener("click",()=>{
-   if(playTimer!==null){pause();return;}if(!frames.length)return;
-   if(Number(slider.value)>=frames.length-1)setFrame(0).catch(error=>{status.textContent="PLAYBACK FAILED";console.error(error);});
+   if(playTimer!==null){pause();return;}if(!timelineMode||!frames.length)return;
+   if(Number(slider.value)>=frames.length-1)setFrame(0).catch(reportLayerError);
    playButton.textContent="Ⅱ";playButton.title="Pause geological history";
-   playTimer=setInterval(()=>{const current=Number(slider.value);if(current>=frames.length-1){pause();return;}setFrame(current+1).catch(error=>{pause();status.textContent="PLAYBACK FAILED";console.error(error);});},180);
+   playTimer=setInterval(()=>{
+    const current=Number(slider.value);
+    if(current>=frames.length-1){pause();return;}
+    setFrame(current+1).catch(error=>{pause();reportLayerError(error);});
+   },180);
   });
+
   const planetState=world.planetStates?.[planet.id]||{};
   historyMeta=planetState.tectonicHistory||(world.primaryPlanetId===planet.id?world.tectonicHistory:null);
   if(!historyMeta?.enabled)throw new Error("Generate tectonic history for this planet in Planet Development first.");
-  oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||1200)).toUpperCase();
-  presentLabel.textContent="PRESENT";
+  oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
   historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
   if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing. Rebuild the history in Planet Development.");
   assets=await WorldStorage.listAssets(world.id);
   await loadLayer("Satellite");
- }catch(error){status.textContent=error.message||"Could not load geological atlas.";status.classList.add("atlas-error");console.error(error);}
+ }catch(error){reportLayerError(error);}
  return root;
 }
