@@ -1,5 +1,5 @@
 import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
-import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
+import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js";
 import { mountBiosphereView } from "./biosphere-view.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
@@ -288,7 +288,7 @@ function render(){
   $("development-planet-meta").textContent=parent?(planet.classification+" · moon of "+parent.name+" · "+number(planet.orbitalPeriodDays,3)+" day orbit"):planet?(planet.habitabilityClass+" · "+number(planet.semiMajorAxisAU,3)+" AU"):"World development";
  }
  renderInspector();
- if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateInitializationSummary(state.development);updateTectonicUi(state.development);updateGenerationUi(state.development);updateWorldViewControls();}
+ if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateInitializationSummary(state.development);updateTectonicUi(state.development);updateGenerationUi(state.development);}
  updateAnimationControls();
  updatePlanetViewportFraming();
 }
