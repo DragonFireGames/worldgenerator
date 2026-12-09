@@ -87,6 +87,15 @@
 
         <div class="development-section world-creation-panel">
           <button class="button primary wide" id="start-tectonics">Create World</button>
+          <div id="history-workspace" class="history-workspace hidden">
+            <button class="button small wide" id="cancel-tectonics" disabled>Cancel world creation</button>
+            <div class="simulation-progress" role="progressbar" aria-label="Geological history progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
+            <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">300 Myr</output></label><input id="tectonic-time" type="range" min="0" max="300" step="10" value="0" disabled><div class="range-ends"><span>Oldest</span><span>Present</span></div></div>
+            <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
+            <div class="simulation-meta"><span id="tectonic-status">READY · WORLD NOT CREATED</span><span id="tectonic-percent">0%</span></div>
+            <div class="simulation-progress" role="progressbar" aria-label="Present-day surface preparation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="generation-progress-fill"></div></div>
+            <div class="simulation-meta"><span id="generation-status">READY · INITIAL CONDITIONS CALCULATED</span><span id="generation-percent">0%</span></div>
+          </div>
           <div class="field"><label for="surface-seed">Surface generator seed</label><input id="surface-seed" type="text" autocomplete="off" spellcheck="false"><small>Independent for each planet. Defaults to the solar-system seed and this planet's ID; change it to generate a different surface.</small></div>
           <div class="field"><label for="simulation-age">Simulation age</label><select id="simulation-age">
             <option value="100">100 million years</option><option value="200">200 million years</option><option value="300" selected>300 million years</option><option value="500">500 million years</option><option value="750">750 million years</option><option value="1000">1 billion years</option>
@@ -94,6 +103,7 @@
           <div class="development-section-title">AUTOMATICALLY DERIVED INITIAL CONDITIONS</div>
           <div class="orogen-stats" id="initial-condition-summary">Calculating conditions from the selected planet and its orbit…</div>
           <p class="dropdown-note">These values seed the geological simulation. Advanced controls below let you inspect or override selected starting conditions.</p>
+          <button class="button primary wide" id="make-biosphere" disabled hidden>Create Biosphere</button>
         </div>
 
         <div class="development-section">
@@ -133,35 +143,6 @@
           <p class="dropdown-note">These values are initial climate conditions for the geological history. After creation, use Recreate World to apply changes to the full history.</p>
         </details>
 
-        <div class="development-section hidden" id="planet-views-section">
-          <div class="development-section-title">VIEWS</div>
-          <div class="world-view-tabs" role="group" aria-label="Planet views">
-            <button class="active" data-world-view="terrain">Terrain</button><button data-world-view="satellite">Satellite</button><button data-world-view="climate">Climate</button><button data-world-view="geology">Geology</button><button data-world-view="food">Food</button><button data-world-view="heightmap">Heightmap</button><button data-world-view="plates">Plates</button>
-          </div>
-          <div class="view-options" id="satellite-view-options" hidden>
-            <label for="satellite-season">Season</label><select id="satellite-season"><option value="year">Annual</option><option value="jan">January</option><option value="jul">July</option></select>
-            <label class="check-control"><input id="satellite-clouds" type="checkbox" checked> Atmospheric clouds</label>
-          </div>
-          <div class="view-options" id="climate-view-options" hidden>
-            <label for="climate-layer">Climate layer</label><select id="climate-layer"><option value="koppen">Köppen zones</option><option value="temperature">Temperature</option><option value="rain">Precipitation</option><option value="wind">Wind speed</option><option value="currents">Ocean currents</option><option value="pressure">Pressure</option><option value="upwelling">Ocean upwelling</option><option value="ice">Sea ice</option><option value="aridity">Aridity</option><option value="growing">Growing season</option><option value="rainSeason">Rainfall seasonality</option></select>
-            <label for="climate-season">Season</label><select id="climate-season"><option value="year">Annual</option><option value="jan">January</option><option value="jul">July</option></select>
-          </div>
-          <div class="view-options" id="geology-view-options" hidden>
-            <label for="geology-layer">Geology layer</label><select id="geology-layer"><option value="geoRocks">Rock types</option><option value="geoDeposits">Mineral deposits</option><option value="geoAges">Resource ages</option></select>
-          </div>
-          <div class="view-options" id="food-view-options" hidden>
-            <label for="food-layer">Food layer</label><select id="food-layer"><option value="farmLand">Farmland potential</option><option value="farmStaple">Staple foods</option><option value="farmLife">Lifestyle</option><option value="farmPeople">Population potential</option><option value="farmSoil">Soil fertility</option><option value="farmSeason">Growing season</option></select>
-            <div class="food-techniques"><label><input type="checkbox" id="farm-flood" checked> Flood farming</label><label><input type="checkbox" id="farm-canal" checked> Canals</label><label><input type="checkbox" id="farm-terrace" checked> Terraces</label><label><input type="checkbox" id="farm-raised" checked> Raised fields</label><label><input type="checkbox" id="farm-watered"> Water brought</label></div>
-          </div>
-          <div class="view-options" id="plates-view-options" hidden>
-            <label for="tectonic-layer">Inspect (advanced)</label><select id="tectonic-layer"><option value="none">None — plates</option><option value="presentFloorAge">Sea-floor age</option><option value="presentBeltKind">Mountain belts by kind</option><option value="presentBeltAge">Mountain belts by age</option><option value="presentCraton">Cratons</option></select>
-          </div>
-          <div class="orogen-stats" id="orogen-stats">Build a world to calculate its regions, plates, climate, geology and food potential.</div>
-          <div class="orogen-legend" id="orogen-legend"></div>
-          <button class="button small wide" id="export-map" disabled>Export map</button>
-          <button class="button primary wide" id="make-biosphere" disabled>Continue to Biosphere</button>
-        </div>
-
         <details class="development-section">
           <summary class="development-section-title">TECTONIC HISTORY · ADVANCED</summary>
           <div class="field"><label for="orogen-quality">History quality</label><select id="orogen-quality"><option value="fast" selected>Fast · 20K plates / 160K terrain</option><option value="balanced">Balanced · 40K plates / 160K terrain</option><option value="best">Detailed · 80K plates / 640K terrain</option></select></div>
@@ -171,15 +152,7 @@
           </select></div>
         </details>
 
-        <div id="history-workspace" class="history-workspace hidden">
-        <button class="button small wide" id="cancel-tectonics" disabled>Cancel world creation</button>
-        <div class="simulation-progress" role="progressbar" aria-label="Geological history progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tectonic-progress-fill"></div></div>
-        <div class="field"><label for="tectonic-time">Geologic time <output id="tectonic-time-label">300 Myr</output></label><input id="tectonic-time" type="range" min="0" max="300" step="10" value="0" disabled><div class="range-ends"><span>Oldest</span><span>Present</span></div></div>
-        <div class="simulation-actions"><button class="button primary" id="play-tectonics" disabled>Play</button><button class="button small" id="pause-tectonics" disabled>Pause</button></div>
-        <div class="simulation-meta"><span id="tectonic-status">READY · WORLD NOT CREATED</span><span id="tectonic-percent">0%</span></div>
-        <div class="simulation-progress" role="progressbar" aria-label="Present-day surface preparation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="generation-progress-fill"></div></div>
-        <div class="simulation-meta"><span id="generation-status">READY · INITIAL CONDITIONS CALCULATED</span><span id="generation-percent">0%</span></div>
-        </div>
+
         
         <button class="button quiet wide" id="exit-development">Return to solar system</button>
         <p class="dropdown-note">Geological frames, plate evolution, terrain and paleoclimate are archived together. The Biosphere satellite timeline reuses the images recorded during world creation.</p>
