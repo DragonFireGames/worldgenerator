@@ -360,7 +360,6 @@ async function openProject(){
    try{await restoreTectonicHistory(state.development);state.development.completed=Boolean(state.development.tectonicHistory?.completed&&state.development.orogenResult);}
    catch(error){
     console.error(error);toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));
-    if(state.development?.orogenResult)
    }
   }
   if(loaded.world.currentStage==="biosphere"&&state.development?.orogenResult&&state.development.completed)await enterBiosphere();
@@ -539,9 +538,8 @@ async function selectPrimaryPlanet(id){
    try{await restoreTectonicHistory(state.development);}
    catch(historyError){
     console.error(historyError);toast("Saved planet restored, but tectonic history could not be loaded: "+(historyError.message||"worker unavailable"));
-    if(state.development.orogenResult)
    }
-  }else if(state.development.orogenResult)
+  }
   toast(saved?.result?"Planet development restored.":planet.name+" selected as the primary world.");
  }catch(error){console.error(error);state.development=null;render();toast(error.message||"Could not select the primary planet.");}
 }
