@@ -315,7 +315,14 @@ async function enterBiosphere(){
  state.biosphereActive=true;
  render();
  try{
-  await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,onFarmingTechniquesChange:options=>{development.settings.farmingTechniques=options;persistPlanetResult().catch(error=>console.error(error));},onReturn:leaveBiosphere});
+  await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,onFarmingTechniquesChange:options=>{
+   development.settings.farmingTechniques=options;
+   const planetStates=Object.assign({},state.world.planetStates||{});
+   planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{settings:development.settings});
+   WorldStorage.updateWorld(state.world.id,{planetStates,planetSettings:development.settings})
+    .then(updated=>{state.world=updated;})
+    .catch(error=>{console.error(error);toast("Food-map settings could not be saved: "+(error.message||"storage error"));});
+  },onReturn:leaveBiosphere});
  }catch(error){
   biosphereView.hidden=true;
   sceneWorkspace.hidden=false;
