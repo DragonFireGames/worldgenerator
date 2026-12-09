@@ -16,8 +16,10 @@ setDelaunator(Delaunator);
 
 let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed = 0;
 let climateFrames = [], previewFrames = [], archivedViews = {}, activeInitialConditions = null;
-const SATELLITE_RENDER_WORKERS = 2;
-const SATELLITE_FINISH_POOL_SIZE = 2;
+const SATELLITE_HARDWARE_THREADS = Math.max(2,Number(globalThis.navigator?.hardwareConcurrency)||4);
+const SATELLITE_LOW_MEMORY_DEVICE = Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator.deviceMemory)<=4;
+const SATELLITE_RENDER_WORKERS = SATELLITE_HARDWARE_THREADS>=8&&!SATELLITE_LOW_MEMORY_DEVICE?2:1;
+const SATELLITE_FINISH_POOL_SIZE = SATELLITE_HARDWARE_THREADS>=6&&!SATELLITE_LOW_MEMORY_DEVICE?2:1;
 const SATELLITE_MAX_PENDING_FRAMES = SATELLITE_RENDER_WORKERS + 1;
 const satelliteFinisherSlots = Array.from({length:SATELLITE_RENDER_WORKERS},()=>{
  const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
