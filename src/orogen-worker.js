@@ -18,13 +18,14 @@ let phase = null, simMesh = null, building = false, renderToken = 0, activeSeed 
 let climateFrames = [], previewFrames = [], archivedViews = {}, activeInitialConditions = null;
 // Each concurrent slot owns a separate FinishService worker: finish-worker keeps mutable mesh and pool state,
 // so concurrent jobs must never share one service instance. Capture snapshots themselves are immutable frame records.
+const SATELLITE_IMAGE_WIDTH = 2048, SATELLITE_IMAGE_HEIGHT = 1024;
 const SATELLITE_HARDWARE_THREADS = Math.max(2,Number(globalThis.navigator?.hardwareConcurrency)||4);
 const SATELLITE_LOW_MEMORY_DEVICE = Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator.deviceMemory)<=4;
 const SATELLITE_RENDER_WORKERS = SATELLITE_HARDWARE_THREADS>=8&&!SATELLITE_LOW_MEMORY_DEVICE?2:1;
 const SATELLITE_FINISH_POOL_SIZE = SATELLITE_HARDWARE_THREADS>=6&&!SATELLITE_LOW_MEMORY_DEVICE?2:1;
 const SATELLITE_MAX_PENDING_FRAMES = SATELLITE_RENDER_WORKERS * 2 + 1;
 const satelliteFinisherSlots = Array.from({length:SATELLITE_RENDER_WORKERS},()=>{
- const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
+ const canvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(SATELLITE_IMAGE_WIDTH,SATELLITE_IMAGE_HEIGHT):null;
  const context=canvas?.getContext("2d",{alpha:false})||null;
  return {
   finisher:new FinishService({delaunatorUrl:DELAUNATOR_MODULE_URL}),
@@ -90,10 +91,10 @@ async function rasterize(mesh,rgb,width,height,token,notify=true) {
 }
 function reportProgress(message){postMessage({type:"progress",message});}
 async function encodeArchivePixels(pixels,time,canvas,context,canEncode){
- const entry={time,width:512,height:256};
+ const entry={time,width:SATELLITE_IMAGE_WIDTH,height:SATELLITE_IMAGE_HEIGHT};
  if(canEncode){
-  const image=context.createImageData(512,256);image.data.set(pixels);context.putImageData(image,0,0);
-  try{entry.blob=await canvas.convertToBlob({type:"image/webp",quality:.86});}
+  const image=context.createImageData(SATELLITE_IMAGE_WIDTH,SATELLITE_IMAGE_HEIGHT);image.data.set(pixels);context.putImageData(image,0,0);
+  try{entry.blob=await canvas.convertToBlob({type:"image/png"});}
   catch{entry.pixels=pixels;}
  }else entry.pixels=pixels;
  return entry;
@@ -130,7 +131,7 @@ function publishSatellitePreview(index,pixels,time){
   const next=satelliteReadyPreviews.get(nextIndex);
   satelliteReadyPreviews.delete(nextIndex);
   const display=next.pixels.slice();
-  postMessage({type:"preview",phase:satellitePreviewPhase,index:nextIndex,total:satellitePreviewTotal,width:512,height:256,pixels:display,time:next.time,layer:"Satellite"},[display.buffer]);
+  postMessage({type:"preview",phase:satellitePreviewPhase,index:nextIndex,total:satellitePreviewTotal,width:SATELLITE_IMAGE_WIDTH,height:SATELLITE_IMAGE_HEIGHT,pixels:display,time:next.time,layer:"Satellite"},[display.buffer]);
   satelliteNextPreviewIndex++;
  }
 }
@@ -208,7 +209,7 @@ async function renderFinishedSatellite(frame,time){
    simMesh:{numCells:simMesh.numCells,xyz:simMesh.xyz,adjOffset:simMesh.adjOffset,adjList:simMesh.adjList},
    seed:activeSeed,
    cells:SATELLITE_FINISH_CELLS,
-   width:512,
+   width:SATELLITE_IMAGE_WIDTH,
    climateOptions:finishClimateOptions(activeInitialConditions?.climate||{}),
    poolSize:SATELLITE_FINISH_POOL_SIZE
   },{
@@ -216,8 +217,8 @@ async function renderFinishedSatellite(frame,time){
    onStage:stage=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+stage+"…"),
    onProgress:share=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · finishing image "+Math.round(share*100)+"%")
   });
-  const image={data:new Uint8ClampedArray(512*256*4)};
-  await paintOrogenSatelliteInto(finished,{width:512,image},{
+  const image={data:new Uint8ClampedArray(SATELLITE_IMAGE_WIDTH*SATELLITE_IMAGE_HEIGHT*4)};
+  await paintOrogenSatelliteInto(finished,{width:SATELLITE_IMAGE_WIDTH,image},{
    season:"year",
    budgetMs:18,
    onProgress:(share,message)=>reportProgress("Orogen Satellite · "+Math.round(time)+" Myr · "+message+" "+Math.round(share*100)+"%")
@@ -324,7 +325,7 @@ async function build(data) {
   setPlanetRadiusKm(radiusKm);setTectonicPlanetRadiusKm(radiusKm);
   simMesh=buildSimMesh(simCells,12345);
   const climateForcing=activeInitialConditions.climate||{};
-  satelliteArchiveCanvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(512,256):null;
+  satelliteArchiveCanvas=typeof OffscreenCanvas!=="undefined"?new OffscreenCanvas(SATELLITE_IMAGE_WIDTH,SATELLITE_IMAGE_HEIGHT):null;
   satelliteArchiveContext=satelliteArchiveCanvas?.getContext("2d",{alpha:false})||null;
   satelliteArchiveCanEncode=Boolean(satelliteArchiveContext&&typeof satelliteArchiveCanvas.convertToBlob==="function");
   startSatelliteCapturePipeline("simulation",Math.floor(durationMyr/SATELLITE_CAPTURE_INTERVAL_MYR)+1);
@@ -389,9 +390,9 @@ async function restore(data) {
   },{progress:reportProgress});
   if(restoreToken!==renderToken)throw new Error("Orogen restore was cancelled.");
   phase=current;
-  const satelliteRebuilt=saved.satellite?.renderer!==SATELLITE_RENDERER_ID||Number(saved.satellite?.intervalMyr)!==SATELLITE_CAPTURE_INTERVAL_MYR;
+  const satelliteRebuilt=!Array.isArray(saved.satellite?.frames)||saved.satellite.frames.length===0;
   if(satelliteRebuilt){
-   reportProgress("Rebuilding 10-million-year Orogen Satellite archive…");
+   reportProgress("Building missing 10-million-year Orogen Satellite archive…");
    await rebuildSatelliteArchive(current.historyFrames,{showPreview:false});
   }
   if(restoreToken!==renderToken)throw new Error("Orogen restore was cancelled.");
@@ -426,7 +427,7 @@ function historySnapshot() {
   },
   archiveIntervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,
   satellite:{
-   formatVersion:4,renderer:SATELLITE_RENDERER_ID,intervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,capture:"during-simulation",projection:"equirectangular",width:512,height:256,
+   formatVersion:5,renderer:SATELLITE_RENDERER_ID,intervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,capture:"during-simulation",projection:"equirectangular",width:SATELLITE_IMAGE_WIDTH,height:SATELLITE_IMAGE_HEIGHT,
    frames:previewFrames.map(frame=>frame.blob
     ? {time:frame.time,width:frame.width,height:frame.height,blob:frame.blob}
     : {time:frame.time,width:frame.width,height:frame.height,pixels:frame.pixels.slice()})
