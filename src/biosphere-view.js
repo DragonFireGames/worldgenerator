@@ -209,7 +209,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
 
  const satelliteOptions=createElement("div","atlas-layer-options");
  const satelliteSource=createSelectControl(satelliteOptions,"Satellite source",[
-  ["history","Historical timeline"],["present","Present-day surface"]
+  ["history","Historical timeline"],["present","Finished surface"]
  ]);
  const satelliteSeason=createSelectControl(satelliteOptions,"Season",[
   ["year","Annual"],["jan","January"],["jul","July"]
