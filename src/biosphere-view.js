@@ -379,7 +379,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
     legend.innerHTML=surface.legend||"";
     legend.hidden=!surface.legend;
     slider.max="0";await setFrame(0,token);
-    status.textContent="PRESENT-DAY "+layer.toUpperCase();
+
    }
    if(disposed||token!==renderToken)return;
   }finally{
