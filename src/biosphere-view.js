@@ -310,9 +310,11 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
   status.textContent=(error.message||"MAP RENDER FAILED").toUpperCase();
   status.classList.add("atlas-error");console.error(error);
  };
- const setFrame=async index=>{
+ const setFrame=async(index,expectedToken)=>{
   if(!frames.length||disposed)return;
-  const selected=Math.max(0,Math.min(frames.length-1,index)),frame=frames[selected],token=++renderToken;
+  const selected=Math.max(0,Math.min(frames.length-1,index)),frame=frames[selected];
+  const token=expectedToken===undefined?++renderToken:expectedToken;
+  if(token!==renderToken)return;
   currentFrameIndex=selected;slider.value=String(selected);
   const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
   timeValue.textContent=timelineMode?formatGeologicTime(age):"Present day";
@@ -353,7 +355,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
     timeline.hidden=false;slider.disabled=false;playButton.disabled=false;
     slider.max=String(frames.length-1);
     oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
-    await setFrame(frames.length-1);
+    await setFrame(frames.length-1,token);
     status.textContent=layer.toUpperCase()+" · "+frames.length+" HISTORICAL FRAMES";
    }else{
     if(!orogenResult)throw new Error("The saved finished Orogen surface is missing; reopen Planet Development and restore the world first.");
@@ -374,7 +376,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
     timeline.hidden=true;slider.disabled=true;playButton.disabled=true;
     legend.innerHTML=surface.legend||"";
     legend.hidden=!surface.legend;
-    slider.max="0";await setFrame(0);
+    slider.max="0";await setFrame(0,token);
     status.textContent="PRESENT-DAY "+layer.toUpperCase();
    }
    if(disposed||token!==renderToken)return;
@@ -395,7 +397,8 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
    const worldName=(world.name||"world").replace(/[^a-z0-9-_]+/gi,"-");
    const planetName=(planet.name||"planet").replace(/[^a-z0-9-_]+/gi,"-");
    const timeSuffix=timelineMode?"-"+String(Math.round(frame.time))+"Myr":"-present-day";
-   anchor.href=url;anchor.download=worldName+"-"+planetName+"-"+currentLayer.toLowerCase()+timeSuffix+".png";
+   const extension=frame.blob.type==="image/webp"?"webp":"png";
+   anchor.href=url;anchor.download=worldName+"-"+planetName+"-"+currentLayer.toLowerCase()+timeSuffix+"."+extension;
    anchor.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   });
   layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
