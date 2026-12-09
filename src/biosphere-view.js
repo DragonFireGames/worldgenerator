@@ -397,7 +397,8 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
    const url=URL.createObjectURL(frame.blob),anchor=document.createElement("a");
    const worldName=(world.name||"world").replace(/[^a-z0-9-_]+/gi,"-");
    const planetName=(planet.name||"planet").replace(/[^a-z0-9-_]+/gi,"-");
-   const timeSuffix=timelineMode?"-"+String(Math.round(frame.time))+"Myr":"-present-day";
+   const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
+   const timeSuffix=age<=1e-3?"-present-day":"-"+String(Math.round(age))+"Myr-ago";
    const extension=frame.blob.type==="image/webp"?"webp":"png";
    anchor.href=url;anchor.download=worldName+"-"+planetName+"-"+currentLayer.toLowerCase()+timeSuffix+"."+extension;
    anchor.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
