@@ -407,7 +407,7 @@ async function exportProject(){
 
 
 function defaultDevelopmentSettings(){return{
- quality:"fast",speed:5,durationMyr:4500,pressureBar:1,surfaceTemperatureK:288,
+ quality:"fast",speed:5,durationMyr:300,pressureBar:1,surfaceTemperatureK:288,
  N:204000,jitter:.75,P:80,numContinents:4,nMag:.40,continentSizeVariety:.35,landCoverage:.30,
  terrainWarp:.75,smoothing:.10,glacialErosion:.50,hydraulicErosion:.50,thermalErosion:.10,ridgeSharpening:.50,
  greenhouse:0,precipitationOffset:0
@@ -427,7 +427,7 @@ function readDevelopmentSettings(){
    seed:$("surface-seed")?.value??d.seed,
   quality:$("orogen-quality")?.value||d.quality||"fast",
   speed:Number($("simulation-speed")?.value||d.speed||5),
-  durationMyr:Number($("simulation-age")?.value||d.durationMyr||4500),
+  durationMyr:Number($("simulation-age")?.value||d.durationMyr||300),
   pressureBar:v("atmosphere-pressure"),surfaceTemperatureK:v("surface-temperature"),
   N:v("world-detail"),jitter:v("world-irregularity"),P:v("world-plates"),numContinents:v("world-continents"),
   nMag:v("world-roughness"),continentSizeVariety:v("world-variety"),landCoverage:v("world-land"),
@@ -496,7 +496,7 @@ function updateTectonicUi(development){
  $("tectonic-time").disabled=!development.ready||Boolean(development.buildingWorld)||Boolean(development.building);
  $("play-tectonics").disabled=!development.ready||development.playing||Boolean(development.buildingWorld)||Boolean(development.building);
  $("pause-tectonics").disabled=!development.playing||Boolean(development.buildingWorld)||Boolean(development.building);
- const age=Math.max(0,(development.maxTime||development.settings?.durationMyr||4500)-(development.currentTime??0));
+ const age=Math.max(0,(development.maxTime||development.settings?.durationMyr||300)-(development.currentTime??0));
  $("tectonic-time-label").textContent=formatGeologicTime(age);
  $("history-workspace")?.classList.toggle("hidden",!development.building&&!development.ready);
 }
@@ -524,7 +524,7 @@ async function selectPrimaryPlanet(id){
    planetId:id,settings,orogenResult:saved?.result||null,view:history?.view||saved?.view||"terrain",
    tectonicHistory:history?{...history,ready:false}:null,
    buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(saved?.result),
-   building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:1200,progress:0,status:"READY"
+   building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:300,progress:0,status:"READY"
   };
   state.selected=id;
   const stageStates=Object.assign({},state.world.stageStates||{},{planet:saved?.result?"complete":"ready"});
@@ -619,11 +619,11 @@ function tectonicHistorySnapshot(d){
  const h=d?.tectonicHistory;if(!h?.enabled)return null;
  return{
   enabled:true,seed:String(h.seed),simCells:Number(h.simCells),terrainCells:Number(h.terrainCells),
-  durationMyr:Number(h.durationMyr||d.settings?.durationMyr||4500),
+  durationMyr:Number(h.durationMyr||d.settings?.durationMyr||300),
   initialConditions:h.initialConditions||null,completed:Boolean(h.completed),
   currentTime:h.currentTime==null?null:Number(h.currentTime),layer:String(h.layer||"Satellite"),view:String(d.view||"satellite"),
   appliedTime:h.appliedTime==null?null:Number(h.appliedTime),
-  maxTime:Number(h.maxTime||h.durationMyr||4500),timeStep:Number(h.timeStep||10)
+  maxTime:Number(h.maxTime||h.durationMyr||300),timeStep:Number(h.timeStep||10)
  };
 }
 async function persistTectonicHistory(d=state.development){
@@ -704,7 +704,7 @@ async function restoreTectonicHistory(d){
   }
  }
  h.ready=true;h.missing=false;h.persisted=true;
- if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||d.settings?.durationMyr||4500;
+ if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||d.settings?.durationMyr||300;
  d.currentTime=Number(h.currentTime);
  if(!h.layer)h.layer="Terrain";
  $("tectonic-time").value=String(Math.max(0,Number(h.currentTime??0)));
@@ -759,7 +759,7 @@ async function showOrogenView(view=state.development?.view||"terrain"){
  if(view==="plates"&&d.tectonicHistory?.enabled&&d.tectonicHistory.ready){
   const layer=$("tectonic-layer").value||d.tectonicHistory.layer||"Plates";
   d.tectonicHistory.layer=layer;
-  d.tectonicHistory.currentTime=Math.max(0,Math.min(d.maxTime||d.tectonicHistory.maxTime||4500,Number($("tectonic-time").value)||0));
+  d.tectonicHistory.currentTime=Math.max(0,Math.min(d.maxTime||d.tectonicHistory.maxTime||300,Number($("tectonic-time").value)||0));
   try{
    WorldOrogenBridge.render({time:d.tectonicHistory.currentTime,layer,width:2048});
    $("renderer-status").textContent="PLATES · "+layer.toUpperCase();
@@ -937,7 +937,7 @@ function handleOrogenMessage(data){
   const message=String(data.message||"");
   const history=message.match(/history…\s*([\d.]+) of ([\d.]+) Myr/);
   const elapsed=message.match(/Tectonic history · ([\d.]+) Myr/);
-  const total=Number(development.maxTime||development.settings?.durationMyr||4500);
+  const total=Number(development.maxTime||development.settings?.durationMyr||300);
   if(history)development.progress=Math.max(development.progress||0,Math.min(.94,Number(history[1])/Math.max(1,Number(history[2]))*.94));
   else if(elapsed)development.progress=Math.max(development.progress||0,Math.min(.94,Number(elapsed[1])/Math.max(1,total)*.94));
   updateTectonicUi(development);
@@ -998,7 +998,7 @@ async function startTectonics(){
  if(!globalThis.WorldOrogenBridge)throw new Error("The World Orogen worker module is not loaded yet.");
  stopTectonicLoop();
  development.settings=currentPlanetSettings();
- const durationMyr=Math.max(100,Math.min(5000,Number($("simulation-age")?.value||development.settings.durationMyr||4500)));
+ const durationMyr=Math.max(100,Math.min(1000,Number($("simulation-age")?.value||development.settings.durationMyr||300)));
  development.settings.durationMyr=durationMyr;
  const seed=String(development.settings.seed??(String(state.system?.seed??"world-001")+"|"+development.planetId));
  const initialConditions=buildInitialConditions(development,development.settings);
@@ -1207,7 +1207,7 @@ async function start(){
  $("play-tectonics").addEventListener("click",playTectonics);
  $("pause-tectonics").addEventListener("click",pauseTectonics);
  $("tectonic-layer").addEventListener("change",()=>{requestOrogenRender();persistTectonicHistory().catch(error=>console.error(error));});
- $("tectonic-time").addEventListener("input",()=>{const time=Number($("tectonic-time").value),maxTime=state.development?.maxTime||4500,age=Math.max(0,maxTime-time);$("tectonic-time-label").textContent=formatGeologicTime(age);if(state.development)state.development.currentTime=time;requestOrogenRender();});
+ $("tectonic-time").addEventListener("input",()=>{const time=Number($("tectonic-time").value),maxTime=state.development?.maxTime||300,age=Math.max(0,maxTime-time);$("tectonic-time-label").textContent=formatGeologicTime(age);if(state.development)state.development.currentTime=time;requestOrogenRender();});
  $("tectonic-time").addEventListener("change",()=>persistTectonicHistory().catch(error=>console.error(error)));
  $("simulation-speed").addEventListener("change",()=>{if(state.development)state.development.settings.speed=Number($("simulation-speed").value);});
  $("exit-development").addEventListener("click",exitPlanetDevelopment);
