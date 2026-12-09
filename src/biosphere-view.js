@@ -133,7 +133,7 @@ function createEqualEarthRenderer(canvas){
  return {setSource,setOptions,resize:draw,destroy(){disposed=true;observer.disconnect();bitmap?.close();gl.deleteTexture(texture);gl.deleteBuffer(buffer);gl.deleteProgram(program);gl.deleteShader(vertex);gl.deleteShader(fragment);}};
 }
 async function buildAtlasFrames(world,planet,history,assets,layer,status){
- const seed=String(history.seed),maxTime=Number(history.maxTime||1200),step=Math.max(1,Number(history.timeStep||10));
+ const seed=String(history.seed),maxTime=Number(history.maxTime||300),step=10;
  const prefix=planet.id+"|"+seed+"|"+Number(history.simCells)+"|"+Number(history.terrainCells)+"|equal-earth-v2-2048|"+layer+"|";
  const times=[];for(let time=0;time<=maxTime+1e-6;time+=step)times.push(Math.max(0,Math.round(time*1000)/1000));
  const roundedMax=Math.max(0,Math.round(maxTime*1000)/1000);
