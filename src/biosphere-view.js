@@ -266,6 +266,12 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
  const latitudeInput=createCheckControl(mapPopover,"Latitude lines",true);
  const longitudeInput=createCheckControl(mapPopover,"Longitude lines",true);
  const flipPolesInput=createCheckControl(mapPopover,"Swap north and south poles",false);
+ const planetState=world.planetStates?.[planet.id]||{};
+ const savedMapView=planetState.mapView||{};
+ const savedMeridian=Number(savedMapView.centralMeridian);
+ meridianInput.value=String(Number.isFinite(savedMeridian)?Math.max(-180,Math.min(180,savedMeridian)):0);
+ meridianValue.textContent=meridianInput.value+"°";
+ flipPolesInput.checked=savedMapView.flipPoles===true;
 
  const infoPopover=createElement("div","atlas-popover atlas-info-popover");infoPopover.hidden=true;
  infoPopover.append(
@@ -287,6 +293,21 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0;
+ let mapPreferencesSave=Promise.resolve();
+ function saveMapViewPreferences(){
+  const mapView={centralMeridian:Number(meridianInput.value),flipPoles:flipPolesInput.checked};
+  mapPreferencesSave=mapPreferencesSave.then(async()=>{
+   const latestWorld=await WorldStorage.getWorld(world.id);
+   if(!latestWorld)throw new Error("The world could not be found while saving map orientation.");
+   const planetStates=Object.assign({},latestWorld.planetStates||{});
+   const latestPlanetState=Object.assign({},planetStates[planet.id]||{});
+   latestPlanetState.mapView=mapView;
+   planetStates[planet.id]=latestPlanetState;
+   await WorldStorage.updateWorld(world.id,{planetStates});
+  });
+  mapPreferencesSave.catch(error=>{status.textContent="MAP ORIENTATION SAVE FAILED";status.classList.add("atlas-error");console.error(error);});
+  return mapPreferencesSave;
+ }
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
  const cleanup=()=>{if(disposed)return;disposed=true;pause();renderToken++;renderer?.destroy();};
  root.biosphereCleanup=cleanup;
@@ -420,8 +441,9 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
 
   projectionSelect.addEventListener("change",updateMapOptions);
   meridianInput.addEventListener("input",()=>{meridianValue.textContent=meridianInput.value+"°";updateMapOptions();});
+  meridianInput.addEventListener("change",()=>saveMapViewPreferences().catch(error=>console.error(error)));
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
-  flipPolesInput.addEventListener("change",updateMapOptions);
+  flipPolesInput.addEventListener("change",()=>{updateMapOptions();saveMapViewPreferences().catch(error=>console.error(error));});
   backButton.addEventListener("click",()=>{cleanup();Promise.resolve(onReturn?.()).catch(error=>console.error(error));});
   slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(reportLayerError);});
   playButton.addEventListener("click",()=>{
@@ -435,7 +457,6 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
    },180);
   });
 
-  const planetState=world.planetStates?.[planet.id]||{};
   historyMeta=planetState.tectonicHistory||(world.primaryPlanetId===planet.id?world.tectonicHistory:null);
   if(!historyMeta?.enabled)throw new Error("Generate tectonic history for this planet in Planet Development first.");
   oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
