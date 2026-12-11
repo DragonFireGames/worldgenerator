@@ -296,7 +296,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
  let mapPreferencesSave=Promise.resolve();
  function saveMapViewPreferences(){
   const mapView={centralMeridian:Number(meridianInput.value),flipPoles:flipPolesInput.checked};
-  mapPreferencesSave=mapPreferencesSave.then(async()=>{
+  mapPreferencesSave=mapPreferencesSave.catch(()=>{}).then(async()=>{
    const latestWorld=await WorldStorage.getWorld(world.id);
    if(!latestWorld)throw new Error("The world could not be found while saving map orientation.");
    const planetStates=Object.assign({},latestWorld.planetStates||{});
@@ -410,6 +410,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
 
  try{
   renderer=createEqualEarthRenderer(canvas);
+  updateMapOptions();
   planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
   detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
   layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;infoPopover.hidden=true;mapPopover.hidden=true;});
