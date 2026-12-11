@@ -476,8 +476,9 @@ function updateGenerationUi(development){
  if(bar)bar.setAttribute("aria-valuenow",String(progress));
  $("generation-percent").textContent=progress+"%";
  $("generation-status").textContent=development?.buildingWorld?(development.generationStatus||"BUILDING PRESENT-DAY SURFACE…"):
+  development?.generationError?"ERROR · "+development.generationError:
   development?.orogenResult?"PRESENT-DAY SURFACE READY · "+number(development.orogenResult.world?.shared?.mesh?.numCells||0,0)+" REGIONS":
-  development?.generationError?"ERROR · "+development.generationError:"READY · INITIAL CONDITIONS CALCULATED";
+  "READY · INITIAL CONDITIONS CALCULATED";
  $("build-new-world").disabled=true;$("build-new-world").textContent="Created automatically";
  $("reapply-terrain").disabled=true;
  const finished=hasCachedWorldForBiosphere(development);
@@ -495,9 +496,9 @@ function updateTectonicUi(development){
  $("tectonic-status").textContent=development.building?(development.status||"SIMULATING GEOLOGICAL HISTORY…"):
   development.tectonicHistory?.persistError?(development.status||"HISTORY BUILT IN MEMORY · SAVE FAILED"):
   development.tectonicHistory?.missing?"SAVED HISTORY MISSING · REBUILD REQUIRED":
+  development.error?"ERROR · "+development.error:
   development.completed?"WORLD CREATED · GEOLOGICAL HISTORY SAVED":
-  development.ready?"GEOLOGICAL HISTORY READY · FINALIZING SURFACE":
-  development.error?"ERROR · "+development.error:"READY · WORLD NOT CREATED";
+  development.ready?"GEOLOGICAL HISTORY READY · FINALIZING SURFACE":"READY · WORLD NOT CREATED";
  $("start-tectonics").disabled=Boolean(development.building||development.buildingWorld);
  $("start-tectonics").textContent=hasCachedWorldForBiosphere(development)?"Recreate World":"Create World";
  $("cancel-tectonics").disabled=!development.building;
@@ -977,8 +978,12 @@ async function startTectonics(){
  }catch(error){
   if(state.development!==development)return;
   development.building=false;development.error=error.message||"World creation failed.";
-  if(development.tectonicHistory&&!development.tectonicHistory.persisted&&development.ready){
-   development.tectonicHistory.persistError=true;development.status="HISTORY BUILT IN MEMORY · SAVE FAILED";
+  development.generationError=development.error;
+  if(development.tectonicHistory&&development.tectonicHistory.persisted&&development.orogenResult){
+   development.tectonicHistory.persistError=true;
+   development.status="HISTORY SAVED · FINISHED SURFACE SAVE FAILED · "+development.error;
+  }else if(development.tectonicHistory&&!development.tectonicHistory.persisted&&development.ready){
+   development.tectonicHistory.persistError=true;development.status="HISTORY BUILT IN MEMORY · SAVE FAILED · "+development.error;
   }
   updateGenerationUi(development);updateTectonicUi(development);toast(development.error);
  }
