@@ -766,22 +766,22 @@ async function restoreTectonicHistory(d){
 
 
 async function persistPlanetResult(){
- const d=state.development;if(!state.world||!d?.orogenResult)return;
- try{
-  const previousPlanetState=state.world.planetStates?.[d.planetId]||{};
-  const historyPending=d.tectonicHistory?.persisted===false&&!d.tectonicHistory?.missing;
-  const savedHistory=historyPending?(previousPlanetState.tectonicHistory||null):tectonicHistorySnapshot(d);
-  const data={planetId:d.planetId,settings:d.settings,view:d.view||"terrain",result:d.orogenResult,tectonicHistory:savedHistory,savedAt:new Date().toISOString()};
-  await WorldStorage.saveCheckpoint(state.world.id,"planet",data);
-  state.world=await WorldStorage.getWorld(state.world.id);
-  const stageStates=Object.assign({},state.world.stageStates||{},{planet:"complete"});
-  const planetStates=Object.assign({},state.world.planetStates||{});
-  planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:savedHistory});
-  const worldChanges={primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,planetStates,stageStates};
-  if(!historyPending)worldChanges.tectonicHistory=savedHistory;
-  state.world=await WorldStorage.updateWorld(state.world.id,worldChanges);
-  render();
- }catch(error){console.error(error);toast("Planet calculated, but its large data checkpoint could not be saved: "+(error.message||"storage quota"));}
+ const d=state.development;if(!state.world||!d?.orogenResult)return false;
+ const previousPlanetState=state.world.planetStates?.[d.planetId]||{};
+ const historyPending=d.tectonicHistory?.persisted===false&&!d.tectonicHistory?.missing;
+ const savedHistory=historyPending?(previousPlanetState.tectonicHistory||null):tectonicHistorySnapshot(d);
+ const data={planetId:d.planetId,settings:d.settings,view:d.view||"terrain",result:d.orogenResult,tectonicHistory:savedHistory,savedAt:new Date().toISOString()};
+ await WorldStorage.saveCheckpoint(state.world.id,"planet",data);
+ const latestWorld=await WorldStorage.getWorld(state.world.id);
+ if(!latestWorld)throw new Error("The project disappeared before the planet checkpoint could be finalized.");
+ const stageStates=Object.assign({},latestWorld.stageStates||{},{planet:"complete"});
+ const planetStates=Object.assign({},latestWorld.planetStates||{});
+ planetStates[d.planetId]=Object.assign({},planetStates[d.planetId]||{},{settings:d.settings,tectonicHistory:savedHistory});
+ const worldChanges={primaryPlanetId:d.planetId,currentStage:"planet",planetSettings:d.settings,planetStates,stageStates};
+ if(!historyPending)worldChanges.tectonicHistory=savedHistory;
+ state.world=await WorldStorage.updateWorld(state.world.id,worldChanges);
+ render();
+ return true;
 }
 function generationHooks(){
  const d=state.development;
