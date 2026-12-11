@@ -28,7 +28,7 @@
  function launch(type,options,onEvent,history=null){
   stop();
   if(typeof Worker==="undefined")return Promise.reject(new Error("Web Workers are unavailable."));
-  worker=new Worker(new URL("./orogen-worker.js?v=20261211-history-recovery",import.meta.url),{type:"module"});
+  worker=new Worker(new URL("./orogen-worker.js?v=20261211-history-recovery-2",import.meta.url),{type:"module"});
   listener=typeof onEvent==="function"?onEvent:()=>{};
   const current=++requestId;
   return new Promise((resolve,reject)=>{
