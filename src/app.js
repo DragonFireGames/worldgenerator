@@ -350,7 +350,8 @@ async function openProject(){
    const planetState=loaded.world.planetStates?.[primaryId]||{};
    const settings=Object.assign(defaultDevelopmentSettingsFor(primaryId),planetState.settings||loaded.world.planetSettings||{},saved&&saved.settings||{});
    settings.seed=String(settings.seed??(String(state.system?.seed||loaded.world.seed||"world-001")+"|"+primaryId));
-   const history=planetState.tectonicHistory||saved?.tectonicHistory||(loaded.world.tectonicHistory||null);
+   const historyMetadata=planetState.tectonicHistory||saved?.tectonicHistory||(loaded.world.tectonicHistory||null);
+   const history=await loadTectonicHistoryMetadata(loaded.world.id,primaryId,historyMetadata);
    state.development={planetId:primaryId,settings,orogenResult:saved&&saved.result||null,view:history&&history.view||saved&&saved.view||"satellite",tectonicHistory:history?{...history,ready:false}:null,buildingWorld:false,generationProgress:1,ready:false,completed:Boolean(history?.completed&&saved&&saved.result),building:false,playing:false,frame:null,lastTimestamp:0,accumulator:0,currentTime:0,maxTime:Number(history?.maxTime||settings.durationMyr||300),progress:0};
    state.selected=primaryId;
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
@@ -525,7 +526,8 @@ async function selectPrimaryPlanet(id){
   const planetState=loaded.world.planetStates?.[id]||{};
   const settings=Object.assign(defaultDevelopmentSettingsFor(id),planetState.settings||(samePrimary?loaded.world.planetSettings||{}:{}),saved?.settings||{});
   settings.seed=String(settings.seed??(String(state.system?.seed||loaded.world.seed||"world-001")+"|"+id));
-  const history=planetState.tectonicHistory||saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
+  const historyMetadata=planetState.tectonicHistory||saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
+  const history=await loadTectonicHistoryMetadata(loaded.world.id,id,historyMetadata);
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
   state.development={
@@ -675,18 +677,43 @@ async function ensureTectonicTerrainApplied(d=state.development){
  })().finally(()=>{h.applyPromise=null;});
  return h.applyPromise;
 }
+function normalizeTectonicHistoryMetadata(metadata,saved){
+ if(!saved?.mesh||!Array.isArray(saved.frames)||!saved.frames.length)return metadata?.enabled?{...metadata}:null;
+ const simCells=Number(saved.mesh.numCells||saved.simCells||metadata?.simCells);
+ const maxTime=Number(saved.maxTime??saved.durationMyr??metadata?.maxTime??metadata?.durationMyr);
+ if(!Number.isFinite(simCells)||simCells<=0||!Number.isFinite(maxTime)||maxTime<=0)return metadata?.enabled?{...metadata}:null;
+ const savedCurrentTime=saved.initialTime??maxTime;
+ const metadataCurrentTime=metadata?.currentTime;
+ return{
+  ...(metadata||{}),
+  enabled:true,seed:String(saved.seed??metadata?.seed??""),
+  simCells,terrainCells:Number(saved.terrainCells||metadata?.terrainCells||160000),
+  durationMyr:Number(saved.durationMyr||saved.maxTime||metadata?.durationMyr||maxTime),
+  maxTime,initialConditions:saved.initialConditions||metadata?.initialConditions||null,
+  currentTime:metadataCurrentTime==null?Number(savedCurrentTime):Number(metadataCurrentTime),
+  layer:String(metadata?.layer||"Satellite"),
+  appliedTime:metadata?.appliedTime==null?null:Number(metadata.appliedTime),
+  timeStep:Number(saved.timeStep||metadata?.timeStep||10),
+  ready:false,persisted:true,missing:false,completed:Boolean(metadata?.completed)
+ };
+}
+async function loadTectonicHistoryMetadata(worldId,planetId,metadata){
+ const saved=await WorldStorage.getPlanetHistory(worldId,planetId);
+ return normalizeTectonicHistoryMetadata(metadata,saved);
+}
+
 async function restoreTectonicHistory(d){
- const h=d?.tectonicHistory;if(!h?.enabled)return false;
- const quality={seed:h.seed,simCells:h.simCells,terrainCells:h.terrainCells};
+ if(!d?.tectonicHistory?.enabled)return false;
  const saved=await WorldStorage.getPlanetHistory(state.world.id,d.planetId);
- const expectedMaxTime=Number(h.maxTime||h.durationMyr||saved?.maxTime);
- const valid=saved&&saved.formatVersion===2&&saved.seed===h.seed
-  &&Number(saved.simCells)===Number(h.simCells)
-  &&Number.isFinite(expectedMaxTime)&&Math.abs(Number(saved.maxTime)-expectedMaxTime)<1e-6
-  &&saved.mesh?.numCells===Number(h.simCells)
+ const h=normalizeTectonicHistoryMetadata(d.tectonicHistory,saved);
+ if(!h?.enabled)return false;
+ d.tectonicHistory=h;
+ const simCells=Number(saved?.mesh?.numCells||saved?.simCells||h.simCells);
+ const quality={seed:h.seed,simCells,terrainCells:h.terrainCells};
+ const valid=saved&&saved.mesh?.xyz&&saved.mesh?.adjOffset&&saved.mesh?.adjList
+  &&Number.isFinite(simCells)&&simCells>0
   &&Array.isArray(saved.frames)&&saved.frames.length>0
-  &&Array.isArray(saved.climate?.frames)&&saved.climate.frames.length>0
-  &&Array.isArray(saved.satellite?.frames)&&saved.satellite.frames.length>0;
+  &&Number.isFinite(Number(saved.maxTime??saved.durationMyr))&&Number(saved.maxTime??saved.durationMyr)>0;
  if(!valid){
   h.ready=false;h.missing=true;d.ready=false;
   d.status="SAVED HISTORY FRAMES MISSING · REBUILD REQUIRED";
@@ -712,7 +739,11 @@ async function restoreTectonicHistory(d){
   }
  }
  h.ready=true;h.missing=false;h.persisted=true;
- h.maxTime=Number(saved.maxTime);h.durationMyr=Number(saved.durationMyr||saved.maxTime);
+ h.seed=String(saved.seed??h.seed);h.simCells=simCells;
+ h.terrainCells=Number(saved.terrainCells||h.terrainCells||160000);
+ h.maxTime=Number(saved.maxTime??saved.durationMyr);h.durationMyr=Number(saved.durationMyr||saved.maxTime);
+ h.initialConditions=saved.initialConditions||h.initialConditions||null;
+ h.timeStep=Number(saved.timeStep||h.timeStep||10);
  if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||d.settings?.durationMyr||300;
  h.currentTime=Math.max(0,Math.min(h.maxTime,Number(h.currentTime)));
  d.currentTime=h.currentTime;d.maxTime=h.maxTime;
