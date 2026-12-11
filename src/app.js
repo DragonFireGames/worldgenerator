@@ -302,9 +302,13 @@ async function leaveBiosphere(){
  if(state.world)state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet"});
  render();
 }
+function hasCachedWorldForBiosphere(development){
+ const history=development?.tectonicHistory;
+ return Boolean(development?.orogenResult&&history?.enabled&&history.ready&&history.persisted&&!history.missing&&!development.building&&!development.buildingWorld);
+}
 async function enterBiosphere(){
  const development=state.development;
- if(!state.world||!development?.orogenResult||!development?.completed||!development?.tectonicHistory?.persisted)throw new Error("Finish and save the geological history before entering the biosphere.");
+ if(!state.world||!hasCachedWorldForBiosphere(development))throw new Error("The saved geological history and finished planet surface must be restored before entering the biosphere.");
  const selected=findSystemBody(development.planetId);
  if(!selected)throw new Error("The developed planet could not be found in this system.");
  if(state.biosphereActive)return;
@@ -364,12 +368,12 @@ async function openProject(){
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
   $("setup-dropdown").open=false;render();
   if(state.development?.tectonicHistory?.enabled) {
-   try{await restoreTectonicHistory(state.development);state.development.completed=Boolean(state.development.tectonicHistory?.completed&&state.development.orogenResult);}
+   try{await restoreTectonicHistory(state.development);}
    catch(error){
     console.error(error);toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));
    }
   }
-  if(loaded.world.currentStage==="biosphere"&&state.development?.orogenResult&&state.development.completed)await enterBiosphere();
+  if(loaded.world.currentStage==="biosphere"&&hasCachedWorldForBiosphere(state.development))await enterBiosphere();
   toast(state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
@@ -475,9 +479,9 @@ function updateGenerationUi(development){
   development?.generationError?"ERROR · "+development.generationError:"READY · INITIAL CONDITIONS CALCULATED";
  $("build-new-world").disabled=true;$("build-new-world").textContent="Created automatically";
  $("reapply-terrain").disabled=true;
- const finished=Boolean(development?.completed&&development?.tectonicHistory?.persisted);
+ const finished=hasCachedWorldForBiosphere(development);
  $("make-biosphere").hidden=!finished;
- $("make-biosphere").disabled=!finished||Boolean(development?.building||development?.buildingWorld);
+ $("make-biosphere").disabled=!finished;
  $("history-workspace")?.classList.toggle("hidden",!development||(!development.building&&!development.ready));
 }
 function formatGeologicTime(myr){return myr>=1000?(myr/1000).toFixed(myr%1000===0?0:2)+" Gyr":number(myr,0)+" Myr";}
@@ -494,7 +498,7 @@ function updateTectonicUi(development){
   development.ready?"GEOLOGICAL HISTORY READY · FINALIZING SURFACE":
   development.error?"ERROR · "+development.error:"READY · WORLD NOT CREATED";
  $("start-tectonics").disabled=Boolean(development.building||development.buildingWorld);
- $("start-tectonics").textContent=development.completed?"Recreate World":"Create World";
+ $("start-tectonics").textContent=hasCachedWorldForBiosphere(development)?"Recreate World":"Create World";
  $("cancel-tectonics").disabled=!development.building;
  $("tectonic-layer").disabled=Boolean(development.buildingWorld)||(!development.ready&&!development.orogenResult);
  $("tectonic-time").disabled=!development.ready||Boolean(development.buildingWorld)||Boolean(development.building);
@@ -675,9 +679,10 @@ async function restoreTectonicHistory(d){
  const h=d?.tectonicHistory;if(!h?.enabled)return false;
  const quality={seed:h.seed,simCells:h.simCells,terrainCells:h.terrainCells};
  const saved=await WorldStorage.getPlanetHistory(state.world.id,d.planetId);
+ const expectedMaxTime=Number(h.maxTime||h.durationMyr||saved?.maxTime);
  const valid=saved&&saved.formatVersion===2&&saved.seed===h.seed
   &&Number(saved.simCells)===Number(h.simCells)
-  &&Number(saved.maxTime)===Number(h.durationMyr||saved.maxTime)
+  &&Number.isFinite(expectedMaxTime)&&Math.abs(Number(saved.maxTime)-expectedMaxTime)<1e-6
   &&saved.mesh?.numCells===Number(h.simCells)
   &&Array.isArray(saved.frames)&&saved.frames.length>0
   &&Array.isArray(saved.climate?.frames)&&saved.climate.frames.length>0
@@ -707,13 +712,23 @@ async function restoreTectonicHistory(d){
   }
  }
  h.ready=true;h.missing=false;h.persisted=true;
+ h.maxTime=Number(saved.maxTime);h.durationMyr=Number(saved.durationMyr||saved.maxTime);
  if(h.currentTime==null)h.currentTime=d.currentTime||h.maxTime||d.settings?.durationMyr||300;
- d.currentTime=Number(h.currentTime);
+ h.currentTime=Math.max(0,Math.min(h.maxTime,Number(h.currentTime)));
+ d.currentTime=h.currentTime;d.maxTime=h.maxTime;
  if(!h.layer)h.layer="Terrain";
- $("tectonic-time").value=String(Math.max(0,Number(h.currentTime??0)));
+ $("tectonic-time").max=String(h.maxTime);
+ $("tectonic-time").value=String(h.currentTime);
  $("tectonic-layer").value=h.layer;
- await ensureTectonicTerrainApplied(d);
- d.building=false;d.ready=true;d.completed=Boolean(h.completed&&d.orogenResult);
+ const surfaceReady=await ensureTectonicTerrainApplied(d);
+ if(!surfaceReady||state.development!==d)return false;
+ d.building=false;d.ready=true;
+ // The restored archive and finished surface are authoritative; older saves may
+ // have stale completion metadata even though all their cached data is intact.
+ h.completed=Boolean(d.orogenResult);
+ d.completed=h.completed;
+ if(!d.completed)throw new Error("The geological archive restored, but its finished planet surface is unavailable.");
+ await persistTectonicHistory(d);
  updateGenerationUi(d);updateTectonicUi(d);
  return true;
 }
