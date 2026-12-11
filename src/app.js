@@ -1,6 +1,6 @@
-import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
-import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js";
-import { mountBiosphereView } from "./biosphere-view.js";
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261211-history-recovery";
+import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261211-history-recovery";
+import { mountBiosphereView } from "./biosphere-view.js?v=20261211-history-recovery";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
