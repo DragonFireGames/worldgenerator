@@ -1,4 +1,4 @@
-import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js?v=20261211-history-recovery";
+import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js?v=20261211-history-recovery-2";
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
