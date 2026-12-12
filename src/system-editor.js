@@ -212,7 +212,8 @@ export function createPlanet(system,contextId){
  const innerBoundary=orbitType==="P-type"
   ?Math.max(finite(template.stabilityInnerLimitAU),finite(template.stabilityLimitAU)*1.18,.006)
   :Math.max(.006,finite(selectedStar?.radiusM)/AU*8,.025*Math.sqrt(Math.max(luminosity,0)));
- const maxStableAxis=orbitType==="S-type"&&stableLimit>0?stableLimit/(1+planet.eccentricity)*.985:Infinity;
+ const upperBoundary=orbitType==="S-type"?stableLimit:finite(template.stabilityOuterLimitAU,0);
+ const maxStableAxis=upperBoundary>0?upperBoundary/(1+planet.eccentricity)*.985:Infinity;
  const fits=axis=>axis>=innerBoundary&&axis<=maxStableAxis;
  let axis=0;
  if(domain.length){
