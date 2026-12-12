@@ -1,4 +1,4 @@
-import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence";
+import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence-2";
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
@@ -183,7 +183,7 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  }
  return times.map(time=>({time,blob:cache.get(time)}));
 }
-export async function mountBiosphereView({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onReturn}){
+export async function mountBiosphereView({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onMapViewPreferencesChange,onReturn}){
  if(!root||root.id!=="biosphere-view")throw new Error("The permanent biosphere workspace element is missing.");
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  if(root.biosphereCleanup)await root.biosphereCleanup();
@@ -312,6 +312,7 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
    planetStates[planet.id]=latestPlanetState;
    const updatedWorld=await WorldStorage.updateWorld(world.id,{planetStates});
    Object.assign(world,updatedWorld);
+   onMapViewPreferencesChange?.(updatedWorld);
   }).catch(error=>{mapPreferencesDirty=true;reportMapPreferenceError(error);throw error;});
   return mapPreferencesSave;
  }
@@ -325,12 +326,12 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
   return saveMapViewPreferences();
  }
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
- const cleanup=()=>{
+ const cleanup=async()=>{
   if(disposed)return mapPreferencesSave;
+  await flushMapViewPreferences();
   pause();renderToken++;renderer?.destroy();disposed=true;
   window.removeEventListener("pagehide",flushMapPreferencesOnPageHide);
   document.removeEventListener("visibilitychange",flushMapPreferencesOnVisibilityChange);
-  return flushMapViewPreferences();
  };
  const flushMapPreferencesOnPageHide=()=>{flushMapViewPreferences().catch(()=>{});};
  const flushMapPreferencesOnVisibilityChange=()=>{if(document.visibilityState==="hidden")flushMapViewPreferences().catch(()=>{});};
