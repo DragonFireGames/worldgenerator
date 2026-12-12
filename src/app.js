@@ -1,11 +1,11 @@
 import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
 import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js";
-import { mountBiosphereView } from "./biosphere-view.js";
+import { mountMapViewer } from "./map-viewer.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={world:null,system:null,selected:null,renderer:null,development:null,biosphereActive:false};
+const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -58,7 +58,7 @@ async function generate(){
   const controlValue=(id,fallback)=>$(id)?.value??fallback;
   const system=WorldSimulation.generateSystem({seed:controlValue("seed","world-001").trim()||"world-001",starClass:controlValue("star-class","random"),planetCount:Number(controlValue("planet-count",15)),ageGyr:Number(controlValue("age",4.6)),centralMode:controlValue("central-system-mode","random"),blackHoleMassSolar:Number(controlValue("black-hole-mass",8)),blackHoleSpin:Number(controlValue("black-hole-spin",0.7)),accessoryStars:[controlValue("accessory-star-one","none"),controlValue("accessory-star-two","none")],habitableWorldCount:Number(controlValue("habitable-world-count",1)),habitableMoonEnabled:Boolean($("habitable-moon-possibility")?.checked)});
   stopTectonicLoop();state.development=null;
-  state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
+  state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",resources:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
   state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=null;
   await WorldStorage.setSetting("lastOpenedWorldId",world.id);
@@ -256,27 +256,27 @@ function updatePlanetViewportFraming(){
 function updatePipelineStages(){
  const systemStage=document.querySelector('[data-stage="system"]');
  const planetStage=document.querySelector('[data-stage="planet"]');
- const biosphereStage=document.querySelector('[data-stage="biosphere"]');
- const inDevelopment=Boolean(state.development),inBiosphere=state.biosphereActive;
+ const resourcesStage=document.querySelector('[data-stage="resources"]');
+ const inDevelopment=Boolean(state.development),inMapViewer=state.mapViewerActive;
  systemStage.classList.toggle("complete",Boolean(state.system));
- systemStage.classList.toggle("active",!inDevelopment&&!inBiosphere);
+ systemStage.classList.toggle("active",!inDevelopment&&!inMapViewer);
  systemStage.querySelector("small").textContent=state.system?"CHECKPOINT SAVED":"START HERE";
  const completed=Boolean(state.development&&(state.development.completed||state.development.orogenResult))||Boolean(state.world?.stageStates?.planet==="complete");
  const ready=Boolean(state.world&&state.world.primaryPlanetId);
- planetStage.classList.toggle("active",inDevelopment&&!inBiosphere);
+ planetStage.classList.toggle("active",inDevelopment&&!inMapViewer);
  planetStage.classList.toggle("complete",completed);
  planetStage.classList.toggle("locked",!ready);
- planetStage.querySelector("small").textContent=inDevelopment?(inBiosphere?(completed?"COMPLETE":"IN PROGRESS"):(completed?"COMPLETE":"IN PROGRESS")):completed?"COMPLETE":ready?"READY":"NOT STARTED";
- const biosphereStatus=state.world?.stageStates?.biosphere;
- biosphereStage.classList.toggle("active",inBiosphere);
- biosphereStage.classList.toggle("complete",biosphereStatus==="complete");
- biosphereStage.classList.toggle("locked",!completed&&!inBiosphere);
- biosphereStage.querySelector("small").textContent=inBiosphere?"IN PROGRESS":biosphereStatus==="complete"?"COMPLETE":completed?"READY":"NOT STARTED";
+ planetStage.querySelector("small").textContent=inDevelopment?(inMapViewer?(completed?"COMPLETE":"IN PROGRESS"):(completed?"COMPLETE":"IN PROGRESS")):completed?"COMPLETE":ready?"READY":"NOT STARTED";
+ const resourcesStatus=state.world?.stageStates?.resources;
+ resourcesStage.classList.toggle("active",inMapViewer);
+ resourcesStage.classList.toggle("complete",resourcesStatus==="complete");
+ resourcesStage.classList.toggle("locked",!completed&&!inMapViewer);
+ resourcesStage.querySelector("small").textContent=inMapViewer?"IN PROGRESS":resourcesStatus==="complete"?"COMPLETE":completed?"READY":"NOT STARTED";
 }
 function render(){
  header();
  updatePipelineStages();
- if(state.biosphereActive)return;
+ if(state.mapViewerActive)return;
  const inDevelopment=Boolean(state.development);
  $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
  $("setup-dropdown").classList.toggle("hidden",inDevelopment);
@@ -292,45 +292,45 @@ function render(){
  updateAnimationControls();
  updatePlanetViewportFraming();
 }
-async function leaveBiosphere(){
- const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
- await biosphereView.biosphereCleanup?.();
- biosphereView.hidden=true;
+async function leaveResourcesViewer(){
+ const sceneWorkspace=$("scene-workspace"),mapViewer=$("map-viewer");
+ await mapViewer.biosphereCleanup?.();
+ mapViewer.hidden=true;
  sceneWorkspace.hidden=false;
  state.renderer?.setRenderingPaused(false);
- state.biosphereActive=false;
+ state.mapViewerActive=false;
  if(state.world)state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:"planet"});
  render();
 }
-function hasCachedWorldForBiosphere(development){
+function hasCachedWorldForResources(development){
  const history=development?.tectonicHistory;
  return Boolean(development?.orogenResult&&history?.enabled&&history.ready&&history.persisted&&!history.missing&&!development.building&&!development.buildingWorld);
 }
-async function enterBiosphere(){
+async function enterResourcesViewer(){
  const development=state.development;
- if(!state.world||!hasCachedWorldForBiosphere(development))throw new Error("The saved geological history and finished planet surface must be restored before entering the biosphere.");
+ if(!state.world||!hasCachedWorldForResources(development))throw new Error("The saved geological history and finished planet surface must be restored before opening the Resources viewer.");
  const selected=findSystemBody(development.planetId);
  if(!selected)throw new Error("The developed planet could not be found in this system.");
- if(state.biosphereActive)return;
- const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
+ if(state.mapViewerActive)return;
+ const sceneWorkspace=$("scene-workspace"),mapViewer=$("map-viewer");
  state.renderer?.setRenderingPaused(true);
  sceneWorkspace.hidden=true;
- biosphereView.hidden=false;
- state.biosphereActive=true;
+ mapViewer.hidden=false;
+ state.mapViewerActive=true;
  render();
  try{
-  await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,onFarmingTechniquesChange:async options=>{
+  await mountMapViewer({root:mapViewer,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,onFarmingTechniquesChange:async options=>{
    development.settings.farmingTechniques=options;
    const latestWorld=await WorldStorage.getWorld(state.world.id);
    if(!latestWorld)throw new Error("The project could not be found while saving food-map settings.");
    const planetStates=Object.assign({},latestWorld.planetStates||{});
    planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{settings:development.settings});
    Object.assign(state.world,await WorldStorage.updateWorld(latestWorld.id,{planetStates,planetSettings:development.settings}));
-  },onReturn:leaveBiosphere});
+  },onReturn:leaveResourcesViewer});
  }catch(error){
-  biosphereView.hidden=true;
+  mapViewer.hidden=true;
   sceneWorkspace.hidden=false;
-  state.biosphereActive=false;
+  state.mapViewerActive=false;
   state.renderer?.setRenderingPaused(false);
   throw error;
  }
@@ -339,14 +339,14 @@ async function enterBiosphere(){
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
  try{
-  await $("biosphere-view").biosphereCleanup?.();
-  $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
+  await $("map-viewer").biosphereCleanup?.();
+  $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.renderer?.setRenderingPaused(false);
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
   const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;
   const primaryId=loaded.world.primaryPlanetId,primary=findHabitableWorld(primaryId);
-  if(primary&&["planet","biosphere"].includes(loaded.world.currentStage)){
+  if(primary&&["planet","resources"].includes(loaded.world.currentStage)){
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
    const planetState=loaded.world.planetStates?.[primaryId]||{};
    const settings=Object.assign(defaultDevelopmentSettingsFor(primaryId),planetState.settings||loaded.world.planetSettings||{},saved&&saved.settings||{});
@@ -375,13 +375,13 @@ async function openProject(){
     console.error(error);toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));
    }
   }
-  if(loaded.world.currentStage==="biosphere"&&hasCachedWorldForBiosphere(state.development))await enterBiosphere();
+  if(loaded.world.currentStage==="resources"&&hasCachedWorldForResources(state.development))await enterResourcesViewer();
   toast(state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
 async function newProject(){
- await $("biosphere-view").biosphereCleanup?.();
- $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
+ await $("map-viewer").biosphereCleanup?.();
+ $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.renderer?.setRenderingPaused(false);
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
  state.renderer?.setSystem(null);
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
@@ -389,7 +389,7 @@ async function newProject(){
 }
 async function deleteCurrentWorld(){
  if(!state.world)return;
- $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
+ $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.renderer?.setRenderingPaused(false);
  const world=state.world;
  const confirmed=window.confirm('Delete "'+world.name+'" permanently? This will remove the saved world and all of its checkpoints and assets. This cannot be undone.');
  if(!confirmed)return;
@@ -483,9 +483,9 @@ function updateGenerationUi(development){
   "READY · INITIAL CONDITIONS CALCULATED";
  $("build-new-world").disabled=true;$("build-new-world").textContent="Created automatically";
  $("reapply-terrain").disabled=true;
- const finished=hasCachedWorldForBiosphere(development);
- $("make-biosphere").hidden=!finished;
- $("make-biosphere").disabled=!finished;
+ const finished=hasCachedWorldForResources(development);
+ $("open-resources-viewer").hidden=!finished;
+ $("open-resources-viewer").disabled=!finished;
  $("history-workspace")?.classList.toggle("hidden",!development||(!development.building&&!development.ready));
 }
 function formatGeologicTime(myr){return myr>=1000?(myr/1000).toFixed(myr%1000===0?0:2)+" Gyr":number(myr,0)+" Myr";}
@@ -502,7 +502,7 @@ function updateTectonicUi(development){
   development.completed?"WORLD CREATED · GEOLOGICAL HISTORY SAVED":
   development.ready?"GEOLOGICAL HISTORY READY · FINALIZING SURFACE":"READY · WORLD NOT CREATED";
  $("start-tectonics").disabled=Boolean(development.building||development.buildingWorld);
- $("start-tectonics").textContent=hasCachedWorldForBiosphere(development)?"Recreate World":"Create World";
+ $("start-tectonics").textContent=hasCachedWorldForResources(development)?"Recreate World":"Create World";
  $("cancel-tectonics").disabled=!development.building;
  $("tectonic-layer").disabled=Boolean(development.buildingWorld)||(!development.ready&&!development.orogenResult);
  $("tectonic-time").disabled=!development.ready||Boolean(development.buildingWorld)||Boolean(development.building);
@@ -1143,7 +1143,7 @@ async function start(){
   const button=event.target.closest("#make-primary");
   if(button)selectPrimaryPlanet(state.selected);
  });
- $("make-biosphere").addEventListener("click",()=>enterBiosphere().catch(error=>{console.error(error);toast(error.message||"Could not open the Resources viewer.");}));
+ $("open-resources-viewer").addEventListener("click",()=>enterResourcesViewer().catch(error=>{console.error(error);toast(error.message||"Could not open the Resources viewer.");}));
  $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic history.");}));
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
  $("play-tectonics").addEventListener("click",playTectonics);
