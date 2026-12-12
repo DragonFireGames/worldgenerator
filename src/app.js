@@ -76,6 +76,12 @@ function editableProperty(label,display,key,value,options={}){
  const title=issues.length?issues.map(item=>item.message).join(" "):"Click to edit";
  return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-key="'+escapeHTML(key)+'" data-edit-type="'+escapeHTML(options.type||"number")+'" data-edit-value="'+escapeHTML(value)+'" data-edit-step="'+escapeHTML(options.step||"any")+'" data-edit-min="'+escapeHTML(options.min==null?"":options.min)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
 }
+function editableToggleProperty(label,display,key,value){
+ const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
+ const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
+ const title=issues.length?issues.map(item=>item.message).join(" "):"Click to toggle";
+ return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-toggle-key="'+escapeHTML(key)+'" data-edit-toggle-value="'+(value?"true":"false")+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
+}
 function editorActions(kind,body){
  let actions='';
  if(kind==="star"&&SystemEditor.canAddPlanetAroundStar(state.system,body.id))actions+='<button type="button" data-editor-action="add-planet">+ Planet</button>';
@@ -346,10 +352,10 @@ function renderInspector(){
    editableProperty("Orbital distance",number(moon.semiMajorAxisM/1000,0)+" km","semiMajorAxisKm",moon.semiMajorAxisM/1000,{min:"0.001"})+
    property("Orbital period",number(moon.orbitalPeriodDays,4)+" days")+
    editableProperty("Rotation period",number(moon.rotationPeriodHours,2)+" h","rotationPeriodHours",moon.rotationPeriodHours)+
-   property("Tidal locking",moon.tidallyLocked?"Tidally locked · same hemisphere faces parent":"Independent rotation")+
+   editableToggleProperty("Tidal locking",moon.tidallyLocked?"Tidally locked · same hemisphere faces parent":"Independent rotation","tidallyLocked",Boolean(moon.tidallyLocked))+
    editableProperty("Eccentricity",number(moon.eccentricity,5),"eccentricity",moon.eccentricity,{min:"0"})+
    editableProperty("Inclination",number(moon.inclinationDeg,3)+"°","inclinationDeg",moon.inclinationDeg,{min:"0"})+
-   property("Moon type",moon.moonType)+(moon.satelliteRole?property("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet"):"")+(moon.ringEmbedded?property("Ring environment","Embedded within planetary rings · ring gap not modeled"):"")+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>=0?editableProperty("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar","atmospherePressureBar",moon.atmospherePressureBar,{min:"0"}):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
+   property("Moon type",moon.moonType)+(moon.satelliteRole?property("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet"):"")+editableToggleProperty("Ring environment",moon.ringEmbedded?"Embedded within planetary rings":"Outside planetary rings","ringEmbedded",Boolean(moon.ringEmbedded))+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>=0?editableProperty("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar","atmospherePressureBar",moon.atmospherePressureBar,{min:"0"}):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
  }else{
   html+=property("Orbit type",planet.orbitType||"single-star")+(planet.hostStarId?property("Host star",state.system.stars.find(star=>star.id===planet.hostStarId)?.name||planet.hostStarId):planet.orbitType==="P-type"?property("Host system","Binary barycentre"):"")+
    editableProperty("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU","semiMajorAxisAU",planet.semiMajorAxisAU,{min:"0.000000001"})+
@@ -1431,6 +1437,7 @@ async function start(){
   renderInspector();renderHierarchy();
  });
  $("inspector").addEventListener("click",event=>{
+  const toggle=event.target.closest("[data-edit-toggle-key]");if(toggle){applySystemPropertyEdit(state.selected,toggle.dataset.editToggleKey,toggle.dataset.editToggleValue!=="true");return;}
   const edit=event.target.closest("[data-edit-key]");if(edit){beginInlinePropertyEdit(edit);return;}
   const editorAction=event.target.closest("[data-editor-action]");if(editorAction){performSystemEditorAction(editorAction.dataset.editorAction);return;}
   const satellite=event.target.closest("[data-satellite-id]");
