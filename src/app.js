@@ -73,7 +73,7 @@ function editableProperty(label,display,key,value,options={}){
  const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
  const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
  const title=issues.length?issues.map(item=>item.message).join(" "):"Click to edit";
- return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-key="'+escapeHTML(key)+'" data-edit-value="'+escapeHTML(value)+'" data-edit-step="'+escapeHTML(options.step||"any")+'" data-edit-min="'+escapeHTML(options.min==null?"":options.min)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
+ return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-key="'+escapeHTML(key)+'" data-edit-type="'+escapeHTML(options.type||"number")+'" data-edit-value="'+escapeHTML(value)+'" data-edit-step="'+escapeHTML(options.step||"any")+'" data-edit-min="'+escapeHTML(options.min==null?"":options.min)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
 }
 function editorActions(kind,body){
  let actions='';
@@ -86,14 +86,14 @@ function editorActions(kind,body){
 
 function beginInlinePropertyEdit(button){
  const input=document.createElement("input"),key=button.dataset.editKey,id=state.selected;
- input.type="number";input.className="property-edit-input";input.step=button.dataset.editStep||"any";
- if(button.dataset.editMin!=="")input.min=button.dataset.editMin;
+ input.type=button.dataset.editType||"number";input.className="property-edit-input";
+ if(input.type==="number"){input.step=button.dataset.editStep||"any";if(button.dataset.editMin!=="")input.min=button.dataset.editMin;}
  input.value=button.dataset.editValue;
  input.setAttribute("aria-label","Edit "+(button.parentElement?.querySelector("span")?.textContent||"property"));
  let finished=false;
  const finish=async save=>{
   if(finished)return;finished=true;
-  if(save&&input.value.trim()&&Number.isFinite(Number(input.value)))await applySystemPropertyEdit(id,key,Number(input.value));
+  if(save&&input.value.trim()&&(input.type==="text"||Number.isFinite(Number(input.value))))await applySystemPropertyEdit(id,key,input.type==="text"?input.value:Number(input.value));
   else renderInspector();
  };
  input.addEventListener("keydown",event=>{
@@ -168,7 +168,7 @@ function findHabitableWorld(id){
 function renderHierarchy(){
  const panel=$("hierarchy-dropdown"),root=$("system-hierarchy"),count=$("hierarchy-count");
  if(!panel||!root)return;
- if(!state.system){panel.classList.add("hidden");root.replaceChildren();if(count)count.textContent="";return;}
+ if(!state.system||state.development){panel.classList.add("hidden");root.replaceChildren();if(count)count.textContent="";return;}
  panel.classList.remove("hidden");
  const planets=state.system.planets||[],stars=state.system.stars||[];
  if(count)count.textContent=stars.length+"★ · "+planets.length+" planets · "+planets.reduce((n,p)=>n+(p.moons||[]).length,0)+" moons";
@@ -219,12 +219,12 @@ function renderInspector(){
    $("inspector-kind").textContent="SELECTED BLACK HOLE · "+star.id.toUpperCase();
    $("inspector-title").textContent="Stellar-mass black hole";
    $("inspector-subtitle").textContent=number(star.massSolar,2)+" M☉ · event horizon";
-   $("inspector").innerHTML=editorActions("star",star)+'<section class="info-section"><h3>Black hole properties</h3>'+property("Mass",number(star.massSolar,3)+" M☉")+property("Spin",number(star.spinDimensionless||0,3))+property("Schwarzschild radius",number(star.radiusM/1000,2)+" km")+property("ISCO",number((state.system.blackHole?.iscoRadiusM||star.radiusM*3)/1000,2)+" km")+property("Accretion disk",number((state.system.blackHole?.accretionDisk?.innerRadiusM||star.radiusM*3)/1000,2)+"–"+number((state.system.blackHole?.accretionDisk?.outerRadiusM||star.radiusM*28)/1000,2)+" km")+property("Feeding state",state.system.blackHole?.feedingState||"dormant")+property("Accretion rate",number(state.system.blackHole?.accretionRateSolarPerYear||0,10)+" M☉/yr")+property("Eddington ratio",number(state.system.blackHole?.eddingtonRatio||0,4))+property("Donor",state.system.binary?.massTransfer?.donorType||"None")+property("Estimated donor phase",state.system.binary?.massTransfer?.expectedDurationYears?number(state.system.binary.massTransfer.expectedDurationYears/1e6,2)+" Myr":"—")+property("Lensing","Schwarzschild geodesics; Kerr spin affects disk ISCO")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+   $("inspector").innerHTML=editorActions("star",star)+'<section class="info-section"><h3>Black hole properties</h3>'+editableProperty("Name",star.name,"name",star.name,{type:"text"})+property("Mass",number(star.massSolar,3)+" M☉")+property("Spin",number(star.spinDimensionless||0,3))+property("Schwarzschild radius",number(star.radiusM/1000,2)+" km")+property("ISCO",number((state.system.blackHole?.iscoRadiusM||star.radiusM*3)/1000,2)+" km")+property("Accretion disk",number((state.system.blackHole?.accretionDisk?.innerRadiusM||star.radiusM*3)/1000,2)+"–"+number((state.system.blackHole?.accretionDisk?.outerRadiusM||star.radiusM*28)/1000,2)+" km")+property("Feeding state",state.system.blackHole?.feedingState||"dormant")+property("Accretion rate",number(state.system.blackHole?.accretionRateSolarPerYear||0,10)+" M☉/yr")+property("Eddington ratio",number(state.system.blackHole?.eddingtonRatio||0,4))+property("Donor",state.system.binary?.massTransfer?.donorType||"None")+property("Estimated donor phase",state.system.binary?.massTransfer?.expectedDurationYears?number(state.system.binary.massTransfer.expectedDurationYears/1e6,2)+" Myr":"—")+property("Lensing","Schwarzschild geodesics; Kerr spin affects disk ISCO")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
   }else{
    $("inspector-kind").textContent="SELECTED STAR · "+star.id.toUpperCase();
    $("inspector-title").textContent=star.name;
    $("inspector-subtitle").textContent=(star.spectralType||star.stellarClass||"Star")+" · "+number(star.massSolar,3)+" M☉";
-   $("inspector").innerHTML=editorActions("star",star)+'<section class="info-section"><h3>Stellar properties</h3>'+property("Spectral class",star.spectralType||"Unknown")+property("Stellar type",star.stellarClass||"Unknown")+property("Mass",number(star.massSolar,3)+" M☉")+property("Radius",number(star.radiusSolar,3)+" R☉")+property("Luminosity",number(star.luminositySolar,3)+" L☉")+property("Effective temperature",number(star.effectiveTemperatureK,0)+" K")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+   $("inspector").innerHTML=editorActions("star",star)+'<section class="info-section"><h3>Stellar properties</h3>'+editableProperty("Name",star.name,"name",star.name,{type:"text"})+property("Spectral class",star.spectralType||"Unknown")+property("Stellar type",star.stellarClass||"Unknown")+property("Mass",number(star.massSolar,3)+" M☉")+property("Radius",number(star.radiusSolar,3)+" R☉")+property("Luminosity",number(star.luminositySolar,3)+" L☉")+property("Effective temperature",number(star.effectiveTemperatureK,0)+" K")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
   }
   panel.classList.remove("hidden");
   $("focus-barycenter").addEventListener("click",()=>state.renderer?.focusSun());
@@ -238,6 +238,7 @@ function renderInspector(){
  const radiusKey=moon&&body.radiusEarth<.01?"radiusKm":"radiusEarth",radiusValue=radiusKey==="radiusKm"?body.radiusM/1000:body.radiusEarth;
  const radiusLabel=radiusKey==="radiusKm"?number(body.radiusM/1000,2)+" km":number(body.radiusEarth,5)+" R⊕";
  let html=editorActions(moon?"moon":"planet",body)+'<section class="info-section"><h3>Physical properties</h3>'+
+  editableProperty("Name",body.name,"name",body.name,{type:"text"})+
   editableProperty("Mass",massLabel,massKey,massValue,{min:"0.000000000001"})+
   editableProperty("Mean radius",radiusLabel,radiusKey,radiusValue,{min:"0.000001"})+
   property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³")+
