@@ -1,6 +1,6 @@
-import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261212-map-view-persistence-3";
-import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence-3";
-import { mountBiosphereView } from "./biosphere-view.js?v=20261212-map-view-persistence-3";
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
+import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js";
+import { mountBiosphereView } from "./biosphere-view.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -325,8 +325,8 @@ async function enterBiosphere(){
    if(!latestWorld)throw new Error("The project could not be found while saving food-map settings.");
    const planetStates=Object.assign({},latestWorld.planetStates||{});
    planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{settings:development.settings});
-   state.world=await WorldStorage.updateWorld(latestWorld.id,{planetStates,planetSettings:development.settings});
-  },onMapViewPreferencesChange:updatedWorld=>{state.world=updatedWorld;},onReturn:leaveBiosphere});
+   Object.assign(state.world,await WorldStorage.updateWorld(latestWorld.id,{planetStates,planetSettings:development.settings}));
+  },onReturn:leaveBiosphere});
  }catch(error){
   biosphereView.hidden=true;
   sceneWorkspace.hidden=false;
