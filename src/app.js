@@ -294,7 +294,7 @@ function render(){
 }
 async function leaveResourcesViewer(){
  const sceneWorkspace=$("scene-workspace"),mapViewer=$("map-viewer");
- await mapViewer.biosphereCleanup?.();
+ await mapViewer.mapViewerCleanup?.();
  mapViewer.hidden=true;
  sceneWorkspace.hidden=false;
  state.renderer?.setRenderingPaused(false);
@@ -339,7 +339,7 @@ async function enterResourcesViewer(){
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
  try{
-  await $("map-viewer").biosphereCleanup?.();
+  await $("map-viewer").mapViewerCleanup?.();
   $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.renderer?.setRenderingPaused(false);
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
@@ -380,7 +380,7 @@ async function openProject(){
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
 async function newProject(){
- await $("map-viewer").biosphereCleanup?.();
+ await $("map-viewer").mapViewerCleanup?.();
  $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.renderer?.setRenderingPaused(false);
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
  state.renderer?.setSystem(null);
