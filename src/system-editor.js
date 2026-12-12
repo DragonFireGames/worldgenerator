@@ -105,8 +105,11 @@ function recalculateAfterEdit(system,body,parent){
   recomputeMoonOrbit(parent,body);
  }else{
   if(body.rings){
-   body.rings.innerRadiusPlanetRadii=finite(body.rings.innerRadiusM)/body.radiusM;
-   body.rings.outerRadiusPlanetRadii=finite(body.rings.outerRadiusM)/body.radiusM;
+   const inner=finite(body.rings.innerRadiusM,finite(body.rings.innerRadiusPlanetRadii)*body.radiusM);
+   const outer=finite(body.rings.outerRadiusM,finite(body.rings.outerRadiusPlanetRadii)*body.radiusM);
+   body.rings.innerRadiusM=inner;body.rings.outerRadiusM=outer;
+   body.rings.innerRadiusPlanetRadii=inner/body.radiusM;
+   body.rings.outerRadiusPlanetRadii=outer/body.radiusM;
   }
   if(Number.isFinite(body.semiMajorAxisAU))recomputePlanetOrbit(system,body);
   const related=recomputeMutualPair(system,body);
@@ -173,9 +176,12 @@ export function updateProperty(system,id,key,rawValue){
   if(!Number.isFinite(value))throw new Error("Enter a finite numeric value.");
   if(ringKey==="innerRadiusKm"||ringKey==="outerRadiusKm"){
    if(value<=0)throw new Error("Ring radii must be greater than zero.");
-   rings[ringKey==="innerRadiusKm"?"innerRadiusM":"outerRadiusM"]=value*1000;
-   rings.innerRadiusPlanetRadii=rings.innerRadiusM/found.body.radiusM;
-   rings.outerRadiusPlanetRadii=rings.outerRadiusM/found.body.radiusM;
+   const inner=finite(rings.innerRadiusM,finite(rings.innerRadiusPlanetRadii)*found.body.radiusM);
+   const outer=finite(rings.outerRadiusM,finite(rings.outerRadiusPlanetRadii)*found.body.radiusM);
+   if(ringKey==="innerRadiusKm")rings.innerRadiusM=value*1000;
+   else rings.outerRadiusM=value*1000;
+   rings.innerRadiusPlanetRadii=finite(rings.innerRadiusM,inner)/found.body.radiusM;
+   rings.outerRadiusPlanetRadii=finite(rings.outerRadiusM,outer)/found.body.radiusM;
   }else if(ringKey==="opticalDepth"){
    if(value<0||value>100)throw new Error("Optical depth must be between 0 and 100.");
    rings.opticalDepth=value;
@@ -467,7 +473,7 @@ export function validateSystem(system){
   }
   if(e>.45)addIssue(issues,planet.id,"eccentricity","warning","This is a highly eccentric planetary orbit (e = "+e.toFixed(3)+"). The simple stability screening does not establish long-term stability.");
   if(planet.rings){
-   const rings=planet.rings,inner=finite(rings.innerRadiusM),outer=finite(rings.outerRadiusM);
+   const rings=planet.rings,inner=finite(rings.innerRadiusM,finite(rings.innerRadiusPlanetRadii)*finite(planet.radiusM)),outer=finite(rings.outerRadiusM,finite(rings.outerRadiusPlanetRadii)*finite(planet.radiusM));
    if(inner<=finite(planet.radiusM)){
     addIssue(issues,planet.id,"rings.innerRadiusKm","error","The ring's inner edge is at or below the planet's physical surface ("+(inner/1000).toFixed(0)+" km; planet radius "+(finite(planet.radiusM)/1000).toFixed(0)+" km).");
    }
