@@ -263,3 +263,9 @@ main{padding:0!important}
 .composition-disclosure>summary:after{content:"＋";float:right;color:#8c9ca3}
 .composition-disclosure[open]>summary:after{content:"−"}
 .composition-disclosure-content{padding:0 5px 6px}
+
+.hierarchy-toolbar{display:flex;align-items:center;gap:5px;padding:5px 7px;border-bottom:1px solid #2d383e}
+.hierarchy-toolbar button{min-width:25px;min-height:23px;padding:1px 5px;border:1px solid #39464c;border-radius:4px;background:#202a30;color:#c3d0d5;font-size:14px;line-height:1}
+.hierarchy-toolbar button:hover:not(:disabled){background:#2c3b43;color:#fff}
+.hierarchy-toolbar button:disabled{opacity:.3;cursor:default}
+.hierarchy-toolbar span{margin-left:auto;color:#71818a;font:7px var(--mono);letter-spacing:.1em}
