@@ -44,6 +44,7 @@ function recomputeMoonOrbit(parent,moon){
  const a=Math.max(1,finite(moon.semiMajorAxisM));
  const period=2*Math.PI*Math.sqrt(a**3/(G*(pairMass+Math.max(0,finite(moon.massKg)))));
  moon.orbitalPeriodSeconds=period;moon.orbitalPeriodDays=period/86400;
+ if(moon.tidallyLocked)moon.rotationPeriodHours=period/3600;
  moon.barycentreDistanceM=a*finite(moon.massKg)/(pairMass+finite(moon.massKg));
  moon.barycentreOutsideParent=moon.barycentreDistanceM>parent.radiusM;
 }
@@ -132,6 +133,15 @@ export function updateProperty(system,id,key,rawValue){
   found.body[target] ||= {};
   found.body[target][field]=value/100;
   if(target==="atmosphereComposition")recomputeAtmosphereDerived(found.body);
+  return found.body;
+ }
+ if(key==="tidallyLocked"||key==="ringEmbedded"){
+  if(found.kind!=="moon")throw new Error("This setting is only available for moons.");
+  const enabled=rawValue===true||rawValue==="true"||rawValue===1;
+  if(key==="tidallyLocked"){
+   found.body.tidallyLocked=enabled;
+   if(enabled&&finite(found.body.orbitalPeriodSeconds)>0)found.body.rotationPeriodHours=found.body.orbitalPeriodSeconds/3600;
+  }else found.body.ringEmbedded=enabled;
   return found.body;
  }
  if(key==="iceCoveragePercent"){
@@ -476,6 +486,7 @@ export function validateSystem(system){
    if(moonA>critical*(1+1e-8)){
     addIssue(issues,moon.id,"semiMajorAxisKm","error","Moon semimajor axis is "+(moonA/1000).toFixed(0)+" km, beyond the adopted stable region of "+(critical/1000).toFixed(0)+" km ("+(critical>0?(moonA/critical).toFixed(2)+"× the limit":"no stable region for these orbital elements") + ").");
    }
+   if(moon.ringEmbedded&&!planet.rings)addIssue(issues,moon.id,"ringEmbedded","warning","This moon is marked as embedded in rings, but its parent planet has no ring system.");
    if(moonE>.45)addIssue(issues,moon.id,"eccentricity","warning","This is a highly eccentric moon orbit (e = "+moonE.toFixed(3)+"). Regular moons are usually much less eccentric.");
   }
  }
