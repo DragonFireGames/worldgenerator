@@ -231,7 +231,7 @@ export function validateSystem(system){
    }
    const critical=hill>0?.4895*(1-1.0305*e-.2738*moonE)*hill*.92:Infinity;
    if(apoapsis>critical){
-    addIssue(issues,moon.id,"semiMajorAxisKm","error","Moon apoapsis is "+(apoapsis/1000).toFixed(0)+" km, beyond the adopted stable region of "+(critical/1000).toFixed(0)+" km ("+(critical>0?(apoapsis/critical).toFixed(2)+"× the limit"):"no stable region for these orbital elements") + ").");
+    addIssue(issues,moon.id,"semiMajorAxisKm","error","Moon apoapsis is "+(apoapsis/1000).toFixed(0)+" km, beyond the adopted stable region of "+(critical/1000).toFixed(0)+" km ("+(critical>0?(apoapsis/critical).toFixed(2)+"× the limit":"no stable region for these orbital elements") + ").");
    }
    if(moonE>.45)addIssue(issues,moon.id,"eccentricity","warning","This is a highly eccentric moon orbit (e = "+moonE.toFixed(3)+"). Regular moons are usually much less eccentric.");
   }
