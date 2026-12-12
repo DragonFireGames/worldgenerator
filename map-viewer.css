@@ -136,3 +136,5 @@
  .atlas-toolbar{top:7px;left:7px;gap:4px}
  .atlas-toolbar-button{padding:0 7px;font-size:9px}
 }
+
+.atlas-control[hidden]{display:none}
