@@ -463,9 +463,9 @@ async function openMapViewer(mode){
  const stageStates=Object.assign({},state.world.stageStates||{});
  if(previousMode&&previousMode!==mode)stageStates[previousMode]="complete";
  stageStates[mode]="in-progress";
- state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:mode,stageStates});
- render();
  try{
+  state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:mode,stageStates});
+  render();
   await mountMapViewer({root:mapViewer,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,mode,onPrevious:()=>previousViewer(mode),onNext:()=>nextViewer(mode),onFarmingTechniquesChange:async options=>{
    development.settings.farmingTechniques=options;
    const latestWorld=await WorldStorage.getWorld(state.world.id);
