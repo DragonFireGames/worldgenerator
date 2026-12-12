@@ -524,13 +524,18 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   meridianInput.addEventListener("change",()=>saveMapViewPreferences().catch(reportMapPreferenceError));
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
   flipPolesInput.addEventListener("change",()=>{updateMapOptions();saveMapViewPreferences().catch(reportMapPreferenceError);});
+  const reportNavigationError=error=>{
+   status.textContent="VIEWER NAVIGATION FAILED · "+(error.message||"UNKNOWN ERROR").toUpperCase();
+   status.classList.add("atlas-error");
+   console.error("Could not navigate between map viewers.",error);
+  };
   previousButton.addEventListener("click",async()=>{
    try{await onPrevious?.();}
-   catch(error){reportMapPreferenceError(error);}
+   catch(error){reportNavigationError(error);}
   });
   nextButton.addEventListener("click",async()=>{
    try{await onNext?.();}
-   catch(error){reportMapPreferenceError(error);}
+   catch(error){reportNavigationError(error);}
   });
   slider.addEventListener("input",()=>{
    if(isCivilization){
