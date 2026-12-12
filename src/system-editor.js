@@ -314,11 +314,15 @@ export function validateSystem(system){
   if(planet.orbitType==="S-type"&&finite(planet.stabilityLimitAU)>0&&finite(planet.semiMajorAxisAU)*(1+e)>finite(planet.stabilityLimitAU)){
    addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's apoapsis exceeds the estimated S-type stability boundary ("+(finite(planet.semiMajorAxisAU)*(1+e)).toFixed(3)+" AU apoapsis; "+finite(planet.stabilityLimitAU).toFixed(3)+" AU limit).");
   }
-  if(planet.orbitType==="P-type"&&finite(planet.stabilityLimitAU)>0&&finite(planet.semiMajorAxisAU)*(1-e)<finite(planet.stabilityLimitAU)){
-   addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's periapsis enters the estimated P-type inner stability boundary ("+(finite(planet.semiMajorAxisAU)*(1-e)).toFixed(3)+" AU periapsis; "+finite(planet.stabilityLimitAU).toFixed(3)+" AU inner limit).");
+  const pTypeInnerLimit=planet.orbitType==="P-type"
+   ?(planet.orbitingGroup==="system"?finite(planet.stabilityLimitAU):planet.orbitingGroup==="central"&&system.binary?finite(system.binary.circumbinaryCriticalAU):0)
+   :0;
+  if(pTypeInnerLimit>0&&finite(planet.semiMajorAxisAU)*(1-e)<pTypeInnerLimit){
+   addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's periapsis enters the estimated P-type inner stability boundary ("+(finite(planet.semiMajorAxisAU)*(1-e)).toFixed(3)+" AU periapsis; "+pTypeInnerLimit.toFixed(3)+" AU inner limit).");
   }
-  if(finite(planet.stabilityOuterLimitAU)>0&&finite(planet.semiMajorAxisAU)*(1+e)>finite(planet.stabilityOuterLimitAU)){
-   addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's apoapsis exceeds the estimated outer stability boundary ("+(finite(planet.semiMajorAxisAU)*(1+e)).toFixed(3)+" AU apoapsis; "+finite(planet.stabilityOuterLimitAU).toFixed(3)+" AU limit).");
+  const outerLimit=finite(planet.stabilityOuterLimitAU);
+  if(outerLimit>0&&finite(planet.semiMajorAxisAU)*(1+e)>outerLimit){
+   addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's apoapsis exceeds the estimated outer stability boundary ("+(finite(planet.semiMajorAxisAU)*(1+e)).toFixed(3)+" AU apoapsis; "+outerLimit.toFixed(3)+" AU limit).");
   }
   if(e>.45)addIssue(issues,planet.id,"eccentricity","warning","This is a highly eccentric planetary orbit (e = "+e.toFixed(3)+"). The simple stability screening does not establish long-term stability.");
   const hostMass=centralMassForDomain(system,planet),hill=finite(planet.semiMajorAxisM)*(1-e)*Math.cbrt(Math.max(1,finite(planet.massKg))/(3*Math.max(1,hostMass)));
