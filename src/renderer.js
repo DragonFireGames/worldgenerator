@@ -380,7 +380,7 @@ class Renderer{
    }
   }
   const ids=new Set([...(system.stars||[]).map(star=>star.id),...this.bodyRecords.keys()]);
-  if(this.selected&&!ids.has(this.selected)){this.selected=null;this.onPick(null);}
+  if(this.selected&&!ids.has(this.selected))this.selected=null;
   if(this.focusedId&&!ids.has(this.focusedId))this.focusedId=null;
   if(this.followTargetId&&!ids.has(this.followTargetId))this.followTargetId=null;
   const nextFollowPosition=this.followTargetId?this.positions.get(this.followTargetId):null;
