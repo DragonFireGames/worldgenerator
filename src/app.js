@@ -61,7 +61,7 @@ async function generate(){
   stopTectonicLoop();state.development=null;
   state.world=await WorldStorage.updateWorld(world.id,{primaryPlanetId:null,currentStage:"system",stageStates:Object.assign({},world.stageStates,{planet:"locked",resources:"locked",biosphere:"locked",civilization:"locked",history:"locked"})});
   await WorldStorage.saveCheckpoint(world.id,"system",system);
-  state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=null;
+  state.world=await WorldStorage.getWorld(world.id);state.system=system;state.selected=null;state.editorHistory=null;
   await WorldStorage.setSetting("lastOpenedWorldId",world.id);
   state.renderer?.setSystem(system);$("setup-dropdown").open=false;
   render();await refreshList();toast("System generated and checkpoint saved.");
@@ -647,7 +647,7 @@ async function openProject(){
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
   const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
-  state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;
+  state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;state.editorHistory=null;
   const primaryId=loaded.world.primaryPlanetId,primary=findHabitableWorld(primaryId);
   if(primary&&["planet","resources","biosphere","civilization"].includes(loaded.world.currentStage)){
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
@@ -687,7 +687,7 @@ async function openProject(){
 async function newProject(){
  await $("map-viewer").mapViewerCleanup?.();
  $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
- stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
+ stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;state.editorHistory=null;
  state.renderer?.setSystem(null);
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
  $("saved-projects").value="";$("setup-dropdown").open=true;render();
