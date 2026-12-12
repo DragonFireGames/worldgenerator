@@ -76,6 +76,34 @@ function editableProperty(label,display,key,value,options={}){
  const title=issues.length?issues.map(item=>item.message).join(" "):"Click to edit";
  return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-key="'+escapeHTML(key)+'" data-edit-type="'+escapeHTML(options.type||"number")+'" data-edit-value="'+escapeHTML(value)+'" data-edit-step="'+escapeHTML(options.step||"any")+'" data-edit-min="'+escapeHTML(options.min==null?"":options.min)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
 }
+function editableChoiceProperty(label,display,key,value,choices){
+ const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
+ const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
+ const title=issues.length?issues.map(item=>item.message).join(" "):"Click to choose";
+ const options=JSON.stringify(choices||[]);
+ return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-choice-key="'+escapeHTML(key)+'" data-edit-choice-value="'+escapeHTML(value)+'" data-edit-choice-options="'+escapeHTML(options)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
+}
+function beginInlineChoiceEdit(button){
+ const select=document.createElement("select"),key=button.dataset.editChoiceKey,id=state.selected;
+ select.className="property-edit-input";
+ let choices=[];
+ try{choices=JSON.parse(button.dataset.editChoiceOptions||"[]");}catch(error){choices=[];}
+ for(const choice of choices){const option=document.createElement("option");option.value=choice.value;option.textContent=choice.label;select.append(option);}
+ if(!choices.some(choice=>String(choice.value)===button.dataset.editChoiceValue)){
+  const option=document.createElement("option");option.value=button.dataset.editChoiceValue;option.textContent=button.dataset.editChoiceValue;select.prepend(option);
+ }
+ select.value=button.dataset.editChoiceValue;
+ let finished=false;
+ const finish=async save=>{
+  if(finished)return;finished=true;
+  if(save&&select.value!==button.dataset.editChoiceValue)await applySystemPropertyEdit(id,key,select.value);
+  else renderInspector();
+ };
+ select.addEventListener("change",()=>finish(true));
+ select.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();finish(false);}});
+ select.addEventListener("blur",()=>finish(false));
+ button.replaceWith(select);select.focus();
+}
 function editableToggleProperty(label,display,key,value){
  const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
  const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
@@ -355,7 +383,7 @@ function renderInspector(){
    editableToggleProperty("Tidal locking",moon.tidallyLocked?"Tidally locked · same hemisphere faces parent":"Independent rotation","tidallyLocked",Boolean(moon.tidallyLocked))+
    editableProperty("Eccentricity",number(moon.eccentricity,5),"eccentricity",moon.eccentricity,{min:"0"})+
    editableProperty("Inclination",number(moon.inclinationDeg,3)+"°","inclinationDeg",moon.inclinationDeg,{min:"0"})+
-   property("Moon type",moon.moonType)+(moon.satelliteRole?property("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet"):"")+editableToggleProperty("Ring environment",moon.ringEmbedded?"Embedded within planetary rings":"Outside planetary rings","ringEmbedded",Boolean(moon.ringEmbedded))+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>=0?editableProperty("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar","atmospherePressureBar",moon.atmospherePressureBar,{min:"0"}):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
+   editableProperty("Moon type",moon.moonType,"moonType",moon.moonType,{type:"text"})+(moon.satelliteRole?editableChoiceProperty("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet","satelliteRole",moon.satelliteRole,[{value:"major",label:"Major moon"},{value:"minor",label:"Minor moonlet"}]):"")+editableToggleProperty("Ring environment",moon.ringEmbedded?"Embedded within planetary rings":"Outside planetary rings","ringEmbedded",Boolean(moon.ringEmbedded))+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>=0?editableProperty("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar","atmospherePressureBar",moon.atmospherePressureBar,{min:"0"}):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
  }else{
   html+=property("Orbit type",planet.orbitType||"single-star")+(planet.hostStarId?property("Host star",state.system.stars.find(star=>star.id===planet.hostStarId)?.name||planet.hostStarId):planet.orbitType==="P-type"?property("Host system","Binary barycentre"):"")+
    editableProperty("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU","semiMajorAxisAU",planet.semiMajorAxisAU,{min:"0.000000001"})+
@@ -378,7 +406,8 @@ function renderInspector(){
   if(planet.rings){
    const ring=planet.rings,albedo=Array.isArray(ring.albedo)?ring.albedo:[.5,.5,.5];
    html+='<details class="composition-disclosure"><summary>Ring system · '+escapeHTML(ring.type||"planetary rings")+'</summary><div class="composition-disclosure-content">';
-   html+=property("Composition",ring.composition||"Ice and dust");
+   html+=editableProperty("Ring type",ring.type||"planetary rings","rings.type",ring.type||"planetary rings",{type:"text"});
+   html+=editableProperty("Composition",ring.composition||"Ice and dust","rings.composition",ring.composition||"Ice and dust",{type:"text"});
    html+=editableProperty("Inner edge",number(ring.innerRadiusM/1000,0)+" km","rings.innerRadiusKm",ring.innerRadiusM/1000,{min:"0.001"});
    html+=editableProperty("Outer edge",number(ring.outerRadiusM/1000,0)+" km","rings.outerRadiusKm",ring.outerRadiusM/1000,{min:"0.001"});
    html+=editableProperty("Optical depth",number(ring.opticalDepth,3),"rings.opticalDepth",ring.opticalDepth,{min:"0",step:"0.01"});
@@ -413,7 +442,7 @@ function renderInspector(){
   for(const [label,key,value] of parts)html+=editableProperty(label,number((Number(value)||0)*100,1)+"% of mass","composition."+key+"Percent",(Number(value)||0)*100,{min:"0",step:"0.1"});
   html+=property("Surface regime",(planet.surfaceRegime||"unknown").replace(/-/g," "));
   if(Number.isFinite(planet.iceCoverageFraction))html+=editableProperty("Ice coverage",number(planet.iceCoverageFraction*100,1)+"%","iceCoveragePercent",planet.iceCoverageFraction*100,{min:"0",step:"0.1"});
-  if(planet.subsurfaceOceanPossible)html+=property("Subsurface ocean","Possible; not confirmed");
+  html+=editableToggleProperty("Subsurface ocean",planet.subsurfaceOceanPossible?"Possible; not confirmed":"Not indicated","subsurfaceOceanPossible",Boolean(planet.subsurfaceOceanPossible));
   html+='</section><section class="info-section"><h3>Atmosphere estimate</h3>';
   html+=property("Atmosphere type",(planet.atmosphereRegime||"unknown").replace(/-/g," "));
   if(planet.surfacePressureBar==null)html+=property("Surface pressure","No defined solid surface");
@@ -1438,6 +1467,7 @@ async function start(){
  });
  $("inspector").addEventListener("click",event=>{
   const toggle=event.target.closest("[data-edit-toggle-key]");if(toggle){applySystemPropertyEdit(state.selected,toggle.dataset.editToggleKey,toggle.dataset.editToggleValue!=="true");return;}
+  const choice=event.target.closest("[data-edit-choice-key]");if(choice){beginInlineChoiceEdit(choice);return;}
   const edit=event.target.closest("[data-edit-key]");if(edit){beginInlinePropertyEdit(edit);return;}
   const editorAction=event.target.closest("[data-editor-action]");if(editorAction){performSystemEditorAction(editorAction.dataset.editorAction);return;}
   const satellite=event.target.closest("[data-satellite-id]");
