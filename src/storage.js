@@ -39,6 +39,24 @@ async function saveCheckpoint(worldId,stage,data){
  tx.oncomplete=()=>resolve(saved);tx.onerror=()=>reject(localError||tx.error||new Error("Checkpoint transaction failed."));tx.onabort=()=>reject(localError||tx.error||new Error("Checkpoint transaction aborted."));
  });
 }
+async function saveSystemDraft(worldId,data){
+ const db=await open();return new Promise((resolve,reject)=>{
+  const tx=db.transaction(["worlds","checkpoints"],"readwrite"),worlds=tx.objectStore("worlds"),checkpoints=tx.objectStore("checkpoints");
+  let saved=null,localError=null;
+  worlds.get(worldId).onsuccess=event=>{
+   const world=event.target.result;if(!world){localError=new Error("Project does not exist.");tx.abort();return;}
+   checkpoints.index("byWorldStage").getAll([worldId,"system"]).onsuccess=e=>{
+    const records=(e.target.result||[]).sort((a,b)=>(a.version||0)-(b.version||0)),now=new Date().toISOString();
+    saved=records[records.length-1]||{id:crypto.randomUUID(),worldId,stage:"system",version:1,createdAt:now};
+    saved.data=data;saved.modifiedAt=now;checkpoints.put(saved);
+    world.updatedAt=now;world.currentStage="system";world.stageStates=Object.assign({},world.stageStates,{system:"complete"});worlds.put(world);
+   };
+  };
+  tx.oncomplete=()=>resolve(saved);
+  tx.onerror=()=>reject(localError||tx.error||new Error("System changes could not be saved."));
+  tx.onabort=()=>reject(localError||tx.error||new Error("System save was aborted."));
+ });
+}
 async function loadWorld(id){const db=await open(),tx=db.transaction(["worlds","checkpoints"],"readonly"),wr=tx.objectStore("worlds").get(id),cr=tx.objectStore("checkpoints").index("byWorld").getAll(id),values=await Promise.all([result(wr),result(cr)]);if(!values[0])throw new Error("Project not found.");values[1].sort((a,b)=>a.createdAt.localeCompare(b.createdAt));return{world:values[0],checkpoints:values[1]};}
 async function savePlanetHistory(worldId,planetId,data){
  const db=await open(),stage="planet-history:"+String(planetId);
@@ -125,5 +143,5 @@ async function deleteWorld(id){
  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Project deletion failed."));tx.onabort=()=>reject(tx.error||new Error("Project deletion aborted."));
  });
 }
-globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,loadWorld,savePlanetHistory,getPlanetHistory,savePlanetResources,getPlanetResources,savePlanetBiosphere,getPlanetBiosphere,saveAsset,listAssets,setSetting,getSetting,deleteWorld});
+globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,saveSystemDraft,loadWorld,savePlanetHistory,getPlanetHistory,savePlanetResources,getPlanetResources,savePlanetBiosphere,getPlanetBiosphere,saveAsset,listAssets,setSetting,getSetting,deleteWorld});
 })();
