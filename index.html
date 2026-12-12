@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <title>World Generator</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="biosphere.css">
+<link rel="stylesheet" href="map-viewer.css">
 <script type="importmap">
 {"imports":{"delaunator":"https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm"}}
 </script>
@@ -30,7 +30,7 @@
 <nav class="pipeline" aria-label="Generation pipeline">
   <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
   <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked" data-stage="biosphere"><b>03</b><span><strong>Resources</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="resources"><b>03</b><span><strong>Resources</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>04</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>05</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
 </nav>
@@ -104,7 +104,7 @@
           <div class="development-section-title">AUTOMATICALLY DERIVED INITIAL CONDITIONS</div>
           <div class="orogen-stats" id="initial-condition-summary">Calculating conditions from the selected planet and its orbit…</div>
           <p class="dropdown-note">These values seed the geological simulation. Advanced controls below let you inspect or override selected starting conditions.</p>
-          <button class="button primary wide" id="make-biosphere" disabled hidden>Open Resources Viewer</button>
+          <button class="button primary wide" id="open-resources-viewer" disabled hidden>Open Resources Viewer</button>
         </div>
 
         <div class="development-section">
@@ -172,7 +172,7 @@
     <div class="viewport-hint">LEFT CLICK · FOCUS &nbsp; DRAG · ORBIT &nbsp; RIGHT / SHIFT DRAG · PAN &nbsp; SCROLL · ZOOM</div>
     <div class="scale-indicator" id="scale-indicator">NORMALIZED PHYSICAL SCALE</div>
   </section>
-  <section id="biosphere-view" class="biosphere-view" aria-label="Resources viewer" hidden></section>
+  <section id="map-viewer" class="map-viewer" aria-label="Resources viewer" hidden></section>
 </main>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/orogen-bridge.js"></script>
