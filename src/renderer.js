@@ -382,7 +382,8 @@ class Renderer{
    const parentPosition=planetSurfacePosition(system,planet);this.positions.set(planet.id,parentPosition);this.bodyRecords.set(planet.id,{body:planet,position:parentPosition,parent:null});
    for(const moon of planet.moons||[]){const moonPosition=moonSurfacePosition(system,planet,moon);this.positions.set(moon.id,moonPosition);this.bodyRecords.set(moon.id,{body:moon,position:moonPosition,parent:planet});}
   }
-  const outer=Math.max(...system.planets.map(planet=>Math.hypot(...(this.positions.get(planet.id)||[0,0,0]))+planet.radiusM));
+  const extents=[...(system.planets||[]).map(planet=>Math.hypot(...(this.positions.get(planet.id)||[0,0,0]))+planet.radiusM),...(system.stars||[]).map(star=>Math.hypot(...(this.positions.get(star.id)||star.positionM||[0,0,0]))+(star.radiusM||0))];
+  const outer=Math.max(1,...extents);
   this.camera.distance=outer*2.3;this.camera.yaw=Math.PI/2;this.camera.pitch=70*Math.PI/180;this.setCameraTarget([0,0,0]);this.reset();this.onPick(null);
  }
  focusPlanet(id,notify=true){
