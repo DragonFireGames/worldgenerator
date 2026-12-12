@@ -363,6 +363,31 @@ class Renderer{
   const extent=Math.max(1,...(this.system.planets||[]).map(item=>Math.hypot(...(this.positions.get(item.id)||[0,0,0]))+item.radiusM),...(this.system.stars||[]).map(item=>Math.hypot(...(this.positions.get(item.id)||item.positionM||[0,0,0]))+item.radiusM));
   return Math.max(5000*149597870700,extent*12);
  }
+ updateSystem(system){
+  if(!system){this.setSystem(null);return;}
+  const followedId=this.followTargetId,oldFollowPosition=followedId?this.positions.get(followedId):null;
+  const followOffset=oldFollowPosition?sub(this.camera.baseTarget,oldFollowPosition):[0,0,0];
+  this.system=system;this.positions.clear();this.bodyRecords.clear();
+  for(const star of system.stars||[])this.positions.set(star.id,star.positionM||[0,0,0]);
+  for(const planet of system.planets||[]){
+   const planetPosition=planetSurfacePosition(system,planet);
+   this.positions.set(planet.id,planetPosition);
+   this.bodyRecords.set(planet.id,{body:planet,position:planetPosition,parent:null});
+   for(const moon of planet.moons||[]){
+    const moonPosition=moonSurfacePosition(system,planet,moon);
+    this.positions.set(moon.id,moonPosition);
+    this.bodyRecords.set(moon.id,{body:moon,position:moonPosition,parent:planet});
+   }
+  }
+  const ids=new Set([...(system.stars||[]).map(star=>star.id),...this.bodyRecords.keys()]);
+  if(this.selected&&!ids.has(this.selected)){this.selected=null;this.onPick(null);}
+  if(this.focusedId&&!ids.has(this.focusedId))this.focusedId=null;
+  if(this.followTargetId&&!ids.has(this.followTargetId))this.followTargetId=null;
+  const nextFollowPosition=this.followTargetId?this.positions.get(this.followTargetId):null;
+  if(nextFollowPosition)this.camera.baseTarget=add(nextFollowPosition,followOffset);
+  this.updateAnimatedPositions();
+  this.reset();
+ }
  setSystem(system){
   this.animationPlaying=false;this.simulationElapsedDays=0;this.animationLastTimestamp=0;this.onAnimationUpdate(0,false);this.followTargetId=null;this.planetModeId=null;this.camera.referenceUp=[0,0,1];this.planetRotation=0;this.surfaceReady=false;this.clearDevelopedPlanetSurfaces();this.system=system;
   // Older saved systems predate the explicit tidal-lock flag; assign a stable state from each moon ID.
