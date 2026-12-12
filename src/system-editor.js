@@ -98,7 +98,7 @@ export function updateProperty(system,id,key,rawValue){
   const [,target,field]=compositionMatch,value=Number(rawValue);
   const allowed=target==="composition"
    ?["ironMassFraction","silicateMassFraction","waterMassFraction","carbonMassFraction","hydrogenHeliumMassFraction"]
-   :["nitrogen","oxygen","argon","carbonDioxide","carbonMonoxide","waterVapor","methane","hydrogen","helium"];
+   :Object.keys(found.body.atmosphereComposition||{});
   if(!allowed.includes(field))throw new Error("That composition component is not editable.");
   if(!Number.isFinite(value)||value<0||value>100)throw new Error("Composition fractions must be between 0% and 100%.");
   found.body[target] ||= {};
