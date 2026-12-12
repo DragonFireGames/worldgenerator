@@ -1,6 +1,7 @@
 import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js";
 import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js";
 import { mountMapViewer } from "./map-viewer.js";
+import * as SystemEditor from "./system-editor.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -296,14 +297,14 @@ function renderInspector(){
  }
  if(planet&&planet.composition){
   const c=planet.composition,parts=[
-   ["Iron-rich material",c.ironMassFraction],["Silicate material",c.silicateMassFraction],
-   ["Water and ices",c.waterMassFraction],["Carbon-rich material",c.carbonMassFraction],
-   ["Hydrogen / helium envelope",c.hydrogenHeliumMassFraction]
+   ["Iron-rich material","ironMassFraction",c.ironMassFraction],["Silicate material","silicateMassFraction",c.silicateMassFraction],
+   ["Water and ices","waterMassFraction",c.waterMassFraction],["Carbon-rich material","carbonMassFraction",c.carbonMassFraction],
+   ["Hydrogen / helium envelope","hydrogenHeliumMassFraction",c.hydrogenHeliumMassFraction]
   ];
   html+='</section><section class="info-section"><h3>Estimated composition</h3>';
-  for(const [label,value] of parts)if(Number(value)>0.0005)html+=property(label,number(value*100,1)+"% of mass");
+  for(const [label,key,value] of parts)html+=editableProperty(label,number((Number(value)||0)*100,1)+"% of mass","composition."+key+"Percent",(Number(value)||0)*100,{min:"0",step:"0.1"});
   html+=property("Surface regime",(planet.surfaceRegime||"unknown").replace(/-/g," "));
-  if(Number.isFinite(planet.iceCoverageFraction))html+=property("Ice coverage",number(planet.iceCoverageFraction*100,1)+"%");
+  if(Number.isFinite(planet.iceCoverageFraction))html+=editableProperty("Ice coverage",number(planet.iceCoverageFraction*100,1)+"%","iceCoveragePercent",planet.iceCoverageFraction*100,{min:"0",step:"0.1"});
   if(planet.subsurfaceOceanPossible)html+=property("Subsurface ocean","Possible; not confirmed");
   html+='</section><section class="info-section"><h3>Atmosphere estimate</h3>';
   html+=property("Atmosphere type",(planet.atmosphereRegime||"unknown").replace(/-/g," "));
@@ -311,7 +312,10 @@ function renderInspector(){
   else html+=editableProperty("Surface pressure",number(planet.surfacePressureBar,3)+" bar","surfacePressureBar",planet.surfacePressureBar,{min:"0"});
   if(planet.atmosphereComposition){
    const mix=formatGasMixture(planet.atmosphereComposition);
-   html+=property("Estimated gases",mix);
+   const gasLabels={nitrogen:"Nitrogen (N₂)",oxygen:"Oxygen (O₂)",argon:"Argon (Ar)",carbonDioxide:"Carbon dioxide (CO₂)",carbonMonoxide:"Carbon monoxide (CO)",waterVapor:"Water vapor (H₂O)",methane:"Methane (CH₄)",hydrogen:"Hydrogen (H₂)",helium:"Helium (He)"};
+   html+='<details class="composition-disclosure"><summary>Estimated gases · '+escapeHTML(mix||"No gases")+'</summary><div class="composition-disclosure-content">';
+   for(const [gas,fraction] of Object.entries(planet.atmosphereComposition))html+=editableProperty(gasLabels[gas]||gas,number(Number(fraction)*100,2)+"%", "atmosphereComposition."+gas+"Percent",Number(fraction)*100,{min:"0",step:"0.01"});
+   html+='</div></details>';
    if(planet.isHabitableCandidate){
     const oxygenP=Number(planet.oxygenPartialPressureBar??planet.atmosphereOxygenPartialPressureBar);
     const nitrogenP=Number(planet.nitrogenPartialPressureBar??planet.atmosphereNitrogenPartialPressureBar);
