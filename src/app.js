@@ -83,6 +83,67 @@ function editorActions(kind,body){
  return actions?'<div class="system-editor-actions">'+actions+'</div>':'';
 }
 
+
+function beginInlinePropertyEdit(button){
+ const input=document.createElement("input"),key=button.dataset.editKey,id=state.selected;
+ input.type="number";input.className="property-edit-input";input.step=button.dataset.editStep||"any";
+ if(button.dataset.editMin!=="")input.min=button.dataset.editMin;
+ input.value=button.dataset.editValue;
+ input.setAttribute("aria-label","Edit "+(button.parentElement?.querySelector("span")?.textContent||"property"));
+ let finished=false;
+ const finish=async save=>{
+  if(finished)return;finished=true;
+  if(save&&input.value.trim()&&Number.isFinite(Number(input.value)))await applySystemPropertyEdit(id,key,Number(input.value));
+  else renderInspector();
+ };
+ input.addEventListener("keydown",event=>{
+  if(event.key==="Enter"){event.preventDefault();finish(true);}
+  else if(event.key==="Escape"){event.preventDefault();finish(false);}
+ });
+ input.addEventListener("blur",()=>finish(true));
+ button.replaceWith(input);input.focus();input.select();
+}
+async function applySystemPropertyEdit(id,key,value){
+ try{
+  SystemEditor.updateProperty(state.system,id,key,value);
+  await refreshEditedSystem(id);
+ }catch(error){renderInspector();toast(error.message||"Property could not be changed.");}
+}
+async function refreshEditedSystem(selectedId){
+ state.selected=selectedId||null;
+ if(state.renderer&&state.system){
+  state.renderer.setSystem(state.system);
+  const selected=SystemEditor.findSystemObject(state.system,state.selected);
+  if(selected?.kind==="star")state.renderer.focusStar(selected.body.id);
+  else if(selected)state.renderer.focusPlanet(selected.body.id);
+  else state.renderer.focusSun();
+ }
+ render();
+ if(state.world)try{await WorldStorage.saveSystemDraft(state.world.id,state.system);await refreshList();}
+ catch(error){console.error(error);toast("The edit is active but could not be saved: "+(error.message||"storage error"));}
+}
+async function performSystemEditorAction(action){
+ const found=SystemEditor.findSystemObject(state.system,state.selected);
+ if(!found)return;
+ try{
+  let nextId=state.selected;
+  if(action==="add-planet")nextId=SystemEditor.createPlanet(state.system,state.selected).id;
+  else if(action==="add-moon")nextId=SystemEditor.createMoon(state.system,state.selected).id;
+  else if(action==="remove-object"){
+   const name=found.body.name||found.kind;
+   const extra=found.kind==="planet"&&(found.body.moons||[]).length?" Its moons will also be removed.":"";
+   const pair=found.kind==="planet"&&found.body.mutualBinary?" Its mutual-binary companion will also be removed.":"";
+   if(!window.confirm('Remove "'+name+'" from this system?'+extra+pair))return;
+   const removed=SystemEditor.removeObject(state.system,state.selected);
+   if(state.world?.primaryPlanetId&&removed.includes(state.world.primaryPlanetId)){
+    const stageStates=Object.assign({},state.world.stageStates,{planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"});
+    state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:null,currentStage:"system",stageStates});
+   }
+   nextId=found.parent?.id||null;
+  }else return;
+  await refreshEditedSystem(nextId);
+ }catch(error){console.error(error);toast(error.message||"System object could not be changed.");}
+}
 function formatGasMixture(composition,separator=", "){
  const names={nitrogen:"nitrogen (N₂)",oxygen:"oxygen (O₂)",argon:"argon (Ar)",carbonDioxide:"carbon dioxide (CO₂)",carbonMonoxide:"carbon monoxide (CO)",waterVapor:"water vapor (H₂O)",methane:"methane (CH₄)",hydrogen:"hydrogen (H₂)",helium:"helium (He)"};
  return Object.entries(composition||{}).filter(([,fraction])=>Number.isFinite(Number(fraction))&&Number(fraction)>0).map(([gas,fraction])=>{
