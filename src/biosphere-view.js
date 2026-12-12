@@ -1,4 +1,4 @@
-import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence-3";
+import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
@@ -183,7 +183,7 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  }
  return times.map(time=>({time,blob:cache.get(time)}));
 }
-export async function mountBiosphereView({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onMapViewPreferencesChange,onReturn}){
+export async function mountBiosphereView({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onReturn}){
  if(!root||root.id!=="biosphere-view")throw new Error("The permanent biosphere workspace element is missing.");
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  if(root.biosphereCleanup)await root.biosphereCleanup();
@@ -293,48 +293,28 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0;
- let mapPreferencesSave=Promise.resolve(),mapPreferencesDirty=false,mapPreferenceTimer=null;
+ let mapPreferencesSave=Promise.resolve();
  function reportMapPreferenceError(error){
   status.textContent="MAP ORIENTATION SAVE FAILED · "+(error.message||"STORAGE ERROR").toUpperCase();
   status.classList.add("atlas-error");console.error("Could not save biosphere map orientation.",error);
  }
  function saveMapViewPreferences(){
-  if(!mapPreferencesDirty)return mapPreferencesSave;
-  if(mapPreferenceTimer!==null){clearTimeout(mapPreferenceTimer);mapPreferenceTimer=null;}
   const mapView={centralMeridian:Number(meridianInput.value),flipPoles:flipPolesInput.checked};
-  mapPreferencesDirty=false;
   mapPreferencesSave=mapPreferencesSave.catch(()=>{}).then(async()=>{
    const latestWorld=await WorldStorage.getWorld(world.id);
    if(!latestWorld)throw new Error("The world could not be found while saving map orientation.");
    const planetStates=Object.assign({},latestWorld.planetStates||{});
-   const latestPlanetState=Object.assign({},planetStates[planet.id]||{});
-   latestPlanetState.mapView=mapView;
-   planetStates[planet.id]=latestPlanetState;
-   const updatedWorld=await WorldStorage.updateWorld(world.id,{planetStates});
-   Object.assign(world,updatedWorld);
-   onMapViewPreferencesChange?.(updatedWorld);
-  }).catch(error=>{mapPreferencesDirty=true;reportMapPreferenceError(error);throw error;});
+   planetStates[planet.id]=Object.assign({},planetStates[planet.id]||{},{mapView});
+   Object.assign(world,await WorldStorage.updateWorld(world.id,{planetStates}));
+  });
   return mapPreferencesSave;
- }
- function scheduleMapViewSave(){
-  mapPreferencesDirty=true;
-  if(mapPreferenceTimer!==null)clearTimeout(mapPreferenceTimer);
-  mapPreferenceTimer=setTimeout(()=>{saveMapViewPreferences().catch(()=>{});},250);
- }
- function flushMapViewPreferences(){
-  if(mapPreferenceTimer!==null){clearTimeout(mapPreferenceTimer);mapPreferenceTimer=null;}
-  return saveMapViewPreferences();
  }
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
  const cleanup=async()=>{
   if(disposed)return mapPreferencesSave;
-  await flushMapViewPreferences();
+  await mapPreferencesSave;
   pause();renderToken++;renderer?.destroy();disposed=true;
-  window.removeEventListener("pagehide",flushMapPreferencesOnPageHide);
-  document.removeEventListener("visibilitychange",flushMapPreferencesOnVisibilityChange);
  };
- const flushMapPreferencesOnPageHide=()=>{flushMapViewPreferences().catch(()=>{});};
- const flushMapPreferencesOnVisibilityChange=()=>{if(document.visibilityState==="hidden")flushMapViewPreferences().catch(()=>{});};
  root.biosphereCleanup=cleanup;
 
  function showLayerOptions(layer){
@@ -467,15 +447,13 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
 
   projectionSelect.addEventListener("change",updateMapOptions);
   meridianInput.addEventListener("input",()=>{
-   meridianValue.textContent=meridianInput.value+"°";updateMapOptions();scheduleMapViewSave();
+   meridianValue.textContent=meridianInput.value+"°";updateMapOptions();
   });
-  meridianInput.addEventListener("change",()=>flushMapViewPreferences().catch(()=>{}));
+  meridianInput.addEventListener("change",()=>saveMapViewPreferences().catch(reportMapPreferenceError));
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
-  flipPolesInput.addEventListener("change",()=>{updateMapOptions();scheduleMapViewSave();flushMapViewPreferences().catch(()=>{});});
-  window.addEventListener("pagehide",flushMapPreferencesOnPageHide);
-  document.addEventListener("visibilitychange",flushMapPreferencesOnVisibilityChange);
+  flipPolesInput.addEventListener("change",()=>{updateMapOptions();saveMapViewPreferences().catch(reportMapPreferenceError);});
   backButton.addEventListener("click",async()=>{
-   try{await flushMapViewPreferences();await cleanup();await onReturn?.();}
+   try{await onReturn?.();}
    catch(error){reportMapPreferenceError(error);}
   });
   slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(reportLayerError);});
