@@ -79,7 +79,7 @@ function editableProperty(label,display,key,value,options={}){
 function editorActions(kind,body){
  let actions='';
  if(kind==="star"&&SystemEditor.canAddPlanetAroundStar(state.system,body.id))actions+='<button type="button" data-editor-action="add-planet">+ Planet</button>';
- if(kind==="planet")actions+='<button type="button" data-editor-action="add-planet">+ Planet</button><button type="button" data-editor-action="add-moon">+ Moon</button><button type="button" class="danger" data-editor-action="remove-object">Remove</button>';
+ if(kind==="planet")actions+='<button type="button" data-editor-action="add-planet">+ Planet</button><button type="button" data-editor-action="add-moon">+ Moon</button><button type="button" data-editor-action="'+(body.rings?"remove-rings":"add-rings")+'">'+(body.rings?"− Rings":"+ Ring")+'</button><button type="button" class="danger" data-editor-action="remove-object">Remove</button>';
  if(kind==="moon")actions+='<button type="button" class="danger" data-editor-action="remove-object">Remove moon</button>';
  return actions?'<div class="system-editor-actions">'+actions+'</div>':'';
 }
@@ -208,7 +208,11 @@ async function performSystemEditorAction(action){
   if(systemAction)nextId=SystemEditor.createPlanet(state.system,"__circumsystem__").id;
   else if(action==="add-planet")nextId=SystemEditor.createPlanet(state.system,state.selected).id;
   else if(action==="add-moon")nextId=SystemEditor.createMoon(state.system,state.selected).id;
-  else if(action==="remove-object"){
+  else if(action==="add-rings")SystemEditor.createRingSystem(state.system,state.selected);
+  else if(action==="remove-rings"){
+   if(!window.confirm("Remove the ring system around this planet?"))return;
+   SystemEditor.removeRingSystem(state.system,state.selected);
+  }else if(action==="remove-object"){
    const name=found.body.name||found.kind;
    const extra=found.kind==="planet"&&(found.body.moons||[]).length?" Its moons will also be removed.":"";
    const pair=found.kind==="planet"&&found.body.mutualBinary?" Its mutual-binary companion will also be removed.":"";
@@ -219,9 +223,10 @@ async function performSystemEditorAction(action){
     const stageStates=Object.assign({},state.world.stageStates,{planet:"locked",resources:"locked",biosphere:"locked",civilization:"locked",history:"locked"});
     state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:null,currentStage:"system",stageStates});
    }
-   nextId=found.parent?.id||null;
+   nextId=found.parent?.id||(found.kind==="planet"?(found.body.hostStarId||state.system.stars[0]?.id||null):null);
   }else return;
   if(!historyRecorded)recordSystemEdit(before);
+  if(action==="add-rings"||action==="remove-rings")await invalidatePrimaryWorldDevelopmentForEdit(state.selected,"rings");
   await refreshEditedSystem(nextId);
  }catch(error){console.error(error);toast(error.message||"System object could not be changed.");}
 }
@@ -276,7 +281,7 @@ function renderHierarchy(){
   if(stars.length===1)hosted=planets.filter(planet=>!planet.hostStarId);
   for(const planet of hosted){
    used.add(planet.id);
-   html+=renderItem(planet,"planet",1,[{name:"add-moon",symbol:"+",title:"Add a moon"},{name:"remove-object",symbol:"×",title:"Remove planet"}]);
+   html+=renderItem(planet,"planet",1,[{name:"add-moon",symbol:"+",title:"Add a moon"},{name:planet.rings?"remove-rings":"add-rings",symbol:planet.rings?"◌":"◎",title:planet.rings?"Remove ring system":"Add ring system"},{name:"remove-object",symbol:"×",title:"Remove planet"}]);
    for(const moon of planet.moons||[])html+=renderItem(moon,"moon",2,[{name:"remove-object",symbol:"×",title:"Remove moon"}]);
   }
  }
@@ -284,7 +289,7 @@ function renderHierarchy(){
  if(unassigned.length||stars.length>1){
   html+='<div class="hierarchy-group-label hierarchy-group-action-row"><span>Circumsystem / barycentric</span><button type="button" class="hierarchy-action" data-hierarchy-id="__circumsystem__" data-hierarchy-kind="system" data-hierarchy-action="add-circumsystem-planet" title="Add a planet around the system barycentre">+</button></div>';
   for(const planet of unassigned){
-   html+=renderItem(planet,"planet",1,[{name:"add-planet",symbol:"+",title:"Add another planet in this orbital domain"},{name:"add-moon",symbol:"＋",title:"Add a moon"},{name:"remove-object",symbol:"×",title:"Remove planet"}]);
+   html+=renderItem(planet,"planet",1,[{name:"add-planet",symbol:"+",title:"Add another planet in this orbital domain"},{name:"add-moon",symbol:"＋",title:"Add a moon"},{name:planet.rings?"remove-rings":"add-rings",symbol:planet.rings?"◌":"◎",title:planet.rings?"Remove ring system":"Add ring system"},{name:"remove-object",symbol:"×",title:"Remove planet"}]);
    for(const moon of planet.moons||[])html+=renderItem(moon,"moon",2,[{name:"remove-object",symbol:"×",title:"Remove moon"}]);
   }
  }
@@ -360,7 +365,20 @@ function renderInspector(){
     property("Primary-to-secondary mass ratio",number(trojan.primaryToSecondaryMassRatio,2)+":1")+
     property("Stability criterion","Routh limit · μ < "+number(trojan.routhCriticalMu,5));
   }
-  if(planet.rings)html+=property("Ring system",(planet.rings.type||"planetary ring system")+" · "+number(planet.rings.innerRadiusPlanetRadii,2)+"–"+number(planet.rings.outerRadiusPlanetRadii,2)+" planetary radii");
+  if(planet.rings){
+   const ring=planet.rings,albedo=Array.isArray(ring.albedo)?ring.albedo:[.5,.5,.5];
+   html+='<details class="composition-disclosure"><summary>Ring system · '+escapeHTML(ring.type||"planetary rings")+'</summary><div class="composition-disclosure-content">';
+   html+=property("Composition",ring.composition||"Ice and dust");
+   html+=editableProperty("Inner edge",number(ring.innerRadiusM/1000,0)+" km","rings.innerRadiusKm",ring.innerRadiusM/1000,{min:"0.001"});
+   html+=editableProperty("Outer edge",number(ring.outerRadiusM/1000,0)+" km","rings.outerRadiusKm",ring.outerRadiusM/1000,{min:"0.001"});
+   html+=editableProperty("Optical depth",number(ring.opticalDepth,3),"rings.opticalDepth",ring.opticalDepth,{min:"0",step:"0.01"});
+   html+=editableProperty("Opacity",number(ring.opacity,3),"rings.opacity",ring.opacity,{min:"0",step:"0.01"});
+   html+=editableProperty("Inclination",number(ring.tiltDeg,2)+"°","rings.tiltDeg",ring.tiltDeg,{min:"0",step:"0.1"});
+   html+=editableProperty("Red albedo",number(albedo[0],3),"rings.albedoR",albedo[0],{min:"0",step:"0.01"});
+   html+=editableProperty("Green albedo",number(albedo[1],3),"rings.albedoG",albedo[1],{min:"0",step:"0.01"});
+   html+=editableProperty("Blue albedo",number(albedo[2],3),"rings.albedoB",albedo[2],{min:"0",step:"0.01"});
+   html+='</div></details>';
+  }
  }
  if(planet?.mutualBinary){
   const companion=state.system.planets.find(item=>item.id===planet.mutualBinary.partnerId);
