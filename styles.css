@@ -228,3 +228,29 @@ main{padding:0!important}
 .editable-property.questionable .property-value{color:#e3b56c}
 .property-edit-input{width:65%;max-width:170px;min-width:80px;min-height:25px;padding:2px 5px;text-align:right;font:10px var(--mono)}
 .property-edit-input:focus{outline:1px solid var(--accent)}
+
+/* Collapsible, low-profile object hierarchy */
+.hierarchy-dropdown{left:12px;right:auto;top:auto;bottom:12px;width:270px;max-width:calc(100% - 24px);z-index:4}
+.hierarchy-dropdown>summary{min-height:36px}
+.hierarchy-count{margin-left:auto;color:#7f9098;font:8px var(--mono);letter-spacing:normal;text-transform:none;white-space:nowrap}
+.hierarchy-content{max-height:min(46vh,390px);overflow:auto;padding:6px 8px;border-top:1px solid #2d383e}
+.hierarchy-row{display:flex;align-items:center;gap:3px;min-height:28px;padding:1px 3px;border-bottom:1px solid #253036}
+.hierarchy-row.depth-1{padding-left:17px}
+.hierarchy-row.depth-2{padding-left:34px}
+.hierarchy-row.selected{background:#26363f;box-shadow:inset 2px 0 #91adbf}
+.hierarchy-row.invalid{background:rgba(160,48,48,.13);box-shadow:inset 2px 0 #d65b58}
+.hierarchy-row.questionable{background:rgba(166,121,49,.10);box-shadow:inset 2px 0 #b78b43}
+.hierarchy-select{display:flex;align-items:center;gap:7px;flex:1;min-width:0;min-height:25px;padding:3px 4px;border:0;background:transparent;text-align:left}
+.hierarchy-select:hover{background:transparent}
+.hierarchy-glyph{width:12px;flex:0 0 12px;color:#91a6b0;text-align:center;font-size:10px}
+.hierarchy-name{overflow:hidden;color:#c5d0d5;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.hierarchy-row.selected .hierarchy-name{color:#fff}
+.hierarchy-row.invalid .hierarchy-glyph,.hierarchy-row.invalid .hierarchy-name{color:#ed8983}
+.hierarchy-row.questionable .hierarchy-glyph,.hierarchy-row.questionable .hierarchy-name{color:#d9b36d}
+.hierarchy-action{min-width:22px;min-height:22px;padding:1px 4px;border:0;background:transparent;color:#9cacb3;font-size:12px;line-height:1}
+.hierarchy-action:hover{background:#29363d}
+.hierarchy-action.danger{color:#d48b85}
+.hierarchy-group-label{padding:9px 4px 4px;color:#819098;font:8px var(--mono);letter-spacing:.07em;text-transform:uppercase}
+.hierarchy-empty{padding:12px 5px;color:#84939a;font-size:9px}
+.editable-property.invalid{padding-left:6px;border-left:2px solid #ce5752;background:rgba(155,42,42,.14)}
+.editable-property.questionable{padding-left:6px;border-left:2px solid #b78b43;background:rgba(166,121,49,.10)}
