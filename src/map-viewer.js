@@ -350,7 +350,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  root.append(workspace);
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
- let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0;
+ let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5000;
  let mapPreferencesSave=Promise.resolve();
  function reportMapPreferenceError(error){
   status.textContent="MAP ORIENTATION SAVE FAILED · "+(error.message||"STORAGE ERROR").toUpperCase();
@@ -471,7 +471,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     legend.hidden=!surface.legend;
     slider.max=isCivilization?"5000":"0";
     await setFrame(0,token);
-    if(isCivilization){slider.value="5000";timeValue.textContent="Present";status.textContent="PRESENT-DAY MAP · CIVILIZATION TIME";}
+    if(isCivilization){
+     slider.value=String(civilizationTime);
+     const yearsAgo=Math.max(0,5000-civilizationTime);
+     timeValue.textContent=yearsAgo===0?"Present":Math.round(yearsAgo).toLocaleString()+" years ago";
+     status.textContent=timeValue.textContent.toUpperCase()+" · PRESENT-DAY MAP";
+    }
 
    }
    if(disposed||token!==renderToken)return;
@@ -529,7 +534,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   });
   slider.addEventListener("input",()=>{
    if(isCivilization){
-    const yearsAgo=Math.max(0,5000-Number(slider.value));
+    civilizationTime=Math.max(0,Math.min(5000,Number(slider.value)));
+    const yearsAgo=Math.max(0,5000-civilizationTime);
     const label=yearsAgo===0?"Present":Math.round(yearsAgo).toLocaleString()+" years ago";
     timeValue.textContent=label;status.textContent=label.toUpperCase()+" · PRESENT-DAY MAP UNCHANGED";
     return;
