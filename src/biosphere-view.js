@@ -184,7 +184,7 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  return times.map(time=>({time,blob:cache.get(time)}));
 }
 export async function mountBiosphereView({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onReturn}){
- if(!root||root.id!=="biosphere-view")throw new Error("The permanent biosphere workspace element is missing.");
+ if(!root||root.id!=="biosphere-view")throw new Error("The Resources viewer element is missing.");
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  if(root.biosphereCleanup)await root.biosphereCleanup();
  const stageStates=Object.assign({},world.stageStates||{},{biosphere:"in-progress"});
