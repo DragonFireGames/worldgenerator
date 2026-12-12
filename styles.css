@@ -217,3 +217,14 @@ main{padding:0!important}
 .world-creation-panel .orogen-stats{max-height:220px;overflow:auto;}
 .history-workspace{margin:12px 0;padding:10px;border:1px solid #34434a;background:rgba(16,24,28,.82);}
 .history-workspace .simulation-actions{margin-top:8px;}
+
+/* Compact in-place system editor */
+.system-editor-actions{display:flex;gap:5px;padding:8px 12px;border-bottom:1px solid #303b41}
+.system-editor-actions button{min-height:26px;padding:4px 8px;font-size:9px}
+.system-editor-actions button.danger{color:#e79a95;border-color:#67423f}
+.property-value{max-width:72%;min-height:0;padding:2px 0;border:0;border-radius:0;background:transparent;color:#c8d2d6;font:9px var(--mono);text-align:right;cursor:text}
+.property-value:hover{background:transparent;color:#fff;text-decoration:underline dotted}
+.editable-property.invalid .property-value{color:#ff817b}
+.editable-property.questionable .property-value{color:#e3b56c}
+.property-edit-input{width:65%;max-width:170px;min-width:80px;min-height:25px;padding:2px 5px;text-align:right;font:10px var(--mono)}
+.property-edit-input:focus{outline:1px solid var(--accent)}
