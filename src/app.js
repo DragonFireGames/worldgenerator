@@ -589,7 +589,9 @@ async function openProject(){
    }
   }
   if(["resources","biosphere","civilization"].includes(loaded.world.currentStage)&&hasCachedWorldForResources(state.development))await openMapViewer(loaded.world.currentStage);
-  toast(state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
+  toast(state.mapViewerActive
+   ?({resources:"Resources viewer",biosphere:"Biosphere viewer",civilization:"Civilization viewer"}[state.activeViewer]+" restored.")
+   :state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
 async function newProject(){
