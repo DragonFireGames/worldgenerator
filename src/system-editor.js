@@ -122,6 +122,24 @@ export function updateProperty(system,id,key,rawValue){
   if(!name||name.length>80)throw new Error("Names must contain between 1 and 80 characters.");
   found.body.name=name;return found.body;
  }
+ if(key==="moonType"||key==="rings.composition"||key==="rings.type"){
+  const value=String(rawValue??"").trim();
+  if(!value||value.length>80)throw new Error("Enter a value between 1 and 80 characters.");
+  if(key==="moonType"&&found.kind!=="moon")throw new Error("Moon type is only available for moons.");
+  if(key.startsWith("rings.")&&(found.kind!=="planet"||!found.body.rings))throw new Error("This planet has no ring system to edit.");
+  if(key==="moonType")found.body.moonType=value;
+  else found.body.rings[key.slice(6)]=value;
+  return found.body;
+ }
+ if(key==="satelliteRole"){
+  if(found.kind!=="moon"||!["major","minor"].includes(String(rawValue)))throw new Error("Satellite role must be major or minor.");
+  found.body.satelliteRole=String(rawValue);return found.body;
+ }
+ if(key==="subsurfaceOceanPossible"){
+  if(found.kind!=="planet")throw new Error("This setting is only available for planets.");
+  found.body.subsurfaceOceanPossible=rawValue===true||rawValue==="true"||rawValue===1;
+  return found.body;
+ }
  const compositionMatch=/^(composition|atmosphereComposition)\.([A-Za-z]+?)Percent$/.exec(key);
  if(compositionMatch){
   const [,target,field]=compositionMatch,value=Number(rawValue);
