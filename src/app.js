@@ -154,8 +154,10 @@ async function redoSystemEdit(){
  await restoreSystemEditSnapshot(next);
 }
 async function applySystemPropertyEdit(id,key,value){
+ const before=captureSystemEditSnapshot();
  try{
   SystemEditor.updateProperty(state.system,id,key,value);
+  recordSystemEdit(before);
   await refreshEditedSystem(id);
  }catch(error){renderInspector();toast(error.message||"Property could not be changed.");}
 }
@@ -176,6 +178,8 @@ async function performSystemEditorAction(action){
  const systemAction=action==="add-circumsystem-planet";
  const found=systemAction?null:SystemEditor.findSystemObject(state.system,state.selected);
  if(!systemAction&&!found)return;
+ const before=captureSystemEditSnapshot();
+ let historyRecorded=false;
  try{
   let nextId=state.selected;
   if(systemAction)nextId=SystemEditor.createPlanet(state.system,"__circumsystem__").id;
@@ -187,12 +191,14 @@ async function performSystemEditorAction(action){
    const pair=found.kind==="planet"&&found.body.mutualBinary?" Its mutual-binary companion will also be removed.":"";
    if(!window.confirm('Remove "'+name+'" from this system?'+extra+pair))return;
    const removed=SystemEditor.removeObject(state.system,state.selected);
+   recordSystemEdit(before);historyRecorded=true;
    if(state.world?.primaryPlanetId&&removed.includes(state.world.primaryPlanetId)){
     const stageStates=Object.assign({},state.world.stageStates,{planet:"locked",resources:"locked",biosphere:"locked",civilization:"locked",history:"locked"});
     state.world=await WorldStorage.updateWorld(state.world.id,{primaryPlanetId:null,currentStage:"system",stageStates});
    }
    nextId=found.parent?.id||null;
   }else return;
+  if(!historyRecorded)recordSystemEdit(before);
   await refreshEditedSystem(nextId);
  }catch(error){console.error(error);toast(error.message||"System object could not be changed.");}
 }
@@ -259,7 +265,9 @@ function renderHierarchy(){
    for(const moon of planet.moons||[])html+=renderItem(moon,"moon",2,[{name:"remove-object",symbol:"×",title:"Remove moon"}]);
   }
  }
- root.innerHTML=html||'<div class="hierarchy-empty">No system objects.</div>';
+ const history=systemEditHistory();
+ const historyToolbar='<div class="hierarchy-toolbar"><button type="button" data-system-history="undo" title="Undo" '+(history.undo.length?"":"disabled")+' aria-label="Undo">↶</button><button type="button" data-system-history="redo" title="Redo" '+(history.redo.length?"":"disabled")+' aria-label="Redo">↷</button><span>UNDO / REDO</span></div>';
+ root.innerHTML=historyToolbar+(html||'<div class="hierarchy-empty">No system objects.</div>');
 }
 function renderInspector(){
  state.validationIssues=SystemEditor.validateSystem(state.system);
@@ -1354,6 +1362,13 @@ async function start(){
  });
 
  $("system-hierarchy").addEventListener("click",event=>{
+  const historyButton=event.target.closest("[data-system-history]");
+  if(historyButton){
+   if(historyButton.disabled)return;
+   if(historyButton.dataset.systemHistory==="undo")undoSystemEdit().catch(error=>toast(error.message||"Undo failed."));
+   else redoSystemEdit().catch(error=>toast(error.message||"Redo failed."));
+   return;
+  }
   const action=event.target.closest("[data-hierarchy-action]");
   const row=event.target.closest("[data-hierarchy-id]");
   if(action&&row){
