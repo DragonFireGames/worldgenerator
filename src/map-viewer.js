@@ -11,6 +11,17 @@ function createElement(tag,className,text){
 function makeButton(label,className,title){
  const button=createElement("button",className,label);button.type="button";if(title)button.title=title;return button;
 }
+function createViewerPanel(title,description,position){
+ const panel=createElement("aside","atlas-side-panel "+position);
+ const heading=createElement("div","atlas-side-panel-heading");
+ const closeButton=makeButton("×","atlas-side-panel-close","Close panel");
+ closeButton.setAttribute("aria-label","Close "+title.toLowerCase());
+ heading.append(createElement("strong","atlas-side-panel-title",title),closeButton);
+ const body=createElement("div","atlas-side-panel-body");
+ body.append(createElement("div","atlas-panel-placeholder",description));
+ panel.append(heading,body);
+ return {panel,closeButton};
+}
 function formatGeologicTime(time){
  if(time<=1e-3)return "Present";
  if(time>=1000)return (time/1000).toFixed(time>=10000?0:2)+" billion years ago";
@@ -183,15 +194,18 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  }
  return times.map(time=>({time,blob:cache.get(time)}));
 }
-export async function mountMapViewer({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onReturn}){
- if(!root||root.id!=="map-viewer")throw new Error("The Resources viewer element is missing.");
+export async function mountMapViewer({root,world,planet,parent,orogenResult,mode="resources",onFarmingTechniquesChange,onPrevious,onNext}){
+ if(!root||root.id!=="map-viewer")throw new Error("The shared map viewer element is missing.");
+ if(!["resources","biosphere","civilization"].includes(mode))throw new Error("Unknown map viewer mode: "+mode);
+ const isCivilization=mode==="civilization";
+ const hasSidePanels=mode==="biosphere"||isCivilization;
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  if(root.mapViewerCleanup)await root.mapViewerCleanup();
- const stageStates=Object.assign({},world.stageStates||{},{resources:"in-progress"});
- await WorldStorage.updateWorld(world.id,{currentStage:"resources",stageStates});
+ const stageStates=Object.assign({},world.stageStates||{},{[mode]:"in-progress"});
+ Object.assign(world,await WorldStorage.updateWorld(world.id,{currentStage:mode,stageStates}));
  root.replaceChildren();
 
- const workspace=createElement("div","atlas-workspace"),canvas=createElement("canvas","atlas-globe");
+ const workspace=createElement("div","atlas-workspace"),mapPane=createElement("section","atlas-map-pane"),canvas=createElement("canvas","atlas-globe");
  canvas.setAttribute("aria-label","Projected planetary surface map");
  const toolbar=createElement("nav","atlas-toolbar");
  const planetButton=makeButton(planet.name||"Planet","atlas-toolbar-button","Planet details");
@@ -200,8 +214,19 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,onFa
  const exportButton=makeButton("Export map","atlas-toolbar-button","Export the selected map as a lossless PNG");
  exportButton.disabled=true;
  const detailsButton=makeButton("ⓘ","atlas-toolbar-icon","Planet information");
- const backButton=makeButton("×","atlas-toolbar-icon","Return to planet development");
- toolbar.append(planetButton,layerButton,mapButton,exportButton,detailsButton,backButton);
+ const previousButton=makeButton("‹","atlas-toolbar-icon",mode==="resources"?"Return to planet development":"Previous viewer");
+ previousButton.setAttribute("aria-label",mode==="resources"?"Return to planet development":"Previous viewer");
+ const nextButton=makeButton("›","atlas-toolbar-icon",mode==="civilization"?"No later viewer is available":"Next viewer");
+ nextButton.setAttribute("aria-label",mode==="civilization"?"No later viewer is available":"Next viewer");
+ nextButton.disabled=mode==="civilization";
+ let rightToggleButton=null,bottomToggleButton=null;
+ if(hasSidePanels){
+  rightToggleButton=makeButton("Tree","atlas-toolbar-button","Show or hide the lineage tree panel");
+  bottomToggleButton=makeButton("Details","atlas-toolbar-button","Show or hide the details panel");
+ }
+ toolbar.append(planetButton,layerButton,mapButton,exportButton,previousButton,nextButton);
+ if(hasSidePanels)toolbar.append(rightToggleButton,bottomToggleButton);
+ toolbar.append(detailsButton);
 
  const layerPopover=createElement("div","atlas-popover atlas-layer-popover");layerPopover.hidden=true;
  layerPopover.append(createElement("div","atlas-popover-title","MAP LAYER"));
@@ -288,8 +313,38 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,onFa
  const oldestLabel=createElement("span","atlas-time-end","OLDEST"),presentLabel=createElement("span","atlas-time-end","PRESENT");
  const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
  const playButton=makeButton("▶","atlas-play-button","Play geological history");playButton.disabled=true;
- timeline.append(createElement("span","atlas-timeline-label","GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
- workspace.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,legend,timeline);root.append(workspace);
+ timeline.append(createElement("span","atlas-timeline-label",isCivilization?"CIVILIZATION TIME":"GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
+ mapPane.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,legend,timeline);
+ workspace.append(mapPane);
+ let rightPanel=null,bottomPanel=null;
+ if(hasSidePanels){
+  workspace.classList.add("atlas-workspace-with-panels","atlas-right-panel-open","atlas-bottom-panel-open");
+  const rightContent=isCivilization
+   ?createViewerPanel("CIVILIZATION STRUCTURE","Civilizations, settlements, and their relationships will appear here.", "atlas-right-panel")
+   :createViewerPanel("LINEAGE TREE","Species lineages and evolutionary relationships will appear here.", "atlas-right-panel");
+  const bottomContent=isCivilization
+   ?createViewerPanel("CULTURE & SETTLEMENT DETAILS","Descriptions and information for the selected civilization will appear here.", "atlas-bottom-panel")
+   :createViewerPanel("ANIMAL DESCRIPTIONS","Animal and species descriptions will appear here when the biosphere data is available.", "atlas-bottom-panel");
+  rightPanel=rightContent.panel;bottomPanel=bottomContent.panel;
+  workspace.append(rightPanel,bottomPanel);
+  const syncPanelButtons=()=>{
+   const rightOpen=workspace.classList.contains("atlas-right-panel-open");
+   const bottomOpen=workspace.classList.contains("atlas-bottom-panel-open");
+   rightToggleButton.setAttribute("aria-expanded",String(rightOpen));
+   bottomToggleButton.setAttribute("aria-expanded",String(bottomOpen));
+   rightToggleButton.textContent=rightOpen?"Tree ×":"Tree +";
+   bottomToggleButton.textContent=bottomOpen?"Details ×":"Details +";
+  };
+  const toggleRight=()=>{workspace.classList.toggle("atlas-right-panel-open");syncPanelButtons();};
+  const toggleBottom=()=>{workspace.classList.toggle("atlas-bottom-panel-open");syncPanelButtons();};
+  rightToggleButton.addEventListener("click",toggleRight);
+  bottomToggleButton.addEventListener("click",toggleBottom);
+  rightContent.closeButton.addEventListener("click",toggleRight);
+  bottomContent.closeButton.addEventListener("click",toggleBottom);
+  syncPanelButtons();
+ }
+ root.setAttribute("aria-label",mode==="resources"?"Resources viewer":isCivilization?"Civilization viewer":"Biosphere viewer");
+ root.append(workspace);
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0;
@@ -323,7 +378,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,onFa
   geologyOptions.hidden=layer!=="Geology";
   foodOptions.hidden=layer!=="Food";
   platesOptions.hidden=layer!=="Plates";
-  const historicalSatellite=satelliteSource.value==="history";
+  const historicalSatellite=!isCivilization&&satelliteSource.value==="history";
+  satelliteSource.parentElement.hidden=isCivilization;
   satelliteSeasonField.hidden=historicalSatellite;
   platesInspect.disabled=false;
  }
@@ -359,9 +415,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,onFa
   exportButton.disabled=true;layerSelect.disabled=true;legend.hidden=true;legend.replaceChildren();
 
   try{
-   const historicalSatellite=layer==="Satellite"&&satelliteSource.value==="history";
-   const historicalTerrain=layer==="Terrain";
-   const historicalPlates=layer==="Plates"&&platesInspect.value==="none";
+   const historicalSatellite=!isCivilization&&layer==="Satellite"&&satelliteSource.value==="history";
+   const historicalTerrain=!isCivilization&&layer==="Terrain";
+   const historicalPlates=!isCivilization&&layer==="Plates"&&platesInspect.value==="none";
    timelineMode=historicalSatellite||historicalTerrain||historicalPlates;
 
    if(timelineMode){
@@ -401,10 +457,18 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,onFa
     const blob=await createSurfaceBlob(surface);
     if(disposed||token!==renderToken)return;
     frames=[{time:Number(historyMeta.currentTime??historyMeta.maxTime??0),blob}];
-    timeline.hidden=true;slider.disabled=true;playButton.disabled=true;
+    if(isCivilization){
+     timeline.hidden=false;slider.min="0";slider.max="5000";slider.step="10";slider.value="5000";slider.disabled=false;
+     oldestLabel.textContent="5,000 YEARS AGO";presentLabel.textContent="PRESENT";
+     timeValue.textContent="Present";playButton.hidden=true;playButton.disabled=true;
+    }else{
+     timeline.hidden=true;slider.disabled=true;playButton.disabled=true;
+    }
     legend.innerHTML=surface.legend||"";
     legend.hidden=!surface.legend;
-    slider.max="0";await setFrame(0,token);
+    slider.max=isCivilization?"5000":"0";
+    await setFrame(0,token);
+    if(isCivilization){timeValue.textContent="Present";status.textContent="PRESENT-DAY MAP · CIVILIZATION TIME";}
 
    }
    if(disposed||token!==renderToken)return;
@@ -452,11 +516,23 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,onFa
   meridianInput.addEventListener("change",()=>saveMapViewPreferences().catch(reportMapPreferenceError));
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
   flipPolesInput.addEventListener("change",()=>{updateMapOptions();saveMapViewPreferences().catch(reportMapPreferenceError);});
-  backButton.addEventListener("click",async()=>{
-   try{await onReturn?.();}
+  previousButton.addEventListener("click",async()=>{
+   try{await onPrevious?.();}
    catch(error){reportMapPreferenceError(error);}
   });
-  slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(reportLayerError);});
+  nextButton.addEventListener("click",async()=>{
+   try{await onNext?.();}
+   catch(error){reportMapPreferenceError(error);}
+  });
+  slider.addEventListener("input",()=>{
+   if(isCivilization){
+    const yearsAgo=Math.max(0,5000-Number(slider.value));
+    const label=yearsAgo===0?"Present":Math.round(yearsAgo).toLocaleString()+" years ago";
+    timeValue.textContent=label;status.textContent=label.toUpperCase()+" · PRESENT-DAY MAP UNCHANGED";
+    return;
+   }
+   pause();setFrame(Number(slider.value)).catch(reportLayerError);
+  });
   playButton.addEventListener("click",()=>{
    if(playTimer!==null){pause();return;}if(!timelineMode||!frames.length)return;
    if(Number(slider.value)>=frames.length-1)setFrame(0).catch(reportLayerError);
@@ -470,7 +546,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,onFa
 
   historyMeta=planetState.tectonicHistory||(world.primaryPlanetId===planet.id?world.tectonicHistory:null);
   if(!historyMeta?.enabled)throw new Error("Generate tectonic history for this planet in Planet Development first.");
-  oldestLabel.textContent=formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
+  oldestLabel.textContent=isCivilization?"5,000 YEARS AGO":formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
+  if(isCivilization){satelliteSource.value="present";platesInspect.value="presentFloorAge";}
   historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
   if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing. Rebuild the history in Planet Development.");
   assets=await WorldStorage.listAssets(world.id);
