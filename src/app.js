@@ -77,7 +77,7 @@ function editableProperty(label,display,key,value,options={}){
 }
 function editorActions(kind,body){
  let actions='';
- if(kind==="star"&&!body.isBlackHole)actions+='<button type="button" data-editor-action="add-planet">+ Planet</button>';
+ if(kind==="star"&&SystemEditor.canAddPlanetAroundStar(state.system,body.id))actions+='<button type="button" data-editor-action="add-planet">+ Planet</button>';
  if(kind==="planet")actions+='<button type="button" data-editor-action="add-planet">+ Planet</button><button type="button" data-editor-action="add-moon">+ Moon</button><button type="button" class="danger" data-editor-action="remove-object">Remove</button>';
  if(kind==="moon")actions+='<button type="button" class="danger" data-editor-action="remove-object">Remove moon</button>';
  return actions?'<div class="system-editor-actions">'+actions+'</div>':'';
@@ -123,11 +123,13 @@ async function refreshEditedSystem(selectedId){
  catch(error){console.error(error);toast("The edit is active but could not be saved: "+(error.message||"storage error"));}
 }
 async function performSystemEditorAction(action){
- const found=SystemEditor.findSystemObject(state.system,state.selected);
- if(!found)return;
+ const systemAction=action==="add-circumsystem-planet";
+ const found=systemAction?null:SystemEditor.findSystemObject(state.system,state.selected);
+ if(!systemAction&&!found)return;
  try{
   let nextId=state.selected;
-  if(action==="add-planet")nextId=SystemEditor.createPlanet(state.system,state.selected).id;
+  if(systemAction)nextId=SystemEditor.createPlanet(state.system,"__circumsystem__").id;
+  else if(action==="add-planet")nextId=SystemEditor.createPlanet(state.system,state.selected).id;
   else if(action==="add-moon")nextId=SystemEditor.createMoon(state.system,state.selected).id;
   else if(action==="remove-object"){
    const name=found.body.name||found.kind;
@@ -187,7 +189,8 @@ function renderHierarchy(){
  let html="";
  const used=new Set();
  for(const star of stars){
-  html+=renderItem(star,"star",0,star.isBlackHole?[]:[{name:"add-planet",symbol:"+",title:"Add a planet around this star"}]);
+  const canAdd=SystemEditor.canAddPlanetAroundStar(state.system,star.id);
+  html+=renderItem(star,"star",0,canAdd?[{name:"add-planet",symbol:"+",title:"Add a planet around this star"}]:[]);
   let hosted=planets.filter(planet=>planet.hostStarId===star.id);
   if(stars.length===1)hosted=planets.filter(planet=>!planet.hostStarId);
   for(const planet of hosted){
@@ -197,8 +200,8 @@ function renderHierarchy(){
   }
  }
  const unassigned=planets.filter(planet=>!used.has(planet.id));
- if(unassigned.length){
-  html+='<div class="hierarchy-group-label">Circumsystem / barycentric orbits</div>';
+ if(unassigned.length||stars.length>1){
+  html+='<div class="hierarchy-group-label hierarchy-group-action-row"><span>Circumsystem / barycentric</span><button type="button" class="hierarchy-action" data-hierarchy-id="__circumsystem__" data-hierarchy-kind="system" data-hierarchy-action="add-circumsystem-planet" title="Add a planet around the system barycentre">+</button></div>';
   for(const planet of unassigned){
    html+=renderItem(planet,"planet",1,[{name:"add-planet",symbol:"+",title:"Add another planet in this orbital domain"},{name:"add-moon",symbol:"＋",title:"Add a moon"},{name:"remove-object",symbol:"×",title:"Remove planet"}]);
    for(const moon of planet.moons||[])html+=renderItem(moon,"moon",2,[{name:"remove-object",symbol:"×",title:"Remove moon"}]);
@@ -1264,12 +1267,12 @@ async function start(){
  $("system-hierarchy").addEventListener("click",event=>{
   const action=event.target.closest("[data-hierarchy-action]");
   const row=event.target.closest("[data-hierarchy-id]");
-  if(!row)return;
-  if(action){
-   state.selected=row.dataset.hierarchyId;
+  if(action&&row){
+   if(row.dataset.hierarchyId!=="__circumsystem__")state.selected=row.dataset.hierarchyId;
    performSystemEditorAction(action.dataset.hierarchyAction);
    return;
   }
+  if(!row)return;
   if(!event.target.closest("[data-hierarchy-select]"))return;
   state.selected=row.dataset.hierarchyId;
   const kind=row.dataset.hierarchyKind;
