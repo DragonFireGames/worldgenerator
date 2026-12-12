@@ -66,3 +66,73 @@
 }
 
 .atlas-timeline-popout[hidden]{display:none}
+
+/* Shared map layout for the Biosphere and Civilization viewers. */
+.atlas-map-pane{position:relative;display:block;flex:1;min-width:0;min-height:0;overflow:hidden;background:#080e12}
+.atlas-workspace.atlas-workspace-with-panels{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) clamp(240px,29vw,360px);
+ grid-template-rows:minmax(0,1fr) clamp(145px,23vh,230px);
+ transition:grid-template-columns .24s ease,grid-template-rows .24s ease;
+}
+.atlas-workspace-with-panels .atlas-map-pane{grid-column:1;grid-row:1}
+.atlas-workspace-with-panels .atlas-right-panel{grid-column:2;grid-row:1 / 3}
+.atlas-workspace-with-panels .atlas-bottom-panel{grid-column:1;grid-row:2}
+.atlas-side-panel{
+ display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
+ border:1px solid #35454d;background:#101a20;color:#e1eaed;
+ transition:transform .24s ease,opacity .18s ease;
+}
+.atlas-right-panel{border-left:1px solid #45545d}
+.atlas-bottom-panel{border-top:1px solid #45545d}
+.atlas-side-panel-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ min-height:42px;padding:0 12px;border-bottom:1px solid #35434a;background:#17242a;
+}
+.atlas-side-panel-title{overflow:hidden;color:#a9bbc2;font:9px var(--mono);letter-spacing:.12em;text-overflow:ellipsis;white-space:nowrap}
+.atlas-side-panel-close{
+ flex:0 0 27px;width:27px;height:27px;border:1px solid #40525b;border-radius:4px;
+ background:#1a2a31;color:#cbd7dc;font-size:17px;cursor:pointer;
+}
+.atlas-side-panel-close:hover{background:#2a4049}
+.atlas-side-panel-body{display:flex;flex:1;align-items:center;justify-content:center;min-height:0;overflow:auto;padding:18px}
+.atlas-panel-placeholder{
+ max-width:340px;color:#84969e;font-size:10px;line-height:1.65;text-align:center;
+}
+.atlas-workspace-with-panels:not(.atlas-right-panel-open){grid-template-columns:minmax(0,1fr) 0}
+.atlas-workspace-with-panels:not(.atlas-bottom-panel-open){grid-template-rows:minmax(0,1fr) 0}
+.atlas-workspace-with-panels:not(.atlas-right-panel-open) .atlas-right-panel{
+ transform:translateX(100%);opacity:0;pointer-events:none;border:0;
+}
+.atlas-workspace-with-panels:not(.atlas-bottom-panel-open) .atlas-bottom-panel{
+ transform:translateY(100%);opacity:0;pointer-events:none;border:0;
+}
+.atlas-toolbar-button[aria-expanded="true"]{border-color:#7897a5;background:#253941;color:#eef5f7}
+.atlas-toolbar-icon:disabled{opacity:.35;cursor:not-allowed}
+.atlas-timeline-popout .atlas-play-button[hidden]{display:none}
+@media(max-width:900px){
+ .atlas-workspace.atlas-workspace-with-panels{
+  grid-template-columns:minmax(0,1fr) clamp(205px,32vw,280px);
+  grid-template-rows:minmax(0,1fr) clamp(135px,21vh,185px);
+ }
+}
+@media(max-width:680px){
+ .atlas-workspace.atlas-workspace-with-panels{
+  grid-template-columns:minmax(0,1fr) minmax(170px,38vw);
+  grid-template-rows:minmax(0,1fr) 138px;
+ }
+ .atlas-side-panel-heading{min-height:36px;padding:0 8px}
+ .atlas-side-panel-title{font-size:8px}
+ .atlas-side-panel-body{padding:10px}
+ .atlas-panel-placeholder{font-size:9px}
+ .atlas-toolbar{flex-wrap:wrap;right:9px;max-width:calc(100% - 18px)}
+}
+@media(max-width:440px){
+ .atlas-workspace.atlas-workspace-with-panels{
+  grid-template-columns:minmax(0,1fr) minmax(145px,40vw);
+  grid-template-rows:minmax(0,1fr) 124px;
+ }
+ .atlas-workspace-with-panels:not(.atlas-right-panel-open){grid-template-columns:minmax(0,1fr) 0}
+ .atlas-toolbar{top:7px;left:7px;gap:4px}
+ .atlas-toolbar-button{padding:0 7px;font-size:9px}
+}
