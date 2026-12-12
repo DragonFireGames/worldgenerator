@@ -164,6 +164,48 @@ function findHabitableWorld(id){
  const found=findSystemBody(id);
  return found&&found.body.isHabitableCandidate?found.body:null;
 }
+
+function renderHierarchy(){
+ const panel=$("hierarchy-dropdown"),root=$("system-hierarchy"),count=$("hierarchy-count");
+ if(!panel||!root)return;
+ if(!state.system){panel.classList.add("hidden");root.replaceChildren();if(count)count.textContent="";return;}
+ panel.classList.remove("hidden");
+ const planets=state.system.planets||[],stars=state.system.stars||[];
+ if(count)count.textContent=stars.length+"★ · "+planets.length+" planets · "+planets.reduce((n,p)=>n+(p.moons||[]).length,0)+" moons";
+ const issues=state.validationIssues||[];
+ const renderItem=(body,kind,depth,actions=[])=>{
+  const invalid=issues.some(issue=>issue.objectId===body.id&&issue.severity==="error");
+  const questionable=issues.some(issue=>issue.objectId===body.id&&issue.severity==="warning");
+  const selected=state.selected===body.id;
+  const label=kind==="star"?(body.isBlackHole?"Black hole":body.name||"Star"):kind==="moon"?(body.name||"Moon"):(body.name||"Planet");
+  const icon=kind==="star"?"★":kind==="moon"?"◦":"●";
+  return'<div class="hierarchy-row depth-'+depth+(selected?" selected":"")+(invalid?" invalid":questionable?" questionable":"")+'" data-hierarchy-id="'+escapeHTML(body.id)+'" data-hierarchy-kind="'+kind+'">'+
+   '<button type="button" class="hierarchy-select" data-hierarchy-select title="'+escapeHTML(label)+'"><span class="hierarchy-glyph">'+icon+'</span><span class="hierarchy-name">'+escapeHTML(label)+'</span></button>'+
+   actions.map(action=>'<button type="button" class="hierarchy-action '+(action.name==="remove-object"?"danger":"")+'" data-hierarchy-action="'+action.name+'" title="'+escapeHTML(action.title)+'">'+action.symbol+'</button>').join("")+
+   '</div>';
+ };
+ let html="";
+ const used=new Set();
+ for(const star of stars){
+  html+=renderItem(star,"star",0,star.isBlackHole?[]:[{name:"add-planet",symbol:"+",title:"Add a planet around this star"}]);
+  let hosted=planets.filter(planet=>planet.hostStarId===star.id);
+  if(stars.length===1)hosted=planets.filter(planet=>!planet.hostStarId);
+  for(const planet of hosted){
+   used.add(planet.id);
+   html+=renderItem(planet,"planet",1,[{name:"add-moon",symbol:"+",title:"Add a moon"},{name:"remove-object",symbol:"×",title:"Remove planet"}]);
+   for(const moon of planet.moons||[])html+=renderItem(moon,"moon",2,[{name:"remove-object",symbol:"×",title:"Remove moon"}]);
+  }
+ }
+ const unassigned=planets.filter(planet=>!used.has(planet.id));
+ if(unassigned.length){
+  html+='<div class="hierarchy-group-label">Circumsystem / barycentric orbits</div>';
+  for(const planet of unassigned){
+   html+=renderItem(planet,"planet",1,[{name:"add-planet",symbol:"+",title:"Add another planet in this orbital domain"},{name:"add-moon",symbol:"＋",title:"Add a moon"},{name:"remove-object",symbol:"×",title:"Remove planet"}]);
+   for(const moon of planet.moons||[])html+=renderItem(moon,"moon",2,[{name:"remove-object",symbol:"×",title:"Remove moon"}]);
+  }
+ }
+ root.innerHTML=html||'<div class="hierarchy-empty">No system objects.</div>';
+}
 function renderInspector(){
  state.validationIssues=SystemEditor.validateSystem(state.system);
  const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
@@ -288,7 +330,7 @@ function renderInspector(){
  $("inspector").innerHTML=html;
  panel.classList.remove("hidden");
 }
-function handlePicked(id){state.selected=id;renderInspector();}
+function handlePicked(id){state.selected=id;renderInspector();renderHierarchy();}
 function latestPlanetCheckpoints(checkpoints){
  const latest=new Map();
  for(const item of checkpoints||[]){
@@ -367,6 +409,7 @@ function render(){
   $("development-planet-meta").textContent=parent?(planet.classification+" · moon of "+parent.name+" · "+number(planet.orbitalPeriodDays,3)+" day orbit"):planet?(planet.habitabilityClass+" · "+number(planet.semiMajorAxisAU,3)+" AU"):"World development";
  }
  renderInspector();
+ renderHierarchy();
  if(inDevelopment){applyDevelopmentSettings(state.development.settings);updateInitializationSummary(state.development);updateTectonicUi(state.development);updateGenerationUi(state.development);}
  updateAnimationControls();
  updatePlanetViewportFraming();
@@ -1215,6 +1258,23 @@ async function start(){
   const value=Number(event.target.value),multiplier=Math.pow(10,value);
   $("exposure-modifier-value").textContent=(value>0?"+":"")+value.toFixed(2)+" · ×"+multiplier.toFixed(2);
   state.renderer?.setExposureModifier(value);
+ });
+
+ $("system-hierarchy").addEventListener("click",event=>{
+  const action=event.target.closest("[data-hierarchy-action]");
+  const row=event.target.closest("[data-hierarchy-id]");
+  if(!row)return;
+  if(action){
+   state.selected=row.dataset.hierarchyId;
+   performSystemEditorAction(action.dataset.hierarchyAction);
+   return;
+  }
+  if(!event.target.closest("[data-hierarchy-select]"))return;
+  state.selected=row.dataset.hierarchyId;
+  const kind=row.dataset.hierarchyKind;
+  if(kind==="star")state.renderer?.focusStar(state.selected);
+  else state.renderer?.focusPlanet(state.selected);
+  renderInspector();renderHierarchy();
  });
  $("inspector").addEventListener("click",event=>{
   const edit=event.target.closest("[data-edit-key]");if(edit){beginInlinePropertyEdit(edit);return;}
