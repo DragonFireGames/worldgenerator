@@ -118,39 +118,94 @@ export function updateProperty(system,id,key,rawValue){
 function objectDomainMatches(a,b){
  return (a.hostStarId||"")===(b.hostStarId||"")&&(a.orbitingGroup||"")===(b.orbitingGroup||"")&&(a.orbitType||"")===(b.orbitType||"");
 }
+function criticalSTypeLimit(system,hostStar){
+ const stars=system.stars||[],hierarchy=system.stellarHierarchy||{};
+ const accessory=(hierarchy.levels||[]).find(level=>level.role==="accessory"&&level.companionStarId===hostStar.id);
+ let companionMass=0,separationAU=0,eccentricity=0;
+ if(accessory){
+  companionMass=(accessory.innerStarIds||[]).reduce((sum,id)=>sum+Math.max(0,finite(stars.find(star=>star.id===id)?.massKg)),0);
+  separationAU=finite(accessory.semiMajorAxisAU);eccentricity=finite(accessory.eccentricity);
+ }else{
+  const centralIds=hierarchy.centralStarIds||stars.slice(0,2).map(star=>star.id);
+  const companion=stars.find(star=>star.id!==hostStar.id&&centralIds.includes(star.id));
+  if(!system.binary||!companion)return 0;
+  companionMass=Math.max(0,finite(companion.massKg));
+  separationAU=finite(system.binary.semiMajorAxisAU);
+  eccentricity=finite(system.binary.eccentricity);
+ }
+ if(!(companionMass>0&&separationAU>0))return 0;
+ const mu=companionMass/(Math.max(0,finite(hostStar.massKg))+companionMass);
+ const e=eccentricity;
+ const factor=.464-.38*mu-.631*e+.586*mu*e+.15*e*e-.198*mu*e*e;
+ return Math.max(.01,factor*separationAU);
+}
+function hasMutualHillClearance(inner,outer,centralMass){
+ const halfGap=1.75*Math.cbrt((Math.max(0,finite(inner.massKg))+Math.max(0,finite(outer.massKg)))/(3*Math.max(1,centralMass)));
+ const clearance=finite(outer.semiMajorAxisAU)*(1-finite(outer.eccentricity))-
+  finite(inner.semiMajorAxisAU)*(1+finite(inner.eccentricity));
+ const required=halfGap*(finite(inner.semiMajorAxisAU)+finite(outer.semiMajorAxisAU));
+ return clearance+1e-10>=required;
+}
 export function createPlanet(system,contextId){
  const context=findSystemObject(system,contextId);
  if(!context||!["star","planet"].includes(context.kind))throw new Error("Select a star or planet to choose where the new planet belongs.");
- const star=context.kind==="star"?context.body:(system.stars||[]).find(item=>item.id===context.body.hostStarId);
- if(star?.isBlackHole)throw new Error("Planet creation around a black hole is not supported by the current editor.");
- const template=context.kind==="planet"?context.body:(system.planets||[]).find(item=>item.hostStarId===(system.stars.length===1?null:context.body.id))||(system.planets||[])[0];
+ const selectedStar=context.kind==="star"?context.body:(system.stars||[]).find(item=>item.id===context.body.hostStarId);
+ if(selectedStar?.isBlackHole)throw new Error("Planet creation around a black hole is not supported by the current editor.");
+ const hostStarId=context.kind==="planet"?(context.body.hostStarId||null):(system.stars.length===1?null:context.body.id);
+ const accessoryStar=context.kind==="star"&&(system.stellarHierarchy?.accessoryStarIds||[]).includes(context.body.id);
+ const orbitingGroup=context.kind==="planet"?(context.body.orbitingGroup||""):(accessoryStar?context.body.id:system.stellarHierarchy?"central":"");
+ const orbitType=context.kind==="planet"?(context.body.orbitType||"single-star"):(system.stars.length>1?"S-type":"single-star");
+ const sameHost=(system.planets||[]).filter(item=>(item.hostStarId||"")===(hostStarId||""));
+ const template=context.kind==="planet"?context.body:sameHost.find(item=>item.orbitingGroup===orbitingGroup)||sameHost[0]||(system.planets||[])[0];
  if(!template)throw new Error("A generated planet is needed as a template for this system architecture.");
- const planet=copy(template),hostStarId=system.stars.length===1?null:(context.kind==="star"?context.body.id:context.body.hostStarId||null);
+ const planet=copy(template);
  planet.id=idFor("planet-custom");
  planet.name="Custom Planet "+((system.planets||[]).filter(item=>/^Custom Planet /.test(item.name||"")).length+1);
- planet.classification="Terrestrial";planet.isDwarfPlanet=false;planet.isHabitableCandidate=false;planet.isHabitableMoonHost=false;
+ planet.classification="Rocky";planet.isDwarfPlanet=false;planet.isHabitableCandidate=false;planet.isHabitableMoonHost=false;
  planet.habitabilityClass=null;planet.moons=[];planet.rings=null;planet.mutualBinary=null;planet.trojanOrbit=null;
  delete planet.dwarfPairId;delete planet.surfacePalette;delete planet.analogue;delete planet.isHabitableMoonHost;
  planet.massKg=MEARTH;planet.radiusM=REARTH;planet.eccentricity=.01;planet.inclinationDeg=.5;
  planet.axialTiltDeg=23.4;planet.rotationPeriodHours=24;planet.hostStarId=hostStarId;
- if(context.kind==="planet"){
-  planet.orbitingGroup=context.body.orbitingGroup;planet.orbitType=context.body.orbitType;
- }else if(system.stars.length>1){
-  planet.orbitingGroup=template.orbitingGroup;planet.orbitType="S-type";
+ planet.orbitingGroup=orbitingGroup;planet.orbitType=orbitType;
+ planet.composition={ironMassFraction:.32,silicateMassFraction:.58,waterMassFraction:.08,carbonMassFraction:.02,hydrogenHeliumMassFraction:0};
+ planet.atmosphereRegime="secondary-atmosphere";planet.atmosphereComposition={nitrogen:.78,oxygen:.21,argon:.01};
+ planet.surfacePressureBar=1;planet.surfaceRegime="rocky";planet.iceCoverageFraction=.08;
+ planet.conservativeHabitableZone=false;planet.subsurfaceOceanPossible=false;
+ const luminosity=selectedStar?Math.max(.0001,finite(selectedStar.luminositySolar,1)):luminosityFor(system,template);
+ const centralMass=selectedStar?Math.max(1,finite(selectedStar.massKg)):centralMassFor(system,template);
+ const stableLimit=context.kind==="planet"?finite(context.body.stabilityLimitAU,0):accessoryStar?finite(template.stabilityLimitAU,0):system.stars.length>1?criticalSTypeLimit(system,selectedStar):0;
+ const domain=(system.planets||[]).filter(item=>objectDomainMatches(item,planet)).sort((a,b)=>finite(a.semiMajorAxisAU)-finite(b.semiMajorAxisAU));
+ const innerBoundary=orbitType==="P-type"
+  ?Math.max(finite(template.stabilityInnerLimitAU),finite(template.stabilityLimitAU)*1.18,.006)
+  :Math.max(.006,finite(selectedStar?.radiusM)/AU*8,.025*Math.sqrt(Math.max(luminosity,0)));
+ const maxStableAxis=stableLimit>0?stableLimit/(1+planet.eccentricity)*.985:Infinity;
+ const fits=axis=>axis>=innerBoundary&&axis<=maxStableAxis;
+ let axis=0;
+ if(domain.length){
+  const outermost=domain[domain.length-1],lastAxis=finite(outermost.semiMajorAxisAU);
+  const halfGap=1.75*Math.cbrt((Math.max(0,finite(outermost.massKg))+planet.massKg)/(3*Math.max(1,centralMass)));
+  const required=lastAxis*(1+finite(outermost.eccentricity)+halfGap)/(1-planet.eccentricity-halfGap);
+  const outerCandidate=Math.max(lastAxis*1.12,required*1.001);
+  if(fits(outerCandidate))axis=outerCandidate;
+  if(!axis){
+   const boundaries=[innerBoundary,...domain.map(item=>finite(item.semiMajorAxisAU))];
+   for(let i=0;i<boundaries.length;i++){
+    const low=boundaries[i],high=i<domain.length?boundaries[i+1]:Infinity;
+    const candidate=Number.isFinite(high)?Math.sqrt(Math.max(low,1e-9)*high):0;
+    if(!(candidate>low&&fits(candidate)))continue;
+    const inner=i>0?domain[i-1]:null,outer=i<domain.length?domain[i]:null;
+    const probe={...planet,semiMajorAxisAU:candidate};
+    if((!inner||hasMutualHillClearance(inner,probe,centralMass))&&(!outer||hasMutualHillClearance(probe,outer,centralMass))){axis=candidate;break;}
+   }
+  }
+  if(!axis)axis=outerCandidate;
  }else{
-  planet.orbitingGroup=template.orbitingGroup;planet.orbitType="single-star";
+  const preferred=stableLimit>0?stableLimit*.48:Math.max(.25,Math.sqrt(Math.max(luminosity,.0001)));
+  axis=Math.max(innerBoundary*1.12,Math.min(preferred,maxStableAxis));
  }
- const domain=(system.planets||[]).filter(item=>objectDomainMatches(item,planet));
- const outer=domain.reduce((max,item)=>Math.max(max,finite(item.semiMajorAxisAU)),0);
- const luminosity=star?Math.max(.0001,finite(star.luminositySolar,1)):luminosityFor(system,template);
- const stableLimit=finite(template.stabilityLimitAU,0);
- let axis=outer>0?outer*1.32:Math.max(.25,Math.sqrt(luminosity));
- if(planet.orbitType==="S-type"&&stableLimit>0){
-  axis=Math.min(axis,Math.max(.01,stableLimit*.82));
-  if(outer>0&&axis<=outer*1.02)axis=Math.max(axis,outer*1.08);
- }
+ if(!(axis>0&&Number.isFinite(axis)))throw new Error("A usable initial orbital distance could not be chosen.");
  planet.semiMajorAxisAU=axis;planet.semiMajorAxisM=axis*AU;
- planet.stabilityLimitAU=stableLimit||planet.stabilityLimitAU||null;
+ planet.stabilityLimitAU=stableLimit||null;
  recomputePhysical(planet);recomputePlanetOrbit(system,planet);
  if(!Array.isArray(planet.moons))planet.moons=[];
  system.planets.push(planet);
