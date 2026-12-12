@@ -47,6 +47,28 @@ function recomputeMoonOrbit(parent,moon){
  moon.barycentreDistanceM=a*finite(moon.massKg)/(pairMass+finite(moon.massKg));
  moon.barycentreOutsideParent=moon.barycentreDistanceM>parent.radiusM;
 }
+function recomputeMutualPair(system,body){
+ const pair=body.mutualBinary;
+ if(!pair)return[];
+ const partner=(system.planets||[]).find(item=>item.id===pair.partnerId);
+ if(!partner?.mutualBinary)return[];
+ const primary=pair.componentIndex===0?body:partner;
+ const secondary=pair.componentIndex===0?partner:body;
+ const primaryMass=Math.max(1,finite(primary.massKg)),secondaryMass=Math.max(1,finite(secondary.massKg));
+ const total=primaryMass+secondaryMass,separation=Math.max(1,finite(pair.semiMajorAxisM));
+ const period=2*Math.PI*Math.sqrt(separation**3/(G*total));
+ const shared={
+  orbitalPeriodSeconds:period,orbitalPeriodDays:Number((period/86400).toFixed(6)),
+  mutualMassRatio:secondaryMass/primaryMass,
+  barycenterFromPrimaryM:separation*secondaryMass/total,
+  barycenterFromSecondaryM:separation*primaryMass/total,
+  barycenterOutsidePrimary:separation*secondaryMass/total>primary.radiusM,
+  barycenterOutsideSecondary:separation*primaryMass/total>secondary.radiusM
+ };
+ Object.assign(primary.mutualBinary,shared,{partnerMassKg:secondaryMass,partnerRadiusM:secondary.radiusM,partnerId:secondary.id});
+ Object.assign(secondary.mutualBinary,shared,{partnerMassKg:primaryMass,partnerRadiusM:primary.radiusM,partnerId:primary.id});
+ return[primary,secondary];
+}
 function recomputePlanetOrbit(system,planet){
  const a=Math.max(1e-10,finite(planet.semiMajorAxisAU));
  planet.semiMajorAxisAU=a;planet.semiMajorAxisM=a*AU;
@@ -86,7 +108,9 @@ function recalculateAfterEdit(system,body,parent){
    body.rings.outerRadiusPlanetRadii=finite(body.rings.outerRadiusM)/body.radiusM;
   }
   if(Number.isFinite(body.semiMajorAxisAU))recomputePlanetOrbit(system,body);
+  const related=recomputeMutualPair(system,body);
   for(const moon of body.moons||[])recomputeMoonOrbit(body,moon);
+  for(const pairedBody of related)if(pairedBody!==body)for(const moon of pairedBody.moons||[])recomputeMoonOrbit(pairedBody,moon);
  }
 }
 export function updateProperty(system,id,key,rawValue){
