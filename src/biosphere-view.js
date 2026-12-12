@@ -1,4 +1,4 @@
-import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js?v=20261211-history-recovery-2";
+import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence";
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
@@ -186,7 +186,7 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
 export async function mountBiosphereView({root,world,planet,parent,orogenResult,onFarmingTechniquesChange,onReturn}){
  if(!root||root.id!=="biosphere-view")throw new Error("The permanent biosphere workspace element is missing.");
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
- root.biosphereCleanup?.();
+ if(root.biosphereCleanup)await root.biosphereCleanup();
  const stageStates=Object.assign({},world.stageStates||{},{biosphere:"in-progress"});
  await WorldStorage.updateWorld(world.id,{currentStage:"biosphere",stageStates});
  root.replaceChildren();
@@ -293,9 +293,16 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0;
- let mapPreferencesSave=Promise.resolve();
+ let mapPreferencesSave=Promise.resolve(),mapPreferencesDirty=false,mapPreferenceTimer=null;
+ function reportMapPreferenceError(error){
+  status.textContent="MAP ORIENTATION SAVE FAILED · "+(error.message||"STORAGE ERROR").toUpperCase();
+  status.classList.add("atlas-error");console.error("Could not save biosphere map orientation.",error);
+ }
  function saveMapViewPreferences(){
+  if(!mapPreferencesDirty)return mapPreferencesSave;
+  if(mapPreferenceTimer!==null){clearTimeout(mapPreferenceTimer);mapPreferenceTimer=null;}
   const mapView={centralMeridian:Number(meridianInput.value),flipPoles:flipPolesInput.checked};
+  mapPreferencesDirty=false;
   mapPreferencesSave=mapPreferencesSave.catch(()=>{}).then(async()=>{
    const latestWorld=await WorldStorage.getWorld(world.id);
    if(!latestWorld)throw new Error("The world could not be found while saving map orientation.");
@@ -303,13 +310,30 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
    const latestPlanetState=Object.assign({},planetStates[planet.id]||{});
    latestPlanetState.mapView=mapView;
    planetStates[planet.id]=latestPlanetState;
-   await WorldStorage.updateWorld(world.id,{planetStates});
-  });
-  mapPreferencesSave.catch(error=>{status.textContent="MAP ORIENTATION SAVE FAILED";status.classList.add("atlas-error");console.error(error);});
+   const updatedWorld=await WorldStorage.updateWorld(world.id,{planetStates});
+   Object.assign(world,updatedWorld);
+  }).catch(error=>{mapPreferencesDirty=true;reportMapPreferenceError(error);throw error;});
   return mapPreferencesSave;
  }
+ function scheduleMapViewSave(){
+  mapPreferencesDirty=true;
+  if(mapPreferenceTimer!==null)clearTimeout(mapPreferenceTimer);
+  mapPreferenceTimer=setTimeout(()=>{saveMapViewPreferences().catch(()=>{});},250);
+ }
+ function flushMapViewPreferences(){
+  if(mapPreferenceTimer!==null){clearTimeout(mapPreferenceTimer);mapPreferenceTimer=null;}
+  return saveMapViewPreferences();
+ }
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
- const cleanup=()=>{if(disposed)return;disposed=true;pause();renderToken++;renderer?.destroy();};
+ const cleanup=()=>{
+  if(disposed)return mapPreferencesSave;
+  pause();renderToken++;renderer?.destroy();disposed=true;
+  window.removeEventListener("pagehide",flushMapPreferencesOnPageHide);
+  document.removeEventListener("visibilitychange",flushMapPreferencesOnVisibilityChange);
+  return flushMapViewPreferences();
+ };
+ const flushMapPreferencesOnPageHide=()=>{flushMapViewPreferences().catch(()=>{});};
+ const flushMapPreferencesOnVisibilityChange=()=>{if(document.visibilityState==="hidden")flushMapViewPreferences().catch(()=>{});};
  root.biosphereCleanup=cleanup;
 
  function showLayerOptions(layer){
@@ -436,16 +460,23 @@ export async function mountBiosphereView({root,world,planet,parent,orogenResult,
   platesInspect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
   for(const [key,input] of foodControls)input.addEventListener("change",()=>{
    const options={};options[key]=input.checked;setFarmingTechniques(options);
-   onFarmingTechniquesChange?.(farmingTechniques());
+   Promise.resolve(onFarmingTechniquesChange?.(farmingTechniques())).catch(reportLayerError);
    if(layerSelect.value==="Food")loadLayer("Food").catch(reportLayerError);
   });
 
   projectionSelect.addEventListener("change",updateMapOptions);
-  meridianInput.addEventListener("input",()=>{meridianValue.textContent=meridianInput.value+"°";updateMapOptions();});
-  meridianInput.addEventListener("change",()=>saveMapViewPreferences().catch(error=>console.error(error)));
+  meridianInput.addEventListener("input",()=>{
+   meridianValue.textContent=meridianInput.value+"°";updateMapOptions();scheduleMapViewSave();
+  });
+  meridianInput.addEventListener("change",()=>flushMapViewPreferences().catch(()=>{}));
   latitudeInput.addEventListener("change",updateMapOptions);longitudeInput.addEventListener("change",updateMapOptions);
-  flipPolesInput.addEventListener("change",()=>{updateMapOptions();saveMapViewPreferences().catch(error=>console.error(error));});
-  backButton.addEventListener("click",()=>{cleanup();Promise.resolve(onReturn?.()).catch(error=>console.error(error));});
+  flipPolesInput.addEventListener("change",()=>{updateMapOptions();scheduleMapViewSave();flushMapViewPreferences().catch(()=>{});});
+  window.addEventListener("pagehide",flushMapPreferencesOnPageHide);
+  document.addEventListener("visibilitychange",flushMapPreferencesOnVisibilityChange);
+  backButton.addEventListener("click",async()=>{
+   try{await flushMapViewPreferences();await cleanup();await onReturn?.();}
+   catch(error){reportMapPreferenceError(error);}
+  });
   slider.addEventListener("input",()=>{pause();setFrame(Number(slider.value)).catch(reportLayerError);});
   playButton.addEventListener("click",()=>{
    if(playTimer!==null){pause();return;}if(!timelineMode||!frames.length)return;
