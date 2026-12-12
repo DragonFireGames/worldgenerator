@@ -162,8 +162,16 @@ export function createPlanet(system,contextId){
  let context;
  if(contextId==="__circumsystem__"){
   const template=(system.planets||[]).find(item=>item.orbitType==="P-type"&&!item.hostStarId)||(system.planets||[]).find(item=>item.orbitingGroup==="system");
-  if(!template)throw new Error("This system has no generated circumsystem orbital domain to use as a template.");
-  context={kind:"planet",body:template,parent:null};
+  const hierarchical=Boolean(system.stellarHierarchy?.accessoryStarIds?.length);
+  const group=template?.orbitingGroup||(hierarchical?"system":"central");
+  context={kind:"planet",body:template||{
+   id:"__circumsystem-template__",classification:"Rocky",massKg:MEARTH,radiusM:REARTH,
+   semiMajorAxisAU:Math.max(.25,finite(system.binary?.circumbinaryCriticalAU)*1.5),
+   semiMajorAxisM:Math.max(.25,finite(system.binary?.circumbinaryCriticalAU)*1.5)*AU,
+   eccentricity:.01,hostStarId:null,orbitingGroup:group,orbitType:"P-type",
+   stabilityLimitAU:hierarchical?finite(system.stellarHierarchy?.systemInnerStableAU):finite(system.binary?.circumbinaryCriticalAU),
+   stabilityInnerLimitAU:hierarchical?finite(system.stellarHierarchy?.systemInnerStableAU):finite(system.binary?.circumbinaryCriticalAU)
+  },parent:null};
  }else context=findSystemObject(system,contextId);
  if(!context||!["star","planet"].includes(context.kind))throw new Error("Select a star, planet, or circumsystem domain to choose where the new planet belongs.");
  if(context.kind==="star"&&!canAddPlanetAroundStar(system,context.body.id))throw new Error("There is no usable stable circumstellar zone around this star. Add a planet to the circumsystem instead.");
@@ -174,8 +182,16 @@ export function createPlanet(system,contextId){
  const orbitingGroup=context.kind==="planet"?(context.body.orbitingGroup||""):(accessoryStar?context.body.id:system.stellarHierarchy?"central":"");
  const orbitType=context.kind==="planet"?(context.body.orbitType||"single-star"):(system.stars.length>1?"S-type":"single-star");
  const sameHost=(system.planets||[]).filter(item=>(item.hostStarId||"")===(hostStarId||""));
- const template=context.kind==="planet"?context.body:sameHost.find(item=>item.orbitingGroup===orbitingGroup)||sameHost[0]||(system.planets||[])[0];
- if(!template)throw new Error("A generated planet is needed as a template for this system architecture.");
+ const template=context.kind==="planet"?context.body:sameHost.find(item=>item.orbitingGroup===orbitingGroup)||sameHost[0]||(system.planets||[])[0]||{
+  id:"__new-planet-template__",classification:"Rocky",massKg:MEARTH,radiusM:REARTH,
+  meanDensityKgM3:5513,surfaceGravityMS2:9.81,semiMajorAxisAU:.25,semiMajorAxisM:.25*AU,
+  orbitalPeriodSeconds:0,orbitalPeriodYears:0,eccentricity:.01,inclinationDeg:0,
+  equilibriumTemperatureK:278.5,incidentFluxEarth:1,thermalRegime:"temperate",
+  composition:{ironMassFraction:.32,silicateMassFraction:.58,waterMassFraction:.08,carbonMassFraction:.02,hydrogenHeliumMassFraction:0},
+  surfaceRegime:"rocky",iceCoverageFraction:.08,atmosphereRegime:"secondary-atmosphere",
+  atmosphereComposition:{nitrogen:.78,oxygen:.21,argon:.01},surfacePressureBar:1,
+  hostStarId,orbitingGroup,orbitType,stabilityLimitAU:null,stabilityInnerLimitAU:0,moons:[],rings:null
+ };
  const planet=copy(template);
  planet.id=idFor("planet-custom");
  planet.name="Custom Planet "+((system.planets||[]).filter(item=>/^Custom Planet /.test(item.name||"")).length+1);
