@@ -11,6 +11,7 @@
     "src/orogen-bridge.js",
     "src/orogen-worker.js",
     "src/renderer.js",
+    "src/system-editor.js",
     "src/storage.js",
     "src/world.js",
     "styles.css",
