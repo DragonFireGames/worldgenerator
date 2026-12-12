@@ -30,7 +30,7 @@
 <nav class="pipeline" aria-label="Generation pipeline">
   <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
   <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked" data-stage="biosphere"><b>03</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="biosphere"><b>03</b><span><strong>Resources</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>04</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked"><b>05</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
 </nav>
@@ -104,7 +104,7 @@
           <div class="development-section-title">AUTOMATICALLY DERIVED INITIAL CONDITIONS</div>
           <div class="orogen-stats" id="initial-condition-summary">Calculating conditions from the selected planet and its orbit…</div>
           <p class="dropdown-note">These values seed the geological simulation. Advanced controls below let you inspect or override selected starting conditions.</p>
-          <button class="button primary wide" id="make-biosphere" disabled hidden>Create Biosphere</button>
+          <button class="button primary wide" id="make-biosphere" disabled hidden>Open Resources Viewer</button>
         </div>
 
         <div class="development-section">
@@ -156,7 +156,7 @@
 
         
         <button class="button quiet wide" id="exit-development">Return to solar system</button>
-        <p class="dropdown-note">Geological frames, plate evolution, terrain and paleoclimate are archived together. The Biosphere viewer combines the saved historical maps with climate, geology, food and heightmap layers.</p>
+        <p class="dropdown-note">Geological frames, plate evolution, terrain and paleoclimate are archived together. The Resources viewer combines the saved historical maps with climate, geology, food and heightmap layers.</p>
       </div>
     </details>    <div class="renderer-message" id="renderer-message">Initializing WebGPU renderer…</div>
     <div class="renderer-status" id="renderer-status">WAITING FOR WEBGPU</div>
@@ -172,7 +172,7 @@
     <div class="viewport-hint">LEFT CLICK · FOCUS &nbsp; DRAG · ORBIT &nbsp; RIGHT / SHIFT DRAG · PAN &nbsp; SCROLL · ZOOM</div>
     <div class="scale-indicator" id="scale-indicator">NORMALIZED PHYSICAL SCALE</div>
   </section>
-  <section id="biosphere-view" class="biosphere-view" aria-label="Biosphere workspace" hidden></section>
+  <section id="biosphere-view" class="biosphere-view" aria-label="Resources viewer" hidden></section>
 </main>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/orogen-bridge.js"></script>
