@@ -1,6 +1,6 @@
-import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261212-map-view-persistence-2";
-import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence-2";
-import { mountBiosphereView } from "./biosphere-view.js?v=20261212-map-view-persistence-2";
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261212-map-view-persistence-3";
+import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence-3";
+import { mountBiosphereView } from "./biosphere-view.js?v=20261212-map-view-persistence-3";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -379,7 +379,8 @@ async function openProject(){
   toast(state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
 }
-function newProject(){
+async function newProject(){
+ await $("biosphere-view").biosphereCleanup?.();
  $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;
  state.renderer?.setSystem(null);
@@ -1105,7 +1106,7 @@ async function start(){
   try{state.world=await WorldStorage.updateWorld(state.world.id,{name});await refreshList();header();toast("Project name saved.");}
   catch(error){console.error(error);toast(error.message||"Could not save project name.");}
  });
- $("new-project").addEventListener("click",newProject);
+ $("new-project").addEventListener("click",()=>newProject().catch(error=>{console.error(error);toast(error.message||"Could not start a new project.");}));
  $("delete-project").addEventListener("click",deleteCurrentWorld);
  $("export-project").addEventListener("click",exportProject);
  $("animate-system").addEventListener("click",()=>{
