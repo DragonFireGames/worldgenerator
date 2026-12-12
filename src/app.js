@@ -1,6 +1,6 @@
-import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261211-history-recovery-2";
-import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261211-history-recovery-2";
-import { mountBiosphereView } from "./biosphere-view.js?v=20261211-history-recovery-2";
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261212-map-view-persistence";
+import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence";
+import { mountBiosphereView } from "./biosphere-view.js?v=20261212-map-view-persistence";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -319,13 +319,13 @@ async function enterBiosphere(){
  state.biosphereActive=true;
  render();
  try{
-  await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,onFarmingTechniquesChange:options=>{
+  await mountBiosphereView({root:biosphereView,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,onFarmingTechniquesChange:async options=>{
    development.settings.farmingTechniques=options;
-   const planetStates=Object.assign({},state.world.planetStates||{});
+   const latestWorld=await WorldStorage.getWorld(state.world.id);
+   if(!latestWorld)throw new Error("The project could not be found while saving food-map settings.");
+   const planetStates=Object.assign({},latestWorld.planetStates||{});
    planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{settings:development.settings});
-   WorldStorage.updateWorld(state.world.id,{planetStates,planetSettings:development.settings})
-    .then(updated=>{state.world=updated;})
-    .catch(error=>{console.error(error);toast("Food-map settings could not be saved: "+(error.message||"storage error"));});
+   state.world=await WorldStorage.updateWorld(latestWorld.id,{planetStates,planetSettings:development.settings});
   },onReturn:leaveBiosphere});
  }catch(error){
   biosphereView.hidden=true;
