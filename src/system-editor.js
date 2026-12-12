@@ -111,6 +111,31 @@ export function updateProperty(system,id,key,rawValue){
   if(!Number.isFinite(value)||value<0||value>100)throw new Error("Ice coverage must be between 0% and 100%.");
   found.body.iceCoverageFraction=value/100;return found.body;
  }
+ if(key.startsWith("rings.")){
+  if(found.kind!=="planet"||!found.body.rings)throw new Error("This planet has no ring system to edit.");
+  const ringKey=key.slice(6),value=Number(rawValue),rings=found.body.rings;
+  if(!Number.isFinite(value))throw new Error("Enter a finite numeric value.");
+  if(ringKey==="innerRadiusKm"||ringKey==="outerRadiusKm"){
+   if(value<=0)throw new Error("Ring radii must be greater than zero.");
+   rings[ringKey==="innerRadiusKm"?"innerRadiusM":"outerRadiusM"]=value*1000;
+   rings.innerRadiusPlanetRadii=rings.innerRadiusM/found.body.radiusM;
+   rings.outerRadiusPlanetRadii=rings.outerRadiusM/found.body.radiusM;
+  }else if(ringKey==="opticalDepth"){
+   if(value<0||value>100)throw new Error("Optical depth must be between 0 and 100.");
+   rings.opticalDepth=value;
+  }else if(ringKey==="opacity"){
+   if(value<0||value>1)throw new Error("Opacity must be between 0 and 1.");
+   rings.opacity=value;
+  }else if(ringKey==="tiltDeg"){
+   if(value<0||value>180)throw new Error("Ring inclination must be between 0° and 180°.");
+   rings.tiltDeg=value;
+  }else if(/^albedo[RGB]$/.test(ringKey)){
+   if(value<0||value>1)throw new Error("Albedo channels must be between 0 and 1.");
+   const index={albedoR:0,albedoG:1,albedoB:2}[ringKey];
+   rings.albedo ||= [.5,.5,.5];rings.albedo[index]=value;
+  }else throw new Error("That ring property is not editable.");
+  return rings;
+ }
  if(!["planet","moon"].includes(found.kind))throw new Error("This object's physical properties are not editable yet.");
  const value=Number(rawValue);
  if(!Number.isFinite(value))throw new Error("Enter a finite numeric value.");
@@ -315,6 +340,25 @@ export function createMoon(system,parentId){
  parent.body.moons.push(moon);
  return moon;
 }
+export function createRingSystem(system,parentId){
+ const parent=findSystemObject(system,parentId);
+ if(!parent||parent.kind!=="planet")throw new Error("Select a planet before adding a ring system.");
+ if(parent.body.rings)throw new Error("This planet already has a ring system.");
+ const radius=Math.max(1,finite(parent.body.radiusM));
+ const innerRadiusM=radius*1.35,outerRadiusM=radius*2.8;
+ parent.body.rings={
+  type:"custom planetary ring system",composition:"ice and rocky dust",
+  innerRadiusM,outerRadiusM,innerRadiusPlanetRadii:innerRadiusM/radius,
+  outerRadiusPlanetRadii:outerRadiusM/radius,opticalDepth:.22,opacity:.65,
+  albedo:[.58,.55,.48],tiltDeg:finite(parent.body.axialTiltDeg),nodeDeg:finite(parent.body.axialTiltAzimuthDeg)
+ };
+ return parent.body.rings;
+}
+export function removeRingSystem(system,parentId){
+ const parent=findSystemObject(system,parentId);
+ if(!parent||parent.kind!=="planet"||!parent.body.rings)return false;
+ parent.body.rings=null;return true;
+}
 export function removeObject(system,id){
  const found=findSystemObject(system,id);
  if(!found||found.kind==="star")throw new Error("Stars cannot be removed from the current editor.");
@@ -367,6 +411,15 @@ export function validateSystem(system){
    addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's apoapsis exceeds the estimated outer stability boundary ("+(finite(planet.semiMajorAxisAU)*(1+e)).toFixed(3)+" AU apoapsis; "+outerLimit.toFixed(3)+" AU limit).");
   }
   if(e>.45)addIssue(issues,planet.id,"eccentricity","warning","This is a highly eccentric planetary orbit (e = "+e.toFixed(3)+"). The simple stability screening does not establish long-term stability.");
+  if(planet.rings){
+   const rings=planet.rings,inner=finite(rings.innerRadiusM),outer=finite(rings.outerRadiusM);
+   if(inner<=finite(planet.radiusM)){
+    addIssue(issues,planet.id,"rings.innerRadiusKm","error","The ring's inner edge is at or below the planet's physical surface ("+(inner/1000).toFixed(0)+" km; planet radius "+(finite(planet.radiusM)/1000).toFixed(0)+" km).");
+   }
+   if(outer<=inner){
+    addIssue(issues,planet.id,"rings.outerRadiusKm","error","The ring's outer edge must be farther from the planet than its inner edge.");
+   }
+  }
   for(const [compositionName,composition] of [["composition",planet.composition],["atmosphereComposition",planet.atmosphereComposition]]){
    if(!composition||typeof composition!=="object")continue;
    const values=Object.entries(composition).filter(([,fraction])=>Number.isFinite(Number(fraction))).map(([,fraction])=>Math.max(0,Number(fraction)));
