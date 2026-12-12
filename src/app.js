@@ -165,6 +165,7 @@ function findHabitableWorld(id){
  return found&&found.body.isHabitableCandidate?found.body:null;
 }
 function renderInspector(){
+ state.validationIssues=SystemEditor.validateSystem(state.system);
  const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
  let moon=null,parentPlanet=null;
  if(!planet&&state.system)for(const parent of state.system.planets){const found=(parent.moons||[]).find(body=>body.id===state.selected);if(found){moon=found;parentPlanet=parent;break;}}
@@ -176,12 +177,12 @@ function renderInspector(){
    $("inspector-kind").textContent="SELECTED BLACK HOLE · "+star.id.toUpperCase();
    $("inspector-title").textContent="Stellar-mass black hole";
    $("inspector-subtitle").textContent=number(star.massSolar,2)+" M☉ · event horizon";
-   $("inspector").innerHTML='<section class="info-section"><h3>Black hole properties</h3>'+property("Mass",number(star.massSolar,3)+" M☉")+property("Spin",number(star.spinDimensionless||0,3))+property("Schwarzschild radius",number(star.radiusM/1000,2)+" km")+property("ISCO",number((state.system.blackHole?.iscoRadiusM||star.radiusM*3)/1000,2)+" km")+property("Accretion disk",number((state.system.blackHole?.accretionDisk?.innerRadiusM||star.radiusM*3)/1000,2)+"–"+number((state.system.blackHole?.accretionDisk?.outerRadiusM||star.radiusM*28)/1000,2)+" km")+property("Feeding state",state.system.blackHole?.feedingState||"dormant")+property("Accretion rate",number(state.system.blackHole?.accretionRateSolarPerYear||0,10)+" M☉/yr")+property("Eddington ratio",number(state.system.blackHole?.eddingtonRatio||0,4))+property("Donor",state.system.binary?.massTransfer?.donorType||"None")+property("Estimated donor phase",state.system.binary?.massTransfer?.expectedDurationYears?number(state.system.binary.massTransfer.expectedDurationYears/1e6,2)+" Myr":"—")+property("Lensing","Schwarzschild geodesics; Kerr spin affects disk ISCO")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+   $("inspector").innerHTML=editorActions("star",star)+'<section class="info-section"><h3>Black hole properties</h3>'+property("Mass",number(star.massSolar,3)+" M☉")+property("Spin",number(star.spinDimensionless||0,3))+property("Schwarzschild radius",number(star.radiusM/1000,2)+" km")+property("ISCO",number((state.system.blackHole?.iscoRadiusM||star.radiusM*3)/1000,2)+" km")+property("Accretion disk",number((state.system.blackHole?.accretionDisk?.innerRadiusM||star.radiusM*3)/1000,2)+"–"+number((state.system.blackHole?.accretionDisk?.outerRadiusM||star.radiusM*28)/1000,2)+" km")+property("Feeding state",state.system.blackHole?.feedingState||"dormant")+property("Accretion rate",number(state.system.blackHole?.accretionRateSolarPerYear||0,10)+" M☉/yr")+property("Eddington ratio",number(state.system.blackHole?.eddingtonRatio||0,4))+property("Donor",state.system.binary?.massTransfer?.donorType||"None")+property("Estimated donor phase",state.system.binary?.massTransfer?.expectedDurationYears?number(state.system.binary.massTransfer.expectedDurationYears/1e6,2)+" Myr":"—")+property("Lensing","Schwarzschild geodesics; Kerr spin affects disk ISCO")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
   }else{
    $("inspector-kind").textContent="SELECTED STAR · "+star.id.toUpperCase();
    $("inspector-title").textContent=star.name;
    $("inspector-subtitle").textContent=(star.spectralType||star.stellarClass||"Star")+" · "+number(star.massSolar,3)+" M☉";
-   $("inspector").innerHTML='<section class="info-section"><h3>Stellar properties</h3>'+property("Spectral class",star.spectralType||"Unknown")+property("Stellar type",star.stellarClass||"Unknown")+property("Mass",number(star.massSolar,3)+" M☉")+property("Radius",number(star.radiusSolar,3)+" R☉")+property("Luminosity",number(star.luminositySolar,3)+" L☉")+property("Effective temperature",number(star.effectiveTemperatureK,0)+" K")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
+   $("inspector").innerHTML=editorActions("star",star)+'<section class="info-section"><h3>Stellar properties</h3>'+property("Spectral class",star.spectralType||"Unknown")+property("Stellar type",star.stellarClass||"Unknown")+property("Mass",number(star.massSolar,3)+" M☉")+property("Radius",number(star.radiusSolar,3)+" R☉")+property("Luminosity",number(star.luminositySolar,3)+" L☉")+property("Effective temperature",number(star.effectiveTemperatureK,0)+" K")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
   }
   panel.classList.remove("hidden");
   $("focus-barycenter").addEventListener("click",()=>state.renderer?.focusSun());
@@ -190,11 +191,13 @@ function renderInspector(){
  $("inspector-kind").textContent=(moon?"SELECTED MOON · ":"SELECTED BODY · ")+body.id.toUpperCase();
  $("inspector-title").textContent=body.name;
  $("inspector-subtitle").textContent=moon?body.classification+" · orbiting "+parentPlanet.name:planet.isDwarfPlanet?"DWARF PLANET · "+planet.classification:(planet.analogue&&planet.analogue!==planet.classification?planet.analogue+" · "+planet.classification:planet.classification);
- const massLabel=moon&&body.massEarth<.000001?number(body.massKg,0)+" kg":number(body.massEarth,6)+" M⊕";
- const radiusLabel=moon&&body.radiusEarth<.01?number(body.radiusM/1000,2)+" km":number(body.radiusEarth,5)+" R⊕";
- let html='<section class="info-section"><h3>Physical properties</h3>'+
-  property("Mass",massLabel)+
-  property("Mean radius",radiusLabel)+
+ const massKey=moon&&body.massEarth<.000001?"massKg":"massEarth",massValue=massKey==="massKg"?body.massKg:body.massEarth;
+ const massLabel=massKey==="massKg"?number(body.massKg,0)+" kg":number(body.massEarth,6)+" M⊕";
+ const radiusKey=moon&&body.radiusEarth<.01?"radiusKm":"radiusEarth",radiusValue=radiusKey==="radiusKm"?body.radiusM/1000:body.radiusEarth;
+ const radiusLabel=radiusKey==="radiusKm"?number(body.radiusM/1000,2)+" km":number(body.radiusEarth,5)+" R⊕";
+ let html=editorActions(moon?"moon":"planet",body)+'<section class="info-section"><h3>Physical properties</h3>'+
+  editableProperty("Mass",massLabel,massKey,massValue,{min:"0.000000000001"})+
+  editableProperty("Mean radius",radiusLabel,radiusKey,radiusValue,{min:"0.000001"})+
   property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³")+
   property("Surface gravity",number(body.surfaceGravityMS2,3)+" m/s²");
  if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K")+(planet.thermalRegime?property("Thermal regime",planet.thermalRegime):"")+(Number.isFinite(planet.incidentFluxEarth)?property("Incident stellar flux",number(planet.incidentFluxEarth,3)+" Earth flux"):"");
@@ -202,21 +205,21 @@ function renderInspector(){
  html+='</section><section class="info-section"><h3>Orbital properties</h3>';
  if(moon){
   html+=property("Parent body",parentPlanet.name)+
-   property("Orbital distance",number(moon.semiMajorAxisM/1000,0)+" km")+
+   editableProperty("Orbital distance",number(moon.semiMajorAxisM/1000,0)+" km","semiMajorAxisKm",moon.semiMajorAxisM/1000,{min:"0.001"})+
    property("Orbital period",number(moon.orbitalPeriodDays,4)+" days")+
-   property("Rotation period",number(moon.rotationPeriodHours,2)+" h")+
+   editableProperty("Rotation period",number(moon.rotationPeriodHours,2)+" h","rotationPeriodHours",moon.rotationPeriodHours)+
    property("Tidal locking",moon.tidallyLocked?"Tidally locked · same hemisphere faces parent":"Independent rotation")+
-   property("Eccentricity",number(moon.eccentricity,5))+
-   property("Inclination",number(moon.inclinationDeg,3)+"°")+
-   property("Moon type",moon.moonType)+(moon.satelliteRole?property("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet"):"")+(moon.ringEmbedded?property("Ring environment","Embedded within planetary rings · ring gap not modeled"):"")+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>0?property("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar"):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
+   editableProperty("Eccentricity",number(moon.eccentricity,5),"eccentricity",moon.eccentricity,{min:"0"})+
+   editableProperty("Inclination",number(moon.inclinationDeg,3)+"°","inclinationDeg",moon.inclinationDeg,{min:"0"})+
+   property("Moon type",moon.moonType)+(moon.satelliteRole?property("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet"):"")+(moon.ringEmbedded?property("Ring environment","Embedded within planetary rings · ring gap not modeled"):"")+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>=0?editableProperty("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar","atmospherePressureBar",moon.atmospherePressureBar,{min:"0"}):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
  }else{
   html+=property("Orbit type",planet.orbitType||"single-star")+(planet.hostStarId?property("Host star",state.system.stars.find(star=>star.id===planet.hostStarId)?.name||planet.hostStarId):planet.orbitType==="P-type"?property("Host system","Binary barycentre"):"")+
-   property("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU")+
+   editableProperty("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU","semiMajorAxisAU",planet.semiMajorAxisAU,{min:"0.000000001"})+
    property("Orbital period",number(planet.orbitalPeriodYears,5)+" yr")+
-   property("Eccentricity",number(planet.eccentricity,5))+
-   property("Inclination",number(planet.inclinationDeg,3)+"°")+
-   property("Axial tilt",number(planet.axialTiltDeg,2)+"°")+
-   property("Rotation period",number(planet.rotationPeriodHours,2)+" h")+
+   editableProperty("Eccentricity",number(planet.eccentricity,5),"eccentricity",planet.eccentricity,{min:"0"})+
+   editableProperty("Inclination",number(planet.inclinationDeg,3)+"°","inclinationDeg",planet.inclinationDeg,{min:"0"})+
+   editableProperty("Axial tilt",number(planet.axialTiltDeg,2)+"°","axialTiltDeg",planet.axialTiltDeg,{min:"0"})+
+   editableProperty("Rotation period",number(planet.rotationPeriodHours,2)+" h","rotationPeriodHours",planet.rotationPeriodHours)+
    property("Natural satellites",(planet.moons||[]).length);
   if(planet.trojanOrbit){
    const trojan=planet.trojanOrbit,level=state.system.stellarHierarchy?.levels?.find(item=>item.id===trojan.levelId);
@@ -257,7 +260,7 @@ function renderInspector(){
   html+='</section><section class="info-section"><h3>Atmosphere estimate</h3>';
   html+=property("Atmosphere type",(planet.atmosphereRegime||"unknown").replace(/-/g," "));
   if(planet.surfacePressureBar==null)html+=property("Surface pressure","No defined solid surface");
-  else html+=property("Surface pressure",number(planet.surfacePressureBar,3)+" bar");
+  else html+=editableProperty("Surface pressure",number(planet.surfacePressureBar,3)+" bar","surfacePressureBar",planet.surfacePressureBar,{min:"0"});
   if(planet.atmosphereComposition){
    const mix=formatGasMixture(planet.atmosphereComposition);
    html+=property("Estimated gases",mix);
@@ -1214,6 +1217,8 @@ async function start(){
   state.renderer?.setExposureModifier(value);
  });
  $("inspector").addEventListener("click",event=>{
+  const edit=event.target.closest("[data-edit-key]");if(edit){beginInlinePropertyEdit(edit);return;}
+  const editorAction=event.target.closest("[data-editor-action]");if(editorAction){performSystemEditorAction(editorAction.dataset.editorAction);return;}
   const satellite=event.target.closest("[data-satellite-id]");
   if(satellite){state.renderer?.focusPlanet(satellite.dataset.satelliteId);return;}
   const button=event.target.closest("#make-primary");
