@@ -176,12 +176,14 @@ function renderHierarchy(){
  if(count)count.textContent=stars.length+"★ · "+planets.length+" planets · "+planets.reduce((n,p)=>n+(p.moons||[]).length,0)+" moons";
  const issues=state.validationIssues||[];
  const renderItem=(body,kind,depth,actions=[])=>{
-  const invalid=issues.some(issue=>issue.objectId===body.id&&issue.severity==="error");
-  const questionable=issues.some(issue=>issue.objectId===body.id&&issue.severity==="warning");
+  const objectIssues=issues.filter(issue=>issue.objectId===body.id);
+  const invalid=objectIssues.some(issue=>issue.severity==="error");
+  const questionable=objectIssues.some(issue=>issue.severity==="warning");
   const selected=state.selected===body.id;
+  const issueTitle=objectIssues.map(issue=>issue.message).join(" ");
   const label=kind==="star"?(body.isBlackHole?"Black hole":body.name||"Star"):kind==="moon"?(body.name||"Moon"):(body.name||"Planet");
   const icon=kind==="star"?"★":kind==="moon"?"◦":"●";
-  return'<div class="hierarchy-row depth-'+depth+(selected?" selected":"")+(invalid?" invalid":questionable?" questionable":"")+'" data-hierarchy-id="'+escapeHTML(body.id)+'" data-hierarchy-kind="'+kind+'">'+
+  return'<div class="hierarchy-row depth-'+depth+(selected?" selected":"")+(invalid?" invalid":questionable?" questionable":"")+'" data-hierarchy-id="'+escapeHTML(body.id)+'" data-hierarchy-kind="'+kind+'" title="'+escapeHTML(issueTitle)+'">'+
    '<button type="button" class="hierarchy-select" data-hierarchy-select title="'+escapeHTML(label)+'"><span class="hierarchy-glyph">'+icon+'</span><span class="hierarchy-name">'+escapeHTML(label)+'</span></button>'+
    actions.map(action=>'<button type="button" class="hierarchy-action '+(action.name==="remove-object"?"danger":"")+'" data-hierarchy-action="'+action.name+'" title="'+escapeHTML(action.title)+'">'+action.symbol+'</button>').join("")+
    '</div>';
@@ -220,7 +222,7 @@ function renderInspector(){
  if(star){
   if(star.isBlackHole){
    $("inspector-kind").textContent="SELECTED BLACK HOLE · "+star.id.toUpperCase();
-   $("inspector-title").textContent="Stellar-mass black hole";
+   $("inspector-title").textContent=star.name||"Stellar-mass black hole";
    $("inspector-subtitle").textContent=number(star.massSolar,2)+" M☉ · event horizon";
    $("inspector").innerHTML=editorActions("star",star)+'<section class="info-section"><h3>Black hole properties</h3>'+editableProperty("Name",star.name,"name",star.name,{type:"text"})+property("Mass",number(star.massSolar,3)+" M☉")+property("Spin",number(star.spinDimensionless||0,3))+property("Schwarzschild radius",number(star.radiusM/1000,2)+" km")+property("ISCO",number((state.system.blackHole?.iscoRadiusM||star.radiusM*3)/1000,2)+" km")+property("Accretion disk",number((state.system.blackHole?.accretionDisk?.innerRadiusM||star.radiusM*3)/1000,2)+"–"+number((state.system.blackHole?.accretionDisk?.outerRadiusM||star.radiusM*28)/1000,2)+" km")+property("Feeding state",state.system.blackHole?.feedingState||"dormant")+property("Accretion rate",number(state.system.blackHole?.accretionRateSolarPerYear||0,10)+" M☉/yr")+property("Eddington ratio",number(state.system.blackHole?.eddingtonRatio||0,4))+property("Donor",state.system.binary?.massTransfer?.donorType||"None")+property("Estimated donor phase",state.system.binary?.massTransfer?.expectedDurationYears?number(state.system.binary.massTransfer.expectedDurationYears/1e6,2)+" Myr":"—")+property("Lensing","Schwarzschild geodesics; Kerr spin affects disk ISCO")+'</section><button class="secondary-button" id="focus-barycenter" type="button">Zoom out to full system barycenter</button>';
   }else{
