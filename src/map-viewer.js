@@ -221,8 +221,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  nextButton.disabled=mode==="civilization";
  let rightToggleButton=null,bottomToggleButton=null;
  if(hasSidePanels){
-  rightToggleButton=makeButton("Tree","atlas-toolbar-button","Show or hide the lineage tree panel");
+  rightToggleButton=makeButton(isCivilization?"Network":"Tree","atlas-toolbar-button",isCivilization?"Show or hide the civilization structure panel":"Show or hide the lineage tree panel");
   bottomToggleButton=makeButton("Details","atlas-toolbar-button","Show or hide the details panel");
+  rightToggleButton.setAttribute("aria-label",isCivilization?"Toggle civilization structure panel":"Toggle lineage tree panel");
+  bottomToggleButton.setAttribute("aria-label",isCivilization?"Toggle culture and settlement details":"Toggle animal descriptions");
  }
  toolbar.append(planetButton,layerButton,mapButton,exportButton,previousButton,nextButton);
  if(hasSidePanels)toolbar.append(rightToggleButton,bottomToggleButton);
@@ -302,13 +304,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  infoPopover.append(
   createElement("strong","atlas-info-name",planet.name||"Unnamed planet"),
   createElement("span","atlas-info-meta",parent?"Moon of "+parent.name:(planet.classification||planet.habitabilityClass||"Planet")),
-  createElement("span","atlas-info-meta","Geological and environmental reconstruction")
+  createElement("span","atlas-info-meta",isCivilization?"Present-day world map · civilization history":mode==="biosphere"?"Biosphere and evolutionary reconstruction":"Geological and environmental reconstruction")
  );
- const status=createElement("div","atlas-status","LOADING GEOLOGICAL HISTORY");
+ const status=createElement("div","atlas-status",isCivilization?"LOADING PRESENT-DAY MAP":"LOADING GEOLOGICAL HISTORY");
  const legend=createElement("div","atlas-legend");legend.hidden=true;
  const timeline=createElement("div","atlas-timeline-popout");
  const timeValue=createElement("strong","atlas-time-value","—");
- const slider=createElement("input","atlas-slider");slider.type="range";slider.min="0";slider.max="0";slider.step="1";slider.value="0";slider.disabled=true;slider.setAttribute("aria-label","Geological history");
+ const slider=createElement("input","atlas-slider");slider.type="range";slider.min="0";slider.max="0";slider.step="1";slider.value="0";slider.disabled=true;slider.setAttribute("aria-label",isCivilization?"Civilization history":"Geological history");
  const sliderWrap=createElement("div","atlas-slider-wrap");
  const oldestLabel=createElement("span","atlas-time-end","OLDEST"),presentLabel=createElement("span","atlas-time-end","PRESENT");
  const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
@@ -332,7 +334,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const bottomOpen=workspace.classList.contains("atlas-bottom-panel-open");
    rightToggleButton.setAttribute("aria-expanded",String(rightOpen));
    bottomToggleButton.setAttribute("aria-expanded",String(bottomOpen));
-   rightToggleButton.textContent=rightOpen?"Tree ×":"Tree +";
+   const rightLabel=isCivilization?"Network":"Tree";
+   rightToggleButton.textContent=rightOpen?rightLabel+" ×":rightLabel+" +";
    bottomToggleButton.textContent=bottomOpen?"Details ×":"Details +";
   };
   const toggleRight=()=>{workspace.classList.toggle("atlas-right-panel-open");syncPanelButtons();};
@@ -468,7 +471,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     legend.hidden=!surface.legend;
     slider.max=isCivilization?"5000":"0";
     await setFrame(0,token);
-    if(isCivilization){timeValue.textContent="Present";status.textContent="PRESENT-DAY MAP · CIVILIZATION TIME";}
+    if(isCivilization){slider.value="5000";timeValue.textContent="Present";status.textContent="PRESENT-DAY MAP · CIVILIZATION TIME";}
 
    }
    if(disposed||token!==renderToken)return;
