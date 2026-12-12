@@ -254,3 +254,5 @@ main{padding:0!important}
 .hierarchy-empty{padding:12px 5px;color:#84939a;font-size:9px}
 .editable-property.invalid{padding-left:6px;border-left:2px solid #ce5752;background:rgba(155,42,42,.14)}
 .editable-property.questionable{padding-left:6px;border-left:2px solid #b78b43;background:rgba(166,121,49,.10)}
+
+.hierarchy-group-action-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
