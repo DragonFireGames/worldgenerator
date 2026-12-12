@@ -119,25 +119,37 @@ function objectDomainMatches(a,b){
  return (a.hostStarId||"")===(b.hostStarId||"")&&(a.orbitingGroup||"")===(b.orbitingGroup||"")&&(a.orbitType||"")===(b.orbitType||"");
 }
 function criticalSTypeLimit(system,hostStar){
- const stars=system.stars||[],hierarchy=system.stellarHierarchy||{};
- const accessory=(hierarchy.levels||[]).find(level=>level.role==="accessory"&&level.companionStarId===hostStar.id);
- let companionMass=0,separationAU=0,eccentricity=0;
+ const stars=system.stars||[],hierarchy=system.stellarHierarchy||{},levels=hierarchy.levels||[];
+ const accessory=levels.find(level=>level.role==="accessory"&&level.companionStarId===hostStar.id);
+ let limits=[];
  if(accessory){
-  companionMass=(accessory.innerStarIds||[]).reduce((sum,id)=>sum+Math.max(0,finite(stars.find(star=>star.id===id)?.massKg)),0);
-  separationAU=finite(accessory.semiMajorAxisAU);eccentricity=finite(accessory.eccentricity);
+  const innerMass=(accessory.innerStarIds||[]).reduce((sum,id)=>sum+Math.max(0,finite(stars.find(star=>star.id===id)?.massKg)),0);
+  const separation=finite(accessory.semiMajorAxisAU),e=finite(accessory.eccentricity);
+  if(innerMass>0&&separation>0)limits.push(criticalSTypeFit(hostStar.massKg,innerMass,separation,e));
  }else{
   const centralIds=hierarchy.centralStarIds||stars.slice(0,2).map(star=>star.id);
   const companion=stars.find(star=>star.id!==hostStar.id&&centralIds.includes(star.id));
-  if(!system.binary||!companion)return 0;
-  companionMass=Math.max(0,finite(companion.massKg));
-  separationAU=finite(system.binary.semiMajorAxisAU);
-  eccentricity=finite(system.binary.eccentricity);
+  if(system.binary&&companion){
+   limits.push(criticalSTypeFit(hostStar.massKg,companion.massKg,finite(system.binary.semiMajorAxisAU),finite(system.binary.eccentricity)));
+  }
+  const enclosing=levels.find(level=>level.role==="accessory"&&(level.innerStarIds||[]).includes(hostStar.id));
+  if(enclosing&&centralIds.length===1&&finite(hierarchy.criticalOuterAU)>0)limits.push(finite(hierarchy.criticalOuterAU));
+  else if(enclosing&&finite(hierarchy.criticalOuterAU)>0&&limits.length)limits.push(finite(hierarchy.criticalOuterAU));
  }
- if(!(companionMass>0&&separationAU>0))return 0;
- const mu=companionMass/(Math.max(0,finite(hostStar.massKg))+companionMass);
- const e=eccentricity;
- const factor=.464-.38*mu-.631*e+.586*mu*e+.15*e*e-.198*mu*e*e;
- return Math.max(.01,factor*separationAU);
+ return limits.length?Math.min(...limits.filter(value=>value>0)):0;
+}
+function criticalSTypeFit(hostMass,companionMass,separationAU,eccentricity){
+ const mu=Math.max(0,finite(companionMass))/(Math.max(0,finite(hostMass))+Math.max(0,finite(companionMass)));
+ const e=finite(eccentricity),factor=.464-.38*mu-.631*e+.586*mu*e+.15*e*e-.198*mu*e*e;
+ return Math.max(.01,factor*finite(separationAU));
+}
+export function canAddPlanetAroundStar(system,starId){
+ const star=(system?.stars||[]).find(item=>item.id===starId);
+ if(!star||star.isBlackHole)return false;
+ if((system.stars||[]).length===1)return true;
+ const limit=criticalSTypeLimit(system,star);
+ const inner=Math.max(.006,finite(star.radiusM)/AU*8,.025*Math.sqrt(Math.max(0,finite(star.luminositySolar))));
+ return limit>inner*1.15;
 }
 function hasMutualHillClearance(inner,outer,centralMass){
  const halfGap=1.75*Math.cbrt((Math.max(0,finite(inner.massKg))+Math.max(0,finite(outer.massKg)))/(3*Math.max(1,centralMass)));
@@ -147,8 +159,14 @@ function hasMutualHillClearance(inner,outer,centralMass){
  return clearance+1e-10>=required;
 }
 export function createPlanet(system,contextId){
- const context=findSystemObject(system,contextId);
- if(!context||!["star","planet"].includes(context.kind))throw new Error("Select a star or planet to choose where the new planet belongs.");
+ let context;
+ if(contextId==="__circumsystem__"){
+  const template=(system.planets||[]).find(item=>item.orbitType==="P-type"&&!item.hostStarId)||(system.planets||[]).find(item=>item.orbitingGroup==="system");
+  if(!template)throw new Error("This system has no generated circumsystem orbital domain to use as a template.");
+  context={kind:"planet",body:template,parent:null};
+ }else context=findSystemObject(system,contextId);
+ if(!context||!["star","planet"].includes(context.kind))throw new Error("Select a star, planet, or circumsystem domain to choose where the new planet belongs.");
+ if(context.kind==="star"&&!canAddPlanetAroundStar(system,context.body.id))throw new Error("There is no usable stable circumstellar zone around this star. Add a planet to the circumsystem instead.");
  const selectedStar=context.kind==="star"?context.body:(system.stars||[]).find(item=>item.id===context.body.hostStarId);
  if(selectedStar?.isBlackHole)throw new Error("Planet creation around a black hole is not supported by the current editor.");
  const hostStarId=context.kind==="planet"?(context.body.hostStarId||null):(system.stars.length===1?null:context.body.id);
@@ -173,7 +191,7 @@ export function createPlanet(system,contextId){
  planet.conservativeHabitableZone=false;planet.subsurfaceOceanPossible=false;
  const luminosity=selectedStar?Math.max(.0001,finite(selectedStar.luminositySolar,1)):luminosityFor(system,template);
  const centralMass=selectedStar?Math.max(1,finite(selectedStar.massKg)):centralMassFor(system,template);
- const stableLimit=context.kind==="planet"?finite(context.body.stabilityLimitAU,0):accessoryStar?finite(template.stabilityLimitAU,0):system.stars.length>1?criticalSTypeLimit(system,selectedStar):0;
+ const stableLimit=context.kind==="planet"?finite(context.body.stabilityLimitAU,0):system.stars.length>1?criticalSTypeLimit(system,selectedStar):0;
  const domain=(system.planets||[]).filter(item=>objectDomainMatches(item,planet)).sort((a,b)=>finite(a.semiMajorAxisAU)-finite(b.semiMajorAxisAU));
  const innerBoundary=orbitType==="P-type"
   ?Math.max(finite(template.stabilityInnerLimitAU),finite(template.stabilityLimitAU)*1.18,.006)
