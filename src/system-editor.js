@@ -70,7 +70,13 @@ function recalculateAfterEdit(system,body,parent){
 }
 export function updateProperty(system,id,key,rawValue){
  const found=findSystemObject(system,id);
- if(!found||!["planet","moon"].includes(found.kind))throw new Error("This object does not have editable physical properties.");
+ if(!found)throw new Error("The selected object no longer exists.");
+ if(key==="name"){
+  const name=String(rawValue??"").trim();
+  if(!name||name.length>80)throw new Error("Names must contain between 1 and 80 characters.");
+  found.body.name=name;return found.body;
+ }
+ if(!["planet","moon"].includes(found.kind))throw new Error("This object's physical properties are not editable yet.");
  const value=Number(rawValue);
  if(!Number.isFinite(value))throw new Error("Enter a finite numeric value.");
  if(key==="massEarth"||key==="massKg"){
