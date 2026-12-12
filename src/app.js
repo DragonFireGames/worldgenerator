@@ -116,7 +116,9 @@ function captureSystemEditSnapshot(){
   worldMeta:state.world?{
    primaryPlanetId:state.world.primaryPlanetId??null,
    currentStage:state.world.currentStage||"system",
-   stageStates:JSON.parse(JSON.stringify(state.world.stageStates||{}))
+   stageStates:JSON.parse(JSON.stringify(state.world.stageStates||{})),
+   planetStates:JSON.parse(JSON.stringify(state.world.planetStates||{})),
+   tectonicHistory:state.world.tectonicHistory?JSON.parse(JSON.stringify(state.world.tectonicHistory)):null
   }:null
  };
 }
@@ -134,7 +136,9 @@ async function restoreSystemEditSnapshot(snapshot){
   state.world=await WorldStorage.updateWorld(state.world.id,{
    primaryPlanetId:snapshot.worldMeta.primaryPlanetId,
    currentStage:snapshot.worldMeta.currentStage,
-   stageStates:snapshot.worldMeta.stageStates
+   stageStates:snapshot.worldMeta.stageStates,
+   planetStates:snapshot.worldMeta.planetStates,
+   tectonicHistory:snapshot.worldMeta.tectonicHistory
   });
  }
  await refreshEditedSystem(state.selected);
@@ -153,11 +157,30 @@ async function redoSystemEdit(){
  history.undo.push(current);
  await restoreSystemEditSnapshot(next);
 }
+async function invalidatePrimaryWorldDevelopmentForEdit(id,key){
+ if(!state.world?.primaryPlanetId||key==="name")return;
+ const primary=SystemEditor.findSystemObject(state.system,state.world.primaryPlanetId);
+ if(!primary)return;
+ const hostBody=primary.kind==="moon"?primary.parent:primary.body;
+ const affectsPrimary=id===primary.body.id||
+  (primary.kind==="moon"&&id===primary.parent?.id)||
+  (hostBody?.hostStarId&&id===hostBody.hostStarId);
+ if(!affectsPrimary)return;
+ const stageStates=Object.assign({},state.world.stageStates||{},{
+  planet:"locked",resources:"locked",biosphere:"locked",civilization:"locked",history:"locked"
+ });
+ const planetStates=Object.assign({},state.world.planetStates||{});
+ planetStates[state.world.primaryPlanetId]=Object.assign({},planetStates[state.world.primaryPlanetId]||{},{tectonicHistory:null});
+ state.world=await WorldStorage.updateWorld(state.world.id,{
+  currentStage:"system",stageStates,planetStates,tectonicHistory:null
+ });
+}
 async function applySystemPropertyEdit(id,key,value){
  const before=captureSystemEditSnapshot();
  try{
   SystemEditor.updateProperty(state.system,id,key,value);
   recordSystemEdit(before);
+  await invalidatePrimaryWorldDevelopmentForEdit(id,key);
   await refreshEditedSystem(id);
  }catch(error){renderInspector();toast(error.message||"Property could not be changed.");}
 }
@@ -747,12 +770,13 @@ async function selectPrimaryPlanet(id){
  try{
   const loaded=await WorldStorage.loadWorld(state.world.id);
   const samePrimary=loaded.world.primaryPlanetId===id;
-  const checkpoint=loaded.checkpoints.filter(item=>item.stage==="planet"&&item.data?.planetId===id).sort((x,y)=>y.version-x.version)[0]||null;
+  const developmentWasInvalidated=loaded.world.stageStates?.planet==="locked";
+  const checkpoint=developmentWasInvalidated?null:loaded.checkpoints.filter(item=>item.stage==="planet"&&item.data?.planetId===id).sort((x,y)=>y.version-x.version)[0]||null;
   const saved=checkpoint?.data||null;
   const planetState=loaded.world.planetStates?.[id]||{};
   const settings=Object.assign(defaultDevelopmentSettingsFor(id),planetState.settings||(samePrimary?loaded.world.planetSettings||{}:{}),saved?.settings||{});
   settings.seed=String(settings.seed??(String(state.system?.seed||loaded.world.seed||"world-001")+"|"+id));
-  const historyMetadata=planetState.tectonicHistory||saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
+  const historyMetadata=developmentWasInvalidated?null:planetState.tectonicHistory||saved?.tectonicHistory||(samePrimary?loaded.world.tectonicHistory:null);
   const history=await loadTectonicHistoryMetadata(loaded.world.id,id,historyMetadata);
   state.world=loaded.world;
   applyDevelopmentSettings(settings);
