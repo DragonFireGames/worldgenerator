@@ -229,9 +229,15 @@ export function validateSystem(system){
    if(periapsis<minimum){
     addIssue(issues,moon.id,"semiMajorAxisKm","error","Moon periapsis is "+(periapsis/1000).toFixed(0)+" km, inside its required Roche / physical-clearance distance of "+(minimum/1000).toFixed(0)+" km.");
    }
-   const critical=hill>0?.4895*(1-1.0305*e-.2738*moonE)*hill*.92:Infinity;
-   if(apoapsis>critical){
-    addIssue(issues,moon.id,"semiMajorAxisKm","error","Moon apoapsis is "+(apoapsis/1000).toFixed(0)+" km, beyond the adopted stable region of "+(critical/1000).toFixed(0)+" km ("+(critical>0?(apoapsis/critical).toFixed(2)+"× the limit":"no stable region for these orbital elements") + ").");
+   const satelliteCentralMass=moon.orbitAroundMutualPair&&planet.mutualBinary
+    ?finite(planet.massKg)+Math.max(0,finite(planet.mutualBinary.partnerMassKg))
+    :finite(planet.massKg);
+   const satelliteHill=finite(planet.semiMajorAxisM)*(1-e)*Math.cbrt(Math.max(1,satelliteCentralMass)/(3*Math.max(1,hostMass)));
+   const critical=satelliteHill>0?.4895*(1-1.0305*e-.2738*moonE)*satelliteHill*.92:Infinity;
+   // Match the generator's adopted boundary convention: it places/tests the
+   // satellite semimajor axis against this stability edge, rather than apoapsis.
+   if(moonA>critical*(1+1e-8)){
+    addIssue(issues,moon.id,"semiMajorAxisKm","error","Moon semimajor axis is "+(moonA/1000).toFixed(0)+" km, beyond the adopted stable region of "+(critical/1000).toFixed(0)+" km ("+(critical>0?(moonA/critical).toFixed(2)+"× the limit":"no stable region for these orbital elements") + ").");
    }
    if(moonE>.45)addIssue(issues,moon.id,"eccentricity","warning","This is a highly eccentric moon orbit (e = "+moonE.toFixed(3)+"). Regular moons are usually much less eccentric.");
   }
@@ -257,7 +263,7 @@ export function validateSystem(system){
    const mutualHill=((inner.axis+outer.axis)*.5*AU)*Math.cbrt((inner.mass+outer.mass)/(3*Math.max(1,central)));
    const clearance=outer.axis*AU*(1-outer.eccentricity)-inner.axis*AU*(1+inner.eccentricity);
    const ratio=mutualHill>0?clearance/mutualHill:-Infinity;
-   if(ratio<3.5){
+   if(ratio<3.5-1e-6){
     const message="Adjacent planetary orbits have "+ratio.toFixed(2)+" mutual Hill radii of radial clearance; the generator's screening target is 3.5.";
     for(const body of [...inner.members,...outer.members])addIssue(issues,body.id,"semiMajorAxisAU","error",message);
    }
