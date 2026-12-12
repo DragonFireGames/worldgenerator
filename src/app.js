@@ -6,7 +6,7 @@ import * as SystemEditor from "./system-editor.js";
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null};
+const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null,editorHistory:null};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -103,6 +103,55 @@ function beginInlinePropertyEdit(button){
  });
  input.addEventListener("blur",()=>finish(true));
  button.replaceWith(input);input.focus();input.select();
+}
+function systemEditHistory(){
+ const key=(state.world?.id||"memory")+"|"+String(state.system?.seed||"");
+ if(!state.editorHistory||state.editorHistory.key!==key)state.editorHistory={key,undo:[],redo:[]};
+ return state.editorHistory;
+}
+function captureSystemEditSnapshot(){
+ return{
+  data:JSON.stringify(state.system),
+  selected:state.selected,
+  worldMeta:state.world?{
+   primaryPlanetId:state.world.primaryPlanetId??null,
+   currentStage:state.world.currentStage||"system",
+   stageStates:JSON.parse(JSON.stringify(state.world.stageStates||{}))
+  }:null
+ };
+}
+function recordSystemEdit(snapshot){
+ const history=systemEditHistory();
+ history.undo.push(snapshot);
+ if(history.undo.length>20)history.undo.shift();
+ history.redo=[];
+}
+async function restoreSystemEditSnapshot(snapshot){
+ state.system=JSON.parse(snapshot.data);
+ const found=SystemEditor.findSystemObject(state.system,snapshot.selected);
+ state.selected=found?snapshot.selected:null;
+ if(state.world&&snapshot.worldMeta){
+  state.world=await WorldStorage.updateWorld(state.world.id,{
+   primaryPlanetId:snapshot.worldMeta.primaryPlanetId,
+   currentStage:snapshot.worldMeta.currentStage,
+   stageStates:snapshot.worldMeta.stageStates
+  });
+ }
+ await refreshEditedSystem(state.selected);
+}
+async function undoSystemEdit(){
+ const history=systemEditHistory();
+ if(!history.undo.length)return;
+ const current=captureSystemEditSnapshot(),previous=history.undo.pop();
+ history.redo.push(current);
+ await restoreSystemEditSnapshot(previous);
+}
+async function redoSystemEdit(){
+ const history=systemEditHistory();
+ if(!history.redo.length)return;
+ const current=captureSystemEditSnapshot(),next=history.redo.pop();
+ history.undo.push(current);
+ await restoreSystemEditSnapshot(next);
 }
 async function applySystemPropertyEdit(id,key,value){
  try{
