@@ -1143,7 +1143,7 @@ async function start(){
   const button=event.target.closest("#make-primary");
   if(button)selectPrimaryPlanet(state.selected);
  });
- $("make-biosphere").addEventListener("click",()=>enterBiosphere().catch(error=>{console.error(error);toast(error.message||"Could not open the biosphere workspace.");}));
+ $("make-biosphere").addEventListener("click",()=>enterBiosphere().catch(error=>{console.error(error);toast(error.message||"Could not open the Resources viewer.");}));
  $("start-tectonics").addEventListener("click",()=>startTectonics().catch(error=>{console.error(error);toast(error.message||"Could not start tectonic history.");}));
  $("cancel-tectonics").addEventListener("click",cancelTectonics);
  $("play-tectonics").addEventListener("click",playTectonics);
