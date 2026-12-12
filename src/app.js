@@ -405,11 +405,13 @@ function renderInspector(){
   }
   if(planet.rings){
    const ring=planet.rings,albedo=Array.isArray(ring.albedo)?ring.albedo:[.5,.5,.5];
+   const ringInnerKm=Number.isFinite(ring.innerRadiusM)?ring.innerRadiusM/1000:(Number(ring.innerRadiusPlanetRadii)||0)*body.radiusM/1000;
+   const ringOuterKm=Number.isFinite(ring.outerRadiusM)?ring.outerRadiusM/1000:(Number(ring.outerRadiusPlanetRadii)||0)*body.radiusM/1000;
    html+='<details class="composition-disclosure"><summary>Ring system · '+escapeHTML(ring.type||"planetary rings")+'</summary><div class="composition-disclosure-content">';
    html+=editableProperty("Ring type",ring.type||"planetary rings","rings.type",ring.type||"planetary rings",{type:"text"});
    html+=editableProperty("Composition",ring.composition||"Ice and dust","rings.composition",ring.composition||"Ice and dust",{type:"text"});
-   html+=editableProperty("Inner edge",number(ring.innerRadiusM/1000,0)+" km","rings.innerRadiusKm",ring.innerRadiusM/1000,{min:"0.001"});
-   html+=editableProperty("Outer edge",number(ring.outerRadiusM/1000,0)+" km","rings.outerRadiusKm",ring.outerRadiusM/1000,{min:"0.001"});
+   html+=editableProperty("Inner edge",number(ringInnerKm,0)+" km","rings.innerRadiusKm",ringInnerKm,{min:"0.001"});
+   html+=editableProperty("Outer edge",number(ringOuterKm,0)+" km","rings.outerRadiusKm",ringOuterKm,{min:"0.001"});
    html+=editableProperty("Optical depth",number(ring.opticalDepth,3),"rings.opticalDepth",ring.opticalDepth,{min:"0",step:"0.01"});
    html+=editableProperty("Opacity",number(ring.opacity,3),"rings.opacity",ring.opacity,{min:"0",step:"0.01"});
    html+=editableProperty("Inclination",number(ring.tiltDeg,2)+"°","rings.tiltDeg",ring.tiltDeg,{min:"0",step:"0.1"});
