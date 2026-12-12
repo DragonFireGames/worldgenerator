@@ -256,3 +256,10 @@ main{padding:0!important}
 .editable-property.questionable{padding-left:6px;border-left:2px solid #b78b43;background:rgba(166,121,49,.10)}
 
 .hierarchy-group-action-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+
+.composition-disclosure{margin:6px 0;border-top:1px solid #29363c;border-bottom:1px solid #29363c}
+.composition-disclosure>summary{padding:8px 3px;color:#b8c7cd;font-size:9px;cursor:pointer;list-style:none}
+.composition-disclosure>summary::-webkit-details-marker{display:none}
+.composition-disclosure>summary:after{content:"＋";float:right;color:#8c9ca3}
+.composition-disclosure[open]>summary:after{content:"−"}
+.composition-disclosure-content{padding:0 5px 6px}
