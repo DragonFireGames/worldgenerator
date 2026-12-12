@@ -185,13 +185,17 @@ async function applySystemPropertyEdit(id,key,value){
  }catch(error){renderInspector();toast(error.message||"Property could not be changed.");}
 }
 async function refreshEditedSystem(selectedId){
+ const previousSelection=state.selected;
  state.selected=selectedId||null;
  if(state.renderer&&state.system){
-  state.renderer.setSystem(state.system);
+  if(typeof state.renderer.updateSystem==="function")state.renderer.updateSystem(state.system);
+  else state.renderer.setSystem(state.system);
   const selected=SystemEditor.findSystemObject(state.system,state.selected);
-  if(selected?.kind==="star")state.renderer.focusStar(selected.body.id);
-  else if(selected)state.renderer.focusPlanet(selected.body.id);
-  else state.renderer.focusSun();
+  if(state.selected!==previousSelection){
+   if(selected?.kind==="star")state.renderer.focusStar(selected.body.id);
+   else if(selected)state.renderer.focusPlanet(selected.body.id);
+   else state.renderer.focusSun();
+  }
  }
  render();
  if(state.world)try{await WorldStorage.saveSystemDraft(state.world.id,state.system);await refreshList();}
