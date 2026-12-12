@@ -355,8 +355,9 @@ export function validateSystem(system){
   if(planet.orbitType==="S-type"&&finite(planet.stabilityLimitAU)>0&&finite(planet.semiMajorAxisAU)*(1+e)>finite(planet.stabilityLimitAU)){
    addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's apoapsis exceeds the estimated S-type stability boundary ("+(finite(planet.semiMajorAxisAU)*(1+e)).toFixed(3)+" AU apoapsis; "+finite(planet.stabilityLimitAU).toFixed(3)+" AU limit).");
   }
+  const centralPType=planet.orbitingGroup==="central"||(!planet.orbitingGroup&&system.binary&&!system.stellarHierarchy?.accessoryStarIds?.length);
   const pTypeInnerLimit=planet.orbitType==="P-type"
-   ?(planet.orbitingGroup==="system"?finite(planet.stabilityLimitAU):planet.orbitingGroup==="central"&&system.binary?finite(system.binary.circumbinaryCriticalAU):0)
+   ?(planet.orbitingGroup==="system"?finite(planet.stabilityLimitAU):centralPType&&system.binary?finite(system.binary.circumbinaryCriticalAU):0)
    :0;
   if(pTypeInnerLimit>0&&finite(planet.semiMajorAxisAU)*(1-e)<pTypeInnerLimit){
    addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's periapsis enters the estimated P-type inner stability boundary ("+(finite(planet.semiMajorAxisAU)*(1-e)).toFixed(3)+" AU periapsis; "+pTypeInnerLimit.toFixed(3)+" AU inner limit).");
