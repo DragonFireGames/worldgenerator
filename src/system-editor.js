@@ -59,6 +59,23 @@ function recomputePlanetOrbit(system,planet){
   planet.thermalRegime=planet.equilibriumTemperatureK>1200?"ultra-hot":planet.equilibriumTemperatureK>500?"hot":planet.equilibriumTemperatureK>250?"temperate":planet.equilibriumTemperatureK>150?"cold":"cryogenic";
  }
 }
+function recomputeAtmosphereDerived(body){
+ const atmosphere=body.atmosphereComposition||{};
+ const pressure=finite(body.surfacePressureBar,finite(body.atmospherePressureBar));
+ const oxygen=Math.max(0,finite(atmosphere.oxygen)),nitrogen=Math.max(0,finite(atmosphere.nitrogen));
+ const oxygenPartial=oxygen*pressure,nitrogenPartial=nitrogen*pressure;
+ const inspired=oxygen*Math.max(0,pressure-.0627);
+ body.oxygenPartialPressureBar=Number(oxygenPartial.toFixed(4));
+ body.atmosphereOxygenPartialPressureBar=body.oxygenPartialPressureBar;
+ body.nitrogenPartialPressureBar=Number(nitrogenPartial.toFixed(4));
+ body.atmosphereNitrogenPartialPressureBar=body.nitrogenPartialPressureBar;
+ body.inspiredOxygenPartialPressureBar=Number(inspired.toFixed(4));
+ body.atmosphereInspiredOxygenPartialPressureBar=body.inspiredOxygenPartialPressureBar;
+ body.atmosphereBreathable=oxygenPartial>=.15*1.01325&&oxygenPartial<=.40*1.01325&&nitrogenPartial<=3&&nitrogen>=0;
+ body.oxygenEnriched=oxygen>.235||oxygenPartial>.213;
+ body.hyperoxic=oxygenPartial>.30;
+ body.extremeHyperoxia=oxygenPartial>.36;
+}
 function recalculateAfterEdit(system,body,parent){
  recomputePhysical(body);
  if(parent){
@@ -75,6 +92,24 @@ export function updateProperty(system,id,key,rawValue){
   const name=String(rawValue??"").trim();
   if(!name||name.length>80)throw new Error("Names must contain between 1 and 80 characters.");
   found.body.name=name;return found.body;
+ }
+ const compositionMatch=/^(composition|atmosphereComposition)\.([A-Za-z]+)Percent$/.exec(key);
+ if(compositionMatch){
+  const [,target,field]=compositionMatch,value=Number(rawValue);
+  const allowed=target==="composition"
+   ?["ironMassFraction","silicateMassFraction","waterMassFraction","carbonMassFraction","hydrogenHeliumMassFraction"]
+   :["nitrogen","oxygen","argon","carbonDioxide","carbonMonoxide","waterVapor","methane","hydrogen","helium"];
+  if(!allowed.includes(field))throw new Error("That composition component is not editable.");
+  if(!Number.isFinite(value)||value<0||value>100)throw new Error("Composition fractions must be between 0% and 100%.");
+  found.body[target] ||= {};
+  found.body[target][field]=value/100;
+  if(target==="atmosphereComposition")recomputeAtmosphereDerived(found.body);
+  return found.body;
+ }
+ if(key==="iceCoveragePercent"){
+  const value=Number(rawValue);
+  if(!Number.isFinite(value)||value<0||value>100)throw new Error("Ice coverage must be between 0% and 100%.");
+  found.body.iceCoverageFraction=value/100;return found.body;
  }
  if(!["planet","moon"].includes(found.kind))throw new Error("This object's physical properties are not editable yet.");
  const value=Number(rawValue);
@@ -106,8 +141,9 @@ export function updateProperty(system,id,key,rawValue){
   if(found.kind==="moon")found.body.tidallyLocked=false;
  }else if(key==="surfacePressureBar"||key==="atmospherePressureBar"){
   if(value<0||value>1e6)throw new Error("Pressure must be between 0 and 1,000,000 bar.");
-  if(found.kind==="moon")found.body.atmospherePressureBar=value;
+  if(found.kind==="moon"){found.body.atmospherePressureBar=value;found.body.surfacePressureBar=value;}
   else found.body.surfacePressureBar=value;
+  recomputeAtmosphereDerived(found.body);
  }else{
   throw new Error("That property is derived or is not editable yet.");
  }
@@ -326,6 +362,16 @@ export function validateSystem(system){
    addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's apoapsis exceeds the estimated outer stability boundary ("+(finite(planet.semiMajorAxisAU)*(1+e)).toFixed(3)+" AU apoapsis; "+outerLimit.toFixed(3)+" AU limit).");
   }
   if(e>.45)addIssue(issues,planet.id,"eccentricity","warning","This is a highly eccentric planetary orbit (e = "+e.toFixed(3)+"). The simple stability screening does not establish long-term stability.");
+  for(const [compositionName,composition] of [["composition",planet.composition],["atmosphereComposition",planet.atmosphereComposition]]){
+   if(!composition||typeof composition!=="object")continue;
+   const values=Object.entries(composition).filter(([,fraction])=>Number.isFinite(Number(fraction))).map(([,fraction])=>Math.max(0,Number(fraction)));
+   const total=values.reduce((sum,value)=>sum+value,0);
+   if(values.length&&Math.abs(total-1)>.005){
+    const targetName=compositionName==="composition"?"bulk composition":"atmospheric gas";
+    const message="The "+targetName+" fractions currently total "+(total*100).toFixed(1)+"%; the mixture should total 100%.";
+    for(const field of Object.keys(composition))addIssue(issues,planet.id,compositionName+"."+field+"Percent","error",message);
+   }
+  }
   const hostMass=centralMassForDomain(system,planet),hill=finite(planet.semiMajorAxisM)*(1-e)*Math.cbrt(Math.max(1,finite(planet.massKg))/(3*Math.max(1,hostMass)));
   for(const moon of planet.moons||[]){
    const moonE=finite(moon.eccentricity),moonA=finite(moon.semiMajorAxisM),periapsis=moonA*(1-moonE),apoapsis=moonA*(1+moonE);
