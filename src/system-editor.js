@@ -81,6 +81,10 @@ function recalculateAfterEdit(system,body,parent){
  if(parent){
   recomputeMoonOrbit(parent,body);
  }else{
+  if(body.rings){
+   body.rings.innerRadiusPlanetRadii=finite(body.rings.innerRadiusM)/body.radiusM;
+   body.rings.outerRadiusPlanetRadii=finite(body.rings.outerRadiusM)/body.radiusM;
+  }
   if(Number.isFinite(body.semiMajorAxisAU))recomputePlanetOrbit(system,body);
   for(const moon of body.moons||[])recomputeMoonOrbit(body,moon);
  }
