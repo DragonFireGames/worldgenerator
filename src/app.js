@@ -1,6 +1,6 @@
-import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261212-map-view-persistence";
-import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence";
-import { mountBiosphereView } from "./biosphere-view.js?v=20261212-map-view-persistence";
+import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimate, decodeWorldCode, encodeWorldCode, cancelGeneration, restoreOrogenWorld, applyTectonicHeightmap } from "./orogen-services.js?v=20261212-map-view-persistence-2";
+import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js?v=20261212-map-view-persistence-2";
+import { mountBiosphereView } from "./biosphere-view.js?v=20261212-map-view-persistence-2";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -294,7 +294,7 @@ function render(){
 }
 async function leaveBiosphere(){
  const sceneWorkspace=$("scene-workspace"),biosphereView=$("biosphere-view");
- biosphereView.biosphereCleanup?.();
+ await biosphereView.biosphereCleanup?.();
  biosphereView.hidden=true;
  sceneWorkspace.hidden=false;
  state.renderer?.setRenderingPaused(false);
@@ -326,7 +326,7 @@ async function enterBiosphere(){
    const planetStates=Object.assign({},latestWorld.planetStates||{});
    planetStates[development.planetId]=Object.assign({},planetStates[development.planetId]||{},{settings:development.settings});
    state.world=await WorldStorage.updateWorld(latestWorld.id,{planetStates,planetSettings:development.settings});
-  },onReturn:leaveBiosphere});
+  },onMapViewPreferencesChange:updatedWorld=>{state.world=updatedWorld;},onReturn:leaveBiosphere});
  }catch(error){
   biosphereView.hidden=true;
   sceneWorkspace.hidden=false;
@@ -338,8 +338,9 @@ async function enterBiosphere(){
 
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
- $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
  try{
+  await $("biosphere-view").biosphereCleanup?.();
+  $("biosphere-view").hidden=true;$("scene-workspace").hidden=false;state.biosphereActive=false;state.renderer?.setRenderingPaused(false);
   const loaded=await WorldStorage.loadWorld(id);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
   const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
