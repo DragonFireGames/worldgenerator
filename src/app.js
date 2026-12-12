@@ -67,7 +67,22 @@ async function generate(){
  }catch(error){console.error(error);toast(error.message||"Generation failed.");}
  finally{button.disabled=false;button.textContent="Generate system";}
 }
+
 function property(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
+function editableProperty(label,display,key,value,options={}){
+ const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
+ const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
+ const title=issues.length?issues.map(item=>item.message).join(" "):"Click to edit";
+ return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-key="'+escapeHTML(key)+'" data-edit-value="'+escapeHTML(value)+'" data-edit-step="'+escapeHTML(options.step||"any")+'" data-edit-min="'+escapeHTML(options.min==null?"":options.min)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
+}
+function editorActions(kind,body){
+ let actions='';
+ if(kind==="star"&&!body.isBlackHole)actions+='<button type="button" data-editor-action="add-planet">+ Planet</button>';
+ if(kind==="planet")actions+='<button type="button" data-editor-action="add-planet">+ Planet</button><button type="button" data-editor-action="add-moon">+ Moon</button><button type="button" class="danger" data-editor-action="remove-object">Remove</button>';
+ if(kind==="moon")actions+='<button type="button" class="danger" data-editor-action="remove-object">Remove moon</button>';
+ return actions?'<div class="system-editor-actions">'+actions+'</div>':'';
+}
+
 function formatGasMixture(composition,separator=", "){
  const names={nitrogen:"nitrogen (N₂)",oxygen:"oxygen (O₂)",argon:"argon (Ar)",carbonDioxide:"carbon dioxide (CO₂)",carbonMonoxide:"carbon monoxide (CO)",waterVapor:"water vapor (H₂O)",methane:"methane (CH₄)",hydrogen:"hydrogen (H₂)",helium:"helium (He)"};
  return Object.entries(composition||{}).filter(([,fraction])=>Number.isFinite(Number(fraction))&&Number(fraction)>0).map(([gas,fraction])=>{
