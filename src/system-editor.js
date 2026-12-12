@@ -371,18 +371,17 @@ export function removeObject(system,id){
   if(system.habitableExomoon?.moonId===id)delete system.habitableExomoon;
   return[id];
  }
- let removed=[id];
  const pairId=found.body.mutualBinary?.id||found.body.dwarfPairId;
- if(pairId){
-  const partners=(system.planets||[]).filter(item=>item.id!==id&&(item.mutualBinary?.id===pairId||item.dwarfPairId===pairId));
-  removed.push(...partners.map(item=>item.id));
- }
+ const partners=pairId?(system.planets||[]).filter(item=>item.id!==id&&(item.mutualBinary?.id===pairId||item.dwarfPairId===pairId)):[];
+ const removedBodies=[found.body,...partners];
+ const removed=removedBodies.flatMap(body=>[body.id,...(body.moons||[]).map(moon=>moon.id)]);
  system.planets=(system.planets||[]).filter(item=>!removed.includes(item.id));
  for(const groups of Object.values(system.stellarHierarchy?.planetaryGroups||{})){
   for(let i=groups.length-1;i>=0;i--)if(removed.includes(groups[i]))groups.splice(i,1);
  }
  if(system.dwarfPlanetBinary?.bodyIds?.some(item=>removed.includes(item)))delete system.dwarfPlanetBinary;
  if(system.habitableExomoon?.parentPlanetId&&removed.includes(system.habitableExomoon.parentPlanetId))delete system.habitableExomoon;
+ if(system.habitableExomoon?.moonId&&removed.includes(system.habitableExomoon.moonId))delete system.habitableExomoon;
  system.actualBodyCount=system.planets.length;
  return removed;
 }
