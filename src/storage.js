@@ -23,7 +23,7 @@ function open(){
 }
 async function createWorld(options){
  const db=await open(),now=new Date().toISOString(),o=options||{};
- const world={id:crypto.randomUUID(),name:String(o.name||"Untitled world").trim()||"Untitled world",seed:String(o.seed||"world-001"),schemaVersion:1,createdAt:now,updatedAt:now,currentStage:"system",stageStates:{system:"not-generated",planet:"locked",biosphere:"locked",civilization:"locked",history:"locked"}};
+ const world={id:crypto.randomUUID(),name:String(o.name||"Untitled world").trim()||"Untitled world",seed:String(o.seed||"world-001"),schemaVersion:1,createdAt:now,updatedAt:now,currentStage:"system",stageStates:{system:"not-generated",planet:"locked",resources:"locked",civilization:"locked",history:"locked"}};
  await result(db.transaction("worlds","readwrite").objectStore("worlds").add(world));return world;
 }
 async function listWorlds(){const db=await open(),items=await result(db.transaction("worlds","readonly").objectStore("worlds").getAll());return items.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}
@@ -65,8 +65,8 @@ async function getPlanetHistory(worldId,planetId){
  records.sort((a,b)=>(b.version||0)-(a.version||0));
  return records[0]?.data||null;
 }
-async function savePlanetBiosphere(worldId,planetId,data){
- const db=await open(),stage="biosphere";
+async function savePlanetResources(worldId,planetId,data){
+ const db=await open(),stage="resources";
  return new Promise((resolve,reject)=>{
   const tx=db.transaction(["worlds","checkpoints"],"readwrite"),worlds=tx.objectStore("worlds"),checkpoints=tx.objectStore("checkpoints");
   let saved=null,localError=null;
@@ -81,12 +81,12 @@ async function savePlanetBiosphere(worldId,planetId,data){
    };
   };
   tx.oncomplete=()=>resolve(saved);
-  tx.onerror=()=>reject(localError||tx.error||new Error("Biosphere save failed."));
-  tx.onabort=()=>reject(localError||tx.error||new Error("Biosphere save aborted."));
+  tx.onerror=()=>reject(localError||tx.error||new Error("Resources save failed."));
+  tx.onabort=()=>reject(localError||tx.error||new Error("Resources save aborted."));
  });
 }
-async function getPlanetBiosphere(worldId,planetId){
- const db=await open(),records=await result(db.transaction("checkpoints","readonly").objectStore("checkpoints").index("byWorldStage").getAll([worldId,"biosphere"]));
+async function getPlanetResources(worldId,planetId){
+ const db=await open(),records=await result(db.transaction("checkpoints","readonly").objectStore("checkpoints").index("byWorldStage").getAll([worldId,"resources"]));
  records.sort((a,b)=>(b.version||0)-(a.version||0));
  return records.find(item=>item.data?.planetId===planetId)?.data||null;
 }
@@ -100,5 +100,5 @@ async function deleteWorld(id){
  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Project deletion failed."));tx.onabort=()=>reject(tx.error||new Error("Project deletion aborted."));
  });
 }
-globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,loadWorld,savePlanetHistory,getPlanetHistory,savePlanetBiosphere,getPlanetBiosphere,saveAsset,listAssets,setSetting,getSetting,deleteWorld});
+globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,loadWorld,savePlanetHistory,getPlanetHistory,savePlanetResources,getPlanetResources,saveAsset,listAssets,setSetting,getSetting,deleteWorld});
 })();
