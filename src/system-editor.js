@@ -93,7 +93,7 @@ export function updateProperty(system,id,key,rawValue){
   if(!name||name.length>80)throw new Error("Names must contain between 1 and 80 characters.");
   found.body.name=name;return found.body;
  }
- const compositionMatch=/^(composition|atmosphereComposition)\.([A-Za-z]+)Percent$/.exec(key);
+ const compositionMatch=/^(composition|atmosphereComposition)\.([A-Za-z]+?)Percent$/.exec(key);
  if(compositionMatch){
   const [,target,field]=compositionMatch,value=Number(rawValue);
   const allowed=target==="composition"
