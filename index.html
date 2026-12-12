@@ -31,8 +31,9 @@
   <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
   <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked" data-stage="resources"><b>03</b><span><strong>Resources</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked"><b>04</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
-  <div class="stage locked"><b>05</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="biosphere"><b>04</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="civilization"><b>05</b><span><strong>Civilization</strong><small>NOT STARTED</small></span></div>
+  <div class="stage locked" data-stage="history"><b>06</b><span><strong>History</strong><small>NOT STARTED</small></span></div>
 </nav>
 
 <main>
@@ -177,7 +178,7 @@
     <div class="viewport-hint">LEFT CLICK · FOCUS &nbsp; DRAG · ORBIT &nbsp; RIGHT / SHIFT DRAG · PAN &nbsp; SCROLL · ZOOM</div>
     <div class="scale-indicator" id="scale-indicator">NORMALIZED PHYSICAL SCALE</div>
   </section>
-  <section id="map-viewer" class="map-viewer" aria-label="Resources viewer" hidden></section>
+  <section id="map-viewer" class="map-viewer" aria-label="Shared map viewer" hidden></section>
 </main>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/orogen-bridge.js"></script>
