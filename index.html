@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>
+  window.generateText = typeof generateText === "function" ? generateText : () => alert("AI not available");
+  window.generateImage = typeof generateImage === "function" ? generateImage : () => alert("AI Images not available");
+</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <title>World Generator</title>
 <link rel="stylesheet" href="styles.css">
@@ -43,8 +47,32 @@
       <div class="eyebrow">WORLD FOUNDATION · STAGE 00</div>
       <h1>Describe your metaphysics</h1>
       <p>Establish the fundamental nature of reality in this world. You can define its underlying principles, how magic works, and what kinds of phenomena are possible. This description will serve as a foundation for later worldbuilding.</p>
+
+      <div class="metaphysics-image-section">
+        <div class="metaphysics-image-preview">
+          <div id="world-label-empty" class="metaphysics-image-empty">WORLD LABEL IMAGE</div>
+          <img id="world-label-image" alt="World label image" hidden>
+        </div>
+        <div class="metaphysics-image-controls">
+          <label class="metaphysics-label" for="world-label-image-prompt">WORLD LABEL IMAGE · ART DIRECTION</label>
+          <textarea id="world-label-image-prompt" rows="3" placeholder="Optional: describe the visual identity, landscape, symbols, palette, or artistic style for this world…"></textarea>
+          <div class="metaphysics-image-actions">
+            <button class="button small" id="upload-world-label" type="button">Upload image</button>
+            <input id="world-label-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+            <button class="button small" id="generate-world-label" type="button">Generate image</button>
+          </div>
+          <p id="world-label-status" class="metaphysics-control-status" role="status">No world label image saved.</p>
+          <div id="world-label-iframe" class="metaphysics-image-iframe" hidden></div>
+        </div>
+      </div>
+
       <label class="metaphysics-label" for="metaphysics-description">METAPHYSICS DESCRIPTION</label>
       <textarea id="metaphysics-description" rows="12" placeholder="Describe how reality works in this world, including the nature of magic, fundamental forces, and the limits of what is possible…" spellcheck="true"></textarea>
+      <div class="metaphysics-ai-tools">
+        <button class="button small" id="elaborate-metaphysics" type="button">Elaborate with AI</button>
+        <span id="metaphysics-ai-status" class="metaphysics-control-status" role="status">AI can expand your description while preserving its existing ideas.</span>
+      </div>
+      <div id="metaphysics-ai-output" class="metaphysics-ai-output" aria-live="polite" hidden></div>
       <button class="button primary wide" id="continue-to-system">Continue to Solar System</button>
     </div>
   </section>
