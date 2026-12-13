@@ -445,12 +445,130 @@ export function removeObject(system,id){
  system.actualBodyCount=system.planets.length;
  return removed;
 }
-function addIssue(issues,objectId,property,severity,message){
- issues.push({objectId,property,severity,message});
+function addIssue(issues,objectId,property,severity,message,category="stability"){
+ issues.push({objectId,property,severity,message,category});
 }
 function centralMassForDomain(system,planet){
  return centralMassFor(system,planet);
 }
+export function assessSurfaceHabitability(body,parent=null){
+ if(!body)return{habitable:false,properties:{},criteria:{},reasons:["No body selected."]};
+ const isMoon=Boolean(parent);
+ const classification=String(body.classification||"");
+ const excluded=/gas giant|ice giant|mini-neptune|super-puff|hycean|lava world/i.test(classification);
+ const recognizedSolid=isMoon||/rocky|ocean world|super-earth|carbon-rich|stripped core|icy super-earth|ice world/i.test(classification);
+ const solidSurface=recognizedSolid&&!excluded&&!body.isDwarfPlanet&&body.surfaceRegime!=="deep-atmosphere"&&body.surfaceRegime!=="global-ocean-under-hydrogen"&&body.surfaceRegime!=="molten-rock";
+ const massEarth=finite(body.massEarth,finite(body.massKg)/MEARTH);
+ const radiusEarth=finite(body.radiusEarth,finite(body.radiusM)/REARTH);
+ const density=finite(body.meanDensityKgM3,NaN);
+ const gravity=finite(body.surfaceGravityMS2,NaN);
+ const temperature=isMoon?finite(body.surfaceTemperatureK,finite(body.equilibriumTemperatureK,NaN)):finite(body.equilibriumTemperatureK,NaN);
+ const flux=finite(body.incidentFluxEarth,NaN);
+ const composition=body.composition&&typeof body.composition==="object"?body.composition:null;
+ const atmosphere=body.atmosphereComposition&&typeof body.atmosphereComposition==="object"?body.atmosphereComposition:null;
+ const water=finite(composition?.waterMassFraction,NaN);
+ const iron=finite(composition?.ironMassFraction,NaN);
+ const silicate=finite(composition?.silicateMassFraction,NaN);
+ const carbon=finite(composition?.carbonMassFraction,NaN);
+ const bulkHydrogenHelium=finite(composition?.hydrogenHeliumMassFraction,NaN);
+ const bulkTotal=composition?Object.values(composition).reduce((sum,value)=>sum+Math.max(0,finite(value)),0):NaN;
+ const rawPressure=body.surfacePressureBar==null?body.atmospherePressureBar:body.surfacePressureBar;
+ const pressure=Number.isFinite(Number(rawPressure))?Number(rawPressure):NaN;
+ const gasPartial=(gas,stored)=>{
+  if(body[stored]!=null&&Number.isFinite(Number(body[stored])))return Number(body[stored]);
+  return Number.isFinite(pressure)?finite(atmosphere?.[gas])*pressure:NaN;
+ };
+ const oxygenPartial=gasPartial("oxygen","oxygenPartialPressureBar");
+ const nitrogenPartial=gasPartial("nitrogen","nitrogenPartialPressureBar");
+ const oxygenFraction=finite(atmosphere?.oxygen,NaN);
+ const nitrogenFraction=finite(atmosphere?.nitrogen,NaN);
+ const argonFraction=finite(atmosphere?.argon,NaN);
+ const co2Fraction=finite(atmosphere?.carbonDioxide,NaN);
+ const atmosphericHydrogenHelium=finite(atmosphere?.hydrogen)+finite(atmosphere?.helium);
+ const atmosphereTotal=atmosphere?Object.values(atmosphere).reduce((sum,value)=>sum+Math.max(0,finite(value)),0):NaN;
+ const liquidSurfaceType=isMoon||["rocky","global-ocean"].includes(String(body.surfaceRegime||"").toLowerCase());
+ const iceCoverage=finite(body.iceCoverageFraction,0);
+ const massSuitable=massEarth>=.8&&massEarth<=1.1;
+ const radiusSuitable=radiusEarth>=.85&&radiusEarth<=1.15;
+ const densitySuitable=density>=3000&&density<=7500;
+ const gravitySuitable=gravity>=6.5&&gravity<=13;
+ const fluxSuitable=isMoon||(flux>=.53&&flux<=1.1);
+ const temperatureSuitable=temperature>=(isMoon?240:235)&&temperature<=(isMoon?320:330);
+ const waterSuitable=water>=.005&&water<=.70;
+ const iceSuitable=iceCoverage<=.80;
+ const surfaceWaterSuitable=solidSurface&&liquidSurfaceType&&waterSuitable&&iceSuitable;
+ const bulkCompositionSuitable=Boolean(composition)&&iron>=.05&&iron<=.50&&silicate>=.15&&silicate<=.90&&waterSuitable&&carbon>=0&&carbon<=.15&&bulkHydrogenHelium>=0&&bulkHydrogenHelium<=.02&&Math.abs(bulkTotal-1)<=.01;
+ const pressureSuitable=pressure>=.7&&pressure<=1.5;
+ const oxygenSuitable=oxygenPartial>=.15*1.01325&&oxygenPartial<=.40*1.01325;
+ const nitrogenSuitable=nitrogenPartial>=.25&&nitrogenPartial<=3;
+ const atmosphereMixSuitable=Boolean(atmosphere)&&Math.abs(atmosphereTotal-1)<=.01;
+ const atmosphereEnvelopeSuitable=atmosphericHydrogenHelium<=.05;
+ const carbonDioxideSuitable=!Number.isFinite(co2Fraction)||co2Fraction<=.02;
+ const criteria={
+  solidSurface:Boolean(solidSurface),
+  mass:Boolean(massSuitable),
+  radius:Boolean(radiusSuitable),
+  density:Boolean(densitySuitable),
+  gravity:Boolean(gravitySuitable),
+  stellarFlux:Boolean(fluxSuitable),
+  surfaceTemperature:Boolean(temperatureSuitable),
+  surfaceLiquidWater:Boolean(surfaceWaterSuitable),
+  bulkComposition:Boolean(bulkCompositionSuitable),
+  surfacePressure:Boolean(pressureSuitable),
+  oxygenPartialPressure:Boolean(oxygenSuitable),
+  nitrogenPartialPressure:Boolean(nitrogenSuitable),
+  atmosphereMixture:Boolean(atmosphereMixSuitable),
+  atmosphereNotHydrogenDominated:Boolean(atmosphereEnvelopeSuitable),
+  carbonDioxide:Boolean(carbonDioxideSuitable)
+ };
+ const properties={};
+ const mark=(key,good,applicable=true,reason="")=>{
+  properties[key]={status:applicable&&good?"suitable":"neutral",suitable:Boolean(applicable&&good),applicable:Boolean(applicable),reason:reason||""};
+ };
+ const physicalApplicable=solidSurface;
+ const atmosphereApplicable=solidSurface&&Boolean(atmosphere);
+ mark("surfaceHabitability",Object.values(criteria).every(Boolean),true,Object.entries(criteria).filter(([,good])=>!good).map(([key])=>key).join(", "));
+ mark("massEarth",massSuitable,physicalApplicable,"Mass must be 0.8–1.1 Earth masses.");
+ mark("radiusEarth",radiusSuitable,physicalApplicable,"Radius must be 0.85–1.15 Earth radii.");
+ mark("meanDensityKgM3",densitySuitable,physicalApplicable,"Mean density must be 3,000–7,500 kg/m³.");
+ mark("surfaceGravityMS2",gravitySuitable,physicalApplicable,"Surface gravity must be 6.5–13 m/s².");
+ mark(isMoon?"surfaceTemperatureK":"equilibriumTemperatureK",temperatureSuitable,physicalApplicable,isMoon?"Estimated moon surface temperature must be 240–320 K.":"Estimated planetary equilibrium temperature must be 235–330 K.");
+ mark("incidentFluxEarth",fluxSuitable,!isMoon&&Number.isFinite(flux),"Incident stellar flux must be 0.53–1.1 Earth flux.");
+ mark("surfaceRegime",surfaceWaterSuitable,physicalApplicable,"A non-frozen rocky or surface-ocean regime with accessible liquid water is required.");
+ mark("iceCoveragePercent",iceSuitable,physicalApplicable,"Ice coverage above 80% is treated as a global ice-covered surface.");
+ mark("composition.ironMassFractionPercent",iron>=.05&&iron<=.50,physicalApplicable&&Boolean(composition),"Iron fraction should be 5–50% of bulk mass.");
+ mark("composition.silicateMassFractionPercent",silicate>=.15&&silicate<=.90,physicalApplicable&&Boolean(composition),"Silicate fraction should be 15–90% of bulk mass.");
+ mark("composition.waterMassFractionPercent",waterSuitable,physicalApplicable&&Boolean(composition),"Bulk water fraction should be 0.5–70% to provide a surface-water inventory.");
+ mark("composition.carbonMassFractionPercent",carbon>=0&&carbon<=.15,physicalApplicable&&Boolean(composition),"Carbon-rich bulk fractions above 15% are outside this Earth-like composition screen.");
+ mark("composition.hydrogenHeliumMassFractionPercent",bulkHydrogenHelium>=0&&bulkHydrogenHelium<=.02,physicalApplicable&&Boolean(composition),"A substantial primordial hydrogen/helium envelope is not Earth-like.");
+ mark("surfacePressureBar",pressureSuitable,atmosphereApplicable&&Number.isFinite(pressure),"Surface pressure should be 0.7–1.5 bar.");
+ mark("oxygenPartialPressureBar",oxygenSuitable,atmosphereApplicable&&Number.isFinite(oxygenPartial),"Oxygen partial pressure should be 0.15–0.40 bar.");
+ mark("nitrogenPartialPressureBar",nitrogenSuitable,atmosphereApplicable&&Number.isFinite(nitrogenPartial),"Nitrogen partial pressure should be 0.25–3 bar.");
+ mark("atmosphereBreathable",oxygenSuitable&&nitrogenSuitable&&pressureSuitable&&atmosphereMixSuitable&&atmosphereEnvelopeSuitable,atmosphereApplicable,"The surface atmosphere must have suitable total pressure and oxygen/nitrogen partial pressures.");
+ mark("atmosphereComposition.oxygenPercent",oxygenSuitable,atmosphereApplicable&&Number.isFinite(oxygenFraction),"Oxygen partial pressure should be 0.15–0.40 bar.");
+ mark("atmosphereComposition.nitrogenPercent",nitrogenSuitable,atmosphereApplicable&&Number.isFinite(nitrogenFraction),"Nitrogen partial pressure should be 0.25–3 bar.");
+ mark("atmosphereComposition.argonPercent",argonFraction>=0&&argonFraction<=.04,atmosphereApplicable&&Number.isFinite(argonFraction),"Argon fraction should be no more than 4%.");
+ mark("atmosphereComposition.carbonDioxidePercent",carbonDioxideSuitable,atmosphereApplicable&&Number.isFinite(co2Fraction),"CO₂ above 2% is outside this Earth-like atmosphere screen.");
+ const reasons=[];
+ const add=(good,message)=>{if(!good)reasons.push(message);};
+ add(criteria.solidSurface,"The body needs a solid, non-giant surface.");
+ add(criteria.mass,"Mass is outside 0.8–1.1 M⊕.");
+ add(criteria.radius,"Radius is outside 0.85–1.15 R⊕.");
+ add(criteria.density,"Mean density is outside 3,000–7,500 kg/m³.");
+ add(criteria.gravity,"Surface gravity is outside 6.5–13 m/s².");
+ if(!isMoon)add(criteria.stellarFlux,"Incident stellar flux is outside 0.53–1.1 Earth flux.");
+ add(criteria.surfaceTemperature,"Estimated surface/equilibrium temperature is outside the temperate screening range.");
+ add(criteria.surfaceLiquidWater,"The surface does not have a suitable accessible liquid-water regime.");
+ add(criteria.bulkComposition,"Bulk composition is outside the Earth-like rocky/water-bearing screening range.");
+ add(criteria.surfacePressure,"Surface pressure is outside 0.7–1.5 bar.");
+ add(criteria.oxygenPartialPressure,"Oxygen partial pressure is outside 0.15–0.40 bar.");
+ add(criteria.nitrogenPartialPressure,"Nitrogen partial pressure is outside 0.25–3 bar.");
+ add(criteria.atmosphereMixture,"Atmospheric gas fractions are missing or do not total approximately 100%.");
+ add(criteria.atmosphereNotHydrogenDominated,"The atmosphere is hydrogen/helium dominated.");
+ add(criteria.carbonDioxide,"CO₂ exceeds 2% of the atmosphere.");
+ return{habitable:Object.values(criteria).every(Boolean),criteria,properties,reasons,isMoon};
+}
+
 export function validateSystem(system){
  const issues=[];
  if(!system)return issues;
@@ -490,7 +608,7 @@ export function validateSystem(system){
    if(values.length&&Math.abs(total-1)>.005){
     const targetName=compositionName==="composition"?"bulk composition":"atmospheric gas";
     const message="The "+targetName+" fractions currently total "+(total*100).toFixed(1)+"%; the mixture should total 100%.";
-    for(const field of Object.keys(composition))addIssue(issues,planet.id,compositionName+"."+field+"Percent","error",message);
+    for(const field of Object.keys(composition))addIssue(issues,planet.id,compositionName+"."+field+"Percent","error",message,"validation");
    }
   }
   const hostMass=centralMassForDomain(system,planet),hill=finite(planet.semiMajorAxisM)*(1-e)*Math.cbrt(Math.max(1,finite(planet.massKg))/(3*Math.max(1,hostMass)));
@@ -512,7 +630,7 @@ export function validateSystem(system){
    if(moonA>critical*(1+1e-8)){
     addIssue(issues,moon.id,"semiMajorAxisKm","error","Moon semimajor axis is "+(moonA/1000).toFixed(0)+" km, beyond the adopted stable region of "+(critical/1000).toFixed(0)+" km ("+(critical>0?(moonA/critical).toFixed(2)+"× the limit":"no stable region for these orbital elements") + ").");
    }
-   if(moon.ringEmbedded&&!planet.rings)addIssue(issues,moon.id,"ringEmbedded","warning","This moon is marked as embedded in rings, but its parent planet has no ring system.");
+   if(moon.ringEmbedded&&!planet.rings)addIssue(issues,moon.id,"ringEmbedded","warning","This moon is marked as embedded in rings, but its parent planet has no ring system.","validation");
    if(moonE>.45)addIssue(issues,moon.id,"eccentricity","warning","This is a highly eccentric moon orbit (e = "+moonE.toFixed(3)+"). Regular moons are usually much less eccentric.");
   }
  }
