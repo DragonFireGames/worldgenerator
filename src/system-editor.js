@@ -849,7 +849,7 @@ export function validateSystem(system){
      const message="Adjacent moon orbits have "+separation.toFixed(2)+" mutual Hill radii of radial clearance; this is below the ≈3.46 two-body Hill-stability boundary.";
      addIssue(issues,inner.id,"semiMajorAxisKm","error",message);
      addIssue(issues,outer.id,"semiMajorAxisKm","error",message);
-    }else if(separation<generatorTarget){
+    }else if(separation<generatorTarget-1e-6){
      const message="Adjacent moon orbits have "+separation.toFixed(2)+" mutual Hill radii of radial clearance, below the generator's 4.05-radius screening buffer.";
      addIssue(issues,inner.id,"semiMajorAxisKm","warning",message);
      addIssue(issues,outer.id,"semiMajorAxisKm","warning",message);
