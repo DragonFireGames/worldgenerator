@@ -829,6 +829,33 @@ export function validateSystem(system){
    if(moon.ringEmbedded&&!planet.rings)addIssue(issues,moon.id,"ringEmbedded","warning","This moon is marked as embedded in rings, but its parent planet has no ring system.","validation");
    if(moonE>.45)addIssue(issues,moon.id,"eccentricity","warning","This is a highly eccentric moon orbit (e = "+moonE.toFixed(3)+"). Regular moons are usually much less eccentric.");
   }
+  // Adjacent satellites around the same planet (or mutual-binary barycentre)
+  // are compared using radial clearance in mutual Hill radii. The generator
+  // deliberately targets 4.05 R_H,m, above the 2√3 two-body Hill boundary.
+  for(const aroundPair of [false,true]){
+   const satellites=(planet.moons||[])
+    .filter(moon=>Boolean(moon.orbitAroundMutualPair)===aroundPair&&finite(moon.semiMajorAxisM)>0)
+    .slice().sort((a,b)=>finite(a.semiMajorAxisM)-finite(b.semiMajorAxisM));
+   const satelliteCentralMass=Math.max(1,finite(planet.massKg)+(aroundPair?Math.max(0,finite(planet.mutualBinary?.partnerMassKg)):0));
+   for(let i=1;i<satellites.length;i++){
+    const inner=satellites[i-1],outer=satellites[i];
+    const a1=finite(inner.semiMajorAxisM),a2=finite(outer.semiMajorAxisM);
+    const e1=finite(inner.eccentricity),e2=finite(outer.eccentricity);
+    const mutualHill=((a1+a2)*.5)*Math.cbrt((Math.max(0,finite(inner.massKg))+Math.max(0,finite(outer.massKg)))/(3*satelliteCentralMass));
+    const radialClearance=a2*(1-e2)-a1*(1+e1);
+    const separation=mutualHill>0?radialClearance/mutualHill:-Infinity;
+    const critical=2*Math.sqrt(3),generatorTarget=4.05;
+    if(separation<critical){
+     const message="Adjacent moon orbits have "+separation.toFixed(2)+" mutual Hill radii of radial clearance; this is below the ≈3.46 two-body Hill-stability boundary.";
+     addIssue(issues,inner.id,"semiMajorAxisKm","error",message);
+     addIssue(issues,outer.id,"semiMajorAxisKm","error",message);
+    }else if(separation<generatorTarget){
+     const message="Adjacent moon orbits have "+separation.toFixed(2)+" mutual Hill radii of radial clearance, below the generator's 4.05-radius screening buffer.";
+     addIssue(issues,inner.id,"semiMajorAxisKm","warning",message);
+     addIssue(issues,outer.id,"semiMajorAxisKm","warning",message);
+    }
+   }
+  }
  }
  const groups=new Map();
  for(const planet of planets){
@@ -851,9 +878,16 @@ export function validateSystem(system){
    const mutualHill=((inner.axis+outer.axis)*.5*AU)*Math.cbrt((inner.mass+outer.mass)/(3*Math.max(1,central)));
    const clearance=outer.axis*AU*(1-outer.eccentricity)-inner.axis*AU*(1+inner.eccentricity);
    const ratio=mutualHill>0?clearance/mutualHill:-Infinity;
-   if(ratio<3.5-1e-6){
-    const message="Adjacent planetary orbits have "+ratio.toFixed(2)+" mutual Hill radii of radial clearance; the generator's screening target is 3.5.";
+   const critical=2*Math.sqrt(3);
+   const longTermTarget=entries.length>2?8:3.5;
+   if(ratio<critical-1e-6){
+    const message="Adjacent planetary orbits have "+ratio.toFixed(2)+" mutual Hill radii of radial clearance; this is below the ≈3.46 two-body Hill-stability boundary.";
     for(const body of [...inner.members,...outer.members])addIssue(issues,body.id,"semiMajorAxisAU","error",message);
+   }else if(ratio<longTermTarget-1e-6){
+    const message=entries.length>2
+     ?"Adjacent planetary orbits have "+ratio.toFixed(2)+" mutual Hill radii of radial clearance; multi-planet systems often need wider spacing (roughly 8–10 R_H,m) for long-term stability."
+     :"Adjacent planetary orbits have "+ratio.toFixed(2)+" mutual Hill radii of radial clearance, very close to the two-body Hill-stability boundary.";
+    for(const body of [...inner.members,...outer.members])addIssue(issues,body.id,"semiMajorAxisAU","warning",message);
    }
   }
  }
