@@ -128,6 +128,14 @@ function syncAtmospherePartialPressures(body,kind,partials){
 }
 function recomputeAtmosphereDerived(body,kind="planet"){
  const atmosphere=body.atmosphereComposition||{};
+ const gasTotal=Object.values(atmosphere).reduce((sum,value)=>sum+Math.max(0,finite(value)),0);
+ const fraction=gas=>gasTotal>0?Math.max(0,finite(atmosphere[gas]))/gasTotal:0;
+ const hydrogenHelium=fraction("hydrogen")+fraction("helium"),co2=fraction("carbonDioxide");
+ const rawRegimePressure=kind==="moon"?(body.atmospherePressureBar??body.surfacePressureBar):(body.surfacePressureBar??body.atmospherePressureBar);
+ if(hydrogenHelium>=.5)body.atmosphereRegime="hydrogen-helium";
+ else if(co2>=.5&&rawRegimePressure!=null&&Number(rawRegimePressure)>=2)body.atmosphereRegime="dense-co2-greenhouse";
+ else if(rawRegimePressure!=null&&Number(rawRegimePressure)<=.01)body.atmosphereRegime="tenuous-cold";
+ else body.atmosphereRegime="secondary-atmosphere";
  const rawPressure=kind==="moon"?(body.atmospherePressureBar??body.surfacePressureBar):(body.surfacePressureBar??body.atmospherePressureBar);
  const pressure=rawPressure==null?0:Math.max(0,finite(rawPressure));
  const oxygen=Math.max(0,finite(atmosphere.oxygen)),nitrogen=Math.max(0,finite(atmosphere.nitrogen));
