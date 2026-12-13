@@ -273,3 +273,28 @@ main{padding:0!important}
 .hierarchy-toolbar button:hover:not(:disabled){background:#2c3b43;color:#fff}
 .hierarchy-toolbar button:disabled{opacity:.3;cursor:default}
 .hierarchy-toolbar span{margin-left:auto;color:#71818a;font:7px var(--mono);letter-spacing:.1em}
+
+
+/* Stage 00 · metaphysics foundation */
+.metaphysics-viewer{
+ display:flex;flex:1;min-height:0;align-items:center;justify-content:center;
+ overflow:auto;padding:36px 22px;background:
+ radial-gradient(ellipse at 50% 38%,rgba(70,94,108,.13),transparent 58%),
+ #0b1013;
+}
+.metaphysics-card{
+ width:min(760px,100%);padding:clamp(22px,4vw,42px);
+ border:1px solid #34434b;background:rgba(18,26,30,.94);
+ box-shadow:0 18px 70px #0005;
+}
+.metaphysics-card h1{margin:10px 0 9px;color:#e0e8eb;font-size:clamp(22px,3vw,30px);font-weight:560;letter-spacing:-.03em}
+.metaphysics-card>p{max-width:650px;margin:0 0 26px;color:#9baab1;font-size:12px;line-height:1.75}
+.metaphysics-label{display:block;margin-bottom:8px;color:#aebdc4;font:9px var(--mono);letter-spacing:.12em}
+.metaphysics-card textarea{
+ display:block;width:100%;min-height:240px;resize:vertical;padding:13px;
+ border:1px solid #394950;border-radius:2px;background:#0d1418;color:#e0e8eb;
+ font:12px/1.7 inherit;
+}
+.metaphysics-card textarea::placeholder{color:#64747c}
+.metaphysics-card .button{margin-top:15px;min-height:40px;letter-spacing:.04em;text-transform:uppercase}
+@media(max-width:600px){.metaphysics-viewer{padding:18px 12px}.metaphysics-card{padding:20px}.metaphysics-card textarea{min-height:190px}}
