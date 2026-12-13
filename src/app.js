@@ -117,6 +117,7 @@ function saveMetaphysicsDraft(){
  const operation=previous.then(async()=>{
   const world=await prepareWorld();
   await refreshList();
+  header();
   $("metaphysics-save-status").textContent="All changes saved to this project.";
   return world;
  });
