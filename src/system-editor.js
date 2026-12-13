@@ -101,6 +101,96 @@ function recomputeAtmosphereDerived(body){
  body.hyperoxic=oxygenPartial>.30;
  body.extremeHyperoxia=oxygenPartial>.36;
 }
+function recomputeStellarPositions(system){
+ const stars=system.stars||[],byId=new Map(stars.map(star=>[star.id,star]));
+ for(const star of stars)star.positionM=[0,0,0];
+ let levels=Array.isArray(system.stellarHierarchy?.levels)?system.stellarHierarchy.levels.slice():[];
+ if(!levels.length&&system.binary&&stars.length>=2){
+  levels=[{id:"editor-binary",role:"central-binary",innerStarIds:[stars[0].id],companionStarId:stars[1].id,semiMajorAxisAU:system.binary.semiMajorAxisAU,eccentricity:system.binary.eccentricity,meanAnomalyAtEpochDeg:system.binary.meanAnomalyAtEpochDeg||0}];
+ }
+ for(const level of levels){
+  const companion=byId.get(level.companionStarId),inner=(level.innerStarIds||[]).map(id=>byId.get(id)).filter(Boolean);
+  if(!companion||!inner.length)continue;
+  const innerMass=inner.reduce((sum,star)=>sum+Math.max(0,finite(star.massKg)),0),companionMass=Math.max(0,finite(companion.massKg)),totalMass=innerMass+companionMass;
+  const axis=Math.max(0,finite(level.semiMajorAxisAU))*AU,e=clamp(finite(level.eccentricity),0,.999999),mean=(finite(level.meanAnomalyAtEpochDeg)*Math.PI/180);
+  if(!(axis>0&&totalMass>0))continue;
+  let eccentric=mean;
+  for(let i=0;i<12;i++)eccentric-=(eccentric-e*Math.sin(eccentric)-mean)/(1-e*Math.cos(eccentric));
+  const relative=[axis*(Math.cos(eccentric)-e),axis*Math.sqrt(1-e*e)*Math.sin(eccentric),0];
+  const innerShift=relative.map(value=>-value*companionMass/totalMass),companionPosition=relative.map(value=>value*innerMass/totalMass);
+  for(const star of inner){
+   const position=star.positionM||[0,0,0];
+   star.positionM=position.map((value,index)=>value+innerShift[index]);
+  }
+  companion.positionM=companionPosition;
+  const period=2*Math.PI*Math.sqrt(axis**3/(G*totalMass));
+  level.semiMajorAxisM=axis;level.orbitalPeriodSeconds=period;
+  if(level.id==="stellar-orbit-central-binary"||level.role==="central-binary"){
+   if(system.binary){
+    system.binary.semiMajorAxisM=axis;system.binary.orbitalPeriodSeconds=period;
+    system.binary.orbitalPeriodDays=period/86400;system.binary.relativePositionM=relative;
+    system.binary.primaryMassRatio=innerMass/totalMass;
+   }
+  }
+ }
+ if(stars.length===1)stars[0].positionM=[0,0,0];
+ if(system.stellarHierarchy){
+  const hierarchy=system.stellarHierarchy,centralIds=hierarchy.centralStarIds||stars.slice(0,system.binary?2:1).map(star=>star.id);
+  const central=centralIds.map(id=>byId.get(id)).filter(Boolean);
+  hierarchy.centralMassKg=central.reduce((sum,star)=>sum+Math.max(0,finite(star.massKg)),0);
+  hierarchy.centralLuminositySolar=central.reduce((sum,star)=>sum+Math.max(0,finite(star.luminositySolar)),0);
+  hierarchy.totalMassKg=stars.reduce((sum,star)=>sum+Math.max(0,finite(star.massKg)),0);
+  hierarchy.totalLuminositySolar=stars.reduce((sum,star)=>sum+Math.max(0,finite(star.luminositySolar)),0);
+ }
+ system.totalLuminositySolar=stars.reduce((sum,star)=>sum+Math.max(0,finite(star.luminositySolar)),0);
+ system.totalMassKg=stars.reduce((sum,star)=>sum+Math.max(0,finite(star.massKg)),0);
+ if(system.binary&&stars.length>=2){
+  system.binary.primaryMassRatio=finite(stars[0].massKg)/Math.max(1,system.totalMassKg);
+ }
+}
+function recomputeAfterStarEdit(system,star){
+ const mass=finite(star.massSolar),radius=finite(star.radiusSolar),luminosity=finite(star.luminositySolar);
+ star.massKg=mass*1.98847e30;
+ if(star.isBlackHole){
+  star.radiusM=2*G*star.massKg/(299792458**2);
+  star.radiusSolar=star.radiusM/6.957e8;
+  const spin=clamp(finite(star.spinDimensionless),-.998,.998);
+  const z1=1+Math.cbrt(1-spin*spin)*(Math.cbrt(1+spin)+Math.cbrt(1-spin));
+  const z2=Math.sqrt(3*spin*spin+z1*z1);
+  const sign=spin<0?-1:1;
+  const isco=3+z2-sign*Math.sqrt((3-z1)*(3+z1+2*z2));
+  star.iscoRadiusM=isco*G*star.massKg/(299792458**2);
+ }else{
+  star.radiusM=radius*6.957e8;
+  star.luminosityW=luminosity*3.828e26;
+ }
+ recomputeStellarPositions(system);
+ if(system.habitableZone){
+  const luminosity=system.totalLuminositySolar;
+  system.habitableZone.innerAU=luminosity>0?Math.sqrt(luminosity/1.1):0;
+  system.habitableZone.outerAU=luminosity>0?Math.sqrt(luminosity/.53):0;
+ }
+ if(Array.isArray(system.habitableZones)){
+  for(const zone of system.habitableZones){
+   if(zone.starId){
+    const host=(system.stars||[]).find(item=>item.id===zone.starId);
+    if(host&&host.luminositySolar>0){zone.innerAU=Math.sqrt(host.luminositySolar/1.1);zone.outerAU=Math.sqrt(host.luminositySolar/.53);}
+   }else if(system.totalLuminositySolar>0){
+    zone.innerAU=Math.sqrt(system.totalLuminositySolar/1.1);zone.outerAU=Math.sqrt(system.totalLuminositySolar/.53);
+   }
+  }
+ }
+ for(const planet of system.planets||[]){
+  if(planet.orbitType==="S-type"&&planet.hostStarId){
+   const host=(system.stars||[]).find(item=>item.id===planet.hostStarId);
+   if(host){const limit=criticalSTypeLimit(system,host);if(limit>0)planet.stabilityLimitAU=limit;}
+  }else if(planet.orbitType==="P-type"&&system.binary){
+   const limit=finite(system.binary.circumbinaryCriticalAU);
+   if(limit>0)planet.stabilityLimitAU=limit;
+  }
+  if(Number.isFinite(planet.semiMajorAxisAU))recomputePlanetOrbit(system,planet);
+ }
+}
 function recalculateAfterEdit(system,body,parent){
  recomputePhysical(body);
  if(parent){
@@ -126,6 +216,28 @@ export function updateProperty(system,id,key,rawValue){
   const name=String(rawValue??"").trim();
   if(!name||name.length>80)throw new Error("Names must contain between 1 and 80 characters.");
   found.body.name=name;return found.body;
+ }
+ if(found.kind==="star"){
+  const star=found.body,value=Number(rawValue);
+  if(!Number.isFinite(value))throw new Error("Enter a finite numeric value.");
+  if(key==="massSolar"){
+   if(value<=0||value>1e8)throw new Error("Stellar mass must be greater than zero and no more than 100,000,000 solar masses.");
+   star.massSolar=value;
+  }else if(key==="radiusSolar"){
+   if(star.isBlackHole)throw new Error("A black hole's event-horizon radius is derived from its mass.");
+   if(value<=0||value>1e6)throw new Error("Stellar radius must be greater than zero and no more than 1,000,000 solar radii.");
+   star.radiusSolar=value;
+  }else if(key==="luminositySolar"){
+   if(star.isBlackHole)throw new Error("A black hole's intrinsic stellar luminosity is not editable here.");
+   if(value<0||value>1e12)throw new Error("Luminosity must be between zero and 1,000,000,000,000 solar luminosities.");
+   star.luminositySolar=value;
+  }else if(key==="effectiveTemperatureK"){
+   if(star.isBlackHole)throw new Error("A black hole does not have a stellar photosphere temperature.");
+   if(value<=0||value>1e7)throw new Error("Effective temperature must be greater than zero and no more than 10,000,000 K.");
+   star.effectiveTemperatureK=value;
+  }else throw new Error("That stellar property is derived or is not editable.");
+  recomputeAfterStarEdit(system,star);
+  return star;
  }
  if(key==="moonType"||key==="rings.composition"||key==="rings.type"){
   const value=String(rawValue??"").trim();
@@ -445,6 +557,32 @@ export function removeObject(system,id){
  system.actualBodyCount=system.planets.length;
  return removed;
 }
+function stellarBarycentricExcursionAU(system,starId){
+ const stars=system.stars||[],byId=new Map(stars.map(star=>[star.id,star]));
+ const levels=Array.isArray(system.stellarHierarchy?.levels)?system.stellarHierarchy.levels:[];
+ if(levels.length){
+  let excursion=0;
+  for(const level of levels){
+   const inner=(level.innerStarIds||[]).map(id=>byId.get(id)).filter(Boolean);
+   const companion=byId.get(level.companionStarId);
+   if(!companion||!inner.length)continue;
+   const innerMass=inner.reduce((sum,star)=>sum+Math.max(0,finite(star.massKg)),0);
+   const companionMass=Math.max(0,finite(companion.massKg)),total=innerMass+companionMass;
+   if(!(total>0))continue;
+   const fraction=inner.some(star=>star.id===starId)
+    ?companionMass/total
+    :companion.id===starId?innerMass/total:0;
+   excursion+=Math.max(0,finite(level.semiMajorAxisAU))*fraction;
+  }
+  return excursion;
+ }
+ if(system.binary&&stars.length>=2){
+  const total=Math.max(1,finite(stars[0].massKg)+finite(stars[1].massKg));
+  if(stars[0].id===starId)return finite(system.binary.semiMajorAxisAU)*finite(stars[1].massKg)/total;
+  if(stars[1].id===starId)return finite(system.binary.semiMajorAxisAU)*finite(stars[0].massKg)/total;
+ }
+ return 0;
+}
 function addIssue(issues,objectId,property,severity,message,category="stability"){
  issues.push({objectId,property,severity,message,category});
 }
@@ -579,6 +717,26 @@ export function validateSystem(system){
   const a=finite(planet.semiMajorAxisM,finite(planet.semiMajorAxisAU)*AU),e=finite(planet.eccentricity);
   if(!(a>0))addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's orbital distance must be greater than zero.");
   if(e<0||e>=1)addIssue(issues,planet.id,"eccentricity","error","Eccentricity "+e.toFixed(3)+" does not describe a bound elliptical orbit.");
+  const stellarHosts=planet.hostStarId
+   ?(system.stars||[]).filter(star=>star.id===planet.hostStarId)
+   :planet.orbitType==="P-type"||(system.stars||[]).length===1
+    ?(system.stars||[]).filter(star=>!star.isBlackHole)
+    :[];
+  const periapsisAU=finite(planet.semiMajorAxisAU)*(1-e);
+  const planetDensity=Math.max(100,finite(planet.meanDensityKgM3,5500));
+  for(const hostStar of stellarHosts){
+   const stellarDensity=hostStar.massKg/((4/3)*Math.PI*Math.max(1,hostStar.radiusM)**3);
+   const rocheLimitM=2.44*hostStar.radiusM*Math.cbrt(stellarDensity/planetDensity);
+   const physicalClearanceM=hostStar.radiusM+Math.max(0,finite(planet.radiusM));
+   const requiredClearanceM=Math.max(rocheLimitM,physicalClearanceM);
+   const barycentricExcursionAU=planet.hostStarId?0:stellarBarycentricExcursionAU(system,hostStar.id);
+   const minimumSeparationM=Math.max(0,periapsisAU-barycentricExcursionAU)*AU;
+   if(minimumSeparationM<requiredClearanceM){
+    addIssue(issues,planet.id,"semiMajorAxisAU","error","Planet periapsis can approach "+hostStar.name+" to "+(minimumSeparationM/AU).toExponential(3)+" AU, inside the estimated stellar Roche / physical-clearance distance of "+(requiredClearanceM/AU).toExponential(3)+" AU.");
+   }else if(minimumSeparationM<requiredClearanceM*1.1){
+    addIssue(issues,planet.id,"semiMajorAxisAU","warning","Planet periapsis is within 10% of "+hostStar.name+"'s estimated stellar Roche / physical-clearance distance ("+(minimumSeparationM/AU).toExponential(3)+" AU versus "+(requiredClearanceM/AU).toExponential(3)+" AU).");
+   }
+  }
   if(planet.orbitType==="S-type"&&finite(planet.stabilityLimitAU)>0&&finite(planet.semiMajorAxisAU)*(1+e)>finite(planet.stabilityLimitAU)){
    addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's apoapsis exceeds the estimated S-type stability boundary ("+(finite(planet.semiMajorAxisAU)*(1+e)).toFixed(3)+" AU apoapsis; "+finite(planet.stabilityLimitAU).toFixed(3)+" AU limit).");
   }
