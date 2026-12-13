@@ -435,9 +435,9 @@ async function refreshEditedSystem(selectedId){
    else state.renderer.focusSun();
   }
  }
- render();
  if(state.world)try{await WorldStorage.saveSystemDraft(state.world.id,state.system);await refreshList();}
  catch(error){console.error(error);toast("The edit is active but could not be saved: "+(error.message||"storage error"));}
+ render();
 }
 async function performSystemEditorAction(action){
  const systemAction=action==="add-circumsystem-planet";
