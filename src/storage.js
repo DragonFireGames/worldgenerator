@@ -23,7 +23,7 @@ function open(){
 }
 async function createWorld(options){
  const db=await open(),now=new Date().toISOString(),o=options||{};
- const world={id:crypto.randomUUID(),name:String(o.name||"Untitled world").trim()||"Untitled world",seed:String(o.seed||"world-001"),schemaVersion:1,createdAt:now,updatedAt:now,currentStage:"metaphysics",metaphysics:"",stageStates:{metaphysics:"in-progress",system:"locked",planet:"locked",resources:"locked",biosphere:"locked",civilization:"locked",history:"locked"}};
+ const world={id:crypto.randomUUID(),name:String(o.name||"Untitled world").trim()||"Untitled world",seed:String(o.seed||"world-001"),schemaVersion:1,createdAt:now,updatedAt:now,currentStage:"metaphysics",metaphysics:String(o.metaphysics??""),metaphysicsImageSettings:Object.assign({prompt:"",negativePrompt:"",resolution:"512",guidance:"7.5",seed:""},o.metaphysicsImageSettings||{}),stageStates:{metaphysics:"in-progress",system:"locked",planet:"locked",resources:"locked",biosphere:"locked",civilization:"locked",history:"locked"}};
  await result(db.transaction("worlds","readwrite").objectStore("worlds").add(world));return world;
 }
 async function listWorlds(){const db=await open(),items=await result(db.transaction("worlds","readonly").objectStore("worlds").getAll());return items.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}
