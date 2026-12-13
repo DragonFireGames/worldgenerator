@@ -220,6 +220,21 @@
   </section>
   <section id="map-viewer" class="map-viewer" aria-label="Shared map viewer" hidden></section>
 </main>
+<div id="project-loading-screen" class="project-loading-screen" hidden role="status" aria-live="polite" aria-busy="true">
+  <div class="project-loading-card">
+    <div class="project-loading-brand">WORLD GENERATOR</div>
+    <div class="project-loading-kicker">PROJECT RESTORATION</div>
+    <h1>Opening world</h1>
+    <p id="project-loading-status" class="project-loading-status">Reading saved project…</p>
+    <div id="project-loading-progress" class="project-loading-track" role="progressbar" aria-label="Project loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="project-loading-fill" class="project-loading-fill"></div>
+    </div>
+    <div class="project-loading-meta">
+      <span>RESTORING WORLD DATA</span>
+      <span id="project-loading-percent">0%</span>
+    </div>
+  </div>
+</div>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/orogen-bridge.js"></script>
 </body>
