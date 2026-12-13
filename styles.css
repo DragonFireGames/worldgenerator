@@ -335,3 +335,27 @@ main{padding:0!important}
 .metaphysics-ai-output{max-height:170px;overflow:auto;margin-top:10px;padding:10px 12px;border:1px solid #2c3a41;background:#0d1418;color:#aebdc4;font-size:10px;line-height:1.6;white-space:pre-wrap}
 .metaphysics-card>.button.primary{margin-top:18px}
 @media(max-width:650px){.metaphysics-image-section{grid-template-columns:1fr}.metaphysics-image-preview{width:min(100%,320px)}}
+
+
+/* Full-screen project restoration view. */
+.project-loading-screen{
+ position:fixed;inset:0;z-index:10000;display:grid;place-items:center;
+ padding:24px;background:
+ radial-gradient(ellipse at 50% 42%,rgba(76,105,119,.16),transparent 56%),
+ #080d10;color:#e2eaed;
+}
+.project-loading-screen[hidden]{display:none!important}
+.project-loading-card{
+ width:min(480px,100%);padding:clamp(24px,5vw,42px);
+ border:1px solid #34434b;background:rgba(15,22,26,.96);
+ box-shadow:0 22px 90px #0009;
+}
+.project-loading-brand{margin-bottom:36px;color:#dce6ea;font-size:11px;font-weight:650;letter-spacing:.16em}
+.project-loading-kicker{color:#82959e;font:9px var(--mono);letter-spacing:.16em}
+.project-loading-card h1{margin:9px 0 8px;color:#e5ecef;font-size:clamp(22px,4vw,30px);font-weight:560;letter-spacing:-.035em}
+.project-loading-status{min-height:20px;margin:0 0 24px;color:#9cabb2;font-size:11px;line-height:1.6}
+.project-loading-track{height:7px;overflow:hidden;border:1px solid #3b4b53;background:#0a1115}
+.project-loading-fill{width:0;height:100%;background:linear-gradient(90deg,#7896a5,#b1c5cd);transition:width .24s ease}
+.project-loading-meta{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:#73858e;font:8px var(--mono);letter-spacing:.09em}
+#project-loading-percent{color:#c2d0d6;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.project-loading-fill{transition:none}}
