@@ -84,12 +84,17 @@ function readMetaphysicsImageSettings(){
   seed:$("world-label-seed").value
  };
 }
+function normalizeWorldLabelGuidance(value){
+ const field=$("world-label-guidance"),minimum=Number(field.min),maximum=Number(field.max),numeric=Number(value);
+ const floored=Number.isFinite(numeric)?Math.floor(numeric):minimum;
+ return Math.max(minimum,Math.min(maximum,floored));
+}
 function restoreMetaphysicsImageSettings(world){
  const settings=world?.metaphysicsImageSettings||{};
  $("world-label-image-prompt").value=String(settings.prompt??"");
  $("world-label-negative-prompt").value=String(settings.negativePrompt??"");
  $("world-label-resolution").value=["512","712"].includes(String(settings.resolution))?String(settings.resolution):"512";
- $("world-label-guidance").value=String(Math.floor(Number(settings.guidance??7)));
+ $("world-label-guidance").value=String(normalizeWorldLabelGuidance(settings.guidance??7));
  $("world-label-seed").value=settings.seed==null?"":String(settings.seed);
 }
 async function prepareWorld(){
@@ -193,7 +198,7 @@ async function generateWorldLabel(){
   const negativePrompt=$("world-label-negative-prompt").value.trim();
   const size=Number($("world-label-resolution").value);
   const guidanceField=$("world-label-guidance");
-  const guidance=Math.floor(Number(guidanceField.value));
+  const guidance=normalizeWorldLabelGuidance(guidanceField.value);
   const guidanceChanged=guidanceField.value!==String(guidance);
   const seedText=seedField.value.trim();
   const seed=seedText===""?crypto.getRandomValues(new Uint32Array(1))[0]:Number(seedText);
