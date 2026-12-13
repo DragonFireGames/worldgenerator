@@ -84,9 +84,52 @@ function recomputePlanetOrbit(system,planet){
   planet.thermalRegime=planet.equilibriumTemperatureK>1200?"ultra-hot":planet.equilibriumTemperatureK>500?"hot":planet.equilibriumTemperatureK>250?"temperate":planet.equilibriumTemperatureK>150?"cold":"cryogenic";
  }
 }
-function recomputeAtmosphereDerived(body){
+export function atmosphereTotalPressure(body,kind="planet"){
+ const raw=kind==="moon"
+  ?(body?.atmospherePressureBar??body?.surfacePressureBar)
+  :(body?.surfacePressureBar??body?.atmospherePressureBar);
+ return raw==null||!Number.isFinite(Number(raw))?null:Math.max(0,Number(raw));
+}
+export function atmosphereGasPartialPressures(body,kind="planet"){
+ const pressure=atmosphereTotalPressure(body,kind);
+ if(pressure==null)return null;
+ const composition=body?.atmosphereComposition||{},stored=body?.atmospherePartialPressuresBar;
+ const partials={};
+ if(stored&&typeof stored==="object"&&!Array.isArray(stored)){
+  for(const [gas,value] of Object.entries(stored)){
+   if(Number.isFinite(Number(value))&&Number(value)>=0)partials[gas]=Number(value);
+  }
+ }
+ for(const [gas,fraction] of Object.entries(composition)){
+  if(!(gas in partials))partials[gas]=Math.max(0,finite(fraction))*pressure;
+ }
+ return partials;
+}
+function syncAtmospherePartialPressures(body,kind,partials){
+ const clean={};
+ for(const [gas,value] of Object.entries(partials||{})){
+  if(Number.isFinite(Number(value))&&Number(value)>=0)clean[gas]=Number(value);
+ }
+ const total=Object.values(clean).reduce((sum,value)=>sum+value,0);
+ body.atmospherePartialPressuresBar=clean;
+ if(kind==="moon"){
+  body.atmospherePressureBar=total;
+  body.surfacePressureBar=total;
+ }else body.surfacePressureBar=total;
+ if(total>0){
+  body.atmosphereComposition=Object.fromEntries(Object.entries(clean).map(([gas,value])=>[gas,value/total]));
+ }else{
+  const previous=body.atmosphereComposition||{},previousTotal=Object.values(previous).reduce((sum,value)=>sum+Math.max(0,finite(value)),0);
+  body.atmosphereComposition=Object.fromEntries(Object.keys(clean).map(gas=>[
+   gas,previousTotal>0?Math.max(0,finite(previous[gas]))/previousTotal:0
+  ]));
+ }
+ recomputeAtmosphereDerived(body,kind);
+}
+function recomputeAtmosphereDerived(body,kind="planet"){
  const atmosphere=body.atmosphereComposition||{};
- const pressure=finite(body.surfacePressureBar,finite(body.atmospherePressureBar));
+ const rawPressure=kind==="moon"?(body.atmospherePressureBar??body.surfacePressureBar):(body.surfacePressureBar??body.atmospherePressureBar);
+ const pressure=rawPressure==null?0:Math.max(0,finite(rawPressure));
  const oxygen=Math.max(0,finite(atmosphere.oxygen)),nitrogen=Math.max(0,finite(atmosphere.nitrogen));
  const oxygenPartial=oxygen*pressure,nitrogenPartial=nitrogen*pressure;
  const inspired=oxygen*Math.max(0,pressure-.0627);
@@ -297,6 +340,55 @@ export function updateProperty(system,id,key,rawValue){
   found.body.subsurfaceOceanPossible=rawValue===true||rawValue==="true"||rawValue===1;
   return found.body;
  }
+ const partialPressureMatch=/^atmospherePartialPressureBar\.([A-Za-z][A-Za-z0-9]*)$/.exec(key);
+ if(partialPressureMatch){
+  const gas=partialPressureMatch[1],value=Number(rawValue),kind=found.kind;
+  if(!Object.prototype.hasOwnProperty.call(found.body.atmosphereComposition||{},gas)&&!Object.prototype.hasOwnProperty.call(found.body.atmospherePartialPressuresBar||{},gas))throw new Error("That gas is not part of this atmosphere.");
+  if(!Number.isFinite(value)||value<0||value>1e6)throw new Error("Gas partial pressure must be between 0 and 1,000,000 bar.");
+  const partials=atmosphereGasPartialPressures(found.body,kind);
+  if(!partials)throw new Error("This atmosphere has no defined surface pressure; edit its relative gas percentages instead.");
+  partials[gas]=value;
+  syncAtmospherePartialPressures(found.body,kind,partials);
+  return found.body;
+ }
+ if(key.startsWith("atmosphereAddGas.")){
+  const gas=key.slice("atmosphereAddGas.".length),kind=found.kind;
+  if(!/^[A-Za-z][A-Za-z0-9]*$/.test(gas))throw new Error("Invalid gas identifier.");
+  const existing=found.body.atmosphereComposition||{};
+  if(Object.prototype.hasOwnProperty.call(existing,gas)||Object.prototype.hasOwnProperty.call(found.body.atmospherePartialPressuresBar||{},gas))throw new Error("That gas is already present.");
+  const pressure=atmosphereTotalPressure(found.body,kind);
+  if(pressure!=null){
+   const partials=atmosphereGasPartialPressures(found.body,kind)||{};
+   partials[gas]=0;
+   syncAtmospherePartialPressures(found.body,kind,partials);
+  }else{
+   const composition={...existing},sum=Object.values(composition).reduce((total,value)=>total+Math.max(0,finite(value)),0);
+   if(sum>0)for(const name of Object.keys(composition))composition[name]=Math.max(0,finite(composition[name]))/sum*.99;
+   composition[gas]=sum>0?.01:1;
+   found.body.atmosphereComposition=composition;
+   recomputeAtmosphereDerived(found.body,kind);
+  }
+  return found.body;
+ }
+ if(key.startsWith("atmosphereRemoveGas.")){
+  const gas=key.slice("atmosphereRemoveGas.".length),kind=found.kind;
+  const pressure=atmosphereTotalPressure(found.body,kind);
+  if(pressure!=null){
+   const partials=atmosphereGasPartialPressures(found.body,kind)||{};
+   if(!(gas in partials))throw new Error("That gas is not part of this atmosphere.");
+   delete partials[gas];
+   syncAtmospherePartialPressures(found.body,kind,partials);
+  }else{
+   const composition={...(found.body.atmosphereComposition||{})};
+   if(!(gas in composition))throw new Error("That gas is not part of this atmosphere.");
+   delete composition[gas];
+   const sum=Object.values(composition).reduce((total,value)=>total+Math.max(0,finite(value)),0);
+   if(sum>0)for(const name of Object.keys(composition))composition[name]=Math.max(0,finite(composition[name]))/sum;
+   found.body.atmosphereComposition=composition;
+   recomputeAtmosphereDerived(found.body,kind);
+  }
+  return found.body;
+ }
  const compositionMatch=/^(composition|atmosphereComposition)\.([A-Za-z]+?)Percent$/.exec(key);
  if(compositionMatch){
   const [,target,field]=compositionMatch,value=Number(rawValue);
@@ -306,8 +398,22 @@ export function updateProperty(system,id,key,rawValue){
   if(!allowed.includes(field))throw new Error("That composition component is not editable.");
   if(!Number.isFinite(value)||value<0||value>100)throw new Error("Composition fractions must be between 0% and 100%.");
   found.body[target] ||= {};
-  found.body[target][field]=value/100;
-  if(target==="atmosphereComposition")recomputeAtmosphereDerived(found.body);
+  if(target==="composition"){
+   found.body[target][field]=value/100;
+  }else{
+   const composition={...(found.body.atmosphereComposition||{})},remaining=1-value/100;
+   const others=Object.keys(composition).filter(name=>name!==field);
+   const otherTotal=others.reduce((sum,name)=>sum+Math.max(0,finite(composition[name])),0);
+   if(otherTotal>0){
+    for(const name of others)composition[name]=Math.max(0,finite(composition[name]))/otherTotal*remaining;
+   }else if(remaining>0){
+    const carrier=field==="nitrogen"?"oxygen":"nitrogen";
+    if(!others.includes(carrier))composition[carrier]=remaining;
+   }
+   composition[field]=value/100;
+   found.body.atmosphereComposition=composition;
+   recomputeAtmosphereDerived(found.body,found.kind);
+  }
   return found.body;
  }
  if(key==="tidallyLocked"||key==="ringEmbedded"){
@@ -382,9 +488,23 @@ export function updateProperty(system,id,key,rawValue){
   if(found.kind==="moon")found.body.tidallyLocked=false;
  }else if(key==="surfacePressureBar"||key==="atmospherePressureBar"){
   if(value<0||value>1e6)throw new Error("Pressure must be between 0 and 1,000,000 bar.");
-  if(found.kind==="moon"){found.body.atmospherePressureBar=value;found.body.surfacePressureBar=value;}
-  else found.body.surfacePressureBar=value;
-  recomputeAtmosphereDerived(found.body);
+  const kind=found.kind,partials=atmosphereGasPartialPressures(found.body,kind);
+  if(partials&&Object.keys(partials).length){
+   let total=Object.values(partials).reduce((sum,partial)=>sum+partial,0);
+   if(!(total>0)){
+    const composition=found.body.atmosphereComposition||{},fractionTotal=Object.values(composition).reduce((sum,fraction)=>sum+Math.max(0,finite(fraction)),0);
+    if(fractionTotal>0){
+     for(const gas of Object.keys(composition))partials[gas]=value*Math.max(0,finite(composition[gas]))/fractionTotal;
+     total=value;
+    }
+   }
+   if(total>0)for(const gas of Object.keys(partials))partials[gas]=partials[gas]/total*value;
+   syncAtmospherePartialPressures(found.body,kind,partials);
+  }else{
+   if(found.kind==="moon"){found.body.atmospherePressureBar=value;found.body.surfacePressureBar=value;}
+   else found.body.surfacePressureBar=value;
+   recomputeAtmosphereDerived(found.body,kind);
+  }
  }else{
   throw new Error("That property is derived or is not editable yet.");
  }
