@@ -69,17 +69,38 @@ async function generate(){
  finally{button.disabled=false;button.textContent="Generate system";}
 }
 
-function property(label,value){return'<div class="property"><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';}
+function selectedHabitabilityInfo(key){
+ const found=SystemEditor.findSystemObject(state.system,state.selected);
+ return found?.body?.surfaceHabitability?.properties?.[key]||null;
+}
+function selectedHabitabilityTitle(key){
+ const info=selectedHabitabilityInfo(key);
+ if(key==="surfaceHabitability"){
+  const found=SystemEditor.findSystemObject(state.system,state.selected);
+  const assessment=found?.body?.surfaceHabitability;
+  return assessment?.habitable?"All essential Earth-like surface checks pass.":(assessment?.reasons||[]).join(" ");
+ }
+ return info?.reason||"";
+}
+function property(label,value,key=null){
+ const info=key?selectedHabitabilityInfo(key):null;
+ const classes=info?.suitable?"habitability-good":"";
+ const title=key?selectedHabitabilityTitle(key):"";
+ return'<div class="property '+classes+'"'+(title?' title="'+escapeHTML(title)+'"':'')+'><span>'+escapeHTML(label)+'</span><span>'+escapeHTML(value)+'</span></div>';
+}
 function editableProperty(label,display,key,value,options={}){
  const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
- const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
- const title=issues.length?issues.map(item=>item.message).join(" "):"Click to edit";
- return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-key="'+escapeHTML(key)+'" data-edit-type="'+escapeHTML(options.type||"number")+'" data-edit-value="'+escapeHTML(value)+'" data-edit-step="'+escapeHTML(options.step||"any")+'" data-edit-min="'+escapeHTML(options.min==null?"":options.min)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
+ const stabilityIssues=issues.filter(item=>item.category==="stability");
+ const severity=stabilityIssues.some(item=>item.severity==="error")?"invalid":stabilityIssues.some(item=>item.severity==="warning")?"questionable":"";
+ const info=selectedHabitabilityInfo(key),habitabilityClass=info?.suitable?"habitability-good":"";
+ const title=[issues.map(item=>item.message).join(" "),selectedHabitabilityTitle(key),"Click to edit"].filter(Boolean).join(" ");
+ return'<div class="property editable-property '+severity+' '+habitabilityClass+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-key="'+escapeHTML(key)+'" data-edit-type="'+escapeHTML(options.type||"number")+'" data-edit-value="'+escapeHTML(value)+'" data-edit-step="'+escapeHTML(options.step||"any")+'" data-edit-min="'+escapeHTML(options.min==null?"":options.min)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
 }
 function editableChoiceProperty(label,display,key,value,choices){
  const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
- const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
- const title=issues.length?issues.map(item=>item.message).join(" "):"Click to choose";
+ const stabilityIssues=issues.filter(item=>item.category==="stability");
+ const severity=stabilityIssues.some(item=>item.severity==="error")?"invalid":stabilityIssues.some(item=>item.severity==="warning")?"questionable":"";
+ const title=issues.map(item=>item.message).join(" ")||"Click to choose";
  const options=JSON.stringify(choices||[]);
  return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-choice-key="'+escapeHTML(key)+'" data-edit-choice-value="'+escapeHTML(value)+'" data-edit-choice-options="'+escapeHTML(options)+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
 }
@@ -106,8 +127,9 @@ function beginInlineChoiceEdit(button){
 }
 function editableToggleProperty(label,display,key,value){
  const issues=(state.validationIssues||[]).filter(item=>item.objectId===state.selected&&item.property===key);
- const severity=issues.some(item=>item.severity==="error")?"invalid":issues.some(item=>item.severity==="warning")?"questionable":"";
- const title=issues.length?issues.map(item=>item.message).join(" "):"Click to toggle";
+ const stabilityIssues=issues.filter(item=>item.category==="stability");
+ const severity=stabilityIssues.some(item=>item.severity==="error")?"invalid":stabilityIssues.some(item=>item.severity==="warning")?"questionable":"";
+ const title=issues.map(item=>item.message).join(" ")||"Click to toggle";
  return'<div class="property editable-property '+severity+'"><span>'+escapeHTML(label)+'</span><button type="button" class="property-value" data-edit-toggle-key="'+escapeHTML(key)+'" data-edit-toggle-value="'+(value?"true":"false")+'" title="'+escapeHTML(title)+'">'+escapeHTML(display)+'</button></div>';
 }
 function editorActions(kind,body){
@@ -284,6 +306,13 @@ function findSystemBody(id){
  }
  return null;
 }
+function refreshSystemHabitabilityAssessments(){
+ if(!state.system)return;
+ for(const planet of state.system.planets||[]){
+  planet.surfaceHabitability=SystemEditor.assessSurfaceHabitability(planet,null);
+  for(const moon of planet.moons||[])moon.surfaceHabitability=SystemEditor.assessSurfaceHabitability(moon,planet);
+ }
+}
 function findHabitableWorld(id){
  const found=findSystemBody(id);
  return found&&found.body.isHabitableCandidate?found.body:null;
@@ -299,13 +328,14 @@ function renderHierarchy(){
  const issues=state.validationIssues||[];
  const renderItem=(body,kind,depth,actions=[])=>{
   const objectIssues=issues.filter(issue=>issue.objectId===body.id);
-  const invalid=objectIssues.some(issue=>issue.severity==="error");
-  const questionable=objectIssues.some(issue=>issue.severity==="warning");
+  const stabilityIssues=objectIssues.filter(issue=>issue.category==="stability");
+  const invalid=stabilityIssues.some(issue=>issue.severity==="error");
+  const questionable=stabilityIssues.some(issue=>issue.severity==="warning");
   const selected=state.selected===body.id;
   const issueTitle=objectIssues.map(issue=>issue.message).join(" ");
   const label=kind==="star"?(body.isBlackHole?"Black hole":body.name||"Star"):kind==="moon"?(body.name||"Moon"):(body.name||"Planet");
   const icon=kind==="star"?"★":kind==="moon"?"◦":"●";
-  return'<div class="hierarchy-row depth-'+depth+(selected?" selected":"")+(invalid?" invalid":questionable?" questionable":"")+'" data-hierarchy-id="'+escapeHTML(body.id)+'" data-hierarchy-kind="'+kind+'" title="'+escapeHTML(issueTitle)+'">'+
+  return'<div class="hierarchy-row depth-'+depth+(selected?" selected":"")+(body.surfaceHabitability?.habitable?" habitable":"")+(invalid?" invalid":questionable?" questionable":"")+'" data-hierarchy-id="'+escapeHTML(body.id)+'" data-hierarchy-kind="'+kind+'" title="'+escapeHTML(issueTitle)+'">'+
    '<button type="button" class="hierarchy-select" data-hierarchy-select title="'+escapeHTML(label)+'"><span class="hierarchy-glyph">'+icon+'</span><span class="hierarchy-name">'+escapeHTML(label)+'</span></button>'+
    actions.map(action=>'<button type="button" class="hierarchy-action '+(action.name==="remove-object"?"danger":"")+'" data-hierarchy-action="'+action.name+'" title="'+escapeHTML(action.title)+'">'+action.symbol+'</button>').join("")+
    '</div>';
@@ -336,6 +366,7 @@ function renderHierarchy(){
  root.innerHTML=historyToolbar+(html||'<div class="hierarchy-empty">No system objects.</div>');
 }
 function renderInspector(){
+ refreshSystemHabitabilityAssessments();
  state.validationIssues=SystemEditor.validateSystem(state.system);
  const planet=state.system&&state.system.planets.find(body=>body.id===state.selected);
  let moon=null,parentPlanet=null;
@@ -370,10 +401,11 @@ function renderInspector(){
   editableProperty("Name",body.name,"name",body.name,{type:"text"})+
   editableProperty("Mass",massLabel,massKey,massValue,{min:"0.000000000001"})+
   editableProperty("Mean radius",radiusLabel,radiusKey,radiusValue,{min:"0.000001"})+
-  property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³")+
-  property("Surface gravity",number(body.surfaceGravityMS2,3)+" m/s²");
- if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K")+(planet.thermalRegime?property("Thermal regime",planet.thermalRegime):"")+(Number.isFinite(planet.incidentFluxEarth)?property("Incident stellar flux",number(planet.incidentFluxEarth,3)+" Earth flux"):"");
- if(moon&&Number.isFinite(moon.surfaceTemperatureK))html+=property("Surface temperature",number(moon.surfaceTemperatureK,0)+" K");
+  property("Mean density",number(body.meanDensityKgM3,0)+" kg/m³","meanDensityKgM3")+
+  property("Surface gravity",number(body.surfaceGravityMS2,3)+" m/s²","surfaceGravityMS2")+
+  property("Surface habitability",body.surfaceHabitability?.habitable?"Earth-like surface conditions pass":"Does not pass all essential checks","surfaceHabitability");
+ if(planet)html+=property("Equilibrium temperature",number(planet.equilibriumTemperatureK,0)+" K","equilibriumTemperatureK")+(planet.thermalRegime?property("Thermal regime",planet.thermalRegime):"")+(Number.isFinite(planet.incidentFluxEarth)?property("Incident stellar flux",number(planet.incidentFluxEarth,3)+" Earth flux","incidentFluxEarth"):"");
+ if(moon&&Number.isFinite(moon.surfaceTemperatureK))html+=property("Surface temperature",number(moon.surfaceTemperatureK,0)+" K","surfaceTemperatureK");
  html+='</section><section class="info-section"><h3>Orbital properties</h3>';
  if(moon){
   html+=property("Parent body",parentPlanet.name)+
@@ -383,7 +415,7 @@ function renderInspector(){
    editableToggleProperty("Tidal locking",moon.tidallyLocked?"Tidally locked · same hemisphere faces parent":"Independent rotation","tidallyLocked",Boolean(moon.tidallyLocked))+
    editableProperty("Eccentricity",number(moon.eccentricity,5),"eccentricity",moon.eccentricity,{min:"0"})+
    editableProperty("Inclination",number(moon.inclinationDeg,3)+"°","inclinationDeg",moon.inclinationDeg,{min:"0"})+
-   editableProperty("Moon type",moon.moonType,"moonType",moon.moonType,{type:"text"})+(moon.satelliteRole?editableChoiceProperty("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet","satelliteRole",moon.satelliteRole,[{value:"major",label:"Major moon"},{value:"minor",label:"Minor moonlet"}]):"")+editableToggleProperty("Ring environment",moon.ringEmbedded?"Embedded within planetary rings":"Outside planetary rings","ringEmbedded",Boolean(moon.ringEmbedded))+(moon.isHabitableCandidate?property("Habitability","Earth-like exomoon scenario"):"")+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>=0?editableProperty("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar","atmospherePressureBar",moon.atmospherePressureBar,{min:"0"}):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
+   editableProperty("Moon type",moon.moonType,"moonType",moon.moonType,{type:"text"})+(moon.satelliteRole?editableChoiceProperty("Satellite role",moon.satelliteRole==="major"?"Major moon":"Minor moonlet","satelliteRole",moon.satelliteRole,[{value:"major",label:"Major moon"},{value:"minor",label:"Minor moonlet"}]):"")+editableToggleProperty("Ring environment",moon.ringEmbedded?"Embedded within planetary rings":"Outside planetary rings","ringEmbedded",Boolean(moon.ringEmbedded))+(Number.isFinite(moon.atmospherePressureBar)&&moon.atmospherePressureBar>=0?editableProperty("Atmospheric pressure",number(moon.atmospherePressureBar,2)+" bar","surfacePressureBar",moon.atmospherePressureBar,{min:"0"}):"")+(moon.isBinaryCompanion?property("Parent–moon barycentre",moon.barycentreOutsideParent?"Outside the parent body":"Inside the parent body"):"");
  }else{
   html+=property("Orbit type",planet.orbitType||"single-star")+(planet.hostStarId?property("Host star",state.system.stars.find(star=>star.id===planet.hostStarId)?.name||planet.hostStarId):planet.orbitType==="P-type"?property("Host system","Binary barycentre"):"")+
    editableProperty("Semi-major axis",number(planet.semiMajorAxisAU,6)+" AU","semiMajorAxisAU",planet.semiMajorAxisAU,{min:"0.000000001"})+
@@ -434,7 +466,7 @@ function renderInspector(){
   html+=property("Possible biosphere",p.lifeType)+property("Ocean colour",p.oceanType)+property("Land colour",p.landType)+property("Iron oxide proxy",number(p.ironOxideFraction*100,0)+"%");
   html+=property("Surface vegetation",number(p.vegetationCoverageFraction*100,0)+"% of visible land");
  }
- if(planet&&planet.composition){
+ if(body&&body.composition){
   const c=planet.composition,parts=[
    ["Iron-rich material","ironMassFraction",c.ironMassFraction],["Silicate material","silicateMassFraction",c.silicateMassFraction],
    ["Water and ices","waterMassFraction",c.waterMassFraction],["Carbon-rich material","carbonMassFraction",c.carbonMassFraction],
@@ -443,27 +475,27 @@ function renderInspector(){
   html+='</section><section class="info-section"><h3>Estimated composition</h3>';
   for(const [label,key,value] of parts)html+=editableProperty(label,number((Number(value)||0)*100,1)+"% of mass","composition."+key+"Percent",(Number(value)||0)*100,{min:"0",step:"0.1"});
   html+=property("Surface regime",(planet.surfaceRegime||"unknown").replace(/-/g," "));
-  if(Number.isFinite(planet.iceCoverageFraction))html+=editableProperty("Ice coverage",number(planet.iceCoverageFraction*100,1)+"%","iceCoveragePercent",planet.iceCoverageFraction*100,{min:"0",step:"0.1"});
-  html+=editableToggleProperty("Subsurface ocean",planet.subsurfaceOceanPossible?"Possible; not confirmed":"Not indicated","subsurfaceOceanPossible",Boolean(planet.subsurfaceOceanPossible));
+  if(Number.isFinite(body.iceCoverageFraction))html+=editableProperty("Ice coverage",number(body.iceCoverageFraction*100,1)+"%","iceCoveragePercent",body.iceCoverageFraction*100,{min:"0",step:"0.1"});
+  if(planet)html+=editableToggleProperty("Subsurface ocean",planet.subsurfaceOceanPossible?"Possible; not confirmed":"Not indicated","subsurfaceOceanPossible",Boolean(planet.subsurfaceOceanPossible));
   html+='</section><section class="info-section"><h3>Atmosphere estimate</h3>';
-  html+=property("Atmosphere type",(planet.atmosphereRegime||"unknown").replace(/-/g," "));
-  if(planet.surfacePressureBar==null)html+=property("Surface pressure","No defined solid surface");
-  else html+=editableProperty("Surface pressure",number(planet.surfacePressureBar,3)+" bar","surfacePressureBar",planet.surfacePressureBar,{min:"0"});
-  if(planet.atmosphereComposition){
-   const mix=formatGasMixture(planet.atmosphereComposition);
+  html+=property("Atmosphere type",(body.atmosphereRegime||"unknown").replace(/-/g," "));
+  if(body.surfacePressureBar==null)html+=property("Surface pressure","No defined solid surface");
+  else html+=editableProperty("Surface pressure",number(body.surfacePressureBar,3)+" bar","surfacePressureBar",body.surfacePressureBar,{min:"0"});
+  if(body.atmosphereComposition){
+   const mix=formatGasMixture(body.atmosphereComposition);
    const gasLabels={nitrogen:"Nitrogen (N₂)",oxygen:"Oxygen (O₂)",argon:"Argon (Ar)",carbonDioxide:"Carbon dioxide (CO₂)",carbonMonoxide:"Carbon monoxide (CO)",waterVapor:"Water vapor (H₂O)",methane:"Methane (CH₄)",hydrogen:"Hydrogen (H₂)",helium:"Helium (He)"};
    html+='<details class="composition-disclosure"><summary>Estimated gases · '+escapeHTML(mix||"No gases")+'</summary><div class="composition-disclosure-content">';
-   for(const [gas,fraction] of Object.entries(planet.atmosphereComposition))html+=editableProperty(gasLabels[gas]||gas,number(Number(fraction)*100,2)+"%", "atmosphereComposition."+gas+"Percent",Number(fraction)*100,{min:"0",step:"0.01"});
+   for(const [gas,fraction] of Object.entries(body.atmosphereComposition))html+=editableProperty(gasLabels[gas]||gas,number(Number(fraction)*100,2)+"%", "atmosphereComposition."+gas+"Percent",Number(fraction)*100,{min:"0",step:"0.01"});
    html+='</div></details>';
-   if(planet.isHabitableCandidate){
-    const oxygenP=Number(planet.oxygenPartialPressureBar??planet.atmosphereOxygenPartialPressureBar);
-    const nitrogenP=Number(planet.nitrogenPartialPressureBar??planet.atmosphereNitrogenPartialPressureBar);
-    const inspiredO2=Number(planet.inspiredOxygenPartialPressureBar??planet.atmosphereInspiredOxygenPartialPressureBar);
-    if(Number.isFinite(oxygenP))html+=property("Ambient O₂ partial pressure",number(oxygenP,3)+" bar");
+   if(body.surfaceHabitability?.properties?.atmosphereBreathable?.applicable){
+    const oxygenP=Number(body.oxygenPartialPressureBar??body.atmosphereOxygenPartialPressureBar);
+    const nitrogenP=Number(body.nitrogenPartialPressureBar??body.atmosphereNitrogenPartialPressureBar);
+    const inspiredO2=Number(body.inspiredOxygenPartialPressureBar??body.atmosphereInspiredOxygenPartialPressureBar);
+    if(Number.isFinite(oxygenP))html+=property("Ambient O₂ partial pressure",number(oxygenP,3)+" bar","oxygenPartialPressureBar");
     if(Number.isFinite(inspiredO2))html+=property("Inspired O₂ partial pressure",number(inspiredO2,3)+" bar");
-    if(Number.isFinite(nitrogenP))html+=property("N₂ partial pressure",number(nitrogenP,3)+" bar");
-    html+=property("Breathability",planet.atmosphereBreathable?"Within configured human-atmosphere limits":"Outside configured human-atmosphere limits");
-    if(planet.oxygenEnriched)html+=property("Combustion risk","Oxygen-enriched atmosphere · fires ignite and spread more readily");
+    if(Number.isFinite(nitrogenP))html+=property("N₂ partial pressure",number(nitrogenP,3)+" bar","nitrogenPartialPressureBar");
+    html+=property("Breathability",body.surfaceHabitability?.criteria?.oxygenPartialPressure&&body.surfaceHabitability?.criteria?.nitrogenPartialPressure&&body.surfaceHabitability?.criteria?.surfacePressure?"Within Earth-like screening limits":"Outside Earth-like screening limits","atmosphereBreathable");
+    if(body.oxygenEnriched)html+=property("Combustion risk","Oxygen-enriched atmosphere · fires ignite and spread more readily");
    }
   }
  }
