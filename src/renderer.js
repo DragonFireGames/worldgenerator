@@ -1034,14 +1034,16 @@ class Renderer{
    const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25&&!planet.isHabitableMoonHost)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
    const selected=planet.id===this.selected,hovered=planet.id===this.hovered,radius=selected?15:(hovered?13.1365:13);
    const moonZoomedOut=moonLabelsZoomedOut(planet);
-   const stellarFlux=Number(planet.incidentFluxEarth);
-   const inHabitableZone=Number.isFinite(stellarFlux)&&stellarFlux>=.53&&stellarFlux<=1.1;
-   ctx.strokeStyle=inHabitableZone?"rgba(105,255,145,.98)":selected?"rgba(225,239,246,.98)":hovered?"rgba(211,229,239,.98)":"rgba(151,174,188,.72)";
-   ctx.fillStyle=inHabitableZone?"#78f59a":selected?"#e4edf1":hovered?"#d8e5eb":"#a8bac4";ctx.lineWidth=selected?1.5:1.1;
+   const hasHabitableMoon=(planet.moons||[]).some(moon=>moon.surfaceHabitability?.habitable===true);
+   const hostMoonProxy=Boolean(planet.isHabitableMoonHost&&moonZoomedOut&&hasHabitableMoon);
+   const isEarthLikeSurfaceHabitable=planet.surfaceHabitability?.habitable===true&&!planet.isHabitableMoonHost;
+   const habitableLabel=isEarthLikeSurfaceHabitable||hostMoonProxy;
+   ctx.strokeStyle=habitableLabel?"rgba(105,255,145,.98)":selected?"rgba(225,239,246,.98)":hovered?"rgba(211,229,239,.98)":"rgba(151,174,188,.72)";
+   ctx.fillStyle=habitableLabel?"#78f59a":selected?"#e4edf1":hovered?"#d8e5eb":"#a8bac4";ctx.lineWidth=selected?1.5:1.1;
    // This ring is drawn in screen space, so it always faces the camera.
    ctx.beginPath();ctx.arc(point[0],point[1],radius,0,Math.PI*2);ctx.stroke();
    ctx.beginPath();ctx.moveTo(point[0]-3,point[1]);ctx.lineTo(point[0]+3,point[1]);ctx.moveTo(point[0],point[1]-3);ctx.lineTo(point[0],point[1]+3);ctx.stroke();
-   ctx.font="10px ui-monospace,monospace";ctx.fillStyle=inHabitableZone?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(planet.name+" · "+(planet.analogue||planet.classification||"Unknown"),point[0]+radius+5,point[1]-radius-2);
+   ctx.font="10px ui-monospace,monospace";ctx.fillStyle=habitableLabel?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(planet.name+" · "+(planet.analogue||planet.classification||"Unknown"),point[0]+radius+5,point[1]-radius-2);
   }
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
@@ -1070,7 +1072,7 @@ class Renderer{
     ctx.stroke();
     const moonPoint=project(this.positions.get(moon.id));if(!moonPoint||moonPoint[0]<0||moonPoint[0]>w||moonPoint[1]<0||moonPoint[1]>h)continue;
     const selected=moon.id===this.selected,hovered=moon.id===this.hovered,markerRadius=selected?9:(hovered?8.2:7);
-    const habitableMoonVisible=moon.isHabitableCandidate&&!moonZoomedOut;
+    const habitableMoonVisible=moon.surfaceHabitability?.habitable===true&&!moonZoomedOut;
     ctx.strokeStyle=habitableMoonVisible?"rgba(105,255,145,.98)":selected?"rgba(242,247,250,.98)":hovered?"rgba(219,234,243,.98)":"rgba(177,198,211,.9)";
     ctx.fillStyle=habitableMoonVisible?"rgba(90,235,130,.18)":selected?"rgba(224,237,245,.2)":hovered?"rgba(196,218,231,.16)":"rgba(112,137,153,.12)";
     ctx.lineWidth=selected?1.5:1.15;
