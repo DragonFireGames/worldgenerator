@@ -364,7 +364,7 @@ export function updateProperty(system,id,key,rawValue){
   }else{
    const composition={...existing},sum=Object.values(composition).reduce((total,value)=>total+Math.max(0,finite(value)),0);
    if(sum>0)for(const name of Object.keys(composition))composition[name]=Math.max(0,finite(composition[name]))/sum*.99;
-   composition[gas]=sum>0?.01:1;
+   composition[gas]=sum>0 ? 0.01 : 1;
    found.body.atmosphereComposition=composition;
    recomputeAtmosphereDerived(found.body,kind);
   }
@@ -412,7 +412,14 @@ export function updateProperty(system,id,key,rawValue){
    }
    composition[field]=value/100;
    found.body.atmosphereComposition=composition;
-   recomputeAtmosphereDerived(found.body,found.kind);
+   const totalPressure=atmosphereTotalPressure(found.body,found.kind);
+   if(totalPressure!=null){
+    const sum=Object.values(composition).reduce((total,fraction)=>total+Math.max(0,finite(fraction)),0);
+    if(sum>0){
+     const partials=Object.fromEntries(Object.entries(composition).map(([gas,fraction])=>[gas,Math.max(0,finite(fraction))/sum*totalPressure]));
+     syncAtmospherePartialPressures(found.body,found.kind,partials);
+    }else recomputeAtmosphereDerived(found.body,found.kind);
+   }else recomputeAtmosphereDerived(found.body,found.kind);
   }
   return found.body;
  }
