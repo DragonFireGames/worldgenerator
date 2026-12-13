@@ -436,11 +436,23 @@ async function performSystemEditorAction(action){
   await refreshEditedSystem(nextId);
  }catch(error){console.error(error);toast(error.message||"System object could not be changed.");}
 }
+const ATMOSPHERIC_GAS_CATALOG=[
+ ["nitrogen","Nitrogen (N₂)"],["oxygen","Oxygen (O₂)"],["argon","Argon (Ar)"],
+ ["carbonDioxide","Carbon dioxide (CO₂)"],["carbonMonoxide","Carbon monoxide (CO)"],
+ ["waterVapor","Water vapor (H₂O)"],["methane","Methane (CH₄)"],
+ ["hydrogen","Hydrogen (H₂)"],["helium","Helium (He)"],["neon","Neon (Ne)"],
+ ["sulfurDioxide","Sulfur dioxide (SO₂)"],["ammonia","Ammonia (NH₃)"],
+ ["hydrogenSulfide","Hydrogen sulfide (H₂S)"],["ozone","Ozone (O₃)"],
+ ["sodium","Sodium vapor (Na)"],["potassium","Potassium vapor (K)"],
+ ["siliconMonoxide","Silicon monoxide (SiO)"],["sulfuricAcidVapor","Sulfuric acid vapor (H₂SO₄)"],
+ ["phosphine","Phosphine (PH₃)"],["chlorine","Chlorine (Cl₂)"],
+ ["krypton","Krypton (Kr)"],["xenon","Xenon (Xe)"],["otherVolatiles","Other volatiles"]
+];
+const ATMOSPHERIC_GAS_LABELS=Object.fromEntries(ATMOSPHERIC_GAS_CATALOG);
 function formatGasMixture(composition,separator=", "){
- const names={nitrogen:"nitrogen (N₂)",oxygen:"oxygen (O₂)",argon:"argon (Ar)",carbonDioxide:"carbon dioxide (CO₂)",carbonMonoxide:"carbon monoxide (CO)",waterVapor:"water vapor (H₂O)",methane:"methane (CH₄)",hydrogen:"hydrogen (H₂)",helium:"helium (He)"};
  return Object.entries(composition||{}).filter(([,fraction])=>Number.isFinite(Number(fraction))&&Number(fraction)>0).map(([gas,fraction])=>{
   const percent=Number(fraction)*100,digits=percent<0.01?4:percent<0.1?3:percent<1?2:1;
-  return(names[gas]||gas)+" "+number(percent,digits)+"%";
+  return(ATMOSPHERIC_GAS_LABELS[gas]||gas)+" "+number(percent,digits)+"%";
  }).join(separator);
 }
 function findSystemBody(id){
@@ -623,17 +635,40 @@ function renderInspector(){
   html+=property("Surface regime",(body.surfaceRegime||"unknown").replace(/-/g," "),"surfaceRegime");
   if(Number.isFinite(body.iceCoverageFraction))html+=editableProperty("Ice coverage",number(body.iceCoverageFraction*100,1)+"%","iceCoveragePercent",body.iceCoverageFraction*100,{min:"0",step:"0.1"});
   if(planet)html+=editableToggleProperty("Subsurface ocean",planet.subsurfaceOceanPossible?"Possible; not confirmed":"Not indicated","subsurfaceOceanPossible",Boolean(planet.subsurfaceOceanPossible));
-  html+='</section><section class="info-section"><h3>Atmosphere estimate</h3>';
+  html+='</section><section class="info-section"><h3>Atmosphere</h3>';
   html+=property("Atmosphere type",(body.atmosphereRegime||"unknown").replace(/-/g," "));
-  if(body.surfacePressureBar==null)html+=property("Surface pressure","No defined solid surface");
-  else html+=editableProperty("Surface pressure",number(body.surfacePressureBar,3)+" bar","surfacePressureBar",body.surfacePressureBar,{min:"0"});
-  if(body.atmosphereComposition){
-   const mix=formatGasMixture(body.atmosphereComposition);
-   const gasLabels={nitrogen:"Nitrogen (N₂)",oxygen:"Oxygen (O₂)",argon:"Argon (Ar)",carbonDioxide:"Carbon dioxide (CO₂)",carbonMonoxide:"Carbon monoxide (CO)",waterVapor:"Water vapor (H₂O)",methane:"Methane (CH₄)",hydrogen:"Hydrogen (H₂)",helium:"Helium (He)"};
-   html+='<details class="composition-disclosure"><summary>Estimated gases · '+escapeHTML(mix||"No gases")+'</summary><div class="composition-disclosure-content">';
-   for(const [gas,fraction] of Object.entries(body.atmosphereComposition))html+=editableProperty(gasLabels[gas]||gas,number(Number(fraction)*100,2)+"%", "atmosphereComposition."+gas+"Percent",Number(fraction)*100,{min:"0",step:"0.01"});
-   html+='</div></details>';
-   if(body.surfaceHabitability?.properties?.atmosphereBreathable?.applicable){
+  const atmosphereKind=moon?"moon":"planet",totalAtmospherePressure=SystemEditor.atmosphereTotalPressure(body,atmosphereKind);
+  const atmosphereComposition=body.atmosphereComposition&&typeof body.atmosphereComposition==="object"?body.atmosphereComposition:{};
+  if(totalAtmospherePressure==null){
+   html+=property(moon?"Atmospheric pressure":"Surface pressure",moon?"No significant pressure defined":"No defined solid surface");
+  }else if(moon){
+   html+=property("Total atmospheric pressure",number(totalAtmospherePressure,6)+" bar");
+  }else{
+   html+=editableProperty("Total surface pressure",number(totalAtmospherePressure,6)+" bar","surfacePressureBar",totalAtmospherePressure,{min:"0",step:"any"});
+  }
+  const gasKeys=Object.keys(atmosphereComposition);
+  const partialPressures=totalAtmospherePressure==null?null:SystemEditor.atmosphereGasPartialPressures(body,atmosphereKind);
+  if(partialPressures)for(const gas of Object.keys(partialPressures))if(!gasKeys.includes(gas))gasKeys.push(gas);
+  const mix=formatGasMixture(atmosphereComposition);
+  const pressureSummary=totalAtmospherePressure==null?"relative composition":"Σ "+number(totalAtmospherePressure,5)+" bar";
+  html+='<details class="composition-disclosure" open><summary>Atmospheric gases · '+escapeHTML(mix||"No gases")+' · '+escapeHTML(pressureSummary)+'</summary><div class="composition-disclosure-content">';
+  if(!gasKeys.length)html+='<div class="dropdown-note">No gases recorded.</div>';
+  for(const gas of gasKeys){
+   const fraction=Math.max(0,Number(atmosphereComposition[gas])||0),label=ATMOSPHERIC_GAS_LABELS[gas]||gas;
+   if(totalAtmospherePressure!=null){
+    const partial=Math.max(0,Number(partialPressures?.[gas])||0);
+    const percent=totalAtmospherePressure>0?partial/totalAtmospherePressure*100:fraction*100;
+    html+='<div class="atmosphere-gas-row">'+editableProperty(label,number(partial,6)+" bar · "+number(percent,2)+"%","atmospherePartialPressureBar."+gas,partial,{min:"0",step:"any"})+'<button type="button" class="atmosphere-gas-remove" data-remove-atmosphere-gas="'+escapeHTML(gas)+'" title="Remove '+escapeHTML(label)+'" aria-label="Remove '+escapeHTML(label)+'">×</button></div>';
+   }else{
+    html+='<div class="atmosphere-gas-row">'+editableProperty(label,number(fraction*100,2)+"%","atmosphereComposition."+gas+"Percent",fraction*100,{min:"0",step:"0.01"})+'<button type="button" class="atmosphere-gas-remove" data-remove-atmosphere-gas="'+escapeHTML(gas)+'" title="Remove '+escapeHTML(label)+'" aria-label="Remove '+escapeHTML(label)+'">×</button></div>';
+   }
+  }
+  const availableGases=ATMOSPHERIC_GAS_CATALOG.filter(([gas])=>!gasKeys.includes(gas));
+  html+='<label class="atmosphere-add-gas"><span>ADD GAS</span><select data-atmosphere-add-gas><option value="">Choose gas…</option>';
+  for(const [gas,label] of availableGases)html+='<option value="'+gas+'">'+escapeHTML(label)+'</option>';
+  html+='</select></label>';
+  html+='</div></details>';
+  if(body.surfaceHabitability?.properties?.atmosphereBreathable?.applicable){
     const oxygenP=Number(body.oxygenPartialPressureBar??body.atmosphereOxygenPartialPressureBar);
     const nitrogenP=Number(body.nitrogenPartialPressureBar??body.atmosphereNitrogenPartialPressureBar);
     const inspiredO2=Number(body.inspiredOxygenPartialPressureBar??body.atmosphereInspiredOxygenPartialPressureBar);
@@ -1681,7 +1716,15 @@ async function start(){
   else state.renderer?.focusPlanet(state.selected);
   renderInspector();renderHierarchy();
  });
+ $("inspector").addEventListener("change",event=>{
+  const addGas=event.target.closest("[data-atmosphere-add-gas]");
+  if(!addGas||!addGas.value)return;
+  const gas=addGas.value;addGas.value="";
+  applySystemPropertyEdit(state.selected,"atmosphereAddGas."+gas,true);
+ });
  $("inspector").addEventListener("click",event=>{
+  const removeGas=event.target.closest("[data-remove-atmosphere-gas]");
+  if(removeGas){applySystemPropertyEdit(state.selected,"atmosphereRemoveGas."+removeGas.dataset.removeAtmosphereGas,true);return;}
   const toggle=event.target.closest("[data-edit-toggle-key]");if(toggle){applySystemPropertyEdit(state.selected,toggle.dataset.editToggleKey,toggle.dataset.editToggleValue!=="true");return;}
   const choice=event.target.closest("[data-edit-choice-key]");if(choice){beginInlineChoiceEdit(choice);return;}
   const edit=event.target.closest("[data-edit-key]");if(edit){beginInlinePropertyEdit(edit);return;}
