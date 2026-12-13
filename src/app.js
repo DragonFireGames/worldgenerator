@@ -160,7 +160,7 @@ async function elaborateMetaphysics(){
  const button=$("elaborate-metaphysics"),input=$("metaphysics-description"),status=$("metaphysics-ai-status"),output=$("metaphysics-ai-output");
  const startingText=input.value.trim();
  if(!startingText)throw new Error("Write a starting metaphysics description before asking the AI to elaborate it.");
- button.disabled=true;output.hidden=false;output.textContent="";status.textContent="Elaborating your metaphysics…";
+ button.disabled=true;output.hidden=true;output.textContent="";status.textContent="Elaborating your metaphysics…";
  let callbackText="";
  try{
   const result=await window.generateText({
@@ -169,25 +169,23 @@ async function elaborateMetaphysics(){
    stopSequences:[],
    hideStartWith:false,
    endButtons:"none",
-   outputTo:output,
-   onStart(data){if(data!=null)output.textContent=String(data);},
-   onChunk(){status.textContent="Generating elaboration…";},
+   onStart(data){if(typeof data==="string")callbackText=data;else if(typeof data?.text==="string")callbackText=data.text;},
+   onChunk(data){status.textContent="Generating elaboration…";if(typeof data==="string")callbackText+=data;else if(typeof data?.text==="string")callbackText=data.text;},
    render(data){
-    if(data&&typeof data.text==="string"){callbackText=data.text;output.textContent=data.text;return data.text;}
+    if(typeof data==="string"){callbackText=data;return data;}
+    if(typeof data?.text==="string"){callbackText=data.text;return data.text;}
     return "";
    },
    onFinish(data){
-    callbackText=typeof data?.text==="string"?data.text:typeof data?.generatedText==="string"?data.generatedText:callbackText;
-    if(callbackText)output.textContent=callbackText;
+    callbackText=typeof data==="string"?data:typeof data?.text==="string"?data.text:typeof data?.generatedText==="string"?data.generatedText:callbackText;
    }
   });
   const returnedText=typeof result==="string"?result:typeof result?.text==="string"?result.text:typeof result?.generatedText==="string"?result.generatedText:"";
-  const expanded=(returnedText||callbackText||output.textContent||"").trim();
+  const expanded=(returnedText||callbackText).trim();
   if(!expanded||expanded===startingText)throw new Error("The text generator did not return an expanded description.");
   input.value=expanded;
   await prepareWorld();
   status.textContent="Metaphysics elaborated and saved. Review or edit the result before continuing.";
-  output.textContent=expanded;
  }finally{
   button.disabled=false;
  }
