@@ -89,8 +89,7 @@ function restoreMetaphysicsImageSettings(world){
  $("world-label-image-prompt").value=String(settings.prompt??"");
  $("world-label-negative-prompt").value=String(settings.negativePrompt??"");
  $("world-label-resolution").value=["512","712"].includes(String(settings.resolution))?String(settings.resolution):"512";
- const savedGuidance=Number(settings.guidance);
- $("world-label-guidance").value=String(Number.isInteger(savedGuidance)&&savedGuidance>=0&&savedGuidance<=30?savedGuidance:7);
+ $("world-label-guidance").value=String(Math.floor(Number(settings.guidance??7)));
  $("world-label-seed").value=settings.seed==null?"":String(settings.seed);
 }
 async function prepareWorld(){
@@ -193,14 +192,16 @@ async function generateWorldLabel(){
   if(!prompt)throw new Error("Enter an image prompt before generating the world label.");
   const negativePrompt=$("world-label-negative-prompt").value.trim();
   const size=Number($("world-label-resolution").value);
-  const guidance=Number($("world-label-guidance").value);
+  const guidanceField=$("world-label-guidance");
+  const guidance=Math.floor(Number(guidanceField.value));
+  const guidanceChanged=guidanceField.value!==String(guidance);
   const seedText=seedField.value.trim();
   const seed=seedText===""?crypto.getRandomValues(new Uint32Array(1))[0]:Number(seedText);
   if(![512,712].includes(size))throw new Error("Choose a 512×512 or 712×712 image.");
-  if(!Number.isInteger(guidance)||guidance<0||guidance>30)throw new Error("Guidance must be a whole number between 0 and 30.");
   if(!Number.isSafeInteger(seed)||seed<0)throw new Error("Seed must be a non-negative whole number.");
+  guidanceField.value=String(guidance);
   seedField.value=String(seed);
-  if(seedText==="")await saveMetaphysicsDraft();
+  if(seedText===""||guidanceChanged)await saveMetaphysicsDraft();
   const options={prompt,negativePrompt,resolution:size+"x"+size,width:size,height:size,guidanceScale:guidance,seed};
   const pendingTask=window.generateImage(options);
   if(!pendingTask||typeof pendingTask.then!=="function")throw new Error("Image generation did not return a task. Check that the image-generation plugin is imported.");
