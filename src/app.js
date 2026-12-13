@@ -678,7 +678,6 @@ function renderInspector(){
     html+=property("Breathability",body.surfaceHabitability?.criteria?.oxygenPartialPressure&&body.surfaceHabitability?.criteria?.nitrogenPartialPressure&&body.surfaceHabitability?.criteria?.surfacePressure?"Within Earth-like screening limits":"Outside Earth-like screening limits","atmosphereBreathable");
     if(body.oxygenEnriched)html+=property("Combustion risk","Oxygen-enriched atmosphere · fires ignite and spread more readily");
    }
-  }
  }
  if(body&&body.isHabitableCandidate)html+='</section><section class="info-section"><h3>Worldbuilding</h3><button class="button primary wide" id="make-primary">'+(moon?'Select as primary habitable moon':'Select as primary planet')+'</button><p class="dropdown-note">Enter world development to simulate its surface and atmosphere. Solar-system annotations will be hidden until you return.</p>';
  if(state.system.binary){html+=property("Stellar system",state.system.binary.label)+property("Binary separation",number(state.system.binary.semiMajorAxisAU,3)+" AU")+(planet&&Number.isFinite(planet.stabilityLimitAU)?property("Stability boundary",number(planet.stabilityLimitAU,3)+" AU"):"");}
