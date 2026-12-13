@@ -813,9 +813,9 @@ function render(){
  header();
  updatePipelineStages();
  $("metaphysics-viewer").hidden=!state.metaphysicsActive;
- $("scene-workspace").hidden=state.metaphysicsActive;
- if(state.mapViewerActive)return;
- if(state.metaphysicsActive)return;
+ $("scene-workspace").hidden=state.metaphysicsActive||state.mapViewerActive;
+ $("map-viewer").hidden=!state.mapViewerActive;
+ if(state.mapViewerActive||state.metaphysicsActive)return;
  const inDevelopment=Boolean(state.development);
  $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
  $("setup-dropdown").classList.toggle("hidden",inDevelopment);
@@ -884,6 +884,7 @@ async function openMapViewer(mode){
   state.mapViewerActive=false;
   state.activeViewer=null;
   state.renderer?.setRenderingPaused(false);
+  render();
   throw error;
  }
 }
