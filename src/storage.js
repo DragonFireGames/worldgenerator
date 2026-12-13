@@ -135,6 +135,7 @@ async function getPlanetBiosphere(worldId,planetId){
 }
 async function saveAsset(worldId,kind,name,blob){const db=await open(),record={id:crypto.randomUUID(),worldId,kind,name,blob,createdAt:new Date().toISOString()};await result(db.transaction("assets","readwrite").objectStore("assets").add(record));return record;}
 async function listAssets(worldId){const db=await open();return result(db.transaction("assets","readonly").objectStore("assets").index("byWorld").getAll(worldId));}
+async function deleteAsset(id){const db=await open();await result(db.transaction("assets","readwrite").objectStore("assets").delete(id));}
 async function setSetting(key,value){const db=await open();await result(db.transaction("settings","readwrite").objectStore("settings").put({key,value}));}
 async function getSetting(key){const db=await open(),r=await result(db.transaction("settings","readonly").objectStore("settings").get(key));return r?r.value:undefined;}
 async function deleteWorld(id){
@@ -143,5 +144,5 @@ async function deleteWorld(id){
  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Project deletion failed."));tx.onabort=()=>reject(tx.error||new Error("Project deletion aborted."));
  });
 }
-globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,saveSystemDraft,loadWorld,savePlanetHistory,getPlanetHistory,savePlanetResources,getPlanetResources,savePlanetBiosphere,getPlanetBiosphere,saveAsset,listAssets,setSetting,getSetting,deleteWorld});
+globalThis.WorldStorage=Object.freeze({open,createWorld,listWorlds,getWorld,updateWorld,saveCheckpoint,saveSystemDraft,loadWorld,savePlanetHistory,getPlanetHistory,savePlanetResources,getPlanetResources,savePlanetBiosphere,getPlanetBiosphere,saveAsset,listAssets,deleteAsset,setSetting,getSetting,deleteWorld});
 })();
