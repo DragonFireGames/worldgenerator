@@ -32,7 +32,7 @@
 </header>
 
 <nav class="pipeline" aria-label="Generation pipeline">
-  <button class="stage stage-button active" id="metaphysics-stage" data-stage="metaphysics" type="button" title="Return to Metaphysics" aria-label="Return to Metaphysics"><b>00</b><span><strong>Metaphysics</strong><small>START HERE</small></span></button>
+  <div class="stage active" data-stage="metaphysics"><b>00</b><span><strong>Metaphysics</strong><small>START HERE</small></span></div>
   <div class="stage locked" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked" data-stage="resources"><b>03</b><span><strong>Resources</strong><small>NOT STARTED</small></span></div>
@@ -96,6 +96,7 @@
         <div class="field"><label for="age">System age <output id="age-value">4.6 Gyr</output></label><input id="age" type="range" min=".2" max="12" step=".1" value="4.6"></div>
         <button class="button primary wide" id="generate">Generate system</button>
         <p class="dropdown-note">Procedural initial conditions · Keplerian two-body periods · SI physical data</p>
+        <button class="button small wide" id="back-to-metaphysics" type="button">← Back to Metaphysics</button>
       </div>
     </details>
 
