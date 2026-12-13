@@ -184,8 +184,7 @@ function recomputeAfterStarEdit(system,star){
    system.blackHole.schwarzschildRadiusM=star.radiusM;
    system.blackHole.iscoRadiusM=star.iscoRadiusM;
    if(system.blackHole.accretionDisk){
-    const oldInner=finite(system.blackHole.accretionDisk.innerRadiusM);
-    if(oldInner>0)system.blackHole.accretionDisk.innerRadiusM=star.radiusM*(oldInner/Math.max(1,2*G*(mass*1.98847e30)/(299792458**2)));
+    system.blackHole.accretionDisk.innerRadiusM=system.blackHole.massTransfer?.feedingEnabled?star.iscoRadiusM:star.radiusM*3;
    }
   }
  }else{
@@ -747,7 +746,7 @@ export function validateSystem(system){
   if(!(a>0))addIssue(issues,planet.id,"semiMajorAxisAU","error","The planet's orbital distance must be greater than zero.");
   if(e<0||e>=1)addIssue(issues,planet.id,"eccentricity","error","Eccentricity "+e.toFixed(3)+" does not describe a bound elliptical orbit.");
   const stellarHosts=planet.hostStarId
-   ?(system.stars||[]).filter(star=>star.id===planet.hostStarId)
+   ?(system.stars||[]).filter(star=>star.id===planet.hostStarId&&!star.isBlackHole)
    :planet.orbitType==="P-type"||(system.stars||[]).length===1
     ?(system.stars||[]).filter(star=>!star.isBlackHole)
     :[];
