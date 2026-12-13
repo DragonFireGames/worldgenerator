@@ -286,6 +286,12 @@ main{padding:0!important}
 /* Stage 00 · metaphysics foundation */
 .metaphysics-viewer[hidden]{display:none}
 
+/* Keep the three primary stage views mutually exclusive, including before app.js initializes. */
+#metaphysics-viewer[hidden],
+#scene-workspace[hidden],
+#map-viewer[hidden]{display:none!important}
+
+
 .metaphysics-viewer{
  display:flex;flex:1;min-height:0;align-items:center;justify-content:center;
  overflow:auto;padding:36px 22px;background:
