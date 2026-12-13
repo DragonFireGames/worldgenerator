@@ -337,9 +337,10 @@ main{padding:0!important}
 @media(max-width:650px){.metaphysics-image-section{grid-template-columns:1fr}.metaphysics-image-preview{width:min(100%,320px)}}
 
 
-/* Full-screen project restoration view. */
+/* Project restoration replaces the workspace below the persistent project header. */
+.workspace-shell{position:relative;display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}
 .project-loading-screen{
- position:fixed;inset:0;z-index:10000;display:grid;place-items:center;
+ position:absolute;inset:0;z-index:10000;display:grid;place-items:center;
  padding:24px;background:
  radial-gradient(ellipse at 50% 42%,rgba(76,105,119,.16),transparent 56%),
  #080d10;color:#e2eaed;
