@@ -7,6 +7,7 @@ import * as SystemEditor from "./system-editor.js";
 "use strict";
 const $=id=>document.getElementById(id);
 const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null,metaphysicsActive:true,editorHistory:null};
+let worldLabelImageUrl=null;
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -52,6 +53,119 @@ async function prepareWorld(){
  const metaphysics=$("metaphysics-description").value;
  state.world=state.world?await WorldStorage.updateWorld(state.world.id,{name,seed,metaphysics}):await WorldStorage.createWorld({name,seed,metaphysics});
  return state.world;
+}
+function setWorldLabelImage(blob,name){
+ const image=$("world-label-image"),empty=$("world-label-empty");
+ if(worldLabelImageUrl){URL.revokeObjectURL(worldLabelImageUrl);worldLabelImageUrl=null;}
+ if(!blob){image.removeAttribute("src");image.hidden=true;empty.hidden=false;return;}
+ worldLabelImageUrl=URL.createObjectURL(blob);
+ image.src=worldLabelImageUrl;image.alt=name?"World label image for "+name:"World label image";
+ image.hidden=false;empty.hidden=true;
+}
+async function restoreWorldLabelImage(world){
+ const assets=await WorldStorage.listAssets(world.id);
+ const asset=assets.find(item=>item.id===world.labelImageAssetId&&item.kind==="world-label-image");
+ setWorldLabelImage(asset?.blob||null,world.name);
+ $("world-label-status").textContent=asset?"Saved world label image loaded.":"No world label image saved.";
+}
+async function saveWorldLabelImage(blob,fileName){
+ if(!blob||!String(blob.type||"").startsWith("image/"))throw new Error("The selected file is not a supported image.");
+ if(blob.size>12*1024*1024)throw new Error("World label images must be 12 MB or smaller.");
+ const world=await prepareWorld(),previousAssetId=world.labelImageAssetId;
+ const asset=await WorldStorage.saveAsset(world.id,"world-label-image",fileName||"World label image",blob);
+ try{
+  state.world=await WorldStorage.updateWorld(world.id,{labelImageAssetId:asset.id});
+ }catch(error){
+  await WorldStorage.deleteAsset(asset.id);
+  throw error;
+ }
+ setWorldLabelImage(blob,state.world.name);
+ let cleanupWarning="";
+ if(previousAssetId){
+  try{await WorldStorage.deleteAsset(previousAssetId);}
+  catch(error){console.error(error);cleanupWarning=" The previous image could not be removed from storage.";}
+ }
+ await refreshList();
+ $("world-label-status").textContent="World label image saved."+cleanupWarning;
+}
+function canvasToImageBlob(canvas){
+ return new Promise((resolve,reject)=>{
+  if(canvas&&typeof canvas.convertToBlob==="function"){canvas.convertToBlob({type:"image/png"}).then(resolve,reject);return;}
+  if(!canvas||typeof canvas.toBlob!=="function"){reject(new Error("The image generator returned an unsupported canvas."));return;}
+  canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not read the generated image canvas.")),"image/png");
+ });
+}
+async function generateWorldLabel(){
+ const button=$("generate-world-label"),status=$("world-label-status"),iframeArea=$("world-label-iframe");
+ button.disabled=true;status.textContent="Preparing image generation…";
+ try{
+  const worldName=$("project-name").value.trim()||"Untitled world";
+  const foundation=$("metaphysics-description").value.trim();
+  const direction=$("world-label-image-prompt").value.trim();
+  const prompt=[
+   "Create a polished, distinctive world identity illustration suitable as the label image or cover artwork for a fictional world.",
+   "World name: "+worldName+".",
+   foundation?"Metaphysical foundation: "+foundation:"",
+   direction?"Visual direction: "+direction:"",
+   "Communicate the world's character through its imagery. Do not include words, letters, captions, watermarks, or interface elements."
+  ].filter(Boolean).join("\n\n");
+  const pendingTask=window.generateImage({prompt,negativePrompt:"text, lettering, watermark, logo, border, blurry, low quality",resolution:"768x768"});
+  if(!pendingTask||typeof pendingTask.then!=="function")throw new Error("Image generation did not return a task. Check that the image-generation plugin is imported.");
+  iframeArea.replaceChildren();
+  if(typeof pendingTask.iframeHtml==="string"&&pendingTask.iframeHtml){
+   iframeArea.innerHTML=pendingTask.iframeHtml;iframeArea.hidden=false;
+  }
+  status.textContent="Generating world label image…";
+  const generated=await pendingTask;
+  let blob=null;
+  if(generated?.canvas)blob=await canvasToImageBlob(generated.canvas);
+  else if(typeof generated?.dataUrl==="string"){
+   const response=await fetch(generated.dataUrl);
+   if(!response.ok)throw new Error("Could not retrieve the generated image.");
+   blob=await response.blob();
+  }
+  if(!blob||!String(blob.type||"").startsWith("image/"))throw new Error("The image generator finished without returning a usable image.");
+  status.textContent="Saving world label image…";
+  await saveWorldLabelImage(blob,worldName+" label image");
+ }finally{
+  button.disabled=false;iframeArea.replaceChildren();iframeArea.hidden=true;
+ }
+}
+async function elaborateMetaphysics(){
+ const button=$("elaborate-metaphysics"),input=$("metaphysics-description"),status=$("metaphysics-ai-status"),output=$("metaphysics-ai-output");
+ const startingText=input.value.trim();
+ if(!startingText)throw new Error("Write a starting metaphysics description before asking the AI to elaborate it.");
+ button.disabled=true;output.hidden=false;output.textContent="";status.textContent="Elaborating your metaphysics…";
+ let callbackText="";
+ try{
+  const result=await window.generateText({
+   instruction:"Elaborate the supplied metaphysics description into a clearer, more developed account of how this fictional world's reality works. Preserve the author's existing claims, concepts, constraints, terminology, and intent. Do not contradict the source or silently settle questions it leaves open. Develop implications that follow from the source, and distinguish any genuinely unresolved questions rather than inventing arbitrary rules. Return only the revised metaphysics description.",
+   startWith:startingText,
+   stopSequences:[],
+   hideStartWith:false,
+   endButtons:"none",
+   outputTo:output,
+   onStart(data){if(data!=null)output.textContent=String(data);},
+   onChunk(){status.textContent="Generating elaboration…";},
+   render(data){
+    if(data&&typeof data.text==="string"){callbackText=data.text;output.textContent=data.text;return data.text;}
+    return "";
+   },
+   onFinish(data){
+    callbackText=typeof data?.text==="string"?data.text:typeof data?.generatedText==="string"?data.generatedText:callbackText;
+    if(callbackText)output.textContent=callbackText;
+   }
+  });
+  const returnedText=typeof result==="string"?result:typeof result?.text==="string"?result.text:typeof result?.generatedText==="string"?result.generatedText:"";
+  const expanded=(returnedText||callbackText||output.textContent||"").trim();
+  if(!expanded||expanded===startingText)throw new Error("The text generator did not return an expanded description.");
+  input.value=expanded;
+  await prepareWorld();
+  status.textContent="Metaphysics elaborated and saved. Review or edit the result before continuing.";
+  output.textContent=expanded;
+ }finally{
+  button.disabled=false;
+ }
 }
 async function continueToSolarSystem(){
  const button=$("continue-to-system");
@@ -702,7 +816,11 @@ async function openProject(){
   await $("map-viewer").mapViewerCleanup?.();
   $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
   const loaded=await WorldStorage.loadWorld(id);
+  state.metaphysicsActive=loaded.world.currentStage==="metaphysics";
   $("metaphysics-description").value=loaded.world.metaphysics||"";
+  $("world-label-image-prompt").value="";
+  $("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
+  await restoreWorldLabelImage(loaded.world);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
   const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;state.editorHistory=null;
@@ -746,6 +864,8 @@ async function newProject(){
  await $("map-viewer").mapViewerCleanup?.();
  $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.metaphysicsActive=true;state.renderer?.setRenderingPaused(false);
  $("metaphysics-description").value="";
+ $("world-label-image-prompt").value="";$("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
+ setWorldLabelImage(null);$("world-label-status").textContent="No world label image saved.";
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;state.editorHistory=null;
  state.renderer?.setSystem(null);
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
@@ -1464,6 +1584,18 @@ async function start(){
  updatePlanetViewportFraming();
  $("generate").addEventListener("click",generate);
  $("continue-to-system").addEventListener("click",continueToSolarSystem);
+ $("elaborate-metaphysics").addEventListener("click",()=>elaborateMetaphysics().catch(error=>{console.error(error);$("metaphysics-ai-status").textContent=error.message||"AI elaboration failed.";toast(error.message||"Could not elaborate metaphysics.");}));
+ $("upload-world-label").addEventListener("click",()=>$("world-label-file").click());
+ $("world-label-file").addEventListener("change",async event=>{
+  const file=event.target.files&&event.target.files[0];if(!file)return;
+  try{
+   if(!["image/png","image/jpeg","image/webp","image/gif"].includes(file.type))throw new Error("Choose a PNG, JPEG, WebP, or GIF image.");
+   $("world-label-status").textContent="Saving uploaded image…";
+   await saveWorldLabelImage(file,file.name);
+  }catch(error){console.error(error);$("world-label-status").textContent=error.message||"Image upload failed.";toast(error.message||"Could not upload the world label image.");}
+  finally{event.target.value="";}
+ });
+ $("generate-world-label").addEventListener("click",()=>generateWorldLabel().catch(error=>{console.error(error);$("world-label-status").textContent=error.message||"Image generation failed.";toast(error.message||"Could not generate the world label image.");}));
  $("open-project").addEventListener("click",openProject);
  $("saved-projects").addEventListener("change",()=>$("open-project").disabled=!$("saved-projects").value);
  $("project-name").addEventListener("change",async()=>{
