@@ -467,14 +467,14 @@ function renderInspector(){
   html+=property("Surface vegetation",number(p.vegetationCoverageFraction*100,0)+"% of visible land");
  }
  if(body&&body.composition){
-  const c=planet.composition,parts=[
+  const c=body.composition,parts=[
    ["Iron-rich material","ironMassFraction",c.ironMassFraction],["Silicate material","silicateMassFraction",c.silicateMassFraction],
    ["Water and ices","waterMassFraction",c.waterMassFraction],["Carbon-rich material","carbonMassFraction",c.carbonMassFraction],
    ["Hydrogen / helium envelope","hydrogenHeliumMassFraction",c.hydrogenHeliumMassFraction]
   ];
   html+='</section><section class="info-section"><h3>Estimated composition</h3>';
   for(const [label,key,value] of parts)html+=editableProperty(label,number((Number(value)||0)*100,1)+"% of mass","composition."+key+"Percent",(Number(value)||0)*100,{min:"0",step:"0.1"});
-  html+=property("Surface regime",(planet.surfaceRegime||"unknown").replace(/-/g," "));
+  html+=property("Surface regime",(body.surfaceRegime||"unknown").replace(/-/g," "),"surfaceRegime");
   if(Number.isFinite(body.iceCoverageFraction))html+=editableProperty("Ice coverage",number(body.iceCoverageFraction*100,1)+"%","iceCoveragePercent",body.iceCoverageFraction*100,{min:"0",step:"0.1"});
   if(planet)html+=editableToggleProperty("Subsurface ocean",planet.subsurfaceOceanPossible?"Possible; not confirmed":"Not indicated","subsurfaceOceanPossible",Boolean(planet.subsurfaceOceanPossible));
   html+='</section><section class="info-section"><h3>Atmosphere estimate</h3>';
