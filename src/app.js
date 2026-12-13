@@ -85,6 +85,7 @@ function readMetaphysicsImageSettings(){
  };
 }
 Math.clamp=(val,min,max)=>Math.min(Math.max(val,min),max);
+window.wait=t=>new Promise(r=>setTimeout(r,t));
 function restoreMetaphysicsImageSettings(world){
  const settings=world?.metaphysicsImageSettings||{};
  $("world-label-image-prompt").value=String(settings.prompt??"");
