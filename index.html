@@ -28,7 +28,8 @@
 </header>
 
 <nav class="pipeline" aria-label="Generation pipeline">
-  <div class="stage active" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>START HERE</small></span></div>
+  <div class="stage active" data-stage="metaphysics"><b>00</b><span><strong>Metaphysics</strong><small>START HERE</small></span></div>
+  <div class="stage locked" data-stage="system"><b>01</b><span><strong>Solar system</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked" data-stage="planet"><b>02</b><span><strong>Planet development</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked" data-stage="resources"><b>03</b><span><strong>Resources</strong><small>NOT STARTED</small></span></div>
   <div class="stage locked" data-stage="biosphere"><b>04</b><span><strong>Biosphere</strong><small>NOT STARTED</small></span></div>
@@ -37,7 +38,17 @@
 </nav>
 
 <main>
-  <section id="scene-workspace" class="scene-workspace" aria-label="Solar system path-traced viewport">
+  <section id="metaphysics-viewer" class="metaphysics-viewer" aria-label="Metaphysics setup">
+    <div class="metaphysics-card">
+      <div class="eyebrow">WORLD FOUNDATION · STAGE 00</div>
+      <h1>Describe your metaphysics</h1>
+      <p>Establish the fundamental nature of reality in this world. You can define its underlying principles, how magic works, and what kinds of phenomena are possible. This description will serve as a foundation for later worldbuilding.</p>
+      <label class="metaphysics-label" for="metaphysics-description">METAPHYSICS DESCRIPTION</label>
+      <textarea id="metaphysics-description" rows="12" placeholder="Describe how reality works in this world, including the nature of magic, fundamental forces, and the limits of what is possible…" spellcheck="true"></textarea>
+      <button class="button primary wide" id="continue-to-system">Continue to Solar System</button>
+    </div>
+  </section>
+  <section id="scene-workspace" class="scene-workspace" aria-label="Solar system path-traced viewport" hidden>
     <canvas id="solar-view" aria-label="Path-traced solar system. Drag to orbit, right-drag or shift-drag to pan, scroll to zoom, and click a body to focus it."></canvas>
     <canvas id="orbit-overlay" aria-hidden="true"></canvas>
 
