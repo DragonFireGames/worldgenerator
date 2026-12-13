@@ -75,9 +75,11 @@ function recomputePlanetOrbit(system,planet){
  planet.semiMajorAxisAU=a;planet.semiMajorAxisM=a*AU;
  const centralMass=centralMassFor(system,planet),period=2*Math.PI*Math.sqrt(planet.semiMajorAxisM**3/(G*(centralMass+Math.max(0,finite(planet.massKg)))));
  planet.orbitalPeriodSeconds=period;planet.orbitalPeriodYears=period/YEAR;
- const flux=luminosityFor(system,planet)/(a*a);
+ const backgroundFlux=Math.max(0,finite(planet.orbitalBackgroundFluxEarth));
+ const flux=luminosityFor(system,planet)/(a*a)+backgroundFlux;
  if(Number.isFinite(flux)&&flux>=0){
   planet.incidentFluxEarth=flux;
+  planet.conservativeHabitableZone=flux>=.53&&flux<=1.1;
   planet.equilibriumTemperatureK=Math.round(278.5*Math.pow(flux,.25));
   planet.thermalRegime=planet.equilibriumTemperatureK>1200?"ultra-hot":planet.equilibriumTemperatureK>500?"hot":planet.equilibriumTemperatureK>250?"temperate":planet.equilibriumTemperatureK>150?"cold":"cryogenic";
  }
