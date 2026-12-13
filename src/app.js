@@ -865,18 +865,21 @@ async function nextViewer(mode){
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
  try{
-  state.metaphysicsActive=false;
-  await $("map-viewer").mapViewerCleanup?.();
-  $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
+  // Keep the currently displayed stage in place until the new project's stage is known.
   const loaded=await WorldStorage.loadWorld(id);
+  await $("map-viewer").mapViewerCleanup?.();
+  $("map-viewer").hidden=true;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
+  const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
+  const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
   state.metaphysicsActive=loaded.world.currentStage==="metaphysics";
+  state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;state.editorHistory=null;
+  state.renderer?.setSystem(state.system);
+  // Switch both sections together, before awaiting label images or geological history.
+  render();
   $("metaphysics-description").value=loaded.world.metaphysics||"";
   $("world-label-image-prompt").value="";
   $("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
   await restoreWorldLabelImage(loaded.world);
-  const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
-  const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
-  state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;state.editorHistory=null;
   const primaryId=loaded.world.primaryPlanetId,primary=findHabitableWorld(primaryId);
   if(primary&&["planet","resources","biosphere","civilization"].includes(loaded.world.currentStage)){
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
@@ -890,7 +893,6 @@ async function openProject(){
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
   await WorldStorage.setSetting("lastOpenedWorldId",id);
-  state.renderer?.setSystem(state.system);
   await restoreDevelopedPlanetSurfaces(loaded.checkpoints);
   if(state.development&&state.renderer){
    state.renderer.beginPlanetDevelopment(primaryId,false);
