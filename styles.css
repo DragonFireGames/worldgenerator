@@ -293,7 +293,7 @@ main{padding:0!important}
 .metaphysics-card textarea{
  display:block;width:100%;min-height:240px;resize:vertical;padding:13px;
  border:1px solid #394950;border-radius:2px;background:#0d1418;color:#e0e8eb;
- font:12px/1.7 inherit;
+ font:inherit;font-size:12px;line-height:1.7;
 }
 .metaphysics-card textarea::placeholder{color:#64747c}
 .metaphysics-card .button{margin-top:15px;min-height:40px;letter-spacing:.04em;text-transform:uppercase}
