@@ -6,7 +6,7 @@ import * as SystemEditor from "./system-editor.js";
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null,metaphysicsActive:true,editorHistory:null};
+const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null,metaphysicsActive:true,editorHistory:null,projectLoading:false,projectLoadingProgress:0};
 let worldLabelImageUrl=null;
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
@@ -35,6 +35,30 @@ function updateAnimationControls(){
 let toastTimer;
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));}
 function toast(message){$("toast").textContent=message;$("toast").classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.add("hidden"),2600);}
+function updateProjectLoading(progress,message){
+ if(!state.projectLoading)return;
+ const value=Math.max(state.projectLoadingProgress,Math.max(0,Math.min(100,Number(progress)||0)));
+ state.projectLoadingProgress=value;
+ $("project-loading-status").textContent=message||"Restoring project…";
+ $("project-loading-fill").style.width=value+"%";
+ $("project-loading-progress").setAttribute("aria-valuenow",String(Math.round(value)));
+ $("project-loading-percent").textContent=Math.round(value)+"%";
+}
+async function beginProjectLoading(message){
+ const screen=$("project-loading-screen");
+ state.projectLoading=true;state.projectLoadingProgress=0;
+ screen.hidden=false;screen.setAttribute("aria-busy","true");
+ updateProjectLoading(2,message||"Reading saved project…");
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+}
+async function finishProjectLoading(){
+ if(!state.projectLoading)return;
+ updateProjectLoading(100,"Project ready.");
+ state.projectLoading=false;
+ $("project-loading-screen").setAttribute("aria-busy","false");
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ $("project-loading-screen").hidden=true;
+}
 function header(){
  $("export-project").disabled=!state.world;
  $("delete-project").disabled=!state.world;
@@ -703,12 +727,13 @@ function latestPlanetCheckpoints(checkpoints){
  }
  return [...latest.values()];
 }
-async function restoreDevelopedPlanetSurfaces(checkpoints){
+async function restoreDevelopedPlanetSurfaces(checkpoints,onProgress=null){
  const saved=latestPlanetCheckpoints(checkpoints);
- if(!state.renderer||!saved.length)return 0;
+ if(!state.renderer||!saved.length){onProgress?.(1,0,saved.length);return 0;}
  let restored=0;
- for(const checkpoint of saved){
-  const data=checkpoint.data;
+ for(let index=0;index<saved.length;index++){
+  const checkpoint=saved[index],data=checkpoint.data;
+  onProgress?.(index/saved.length,index,saved.length);
   try{
    const satellite=await paintOrogenView(data.result,"satellite",{
     season:"year",clouds:true
@@ -718,6 +743,7 @@ async function restoreDevelopedPlanetSurfaces(checkpoints){
     satellite.cloudWidth,satellite.cloudHeight,satellite.cloudLayers
    ))restored++;
   }catch(error){console.warn("Could not restore developed surface for "+data.planetId,error);}
+  onProgress?.((index+1)/saved.length,index+1,saved.length);
  }
  return restored;
 }
@@ -864,9 +890,11 @@ async function nextViewer(mode){
 
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
+ if(!state.projectLoading)await beginProjectLoading("Reading saved project and checkpoints…");
+ else updateProjectLoading(8,"Reading saved project and checkpoints…");
  try{
-  // Keep the currently displayed stage in place until the new project's stage is known.
   const loaded=await WorldStorage.loadWorld(id);
+  updateProjectLoading(13,"Preparing the saved world…");
   await $("map-viewer").mapViewerCleanup?.();
   $("map-viewer").hidden=true;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
@@ -874,14 +902,15 @@ async function openProject(){
   state.metaphysicsActive=loaded.world.currentStage==="metaphysics";
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;state.editorHistory=null;
   state.renderer?.setSystem(state.system);
-  // Switch both sections together, before awaiting label images or geological history.
   render();
   $("metaphysics-description").value=loaded.world.metaphysics||"";
   $("world-label-image-prompt").value="";
   $("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
+  updateProjectLoading(21,"Restoring the world label image…");
   await restoreWorldLabelImage(loaded.world);
   const primaryId=loaded.world.primaryPlanetId,primary=findHabitableWorld(primaryId);
   if(primary&&["planet","resources","biosphere","civilization"].includes(loaded.world.currentStage)){
+   updateProjectLoading(29,"Reading saved planet and geological metadata…");
    const saved=planetCheckpoints.find(item=>item.data.planetId===primaryId)?.data||null;
    const planetState=loaded.world.planetStates?.[primaryId]||{};
    const settings=Object.assign(defaultDevelopmentSettingsFor(primaryId),planetState.settings||loaded.world.planetSettings||{},saved&&saved.settings||{});
@@ -893,7 +922,11 @@ async function openProject(){
    if(settings.farmingTechniques)setFarmingTechniques(settings.farmingTechniques);
   }
   await WorldStorage.setSetting("lastOpenedWorldId",id);
-  await restoreDevelopedPlanetSurfaces(loaded.checkpoints);
+  updateProjectLoading(43,"Restoring cached planet imagery…");
+  await restoreDevelopedPlanetSurfaces(loaded.checkpoints,(progress,index,total)=>{
+   updateProjectLoading(43+Math.min(1,progress)*19,"Restoring cached planet imagery… "+Math.round(progress*100)+"%");
+  });
+  updateProjectLoading(64,"Reconnecting the saved planet…");
   if(state.development&&state.renderer){
    state.renderer.beginPlanetDevelopment(primaryId,false);
    state.selected=primaryId;
@@ -904,16 +937,23 @@ async function openProject(){
   $("project-name").value=state.world.name;$("seed").value=state.world.seed;
   $("setup-dropdown").open=false;render();
   if(state.development?.tectonicHistory?.enabled) {
+   updateProjectLoading(69,"Restoring the geological simulation…");
    try{await restoreTectonicHistory(state.development);}
    catch(error){
-    console.error(error);toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));
+    console.error(error);updateProjectLoading(92,"Opening project with incomplete geological restoration…");
+    toast("Planet restored, but tectonic history could not be restored: "+(error.message||"worker unavailable"));
    }
   }
-  if(["resources","biosphere","civilization"].includes(loaded.world.currentStage)&&hasCachedWorldForResources(state.development))await openMapViewer(loaded.world.currentStage);
+  updateProjectLoading(95,"Preparing the saved workspace…");
+  if(["resources","biosphere","civilization"].includes(loaded.world.currentStage)&&hasCachedWorldForResources(state.development)){
+   updateProjectLoading(97,"Restoring the saved map viewer…");
+   await openMapViewer(loaded.world.currentStage);
+  }
   toast(state.mapViewerActive
    ?({resources:"Resources viewer",biosphere:"Biosphere viewer",civilization:"Civilization viewer"}[state.activeViewer]+" restored.")
    :state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
+ finally{await finishProjectLoading();}
 }
 async function newProject(){
  await $("map-viewer").mapViewerCleanup?.();
@@ -1411,6 +1451,24 @@ async function loadPlanetCode(){
 }
 function handleOrogenMessage(data){
  const development=state.development;if(!development)return;
+ if(state.projectLoading){
+  if(data.type==="progress"){
+   const message=String(data.message||"Restoring geological history…");
+   const history=message.match(/history…\s*([\d.]+) of ([\d.]+) Myr/i);
+   const elapsed=message.match(/Tectonic history ·\s*([\d.]+) Myr/i);
+   const total=Number(development.maxTime||development.settings?.durationMyr||300);
+   if(history)updateProjectLoading(70+13*(Number(history[1])/Math.max(1,Number(history[2]))),message);
+   else if(elapsed)updateProjectLoading(70+13*(Number(elapsed[1])/Math.max(1,total)),message);
+   else updateProjectLoading(70,message);
+  }else if(data.type==="preview"&&data.phase==="archive"){
+   const ratio=(Number(data.index)+1)/Math.max(1,Number(data.total)||1);
+   updateProjectLoading(83+Math.min(1,ratio)*5,"Restoring geological map archives…");
+  }else if(data.type==="ready"){
+   updateProjectLoading(88,"Geological history restored; preparing the present-day surface…");
+  }else if(data.type==="render-progress"){
+   updateProjectLoading(88+Math.min(1,Number(data.progress)||0)*7,"Applying restored terrain…");
+  }
+ }
  if(data.type==="progress"){
   development.status=data.message||"SIMULATING GEOLOGICAL HISTORY…";
   const message=String(data.message||"");
@@ -1616,9 +1674,20 @@ function updateRanges(){
  $("exposure-modifier-value").textContent=(exposure>0?"+":"")+exposure.toFixed(2)+" · ×"+multiplier.toFixed(2);
 }
 async function start(){
- try{await WorldStorage.open();await refreshList();}
- catch(error){console.error(error);toast(error.message||"Local project storage is unavailable.");}
+ let startupProjectId=null;
  try{
+  await WorldStorage.open();await refreshList();
+  const projects=await WorldStorage.listWorlds();
+  if(projects.length){
+   const lastOpened=await WorldStorage.getSetting("lastOpenedWorldId");
+   const preferred=projects.find(world=>world.id===lastOpened)||projects[0];
+   startupProjectId=preferred.id;
+   $("saved-projects").value=preferred.id;$("open-project").disabled=false;
+   await beginProjectLoading("Initializing graphics and preparing your last project…");
+  }
+ }catch(error){console.error(error);toast(error.message||"Local project storage is unavailable.");}
+ try{
+  if(state.projectLoading)updateProjectLoading(6,"Initializing the graphics renderer…");
   state.renderer=await WorldRenderer.create($("solar-view"),message=>{$("renderer-status").textContent=message;},$("orbit-overlay"),handlePicked,elapsedDays=>{$("animation-time").textContent=formatSimulationTime(elapsedDays);});
   state.renderer.setAnimationSpeed(animationSpeedDaysPerSecond());
   state.renderer.setObjectRotation($("object-rotation").checked);
@@ -1785,16 +1854,10 @@ async function start(){
  $("climate-precipitation").addEventListener("change",climateInitialConditionChanged);
  $("planet-count").addEventListener("input",updateRanges);$("habitable-world-count").addEventListener("input",updateRanges);$("age").addEventListener("input",updateRanges);
  updateRanges();header();
- try{
-  const projects=await WorldStorage.listWorlds();
-  if(projects.length){
-   const lastOpened=await WorldStorage.getSetting("lastOpenedWorldId");
-   const preferred=projects.find(world=>world.id===lastOpened)||projects[0];
-   $("saved-projects").value=preferred.id;
-   $("open-project").disabled=false;
-   await openProject();
-  }
- }catch(error){console.error(error);toast(error.message||"Could not restore the last opened world.");}
+ if(startupProjectId){
+  $("saved-projects").value=startupProjectId;
+  await openProject();
+ }
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
 })();
