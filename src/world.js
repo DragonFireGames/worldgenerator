@@ -782,7 +782,7 @@ function applyHabitableCandidateProfile(planet,index,star,r){
   inclinationDeg:index===0?.00005:round(between(r,0,1.4),6),
   axialTiltDeg:index===0?23.44:round(between(r,8,35),4),
   rotationPeriodHours:index===0?23.9345:round(between(r,16,38),4),
-  conservativeHabitableZone:true,
+  conservativeHabitableZone:Number(planet.incidentFluxEarth)>=.53&&Number(planet.incidentFluxEarth)<=1.1,
   surfacePalette
  });
  return planet;
