@@ -8,6 +8,8 @@ import * as SystemEditor from "./system-editor.js";
 const $=id=>document.getElementById(id);
 const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null,metaphysicsActive:true,editorHistory:null,projectLoading:false,projectLoadingProgress:0};
 let worldLabelImageUrl=null;
+let metaphysicsSaveTimer=null;
+let metaphysicsSaveQueue=Promise.resolve();
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -73,11 +75,57 @@ async function refreshList(){
  if(state.world)select.value=state.world.id;
  $("open-project").disabled=!select.value;
 }
+function readMetaphysicsImageSettings(){
+ return{
+  prompt:$("world-label-image-prompt").value,
+  negativePrompt:$("world-label-negative-prompt").value,
+  resolution:$("world-label-resolution").value,
+  guidance:$("world-label-guidance").value,
+  seed:$("world-label-seed").value
+ };
+}
+function restoreMetaphysicsImageSettings(world){
+ const settings=world?.metaphysicsImageSettings||{};
+ $("world-label-image-prompt").value=String(settings.prompt??"");
+ $("world-label-negative-prompt").value=String(settings.negativePrompt??"");
+ $("world-label-resolution").value=["512","712"].includes(String(settings.resolution))?String(settings.resolution):"512";
+ $("world-label-guidance").value=String(settings.guidance??"7.5");
+ $("world-label-seed").value=settings.seed==null?"":String(settings.seed);
+}
 async function prepareWorld(){
  const name=$("project-name").value.trim()||"Untitled world",seed=$("seed").value.trim()||"world-001";
- const metaphysics=$("metaphysics-description").value;
- state.world=state.world?await WorldStorage.updateWorld(state.world.id,{name,seed,metaphysics}):await WorldStorage.createWorld({name,seed,metaphysics});
+ const changes={name,seed,metaphysics:$("metaphysics-description").value,metaphysicsImageSettings:readMetaphysicsImageSettings()};
+ state.world=state.world?await WorldStorage.updateWorld(state.world.id,changes):await WorldStorage.createWorld(changes);
  return state.world;
+}
+function scheduleMetaphysicsSave(){
+ if(!state.metaphysicsActive)return;
+ if(metaphysicsSaveTimer!==null)clearTimeout(metaphysicsSaveTimer);
+ $("metaphysics-save-status").textContent="Unsaved changes…";
+ metaphysicsSaveTimer=setTimeout(()=>{
+  metaphysicsSaveTimer=null;
+  saveMetaphysicsDraft().catch(error=>{
+   console.error(error);
+   $("metaphysics-save-status").textContent="Save failed: "+(error.message||"unknown error");
+   toast(error.message||"Could not save metaphysics.");
+  });
+ },500);
+}
+function saveMetaphysicsDraft(){
+ if(metaphysicsSaveTimer!==null){clearTimeout(metaphysicsSaveTimer);metaphysicsSaveTimer=null;}
+ const previous=metaphysicsSaveQueue.catch(()=>{});
+ const operation=previous.then(async()=>{
+  const world=await prepareWorld();
+  await refreshList();
+  $("metaphysics-save-status").textContent="All changes saved to this project.";
+  return world;
+ });
+ metaphysicsSaveQueue=operation;
+ return operation;
+}
+async function flushMetaphysicsSave(){
+ if(metaphysicsSaveTimer!==null)return saveMetaphysicsDraft();
+ return metaphysicsSaveQueue;
 }
 function setWorldLabelImage(blob,name){
  const image=$("world-label-image"),empty=$("world-label-empty");
@@ -106,6 +154,7 @@ async function makeSquareImageBlob(blob){
  }finally{bitmap.close?.();}
 }
 async function saveWorldLabelImage(blob,fileName){
+ await flushMetaphysicsSave();
  if(!blob||!String(blob.type||"").startsWith("image/"))throw new Error("The selected file is not a supported image.");
  if(blob.size>12*1024*1024)throw new Error("World label images must be 12 MB or smaller.");
  blob=await makeSquareImageBlob(blob);
@@ -137,6 +186,7 @@ async function generateWorldLabel(){
  const button=$("generate-world-label"),status=$("world-label-status");
  button.disabled=true;status.textContent="Preparing image generation…";
  try{
+  await saveMetaphysicsDraft();
   const prompt=$("world-label-image-prompt").value.trim();
   if(!prompt)throw new Error("Enter an image prompt before generating the world label.");
   const negativePrompt=$("world-label-negative-prompt").value.trim();
@@ -197,7 +247,7 @@ async function elaborateMetaphysics(){
   const expanded=(returnedText||callbackText).trim();
   if(!expanded||expanded===startingText)throw new Error("The text generator did not return an expanded description.");
   input.value=expanded;
-  await prepareWorld();
+  await saveMetaphysicsDraft();
   status.textContent="Metaphysics elaborated and saved. Review or edit the result before continuing.";
  }finally{
   button.disabled=false;
@@ -207,6 +257,7 @@ async function continueToSolarSystem(){
  const button=$("continue-to-system");
  button.disabled=true;button.textContent="Saving…";
  try{
+  await flushMetaphysicsSave();
   const world=await prepareWorld();
   const stageStates=Object.assign({},world.stageStates||{},{metaphysics:"complete"});
   state.world=await WorldStorage.updateWorld(world.id,{currentStage:"system",stageStates});
@@ -903,6 +954,7 @@ async function nextViewer(mode){
 
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
+ await flushMetaphysicsSave();
  if(!state.projectLoading)await beginProjectLoading("Reading saved project and checkpoints…");
  else updateProjectLoading(8,"Reading saved project and checkpoints…");
  let loadSucceeded=false;
@@ -918,7 +970,8 @@ async function openProject(){
   state.renderer?.setSystem(state.system);
   render();
   $("metaphysics-description").value=loaded.world.metaphysics||"";
-  $("world-label-image-prompt").value="";$("world-label-negative-prompt").value="";$("world-label-seed").value="";$("world-label-negative-prompt").value="";$("world-label-seed").value="";
+  restoreMetaphysicsImageSettings(loaded.world);
+  $("metaphysics-save-status").textContent="Saved project settings loaded.";
   $("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
   updateProjectLoading(21,"Restoring the world label image…");
   await restoreWorldLabelImage(loaded.world);
@@ -971,10 +1024,13 @@ async function openProject(){
  finally{await finishProjectLoading(loadSucceeded);}
 }
 async function newProject(){
+ await flushMetaphysicsSave();
  await $("map-viewer").mapViewerCleanup?.();
  $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.metaphysicsActive=true;state.renderer?.setRenderingPaused(false);
  $("metaphysics-description").value="";
- $("world-label-image-prompt").value="";$("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
+ restoreMetaphysicsImageSettings(null);
+ $("metaphysics-save-status").textContent="Changes will be saved automatically to this project.";
+ $("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
  setWorldLabelImage(null);$("world-label-status").textContent="No world label image saved.";
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;state.editorHistory=null;
  state.renderer?.setSystem(null);
@@ -983,6 +1039,7 @@ async function newProject(){
 }
 async function deleteCurrentWorld(){
  if(!state.world)return;
+ await flushMetaphysicsSave();
  $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
  const world=state.world;
  const confirmed=window.confirm('Delete "'+world.name+'" permanently? This will remove the saved world and all of its checkpoints and assets. This cannot be undone.');
@@ -1000,11 +1057,22 @@ async function deleteCurrentWorld(){
   toast("World deleted.");
  }catch(error){console.error(error);toast(error.message||"Could not delete world.");}
 }
+function blobToDataUrl(blob){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(reader.error||new Error("Could not read a project image for export."));
+  reader.readAsDataURL(blob);
+ });
+}
 async function exportProject(){
  if(!state.world)return;
  try{
+  await flushMetaphysicsSave();
   const loaded=await WorldStorage.loadWorld(state.world.id);
-  const data={format:"world-generator-project",formatVersion:1,exportedAt:new Date().toISOString(),world:loaded.world,checkpoints:loaded.checkpoints};
+  const assets=await WorldStorage.listAssets(state.world.id);
+  const exportedAssets=await Promise.all(assets.map(async asset=>Object.assign({},asset,{blob:await blobToDataUrl(asset.blob)})));
+  const data={format:"world-generator-project",formatVersion:2,exportedAt:new Date().toISOString(),world:loaded.world,checkpoints:loaded.checkpoints,assets:exportedAssets};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),anchor=document.createElement("a");
   anchor.href=url;anchor.download=(loaded.world.name||"world").replace(/[^a-z0-9-_]+/gi,"-")+".world.json";anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1200);toast("Project data exported.");
  }catch(error){console.error(error);toast(error.message||"Export failed.");}
@@ -1717,6 +1785,7 @@ async function start(){
  window.addEventListener("resize",updatePlanetViewportFraming);
  document.addEventListener("visibilitychange",()=>{
   if(!document.hidden)return;
+  if(metaphysicsSaveTimer!==null)flushMetaphysicsSave().catch(error=>console.error(error));
   if(state.renderer?.animationStatus().playing){state.renderer.setAnimationPlaying(false);updateAnimationControls();}
   if(state.development?.tectonicHistory?.enabled){if(state.development.playing)pauseTectonics();else persistTectonicHistory().catch(error=>console.error(error));}
  });
@@ -1725,6 +1794,16 @@ async function start(){
  $("continue-to-system").addEventListener("click",continueToSolarSystem);
  $("back-to-metaphysics").addEventListener("click",()=>returnToMetaphysics().catch(error=>{console.error(error);toast(error.message||"Could not return to metaphysics.");}));
  $("elaborate-metaphysics").addEventListener("click",()=>elaborateMetaphysics().catch(error=>{console.error(error);$("metaphysics-ai-status").textContent=error.message||"AI elaboration failed.";toast(error.message||"Could not elaborate metaphysics.");}));
+ for(const id of ["metaphysics-description","world-label-image-prompt","world-label-negative-prompt","world-label-guidance","world-label-seed"]){
+  const field=$(id);
+  field.addEventListener("input",scheduleMetaphysicsSave);
+  field.addEventListener("change",()=>saveMetaphysicsDraft().catch(error=>{
+   console.error(error);$("metaphysics-save-status").textContent="Save failed: "+(error.message||"unknown error");toast(error.message||"Could not save metaphysics.");
+  }));
+ }
+ $("world-label-resolution").addEventListener("change",()=>saveMetaphysicsDraft().catch(error=>{
+  console.error(error);$("metaphysics-save-status").textContent="Save failed: "+(error.message||"unknown error");toast(error.message||"Could not save metaphysics.");
+ }));
  $("upload-world-label").addEventListener("click",()=>$("world-label-file").click());
  $("world-label-file").addEventListener("change",async event=>{
   const file=event.target.files&&event.target.files[0];if(!file)return;
