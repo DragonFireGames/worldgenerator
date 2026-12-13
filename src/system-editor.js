@@ -209,6 +209,14 @@ function recomputeAfterStarEdit(system,star){
   }
  }
  for(const planet of system.planets||[]){
+  if(planet.hostStarId){
+   const host=(system.stars||[]).find(item=>item.id===planet.hostStarId),hostPosition=host?.positionM||[0,0,0];
+   planet.orbitalBackgroundFluxEarth=(system.stars||[]).filter(other=>other.id!==planet.hostStarId).reduce((sum,other)=>{
+    const position=other.positionM||[0,0,0];
+    const distanceAU=Math.max(1e-9,Math.hypot(hostPosition[0]-position[0],hostPosition[1]-position[1],hostPosition[2]-position[2])/AU);
+    return sum+Math.max(0,finite(other.luminositySolar))/(distanceAU*distanceAU);
+   },0);
+  }
   if(planet.orbitType==="S-type"&&planet.hostStarId){
    const host=(system.stars||[]).find(item=>item.id===planet.hostStarId);
    if(host){const limit=criticalSTypeLimit(system,host);if(limit>0)planet.stabilityLimitAU=limit;}
