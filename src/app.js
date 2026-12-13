@@ -651,7 +651,8 @@ function renderInspector(){
   if(partialPressures)for(const gas of Object.keys(partialPressures))if(!gasKeys.includes(gas))gasKeys.push(gas);
   const mix=formatGasMixture(atmosphereComposition);
   const pressureSummary=totalAtmospherePressure==null?"relative composition":"Σ "+number(totalAtmospherePressure,5)+" bar";
-  html+='<details class="composition-disclosure" open><summary>Atmospheric gases · '+escapeHTML(mix||"No gases")+' · '+escapeHTML(pressureSummary)+'</summary><div class="composition-disclosure-content">';
+  html+='<details class="composition-disclosure"><summary>Atmospheric gases · '+escapeHTML(mix||"No gases")+' · '+escapeHTML(pressureSummary)+'</summary><div class="composition-disclosure-content">';
+  html+='<div class="dropdown-note">'+(totalAtmospherePressure==null?"No surface pressure is defined; gas proportions are normalized to 100%.":"Each gas has an independent partial pressure; total pressure is their sum.")+'</div>';
   if(!gasKeys.length)html+='<div class="dropdown-note">No gases recorded.</div>';
   for(const gas of gasKeys){
    const fraction=Math.max(0,Number(atmosphereComposition[gas])||0),label=ATMOSPHERIC_GAS_LABELS[gas]||gas;
