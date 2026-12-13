@@ -146,6 +146,25 @@ function recomputeStellarPositions(system){
  system.totalMassKg=stars.reduce((sum,star)=>sum+Math.max(0,finite(star.massKg)),0);
  if(system.binary&&stars.length>=2){
   system.binary.primaryMassRatio=finite(stars[0].massKg)/Math.max(1,system.totalMassKg);
+  const centralIds=system.stellarHierarchy?.centralStarIds||stars.slice(0,2).map(star=>star.id);
+  const central=centralIds.map(id=>byId.get(id)).filter(Boolean);
+  if(central.length>=2){
+   const [first,second]=central,combined=first.massKg+second.massKg;
+   const mu=Math.min(first.massKg,second.massKg)/Math.max(1,combined),eccentricity=clamp(finite(system.binary.eccentricity),0,.999999);
+   const pFactor=1.60+5.10*eccentricity-2.22*eccentricity**2+4.12*mu-4.27*eccentricity*mu-5.09*mu**2+4.61*eccentricity**2*mu**2;
+   system.binary.circumbinaryCriticalAU=Math.max(.01,pFactor*finite(system.binary.semiMajorAxisAU));
+   const sType=(host,companion)=>{
+    const ratio=companion.massKg/Math.max(1,host.massKg+companion.massKg);
+    const factor=.464-.38*ratio-.631*eccentricity+.586*ratio*eccentricity+.15*eccentricity**2-.198*ratio*eccentricity**2;
+    return Math.max(.01,factor*finite(system.binary.semiMajorAxisAU));
+   };
+   if("circumprimaryCriticalAU" in system.binary)system.binary.circumprimaryCriticalAU=sType(first,second);
+   if("circumsecondaryCriticalAU" in system.binary)system.binary.circumsecondaryCriticalAU=sType(second,first);
+  }
+ }
+ if(system.stellarHierarchy){
+  system.stellarHierarchy.centralBarycenterPositionM=[0,0,0];
+  system.stellarHierarchy.systemBarycenterPositionM=[0,0,0];
  }
 }
 function recomputeAfterStarEdit(system,star){
@@ -160,13 +179,22 @@ function recomputeAfterStarEdit(system,star){
   const sign=spin<0?-1:1;
   const isco=3+z2-sign*Math.sqrt((3-z1)*(3+z1+2*z2));
   star.iscoRadiusM=isco*G*star.massKg/(299792458**2);
+  if(system.blackHole?.id===star.id){
+   system.blackHole.massKg=star.massKg;
+   system.blackHole.schwarzschildRadiusM=star.radiusM;
+   system.blackHole.iscoRadiusM=star.iscoRadiusM;
+   if(system.blackHole.accretionDisk){
+    const oldInner=finite(system.blackHole.accretionDisk.innerRadiusM);
+    if(oldInner>0)system.blackHole.accretionDisk.innerRadiusM=star.radiusM*(oldInner/Math.max(1,2*G*(mass*1.98847e30)/(299792458**2)));
+   }
+  }
  }else{
   star.radiusM=radius*6.957e8;
   star.luminosityW=luminosity*3.828e26;
  }
  recomputeStellarPositions(system);
  if(system.habitableZone){
-  const luminosity=system.totalLuminositySolar;
+  const luminosity=finite(system.stellarHierarchy?.centralLuminositySolar,system.totalLuminositySolar);
   system.habitableZone.innerAU=luminosity>0?Math.sqrt(luminosity/1.1):0;
   system.habitableZone.outerAU=luminosity>0?Math.sqrt(luminosity/.53):0;
  }
@@ -175,8 +203,9 @@ function recomputeAfterStarEdit(system,star){
    if(zone.starId){
     const host=(system.stars||[]).find(item=>item.id===zone.starId);
     if(host&&host.luminositySolar>0){zone.innerAU=Math.sqrt(host.luminositySolar/1.1);zone.outerAU=Math.sqrt(host.luminositySolar/.53);}
-   }else if(system.totalLuminositySolar>0){
-    zone.innerAU=Math.sqrt(system.totalLuminositySolar/1.1);zone.outerAU=Math.sqrt(system.totalLuminositySolar/.53);
+   }else{
+    const luminosity=finite(system.stellarHierarchy?.centralLuminositySolar,system.totalLuminositySolar);
+    if(luminosity>0){zone.innerAU=Math.sqrt(luminosity/1.1);zone.outerAU=Math.sqrt(luminosity/.53);}
    }
   }
  }
