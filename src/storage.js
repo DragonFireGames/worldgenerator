@@ -47,7 +47,8 @@ async function saveSystemDraft(worldId,data){
    const world=event.target.result;if(!world){localError=new Error("Project does not exist.");tx.abort();return;}
    checkpoints.index("byWorldStage").getAll([worldId,"system"]).onsuccess=e=>{
     const records=(e.target.result||[]).sort((a,b)=>(a.version||0)-(b.version||0)),now=new Date().toISOString();
-    saved=records[records.length-1]||{id:crypto.randomUUID(),worldId,stage:"system",version:1,createdAt:now};
+    saved=records[records.length-1]||{id:crypto.randomUUID(),worldId,stage:"system",createdAt:now};
+    saved.version=records.reduce((maximum,item)=>Math.max(maximum,Number(item.version)||0),0)+1;
     saved.data=data;saved.modifiedAt=now;checkpoints.put(saved);
     world.updatedAt=now;world.currentStage="system";world.stageStates=Object.assign({},world.stageStates,{system:"complete"});worlds.put(world);
    };
