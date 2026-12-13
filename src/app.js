@@ -6,7 +6,7 @@ import * as SystemEditor from "./system-editor.js";
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null,editorHistory:null};
+const state={world:null,system:null,selected:null,renderer:null,development:null,mapViewerActive:false,activeViewer:null,metaphysicsActive:true,editorHistory:null};
 const number=(value,digits=3)=>Number.isFinite(value)?Number(value).toLocaleString(undefined,{maximumFractionDigits:digits}):"—";
 function formatSimulationTime(days){
  const value=Math.max(0,Number(days)||0);
@@ -49,8 +49,22 @@ async function refreshList(){
 }
 async function prepareWorld(){
  const name=$("project-name").value.trim()||"Untitled world",seed=$("seed").value.trim()||"world-001";
- state.world=state.world?await WorldStorage.updateWorld(state.world.id,{name,seed}):await WorldStorage.createWorld({name,seed});
+ const metaphysics=$("metaphysics-description").value;
+ state.world=state.world?await WorldStorage.updateWorld(state.world.id,{name,seed,metaphysics}):await WorldStorage.createWorld({name,seed,metaphysics});
  return state.world;
+}
+async function continueToSolarSystem(){
+ const button=$("continue-to-system");
+ button.disabled=true;button.textContent="Saving…";
+ try{
+  const world=await prepareWorld();
+  const stageStates=Object.assign({},world.stageStates||{},{metaphysics:"complete"});
+  state.world=await WorldStorage.updateWorld(world.id,{currentStage:"system",stageStates});
+  state.metaphysicsActive=false;
+  render();await refreshList();
+  toast("Metaphysics saved. Continue by generating your solar system.");
+ }catch(error){console.error(error);toast(error.message||"Could not save metaphysics.");}
+ finally{button.disabled=false;button.textContent="Continue to Solar System";}
 }
 async function generate(){
  const button=$("generate");button.disabled=true;button.textContent="Generating…";
@@ -556,11 +570,17 @@ function updatePlanetViewportFraming(){
  state.renderer.setViewportObstruction(obstruction);
 }
 function updatePipelineStages(){
+ const metaphysicsStage=document.querySelector('[data-stage="metaphysics"]');
  const systemStage=document.querySelector('[data-stage="system"]');
+ const metaphysicsComplete=state.world?.stageStates?.metaphysics==="complete"||Boolean(state.world&&state.world.currentStage!=="metaphysics");
+ metaphysicsStage.classList.toggle("active",state.metaphysicsActive);
+ metaphysicsStage.classList.toggle("complete",metaphysicsComplete);
+ metaphysicsStage.classList.remove("locked");
+ metaphysicsStage.querySelector("small").textContent=state.metaphysicsActive?"IN PROGRESS":metaphysicsComplete?"COMPLETE":"READY";
  const planetStage=document.querySelector('[data-stage="planet"]');
  const inDevelopment=Boolean(state.development),inMapViewer=state.mapViewerActive;
  systemStage.classList.toggle("complete",Boolean(state.system));
- systemStage.classList.toggle("active",!inDevelopment&&!inMapViewer);
+ systemStage.classList.toggle("active",!state.metaphysicsActive&&!inDevelopment&&!inMapViewer);
  systemStage.querySelector("small").textContent=state.system?"CHECKPOINT SAVED":"START HERE";
  const completed=Boolean(state.development&&(state.development.completed||state.development.orogenResult))||Boolean(state.world?.stageStates?.planet==="complete");
  const ready=Boolean(state.world&&state.world.primaryPlanetId);
@@ -586,7 +606,10 @@ function updatePipelineStages(){
 function render(){
  header();
  updatePipelineStages();
+ $("metaphysics-viewer").hidden=!state.metaphysicsActive;
+ $("scene-workspace").hidden=state.metaphysicsActive;
  if(state.mapViewerActive)return;
+ if(state.metaphysicsActive)return;
  const inDevelopment=Boolean(state.development);
  $("scene-workspace").classList.toggle("has-development-mode",inDevelopment);
  $("setup-dropdown").classList.toggle("hidden",inDevelopment);
@@ -674,9 +697,11 @@ async function nextViewer(mode){
 async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
  try{
+  state.metaphysicsActive=false;
   await $("map-viewer").mapViewerCleanup?.();
   $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
   const loaded=await WorldStorage.loadWorld(id);
+  $("metaphysics-description").value=loaded.world.metaphysics||"";
   const checkpoint=loaded.checkpoints.filter(item=>item.stage==="system").sort((a,b)=>b.version-a.version)[0];
   const planetCheckpoints=latestPlanetCheckpoints(loaded.checkpoints);
   state.world=loaded.world;state.system=checkpoint?checkpoint.data:null;state.selected=null;state.development=null;state.editorHistory=null;
@@ -718,7 +743,8 @@ async function openProject(){
 }
 async function newProject(){
  await $("map-viewer").mapViewerCleanup?.();
- $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.renderer?.setRenderingPaused(false);
+ $("map-viewer").hidden=true;$("scene-workspace").hidden=false;state.mapViewerActive=false;state.activeViewer=null;state.metaphysicsActive=true;state.renderer?.setRenderingPaused(false);
+ $("metaphysics-description").value="";
  stopTectonicLoop();state.development=null;state.world=null;state.system=null;state.selected=null;state.editorHistory=null;
  state.renderer?.setSystem(null);
  $("project-name").value="Untitled world";$("seed").value="world-"+Math.random().toString(36).slice(2,8);
@@ -1436,6 +1462,7 @@ async function start(){
  });
  updatePlanetViewportFraming();
  $("generate").addEventListener("click",generate);
+ $("continue-to-system").addEventListener("click",continueToSolarSystem);
  $("open-project").addEventListener("click",openProject);
  $("saved-projects").addEventListener("change",()=>$("open-project").disabled=!$("saved-projects").value);
  $("project-name").addEventListener("change",async()=>{
