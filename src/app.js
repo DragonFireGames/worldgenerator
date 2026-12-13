@@ -580,6 +580,7 @@ function updatePipelineStages(){
  const planetStage=document.querySelector('[data-stage="planet"]');
  const inDevelopment=Boolean(state.development),inMapViewer=state.mapViewerActive;
  systemStage.classList.toggle("complete",Boolean(state.system));
+ systemStage.classList.toggle("locked",state.metaphysicsActive);
  systemStage.classList.toggle("active",!state.metaphysicsActive&&!inDevelopment&&!inMapViewer);
  systemStage.querySelector("small").textContent=state.system?"CHECKPOINT SAVED":"START HERE";
  const completed=Boolean(state.development&&(state.development.completed||state.development.orogenResult))||Boolean(state.world?.stageStates?.planet==="complete");
