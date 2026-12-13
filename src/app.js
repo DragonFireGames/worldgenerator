@@ -89,7 +89,8 @@ function restoreMetaphysicsImageSettings(world){
  $("world-label-image-prompt").value=String(settings.prompt??"");
  $("world-label-negative-prompt").value=String(settings.negativePrompt??"");
  $("world-label-resolution").value=["512","712"].includes(String(settings.resolution))?String(settings.resolution):"512";
- $("world-label-guidance").value=String(settings.guidance??"7.5");
+ const savedGuidance=Number(settings.guidance);
+ $("world-label-guidance").value=String(Number.isInteger(savedGuidance)&&savedGuidance>=0&&savedGuidance<=30?savedGuidance:7);
  $("world-label-seed").value=settings.seed==null?"":String(settings.seed);
 }
 async function prepareWorld(){
@@ -184,8 +185,8 @@ function canvasToImageBlob(canvas){
  });
 }
 async function generateWorldLabel(){
- const button=$("generate-world-label"),status=$("world-label-status");
- button.disabled=true;status.textContent="Preparing image generation…";
+ const button=$("generate-world-label"),status=$("world-label-status"),iframeArea=$("world-label-iframe"),seedField=$("world-label-seed");
+ button.disabled=true;iframeArea.replaceChildren();iframeArea.hidden=true;status.textContent="Preparing image generation…";
  try{
   await saveMetaphysicsDraft();
   const prompt=$("world-label-image-prompt").value.trim();
@@ -193,15 +194,20 @@ async function generateWorldLabel(){
   const negativePrompt=$("world-label-negative-prompt").value.trim();
   const size=Number($("world-label-resolution").value);
   const guidance=Number($("world-label-guidance").value);
-  const seedText=$("world-label-seed").value.trim();
-  const seed=seedText===""?undefined:Number(seedText);
+  const seedText=seedField.value.trim();
+  const seed=seedText===""?crypto.getRandomValues(new Uint32Array(1))[0]:Number(seedText);
   if(![512,712].includes(size))throw new Error("Choose a 512×512 or 712×712 image.");
-  if(!Number.isFinite(guidance)||guidance<0||guidance>30)throw new Error("Guidance must be between 0 and 30.");
-  if(seed!==undefined&&(!Number.isSafeInteger(seed)||seed<0))throw new Error("Seed must be a non-negative whole number, or left blank for a random seed.");
-  const options={prompt,negativePrompt,resolution:size+"x"+size,width:size,height:size,guidanceScale:guidance};
-  if(seed!==undefined)options.seed=seed;
+  if(!Number.isInteger(guidance)||guidance<0||guidance>30)throw new Error("Guidance must be a whole number between 0 and 30.");
+  if(!Number.isSafeInteger(seed)||seed<0)throw new Error("Seed must be a non-negative whole number.");
+  seedField.value=String(seed);
+  if(seedText==="")await saveMetaphysicsDraft();
+  const options={prompt,negativePrompt,resolution:size+"x"+size,width:size,height:size,guidanceScale:guidance,seed};
   const pendingTask=window.generateImage(options);
   if(!pendingTask||typeof pendingTask.then!=="function")throw new Error("Image generation did not return a task. Check that the image-generation plugin is imported.");
+  if(typeof pendingTask.iframeHtml==="string"&&pendingTask.iframeHtml){
+   iframeArea.innerHTML=pendingTask.iframeHtml;
+   iframeArea.hidden=false;
+  }
   status.textContent="Generating "+size+"×"+size+" world label image…";
   const generated=await pendingTask;
   let blob=null;
@@ -218,6 +224,7 @@ async function generateWorldLabel(){
   await saveWorldLabelImage(blob,"World label image");
  }finally{
   button.disabled=false;
+  iframeArea.replaceChildren();iframeArea.hidden=true;
  }
 }
 async function elaborateMetaphysics(){
