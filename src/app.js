@@ -51,9 +51,10 @@ async function beginProjectLoading(message){
  updateProjectLoading(2,message||"Reading saved project…");
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 }
-async function finishProjectLoading(){
+async function finishProjectLoading(success=true){
  if(!state.projectLoading)return;
- updateProjectLoading(100,"Project ready.");
+ if(success)updateProjectLoading(100,"Project ready.");
+ else $("project-loading-status").textContent="Loading could not be completed. Returning to the previous view…";
  state.projectLoading=false;
  $("project-loading-screen").setAttribute("aria-busy","false");
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -892,6 +893,7 @@ async function openProject(){
  const id=$("saved-projects").value;if(!id)return;
  if(!state.projectLoading)await beginProjectLoading("Reading saved project and checkpoints…");
  else updateProjectLoading(8,"Reading saved project and checkpoints…");
+ let loadSucceeded=false;
  try{
   const loaded=await WorldStorage.loadWorld(id);
   updateProjectLoading(13,"Preparing the saved world…");
@@ -952,8 +954,9 @@ async function openProject(){
   toast(state.mapViewerActive
    ?({resources:"Resources viewer",biosphere:"Biosphere viewer",civilization:"Civilization viewer"}[state.activeViewer]+" restored.")
    :state.development?(state.development.orogenResult?"Planet development restored.":"Planet development ready."):"Project loaded.");
+  loadSucceeded=true;
  }catch(error){console.error(error);toast(error.message||"Could not open project.");}
- finally{await finishProjectLoading();}
+ finally{await finishProjectLoading(loadSucceeded);}
 }
 async function newProject(){
  await $("map-viewer").mapViewerCleanup?.();
