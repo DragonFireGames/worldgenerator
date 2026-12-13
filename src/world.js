@@ -149,30 +149,68 @@ function makeAtmosphere(kind,temperature,r){
  return{regime,surfacePressureBar:pressure==null?null:round(pressure,5),composition};
 }
 function makeHabitableAtmosphere(kind,surfacePalette,baseAtmosphere,rng=Math.random,surfaceGravityMS2=9.80665){
- if(kind!=="Rocky"&&kind!=="Ocean world")return baseAtmosphere;
- // Surface habitability is independent of the biosphere palette. A world can
- // be lifeless, sparsely inhabited, or host an anoxygenic biosphere and still
- // have an Earth-like N₂/O₂ atmosphere; biosphere colour must not decide whether
- // its air is breathable.
+ if(kind!=="Rocky")return baseAtmosphere;
+ const lifeType=surfacePalette?.lifeType||"";
  const SEA_LEVEL_PRESSURE_BAR=1.01325;
  const MIN_OXYGEN_PARTIAL_PRESSURE_BAR=.15*SEA_LEVEL_PRESSURE_BAR;
  const MAX_OXYGEN_PARTIAL_PRESSURE_BAR=.40*SEA_LEVEL_PRESSURE_BAR;
  const MAX_NITROGEN_PARTIAL_PRESSURE_BAR=3;
+ let regime,composition,breathable=false,pressure=1;
  const EARTH_SURFACE_GRAVITY_MS2=9.80665;
  const gravityRatio=clamp((Number(surfaceGravityMS2)||EARTH_SURFACE_GRAVITY_MS2)/EARTH_SURFACE_GRAVITY_MS2,.65,1.4);
- let pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
- const EARTH_OXYGEN_PARTIAL_PRESSURE_BAR=.2095*SEA_LEVEL_PRESSURE_BAR;
- const oxygenPartialPressureBar=clamp(triangular(rng,MIN_OXYGEN_PARTIAL_PRESSURE_BAR,EARTH_OXYGEN_PARTIAL_PRESSURE_BAR,MAX_OXYGEN_PARTIAL_PRESSURE_BAR),MIN_OXYGEN_PARTIAL_PRESSURE_BAR,MAX_OXYGEN_PARTIAL_PRESSURE_BAR);
- const argon=triangular(rng,0,.0093,.04),carbonDioxide=triangular(rng,.0002,.0004,.0015);
- pressure=Math.min(pressure,(MAX_NITROGEN_PARTIAL_PRESSURE_BAR+oxygenPartialPressureBar)/(1-argon-carbonDioxide));
- const oxygen=oxygenPartialPressureBar/pressure;
- const nitrogen=1-oxygen-argon-carbonDioxide;
- const nitrogenPartialPressureBar=nitrogen*pressure;
- const composition={nitrogen,oxygen,argon,carbonDioxide};
- const inspiredOxygenPartialPressureBar=oxygen*Math.max(0,pressure-.0627);
- const regime=oxygenPartialPressureBar>.36?"strongly-hyperoxic-nitrogen":oxygenPartialPressureBar>.30?"hyperoxic-nitrogen":oxygenPartialPressureBar>.23?"oxygen-enriched-nitrogen":"oxygenated-nitrogen";
- const breathable=oxygenPartialPressureBar>=MIN_OXYGEN_PARTIAL_PRESSURE_BAR&&oxygenPartialPressureBar<=MAX_OXYGEN_PARTIAL_PRESSURE_BAR&&nitrogenPartialPressureBar<=MAX_NITROGEN_PARTIAL_PRESSURE_BAR&&nitrogen>=0;
- const oxygenEnriched=oxygen>.235||oxygenPartialPressureBar>.213;
+ if(lifeType==="chlorophyll-like biosphere"||lifeType==="green chlorophyll-like biosphere"){
+  // Choose ambient O₂ partial pressure directly, using the requested limits
+  // as 15–40% of standard sea-level pressure. Derive the gas fraction from
+  // total surface pressure; do not confuse ambient with humidified inspired O₂.
+  // At comparable atmospheric inventory, stronger surface gravity supports a
+  // modestly higher surface pressure. This is a deliberately weak heuristic,
+  // not a full volatile-retention or atmospheric-escape simulation.
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
+  // Triangular distributions put their highest density at Earth's values.
+  // The asymmetric upper side gives oxygen a higher mean without making
+  // Carboniferous-like atmospheres the most common outcome.
+  const EARTH_OXYGEN_PARTIAL_PRESSURE_BAR=.2095*SEA_LEVEL_PRESSURE_BAR;
+  let oxygenPartialPressureBar=triangular(rng,MIN_OXYGEN_PARTIAL_PRESSURE_BAR,EARTH_OXYGEN_PARTIAL_PRESSURE_BAR,MAX_OXYGEN_PARTIAL_PRESSURE_BAR);
+  oxygenPartialPressureBar=clamp(oxygenPartialPressureBar,MIN_OXYGEN_PARTIAL_PRESSURE_BAR,MAX_OXYGEN_PARTIAL_PRESSURE_BAR);
+  const argon=triangular(rng,0,.0093,.04),carbonDioxide=triangular(rng,.0002,.0004,.0015);
+  // Nitrogen partial pressure is total pressure minus all other gas partial
+  // pressures. This pressure ceiling is inactive at today's 0.7–1.5 bar
+  // surface-pressure range, but remains enforced if that range is expanded.
+  pressure=Math.min(pressure,(MAX_NITROGEN_PARTIAL_PRESSURE_BAR+oxygenPartialPressureBar)/(1-argon-carbonDioxide));
+  const oxygen=oxygenPartialPressureBar/pressure;
+  const nitrogen=1-oxygen-argon-carbonDioxide;
+  const nitrogenPartialPressureBar=nitrogen*pressure;
+  composition={nitrogen,oxygen,argon,carbonDioxide};
+  const inspiredOxygenPartialPressureBar=oxygen*Math.max(0,pressure-.0627);
+  regime=oxygenPartialPressureBar>.36?"strongly-hyperoxic-nitrogen":oxygenPartialPressureBar>.30?"hyperoxic-nitrogen":oxygenPartialPressureBar>.23?"oxygen-enriched-nitrogen":"oxygenated-nitrogen";
+  breathable=oxygenPartialPressureBar>=MIN_OXYGEN_PARTIAL_PRESSURE_BAR&&oxygenPartialPressureBar<=MAX_OXYGEN_PARTIAL_PRESSURE_BAR&&nitrogenPartialPressureBar<=MAX_NITROGEN_PARTIAL_PRESSURE_BAR&&nitrogen>=0;
+  const oxygenEnriched=oxygen>.235||oxygenPartialPressureBar>.213;
+  return{regime,surfacePressureBar:round(pressure,4),composition,breathable,
+   oxygenPartialPressureBar:round(oxygenPartialPressureBar,4),
+   nitrogenPartialPressureBar:round(nitrogenPartialPressureBar,4),
+   inspiredOxygenPartialPressureBar:round(inspiredOxygenPartialPressureBar,4),
+   oxygenEnriched,hyperoxic:oxygenPartialPressureBar>.30,
+   extremeHyperoxia:oxygenPartialPressureBar>.36};
+ }else if(lifeType==="sparse microbial biosphere"){
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
+  regime="low-oxygen-nitrogen";
+  composition={nitrogen:.98,oxygen:.01,argon:.009,carbonDioxide:.001};
+ }else if(lifeType==="purple microbial biosphere"){
+  // Anoxygenic microbial photosynthesis does not require an oxygen-rich atmosphere.
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
+  regime="anoxic-nitrogen";
+  composition={nitrogen:.984,carbonDioxide:.006,argon:.009,methane:.001};
+ }else{
+  pressure=clamp(triangular(rng,.7,1.01325,1.5)*Math.pow(gravityRatio,.2),.7,1.5);
+  regime="abiotic-nitrogen";
+  composition={nitrogen:.987,carbonDioxide:.004,argon:.009};
+ }
+ const oxygenFraction=Number(composition.oxygen)||0;
+ const nitrogenFraction=Number(composition.nitrogen)||0;
+ const oxygenPartialPressureBar=oxygenFraction*pressure;
+ const nitrogenPartialPressureBar=nitrogenFraction*pressure;
+ const inspiredOxygenPartialPressureBar=oxygenFraction*Math.max(0,pressure-.0627);
+ const oxygenEnriched=oxygenFraction>.235;
  return{regime,surfacePressureBar:round(pressure,4),composition,breathable,
   oxygenPartialPressureBar:round(oxygenPartialPressureBar,4),
   nitrogenPartialPressureBar:round(nitrogenPartialPressureBar,4),
