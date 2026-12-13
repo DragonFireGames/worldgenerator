@@ -181,7 +181,7 @@ async function continueToSolarSystem(){
  finally{button.disabled=false;button.textContent="Continue to Solar System";}
 }
 async function returnToMetaphysics(){
- const button=$("metaphysics-stage");
+ const button=$("back-to-metaphysics");
  if(state.metaphysicsActive||state.development||state.mapViewerActive||!state.world)return;
  button.disabled=true;
  try{
@@ -743,9 +743,6 @@ function updatePipelineStages(){
  metaphysicsStage.classList.toggle("active",state.metaphysicsActive);
  metaphysicsStage.classList.toggle("complete",metaphysicsComplete);
  metaphysicsStage.classList.remove("locked");
- const canReturnToMetaphysics=Boolean(state.world)&&!state.metaphysicsActive&&!state.development&&!state.mapViewerActive;
- metaphysicsStage.disabled=!canReturnToMetaphysics;
- metaphysicsStage.title=canReturnToMetaphysics?"Return to Metaphysics":"Metaphysics";
  metaphysicsStage.querySelector("small").textContent=state.metaphysicsActive?"IN PROGRESS":metaphysicsComplete?"COMPLETE":"READY";
  const planetStage=document.querySelector('[data-stage="planet"]');
  const inDevelopment=Boolean(state.development),inMapViewer=state.mapViewerActive;
@@ -1640,7 +1637,7 @@ async function start(){
  updatePlanetViewportFraming();
  $("generate").addEventListener("click",generate);
  $("continue-to-system").addEventListener("click",continueToSolarSystem);
- $("metaphysics-stage").addEventListener("click",returnToMetaphysics);
+ $("back-to-metaphysics").addEventListener("click",()=>returnToMetaphysics().catch(error=>{console.error(error);toast(error.message||"Could not return to metaphysics.");}));
  $("elaborate-metaphysics").addEventListener("click",()=>elaborateMetaphysics().catch(error=>{console.error(error);$("metaphysics-ai-status").textContent=error.message||"AI elaboration failed.";toast(error.message||"Could not elaborate metaphysics.");}));
  $("upload-world-label").addEventListener("click",()=>$("world-label-file").click());
  $("world-label-file").addEventListener("change",async event=>{
