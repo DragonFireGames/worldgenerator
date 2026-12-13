@@ -496,7 +496,7 @@ export function assessSurfaceHabitability(body,parent=null){
  const temperatureSuitable=temperature>=(isMoon?240:235)&&temperature<=(isMoon?320:330);
  const waterSuitable=water>=.005&&water<=.70;
  const iceSuitable=iceCoverage<=.80;
- const surfaceWaterSuitable=solidSurface&&liquidSurfaceType&&waterSuitable&&iceSuitable;
+ const surfaceWaterSuitable=solidSurface&&liquidSurfaceType&&waterSuitable&&iceSuitable&&temperatureSuitable;
  const bulkCompositionSuitable=Boolean(composition)&&iron>=.05&&iron<=.50&&silicate>=.15&&silicate<=.90&&waterSuitable&&carbon>=0&&carbon<=.15&&bulkHydrogenHelium>=0&&bulkHydrogenHelium<=.02&&Math.abs(bulkTotal-1)<=.01;
  const pressureSuitable=pressure>=.7&&pressure<=1.5;
  const oxygenSuitable=oxygenPartial>=.15*1.01325&&oxygenPartial<=.40*1.01325;
@@ -549,6 +549,8 @@ export function assessSurfaceHabitability(body,parent=null){
  mark("atmosphereComposition.nitrogenPercent",nitrogenSuitable,atmosphereApplicable&&Number.isFinite(nitrogenFraction),"Nitrogen partial pressure should be 0.25–3 bar.");
  mark("atmosphereComposition.argonPercent",argonFraction>=0&&argonFraction<=.04,atmosphereApplicable&&Number.isFinite(argonFraction),"Argon fraction should be no more than 4%.");
  mark("atmosphereComposition.carbonDioxidePercent",carbonDioxideSuitable,atmosphereApplicable&&Number.isFinite(co2Fraction),"CO₂ above 2% is outside this Earth-like atmosphere screen.");
+ mark("atmosphereComposition.hydrogenPercent",atmosphereEnvelopeSuitable,atmosphereApplicable&&Number.isFinite(Number(atmosphere?.hydrogen)),"Combined atmospheric hydrogen and helium should remain at or below 5%.");
+ mark("atmosphereComposition.heliumPercent",atmosphereEnvelopeSuitable,atmosphereApplicable&&Number.isFinite(Number(atmosphere?.helium)),"Combined atmospheric hydrogen and helium should remain at or below 5%.");
  const reasons=[];
  const add=(good,message)=>{if(!good)reasons.push(message);};
  add(criteria.solidSurface,"The body needs a solid, non-giant surface.");
