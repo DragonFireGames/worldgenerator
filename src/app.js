@@ -196,7 +196,7 @@ async function returnToMetaphysics(){
   render();await refreshList();
   toast("Returned to metaphysics. Your solar system is preserved.");
  }catch(error){console.error(error);toast(error.message||"Could not return to metaphysics.");}
- finally{button.disabled=state.metaphysicsActive||state.development||state.mapViewerActive||!state.world;}
+ finally{button.disabled=false;}
 }
 async function generate(){
  const button=$("generate");button.disabled=true;button.textContent="Generating…";
