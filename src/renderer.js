@@ -1034,13 +1034,14 @@ class Renderer{
    const planetPosition=this.positions.get(planet.id),distanceToCamera=Math.hypot(cameraPos[0]-planetPosition[0],cameraPos[1]-planetPosition[1],cameraPos[2]-planetPosition[2]);if(distanceToCamera<planet.radiusM*25&&!planet.isHabitableMoonHost)continue;const point=project(planetPosition);if(!point||point[0]<0||point[0]>w||point[1]<0||point[1]>h)continue;
    const selected=planet.id===this.selected,hovered=planet.id===this.hovered,radius=selected?15:(hovered?13.1365:13);
    const moonZoomedOut=moonLabelsZoomedOut(planet);
-   const habitableMarker=planet.isHabitableMoonHost?moonZoomedOut:!!planet.isHabitableCandidate;
-   ctx.strokeStyle=habitableMarker?"rgba(105,255,145,.98)":selected?"rgba(225,239,246,.98)":hovered?"rgba(211,229,239,.98)":"rgba(151,174,188,.72)";
-   ctx.fillStyle=habitableMarker?"#78f59a":selected?"#e4edf1":hovered?"#d8e5eb":"#a8bac4";ctx.lineWidth=selected?1.5:1.1;
+   const stellarFlux=Number(planet.incidentFluxEarth);
+   const inHabitableZone=Number.isFinite(stellarFlux)&&stellarFlux>=.53&&stellarFlux<=1.1;
+   ctx.strokeStyle=inHabitableZone?"rgba(105,255,145,.98)":selected?"rgba(225,239,246,.98)":hovered?"rgba(211,229,239,.98)":"rgba(151,174,188,.72)";
+   ctx.fillStyle=inHabitableZone?"#78f59a":selected?"#e4edf1":hovered?"#d8e5eb":"#a8bac4";ctx.lineWidth=selected?1.5:1.1;
    // This ring is drawn in screen space, so it always faces the camera.
    ctx.beginPath();ctx.arc(point[0],point[1],radius,0,Math.PI*2);ctx.stroke();
    ctx.beginPath();ctx.moveTo(point[0]-3,point[1]);ctx.lineTo(point[0]+3,point[1]);ctx.moveTo(point[0],point[1]-3);ctx.lineTo(point[0],point[1]+3);ctx.stroke();
-   ctx.font="10px ui-monospace,monospace";ctx.fillStyle=habitableMarker?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(planet.name+" · "+(planet.analogue||planet.classification||"Unknown"),point[0]+radius+5,point[1]-radius-2);
+   ctx.font="10px ui-monospace,monospace";ctx.fillStyle=inHabitableZone?"#78f59a":selected||hovered?"#e5eef3":"#bdcbd4";ctx.fillText(planet.name+" · "+(planet.analogue||planet.classification||"Unknown"),point[0]+radius+5,point[1]-radius-2);
   }
   for(const planet of this.system.planets){
    const parentPosition=this.positions.get(planet.id),parentDistance=Math.hypot(cameraPos[0]-parentPosition[0],cameraPos[1]-parentPosition[1],cameraPos[2]-parentPosition[2]);
