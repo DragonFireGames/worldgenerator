@@ -276,6 +276,8 @@ main{padding:0!important}
 
 
 /* Stage 00 · metaphysics foundation */
+.metaphysics-viewer[hidden]{display:none}
+
 .metaphysics-viewer{
  display:flex;flex:1;min-height:0;align-items:center;justify-content:center;
  overflow:auto;padding:36px 22px;background:
