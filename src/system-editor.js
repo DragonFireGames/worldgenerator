@@ -181,6 +181,7 @@ function recomputeAfterStarEdit(system,star){
   star.iscoRadiusM=isco*G*star.massKg/(299792458**2);
   if(system.blackHole?.id===star.id){
    system.blackHole.massKg=star.massKg;
+   system.blackHole.spinDimensionless=spin;
    system.blackHole.schwarzschildRadiusM=star.radiusM;
    system.blackHole.iscoRadiusM=star.iscoRadiusM;
    if(system.blackHole.accretionDisk){
@@ -256,7 +257,10 @@ export function updateProperty(system,id,key,rawValue){
  if(found.kind==="star"){
   const star=found.body,value=Number(rawValue);
   if(!Number.isFinite(value))throw new Error("Enter a finite numeric value.");
-  if(key==="massSolar"){
+  if(key==="spinDimensionless"){
+   if(!star.isBlackHole||value<-.998||value>.998)throw new Error("Black-hole spin must be between -0.998 and 0.998.");
+   star.spinDimensionless=value;
+  }else if(key==="massSolar"){
    if(value<=0||value>1e8)throw new Error("Stellar mass must be greater than zero and no more than 100,000,000 solar masses.");
    star.massSolar=value;
   }else if(key==="radiusSolar"){
