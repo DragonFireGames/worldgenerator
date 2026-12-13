@@ -300,3 +300,24 @@ main{padding:0!important}
 .metaphysics-card textarea::placeholder{color:#64747c}
 .metaphysics-card .button{margin-top:15px;min-height:40px;letter-spacing:.04em;text-transform:uppercase}
 @media(max-width:600px){.metaphysics-viewer{padding:18px 12px}.metaphysics-card{padding:20px}.metaphysics-card textarea{min-height:190px}}
+
+
+/* Stage 00 · world label image and AI elaboration */
+.metaphysics-card{width:min(940px,100%)}
+.metaphysics-image-section{display:grid;grid-template-columns:minmax(170px,240px) minmax(0,1fr);gap:18px;align-items:start;margin:0 0 25px}
+.metaphysics-image-preview{position:relative;display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;border:1px solid #394950;background:linear-gradient(145deg,#141f25,#0b1115);color:#75868e}
+.metaphysics-image-preview img{display:block;width:100%;height:100%;object-fit:cover}
+.metaphysics-image-preview [hidden],.metaphysics-image-controls [hidden],.metaphysics-ai-output[hidden]{display:none}
+.metaphysics-image-empty{padding:16px;text-align:center;font:9px var(--mono);letter-spacing:.13em}
+.metaphysics-image-controls{min-width:0}
+.metaphysics-image-controls textarea{min-height:82px!important;resize:vertical}
+.metaphysics-image-actions,.metaphysics-ai-tools{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.metaphysics-image-actions .button,.metaphysics-ai-tools .button{margin-top:8px;min-height:34px;text-transform:uppercase}
+.metaphysics-control-status{margin:8px 0 0;color:#819199;font-size:10px;line-height:1.5}
+.metaphysics-image-iframe{max-height:110px;overflow:hidden;margin-top:8px}
+.metaphysics-image-iframe iframe{max-width:100%;max-height:100px;border:0}
+.metaphysics-ai-tools{margin-top:10px}
+.metaphysics-ai-tools .metaphysics-control-status{flex:1 1 240px;margin:0}
+.metaphysics-ai-output{max-height:170px;overflow:auto;margin-top:10px;padding:10px 12px;border:1px solid #2c3a41;background:#0d1418;color:#aebdc4;font-size:10px;line-height:1.6;white-space:pre-wrap}
+.metaphysics-card>.button.primary{margin-top:18px}
+@media(max-width:650px){.metaphysics-image-section{grid-template-columns:1fr}.metaphysics-image-preview{width:min(100%,320px)}}
