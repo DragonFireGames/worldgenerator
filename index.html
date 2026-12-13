@@ -53,6 +53,7 @@
         <div id="metaphysics-image-preview" class="metaphysics-image-preview">
           <div id="world-label-empty" class="metaphysics-image-empty">WORLD LABEL IMAGE</div>
           <img id="world-label-image" alt="World label image" hidden>
+          <div id="world-label-iframe" class="metaphysics-image-iframe" hidden></div>
         </div>
         <div class="metaphysics-image-controls">
           <label class="metaphysics-label" for="world-label-image-prompt">IMAGE PROMPT</label>
@@ -61,7 +62,7 @@
           <textarea id="world-label-negative-prompt" rows="2" placeholder="Elements, styles, or artifacts to avoid…"></textarea>
           <div class="metaphysics-image-settings">
             <label class="field"><span>RESOLUTION</span><select id="world-label-resolution"><option value="512">512 × 512</option><option value="712">712 × 712</option></select></label>
-            <label class="field"><span>GUIDANCE</span><input id="world-label-guidance" type="number" min="0" max="30" step="0.5" value="7.5"></label>
+            <label class="field"><span>GUIDANCE</span><input id="world-label-guidance" type="number" min="0" max="30" step="1" value="7"></label>
             <label class="field"><span>SEED</span><input id="world-label-seed" type="number" min="0" step="1" placeholder="Random"></label>
           </div>
           <div class="metaphysics-image-actions">
