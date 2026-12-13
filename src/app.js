@@ -93,9 +93,22 @@ async function restoreWorldLabelImage(world){
  setWorldLabelImage(asset?.blob||null,world.name);
  $("world-label-status").textContent=asset?"Saved world label image loaded.":"No world label image saved.";
 }
+async function makeSquareImageBlob(blob){
+ if(!blob||!String(blob.type||"").startsWith("image/"))throw new Error("The selected file is not a supported image.");
+ const bitmap=await createImageBitmap(blob);
+ try{
+  const side=Math.min(bitmap.width,bitmap.height),sourceX=Math.floor((bitmap.width-side)/2),sourceY=Math.floor((bitmap.height-side)/2);
+  const canvas=document.createElement("canvas");canvas.width=side;canvas.height=side;
+  const context=canvas.getContext("2d");
+  if(!context)throw new Error("Could not prepare the square world label image.");
+  context.drawImage(bitmap,sourceX,sourceY,side,side,0,0,side,side);
+  return await canvasToImageBlob(canvas);
+ }finally{bitmap.close?.();}
+}
 async function saveWorldLabelImage(blob,fileName){
  if(!blob||!String(blob.type||"").startsWith("image/"))throw new Error("The selected file is not a supported image.");
  if(blob.size>12*1024*1024)throw new Error("World label images must be 12 MB or smaller.");
+ blob=await makeSquareImageBlob(blob);
  const world=await prepareWorld(),previousAssetId=world.labelImageAssetId;
  const asset=await WorldStorage.saveAsset(world.id,"world-label-image",fileName||"World label image",blob);
  try{
@@ -121,26 +134,24 @@ function canvasToImageBlob(canvas){
  });
 }
 async function generateWorldLabel(){
- const button=$("generate-world-label"),status=$("world-label-status"),iframeArea=$("world-label-iframe");
+ const button=$("generate-world-label"),status=$("world-label-status");
  button.disabled=true;status.textContent="Preparing image generation…";
  try{
-  const worldName=$("project-name").value.trim()||"Untitled world";
-  const foundation=$("metaphysics-description").value.trim();
-  const direction=$("world-label-image-prompt").value.trim();
-  const prompt=[
-   "Create a polished, distinctive world identity illustration suitable as the label image or cover artwork for a fictional world.",
-   "World name: "+worldName+".",
-   foundation?"Metaphysical foundation: "+foundation:"",
-   direction?"Visual direction: "+direction:"",
-   "Communicate the world's character through its imagery. Do not include words, letters, captions, watermarks, or interface elements."
-  ].filter(Boolean).join("\n\n");
-  const pendingTask=window.generateImage({prompt,negativePrompt:"text, lettering, watermark, logo, border, blurry, low quality",resolution:"768x768"});
+  const prompt=$("world-label-image-prompt").value.trim();
+  if(!prompt)throw new Error("Enter an image prompt before generating the world label.");
+  const negativePrompt=$("world-label-negative-prompt").value.trim();
+  const size=Number($("world-label-resolution").value);
+  const guidance=Number($("world-label-guidance").value);
+  const seedText=$("world-label-seed").value.trim();
+  const seed=seedText===""?undefined:Number(seedText);
+  if(![512,712].includes(size))throw new Error("Choose a 512×512 or 712×712 image.");
+  if(!Number.isFinite(guidance)||guidance<0||guidance>30)throw new Error("Guidance must be between 0 and 30.");
+  if(seed!==undefined&&(!Number.isSafeInteger(seed)||seed<0))throw new Error("Seed must be a non-negative whole number, or left blank for a random seed.");
+  const options={prompt,negativePrompt,resolution:size+"x"+size,width:size,height:size,guidanceScale:guidance};
+  if(seed!==undefined)options.seed=seed;
+  const pendingTask=window.generateImage(options);
   if(!pendingTask||typeof pendingTask.then!=="function")throw new Error("Image generation did not return a task. Check that the image-generation plugin is imported.");
-  iframeArea.replaceChildren();
-  if(typeof pendingTask.iframeHtml==="string"&&pendingTask.iframeHtml){
-   iframeArea.innerHTML=pendingTask.iframeHtml;iframeArea.hidden=false;
-  }
-  status.textContent="Generating world label image…";
+  status.textContent="Generating "+size+"×"+size+" world label image…";
   const generated=await pendingTask;
   let blob=null;
   if(generated?.canvas)blob=await canvasToImageBlob(generated.canvas);
@@ -150,10 +161,12 @@ async function generateWorldLabel(){
    blob=await response.blob();
   }
   if(!blob||!String(blob.type||"").startsWith("image/"))throw new Error("The image generator finished without returning a usable image.");
-  status.textContent="Saving world label image…";
-  await saveWorldLabelImage(blob,worldName+" label image");
+  blob=await makeSquareImageBlob(blob);
+  setWorldLabelImage(blob,$("project-name").value.trim());
+  status.textContent="Image generated. Saving to this world…";
+  await saveWorldLabelImage(blob,"World label image");
  }finally{
-  button.disabled=false;iframeArea.replaceChildren();iframeArea.hidden=true;
+  button.disabled=false;
  }
 }
 async function elaborateMetaphysics(){
@@ -904,7 +917,7 @@ async function openProject(){
   state.renderer?.setSystem(state.system);
   render();
   $("metaphysics-description").value=loaded.world.metaphysics||"";
-  $("world-label-image-prompt").value="";
+  $("world-label-image-prompt").value="";$("world-label-negative-prompt").value="";$("world-label-seed").value="";$("world-label-negative-prompt").value="";$("world-label-seed").value="";
   $("metaphysics-ai-output").textContent="";$("metaphysics-ai-output").hidden=true;
   updateProjectLoading(21,"Restoring the world label image…");
   await restoreWorldLabelImage(loaded.world);
