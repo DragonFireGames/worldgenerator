@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 
 import {
     createDefaultMagicalConfiguration,
+    getMagicalFieldPalette,
     normalizeMagicalConfiguration
 } from "../src/magical-resources/model.js";
 import {
     magicalFieldFalloff,
     makeEmptyGrid
 } from "../src/magical-resources/engine.js";
-import { getMagicalFieldPalette } from "../src/magical-resources/model.js";
 
 test("magical configuration starts with no sources and a versioned source schema", () => {
     const configuration = createDefaultMagicalConfiguration();
