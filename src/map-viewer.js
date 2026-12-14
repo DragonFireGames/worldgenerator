@@ -666,6 +666,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   if(token!==renderToken)return;
   currentFrameIndex=selected;slider.value=String(selected);
   const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
+  biosphereController?.setMapTime(age);
   const ageLabel=age<=1e-3?"Present day":formatGeologicTime(age);
   timeValue.textContent=timelineMode?ageLabel:"At "+ageLabel.toLowerCase();
   status.textContent=timelineMode?ageLabel.toUpperCase():ageLabel.toUpperCase()+" · "+currentLayer.toUpperCase();
@@ -778,6 +779,16 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     onSelection:()=>{
      workspace.classList.add("atlas-bottom-panel-open");
      syncPanelButtons();
+    },
+    onRequestAge:age=>{
+     if(!frames.length||!timelineMode)return;
+     const target=Number(historyMeta?.maxTime||0)-Number(age||0);
+     let nearest=0,distance=Infinity;
+     for(let index=0;index<frames.length;index++){
+      const candidate=Math.abs(Number(frames[index].time||0)-target);
+      if(candidate<distance){distance=candidate;nearest=index;}
+     }
+     setFrame(nearest).catch(reportLayerError);
     }
    });
   }
@@ -871,6 +882,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   if(isCivilization){satelliteSource.value="present";platesInspect.value="presentFloorAge";}
   historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
   if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing. Rebuild the history in Planet Development.");
+  biosphereController?.setClimateHistory(historyData.climate,historyData.mesh,historyMeta.maxTime);
   assets=await WorldStorage.listAssets(world.id);
   await loadLayer("Satellite");
  }catch(error){reportLayerError(error);}
