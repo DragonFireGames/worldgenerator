@@ -1336,11 +1336,13 @@ function renderEvolutionaryTraitsEditor(species){
   const divergence=input("0.72","number");divergence.min="0.1";divergence.max="3";divergence.step="0.05";
   const mutation=input("1","number");mutation.min="0.1";mutation.max="5";mutation.step="0.1";
   const dispersal=input("1","number");dispersal.min="0";dispersal.max="20";dispersal.step="0.1";
+  const selection=input("1","number");selection.min="0.05";selection.max="5";selection.step="0.05";
   const randomSeed=input("world-evolution","text");
   const controls=element("div","atlas-bio-preference-grid");
   controls.append(
    field("ISOLATION · MYR",isolation),field("DIVERGENCE THRESHOLD",divergence),
-   field("MUTATION MULTIPLIER",mutation),field("DISPERSAL MULTIPLIER",dispersal)
+   field("MUTATION MULTIPLIER",mutation),field("DISPERSAL MULTIPLIER",dispersal),
+   field("SELECTION STRENGTH",selection)
   );
   section.append(mode,seeds,controls,field("RANDOM SEED",randomSeed));
   const help=element("p","atlas-bio-muted",
@@ -1351,7 +1353,7 @@ function renderEvolutionaryTraitsEditor(species){
    const selectedSeeds=[...seedPicker.querySelectorAll('input[type="checkbox"]:checked')]
     .map(control=>speciesById(control.value)).filter(Boolean);
    if(!selectedSeeds.length){saveStatus.textContent="Choose at least one starting species.";return;}
-   const numeric=[Number(isolation.value),Number(divergence.value),Number(mutation.value),Number(dispersal.value)];
+   const numeric=[Number(isolation.value),Number(divergence.value),Number(mutation.value),Number(dispersal.value),Number(selection.value)];
    if(numeric.some(value=>!Number.isFinite(value))){saveStatus.textContent="Check the simulation parameters.";return;}
    run.disabled=true;run.textContent="Simulating…";saveStatus.textContent="Preparing the geological population model…";
    let worker;
@@ -1381,7 +1383,7 @@ function renderEvolutionaryTraitsEditor(species){
      maxTimeMyr:climateMaxTimeMyr,relationships:data.relationships||[],
      parameters:{
       speciationIsolationMyr:numeric[0],divergenceThreshold:numeric[1],mutationRate:numeric[2],
-      dispersalScale:numeric[3],randomSeed:randomSeed.value.trim()||"world-evolution"
+      dispersalScale:numeric[3],selectionStrength:numeric[4],randomSeed:randomSeed.value.trim()||"world-evolution"
      }
     });
    }catch(error){
