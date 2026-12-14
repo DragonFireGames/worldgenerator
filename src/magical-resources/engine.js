@@ -129,7 +129,7 @@ function sampleClimateArray(values, climate, latitude, longitude, fallback = 0) 
     const width=Number(climate?.grid?.w)||360,height=Number(climate?.grid?.h)||180;
     return sampleRasterArray(values,width,height,latitude,longitude,fallback);
 }
-async function generateAmbient(seed, settings, spec) {
+async function generateAmbient(seed, settings, spec, options = {}) {
     const grid = makeEmptyGrid(spec);
     const noise = new FastNoise(hashSeed(seed + ":ambient"));
     const warpNoise = new FastNoise(hashSeed(seed + ":ambient-warp"));
@@ -149,7 +149,7 @@ async function generateAmbient(seed, settings, spec) {
     }
     return grid;
 }
-async function generateBiological(finished, settings, spec) {
+async function generateBiological(finished, settings, spec, options = {}) {
     const grid = makeEmptyGrid(spec);
     const components = Object.fromEntries(BIO_COMPONENTS.map(([id]) => [id, makeEmptyGrid(spec)]));
     const raster = finished?.climate?.raster;
@@ -211,7 +211,7 @@ async function generateBiological(finished, settings, spec) {
     }
     return { grid, components, stats: { landSamples, marineSamples, forestAvailable: Boolean(forestValues) } };
 }
-async function generateMagnetic(seed, settings, planet, spec) {
+async function generateMagnetic(seed, settings, planet, spec, options = {}) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
     const noise = new FastNoise(hashSeed(seed + ":magnetic-anomalies"));
     const tilt = settings.dipoleTiltDeg * Math.PI / 180;
@@ -514,7 +514,7 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
     }
     return { grid, vector, sources };
 }
-async function generateCirculation(seed, settings, spec) {
+async function generateCirculation(seed, settings, spec, options = {}) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
     const potentialNoise = new FastNoise(hashSeed(seed + ":magic-potential-flow"));
     const streamNoise = new FastNoise(hashSeed(seed + ":magic-stream-function"));
