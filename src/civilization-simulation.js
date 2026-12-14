@@ -1,6 +1,7 @@
 import { populationRangeAtAge, speciesExistsAtAge } from "./biosphere-data.js";
 import { DEPOSITS, DEPOSIT_INDEX, METALS } from "../vendor/world-orogen/full/v2/js/geology/deposits.js";
 import { createFarmingSampler } from "./orogen-display.js";
+import { landPixel } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
 import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from "./magical-resources.js";
 
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
@@ -477,6 +478,12 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
     throw new Error("Civilization requires the finished farming, climate, and geological resource layers. Refinish the planet with current Orogen outputs enabled.");
   }
   const farming = raster.farming;
+  const climateRaster = finished.climate.raster;
+  const gridWidth = Number(climateRaster.w || raster.w);
+  const gridHeight = Number(climateRaster.h || raster.h);
+  if (!Number.isInteger(gridWidth) || !Number.isInteger(gridHeight) || gridWidth < 2 || gridHeight < 1) {
+    throw new Error("The finished planet climate grid is missing its geographic dimensions.");
+  }
   const farmingSample = createFarmingSampler(orogenResult);
   const depositSample = buildDepositSampler(finished);
   const cultureByPopulation = new Map();
@@ -508,10 +515,11 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
       const farmingValues = farmingSample(lon, lat);
       const foodPotential = safeNumber(farmingValues.people, 0);
       if (foodPotential < 0.35) continue;
-      const x = Math.max(0, Math.min(farming.w - 1, Math.floor((normalizeLon(lon) + 180) / 360 * farming.w)));
-      const y = Math.max(0, Math.min(farming.h - 1, Math.floor((90 - lat) / 180 * farming.h)));
-      const index = y * farming.w + x;
-      const slope = clamp(safeNumber(farming.slope?.[index], 0) * 2);
+      const x = Math.max(0, Math.min(gridWidth - 1, Math.floor((normalizeLon(lon) + 180) / 360 * gridWidth)));
+      const y = Math.max(0, Math.min(gridHeight - 1, Math.floor((90 - lat) / 180 * gridHeight)));
+      const index = landPixel(climateRaster, gridWidth, x, y);
+      if (index < 0) continue;
+      const slope = clamp(safeNumber(farming.slope?.[index], 0) * 2 / 80);
       const seasonRain = safeNumber(farmingValues.seasonRain, 0);
       const seasonWatered = safeNumber(farmingValues.seasonWatered, 0);
       const waterAccess = clamp(
