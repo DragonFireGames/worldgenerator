@@ -61,7 +61,7 @@ function buildCellGraph(cells){
   }
   neighbors[cell.i]=Int32Array.from(ids);distances[cell.i]=Float32Array.from(dists);
  }
- return{neighbors,distances,spacingRad:spacing,meanCellKm:spacing*EARTH_RADIUS_KM,bins,binOf,nx,ny,binDeg};
+ return{neighbors,distances,spacingRad:spacing,meanCellKm:spacing*EARTH_RADIUS_KM,bins,binOf,nx,ny,binDeg,cells};
 }
 function rotateByQuaternion(quaternion,vector,inverse=false){
  if(!quaternion||quaternion.length<4)return vector.slice();
@@ -582,7 +582,27 @@ function selectionAndMutation(state,environment,fitness,dt,parameters,rng,pressu
   }
  }
 }
-function disperse(state,fitness,graph,dt,migrationRate,dispersalScale){
+function sampleLongRangeDestination(sourceIndex,maxDistance,fitness,cells,graph,rng){
+ if(maxDistance<graph.meanCellKm*2)return null;
+ const origin=cells[sourceIndex],lon=origin.lon*RAD,lat=origin.lat*RAD;
+ const east=[-Math.sin(lon),Math.cos(lon),0];
+ const north=[-Math.sin(lat)*Math.cos(lon),-Math.sin(lat)*Math.sin(lon),Math.cos(lat)];
+ const maxAngle=Math.min(Math.PI,maxDistance/EARTH_RADIUS_KM);
+ for(let attempt=0;attempt<8;attempt++){
+  const angle=Math.sqrt(rng.uniform())*maxAngle,bearing=rng.uniform()*Math.PI*2;
+  const tx=east[0]*Math.cos(bearing)+north[0]*Math.sin(bearing);
+  const ty=east[1]*Math.cos(bearing)+north[1]*Math.sin(bearing);
+  const tz=east[2]*Math.cos(bearing)+north[2]*Math.sin(bearing);
+  const target=[origin.x*Math.cos(angle)+tx*Math.sin(angle),origin.y*Math.cos(angle)+ty*Math.sin(angle),origin.z*Math.cos(angle)+tz*Math.sin(angle)];
+  const id=findNearestCell(target,cells,graph,candidate=>candidate!==sourceIndex&&fitness[candidate]>=.025);
+  if(id<0)continue;
+  const distance=angularDistance(origin,cells[id])*EARTH_RADIUS_KM;
+  if(distance<graph.meanCellKm*1.4||distance>maxDistance+graph.meanCellKm*.8)continue;
+  return{id,weight:fitness[id]*(.4+.6*distance/Math.max(1,maxDistance))};
+ }
+ return null;
+}
+function disperse(state,fitness,graph,dt,migrationRate,dispersalScale,rng,cells){
  if(dt<=0||migrationRate<=0)return;
  const changes=new Float64Array(state.population.length),incoming=new Float64Array(state.population.length);
  const incomingTraits=Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float64Array(state.population.length)]));
@@ -590,7 +610,6 @@ function disperse(state,fitness,graph,dt,migrationRate,dispersalScale){
  for(let i=0;i<state.population.length;i++){
   const amount=state.population[i];if(amount<1)continue;
   const neighbours=graph.neighbors[i],distances=graph.distances[i];
-  if(!neighbours.length)continue;
   const dispersal=state.traits.dispersalKmPerMyr[i]*dispersalScale*dt;
   let weight=0;const targets=[];
   for(let j=0;j<neighbours.length;j++){
@@ -599,17 +618,29 @@ function disperse(state,fitness,graph,dt,migrationRate,dispersalScale){
    const w=fitness[id]*Math.max(.05,1-distance/Math.max(1,dispersal+graph.meanCellKm*.15));
    if(w>0){targets.push([id,w]);weight+=w;}
   }
-  if(!weight)continue;
+  const jump=sampleLongRangeDestination(i,dispersal,fitness,cells,graph,rng);
+  if(!weight&&!jump)continue;
   const migration=clamp(1-Math.exp(-migrationRate*dt),0,.65)*
    clamp(dispersal/Math.max(1,graph.meanCellKm),0,1);
   const moved=amount*migration;if(moved<=0)continue;
-  changes[i]-=moved;
-  for(const [id,w] of targets){
-   const immigrants=moved*w/weight;changes[id]+=immigrants;incoming[id]+=immigrants;
+  const jumpAmount=jump?moved*.05:0,localAmount=moved-jumpAmount;
+  if(weight){
+   changes[i]-=localAmount;
+   for(const [id,w] of targets){
+    const immigrants=localAmount*w/weight;changes[id]+=immigrants;incoming[id]+=immigrants;
+    for(const key of TRAIT_KEYS){
+     const mean=state.traits[key][i];
+     incomingTraits[key][id]+=immigrants*mean;
+     incomingMoments[key][id]+=immigrants*(state.geneticVariance[key][i]+mean*mean);
+    }
+   }
+  }
+  if(jump){
+   changes[i]-=jumpAmount;changes[jump.id]+=jumpAmount;incoming[jump.id]+=jumpAmount;
    for(const key of TRAIT_KEYS){
     const mean=state.traits[key][i];
-    incomingTraits[key][id]+=immigrants*mean;
-    incomingMoments[key][id]+=immigrants*(state.geneticVariance[key][i]+mean*mean);
+    incomingTraits[key][jump.id]+=jumpAmount*mean;
+    incomingMoments[key][jump.id]+=jumpAmount*(state.geneticVariance[key][i]+mean*mean);
    }
   }
  }
@@ -662,7 +693,7 @@ function applySelection(state,frameFitness,dt,parameters,guilds,relationships,rn
   pressures.frontier[i]=total?clamp(opportunity/total,0,1):0;
  }
  selectionAndMutation(state,frameFitness,frameFitness,dt,parameters,rng,pressures);
- disperse(state,frameFitness.fitness,graph,dt,parameters.migrationRate,parameters.dispersalScale);
+ disperse(state,frameFitness.fitness,graph,dt,parameters.migrationRate,parameters.dispersalScale,rng,cells);
 }
 function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCount){
  const active=state.population.reduce((sum,value)=>sum+(value>=.5?1:0),0);
