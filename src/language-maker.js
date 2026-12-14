@@ -61,10 +61,11 @@ const ALIASES = {
   "trade-path": ["path", "give"], mobile: ["go"], population: ["person", "many"],
   speech: ["speak"], regional: ["place"], "personal-name": ["person"],
   mountain: ["big", "earth"], hill: ["earth", "big"], headland: ["earth", "big"],
+  upland: ["earth", "big"], plain: ["earth", "place"], ridge: ["earth", "big"],
   tree: ["plant", "home"], forest: ["plant", "many"], path: ["go", "place"],
   leader: ["person", "big"], strength: ["big", "person"], prosperity: ["many", "food"],
   night: ["moon"], day: ["sun"], grain: ["plant", "food"], coastal: ["water", "place"],
-  bend: ["river", "water"], "fertile-ground": ["plant", "earth"]
+  bend: ["river", "water"], ore: ["stone"], "fertile-ground": ["plant", "earth"]
 };
 
 function clamp(value, min = 0, max = 1) {
@@ -274,24 +275,30 @@ export function generateLanguageName(language, specification, context = {}) {
   ].filter(Boolean).join(":");
   const random = makeRandom((language.seedKey || language.id) + ":" +
     JSON.stringify(specification?.semanticConcepts || []) + ":" + contextKey);
-  const concepts = (specification?.semanticConcepts || []).flatMap(raw => {
+  const concepts = [...new Set((specification?.semanticConcepts || []).flatMap(raw => {
     const key = normaliseWordConcept(raw);
     if (language.lexicon[key]) return [key];
     if (ALIASES[key]) return ALIASES[key].filter(alias => language.lexicon[alias]);
     const parts = key.split("-").filter(part => language.lexicon[part]);
     return parts.length ? parts : [];
-  }).slice(0, 3);
+  }))].slice(0, 3);
   let forms = concepts.map(key => language.lexicon[key]?.ipa).filter(Boolean);
   if (!forms.length || specification?.kind === "personal") {
     const personal = generateForm(language, specification?.kind === "personal" ? "neutral" : "round", random);
     forms = [personal];
   }
-  if (specification?.kind === "founder" || specification?.kind === "commemorative") {
-    const leader = language.lexicon.person?.ipa || generateForm(language, "neutral", random);
-    if (!forms.includes(leader) && specification?.kind === "commemorative") forms.unshift(leader);
+  const kind = specification?.kind || "descriptive";
+  if ((kind === "founder" || kind === "commemorative") && context.relatedPersonIPA) {
+    forms = [context.relatedPersonIPA, ...forms.slice(-1)];
+  } else if (kind === "commemorative") {
+    const ancestor = language.lexicon.person?.ipa || generateForm(language, "neutral", random);
+    if (!forms.includes(ancestor)) forms.unshift(ancestor);
   }
   let ipa = forms.join(language.phonotactics.compoundBoundary || "");
-  if (forms.length > 1 && random() < 0.22) ipa = forms[0] + generateForm(language, "neutral", random) + forms[1];
+  if (forms.length > 1 && random() < 0.22 &&
+      !(context.relatedPersonIPA && (kind === "founder" || kind === "commemorative"))) {
+    ipa = forms[0] + generateForm(language, "neutral", random) + forms[1];
+  }
   let spelling = properCase(romanize(ipa));
   if (!spelling || spelling === "Unnamed") spelling = "Name " + hashString(ipa).toString(36).slice(0, 4);
   const form = { languageId: language.id, ipa, spelling, kind: specification?.kind || "descriptive", formedYear: context.year ?? specification?.formedYear ?? null };
