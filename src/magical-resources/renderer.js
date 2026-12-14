@@ -5,7 +5,7 @@ import { washGround, inkWash } from "../../vendor/world-orogen/full/v2/js/evolut
 
 import { DEPOSITS, DEPOSIT_INDEX } from "../../vendor/world-orogen/full/v2/js/geology/deposits.js";
 
-import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, clamp, escapeHtml, normalizePalette, getMagicalFieldPalette } from "./model.js";
+import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, MAGICAL_DERIVED_OPERATIONS, clamp, escapeHtml, normalizePalette, getMagicalFieldPalette } from "./model.js";
 
 import { buildMagicalFields, buildMaterialGrid, makeEmptyGrid, sampleGrid, sampleVector } from "./engine.js";
 
@@ -201,6 +201,12 @@ function fieldNote(field, biologicalStats = null) {
     if (field.outputKind === "vector" && field.type === "biological") {
         return "Surface gradient of ecosystem biomass. Arrows point toward increasing forest and marine ecosystem concentration.";
     }
+    if (field.type === "derived") {
+        const operation = MAGICAL_DERIVED_OPERATIONS[field.operation];
+        return (operation?.name || field.operation || "Derived operation") + " · input " + field.inputFieldId +
+            (field.operation === "flux" ? " · concentration " + field.secondaryInputFieldId : "") +
+            " · multiplier " + Number(settings.multiplier ?? 1).toFixed(2) + ".";
+    }
     if (field.type === "ambient") {
         return "Spherical fractal noise · " + settings.octaves + " octaves · scale " + settings.scale.toFixed(2) +
             " · persistence " + settings.persistence.toFixed(2) + " · distortion " + settings.distortion.toFixed(2) + ".";
@@ -302,5 +308,6 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
         throw new Error("The selected named source is not configured to produce a scalar field.");
     }
     const note = fieldNote(definition, data.fieldComponents[id]);
-    return paintGrid(result, grid, getMagicalFieldPalette(definition), definition.name, note);
+    const signed = definition.type === "derived" && ["divergence", "surfaceCurl", "laplacian"].includes(definition.operation);
+    return paintGrid(result, grid, getMagicalFieldPalette(definition), definition.name, note, signed ? 0.015 : 0.025, null, signed);
 }
