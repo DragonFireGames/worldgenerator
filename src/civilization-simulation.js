@@ -702,7 +702,8 @@ function selectSettlementSites(candidates, maximum = 28) {
   }
   return selected;
 }
-function buildTradeRoutes(settlements) {
+function buildTradeRoutes(settlements, languages = []) {
+  const languageById = new Map(languages.map(item => [item.id, item]));
   const routes = [], bySettlement = new Map(settlements.map(item => [item.id, []]));
   for (let i = 0; i < settlements.length; i++) {
     const source = settlements[i];
@@ -726,10 +727,12 @@ function buildTradeRoutes(settlements) {
       ], source.dominantCultureId, null);
       routeNameSpec.languageId = source.languageId || null;
       const routeNaming = nameRecord("route", routes.length, routeNameSpec,
-        { fromSettlementId: source.id, toSettlementId: item.target.id, worldSeed: source.id + ":" + item.target.id });
+        { fromSettlementId: source.id, toSettlementId: item.target.id, worldSeed: source.id + ":" + item.target.id },
+        languageById.get(routeNameSpec.languageId) || null);
       const route = {
         id: routeId, type: "trade-route", displayName: routeNaming.displayName,
-        nameRecord: routeNaming, fromId: source.id, toId: item.target.id,
+        nameRecord: routeNaming, languageId: routeNameSpec.languageId,
+        fromId: source.id, toId: item.target.id,
         distanceKm: Math.round(item.distanceKm), mode,
         capacity: Math.max(120, 8500 / Math.max(1, item.distanceKm / 100)),
         security: 0.72, volume: 0, foundedYear: CIVILIZATION_START_YEAR,
@@ -1203,9 +1206,9 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
       nomadicNameSpec.languageId = culture.languageId || null;
       groups.push({
         id: makeId("nomadic"), type: "nomadic-population",
-        displayName: "Nomadic population " + String(groups.length + 1).padStart(2, "0"),
+        displayName: culture.languageRecord.displayName + " speakers",
         nameRecord: nameRecord("nomadic", groups.length, nomadicNameSpec,
-          { speciesId: species.id, populationId: population.id, kind: "nomadic-group", languageId: culture.languageId }),
+          { speciesId: species.id, populationId: population.id, kind: "nomadic-group", languageId: culture.languageId }, culture.languageRecord),
         speciesId: species.id, sourcePopulationId: population.id,
         cultureId: culture.id, range, population: nomadicCount,
         populationHistory: [nomadicCount], subsistence: ["foraging", "hunting", "pastoralism"],
@@ -1347,7 +1350,7 @@ export async function generateCivilization({
   if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
   const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v4");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
-  const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet);
+  const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
     throw new Error("No suitable founding locations were found inside the mapped ranges of your intelligent species. Draw or expand their present-day population ranges across biologically and agriculturally viable land.");
   }
@@ -1357,7 +1360,8 @@ export async function generateCivilization({
   for (const site of selectedSites) for (const item of site.intelligentPopulations) selectedPopulationCounts.set(item.population.id, (selectedPopulationCounts.get(item.population.id) || 0) + 1);
   for (const site of selectedSites) for (const item of site.intelligentPopulations) item.siteCount = selectedPopulationCounts.get(item.population.id) || 1;
   if (!selectedSites.length) throw new Error("The mapped intelligent-species ranges do not overlap sufficiently productive agricultural land.");
-  const cultures = prepared.cultures, polities = [], religions = [], people = [], settlements = [];
+  const cultures = prepared.cultures, languages = cultures.map(item => item.languageRecord),
+    polities = [], religions = [], people = [], settlements = [];
   for (const site of selectedSites) {
     const settlement = makeSettlement(site, settlements.length, String(world.seed || "world"), cultures, polities, religions, people);
     if (settlement) settlements.push(settlement);
@@ -1376,7 +1380,7 @@ export async function generateCivilization({
       console.warn("Magical resources could not be sampled for civilization founding.", error);
     }
   }
-  const tradeRoutes = buildTradeRoutes(settlements);
+  const tradeRoutes = buildTradeRoutes(settlements, languages);
   const settlementById = new Map(settlements.map(item => [item.id, item]));
   const events = [];
   for (const settlement of settlements) {
@@ -1421,7 +1425,7 @@ export async function generateCivilization({
         domestication: item.domestication || {}
       }))
     },
-    settlements, cultures, languages: cultures.map(item => item.languageRecord),
+    settlements, cultures, languages,
     people, polities, religions, tradeRoutes, nomadicGroups,
     historicalEvents: events, technologyDomains: [
       "agriculture", "animalHusbandry", "metallurgy", "stoneworking", "construction",
@@ -1429,8 +1433,8 @@ export async function generateCivilization({
       "energy", "military", "waterManagement"
     ],
     naming: {
-      providerAvailable: Boolean(globalThis.PhoneticBuilder || globalThis.PhonologyBuilder),
-      status: "semantic name origins are stored; phonetic realization awaits the language builder",
+      providerAvailable: true, languageMakerVersion: LANGUAGE_SCHEMA_VERSION,
+      status: "names are generated from each population's evolving phonology and lexicon",
       mechanisms: ["descriptive", "geographic", "founder", "commemorative", "sacred", "metaphorical"],
       note: "Names preserve their source language, meaning, and naming mechanism. No invented phonetic forms are substituted."
     }
