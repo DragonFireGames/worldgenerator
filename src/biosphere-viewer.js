@@ -584,11 +584,14 @@ export async function mountBiospherePanels({
   const span=Math.max(1,Number(climateMaxTimeMyr)||300);
   const top=48,bottom=940,axisX=45,laneStart=88,laneSpacing=174,labelWidth=148;
   const yForAge=age=>top+(span-Math.clamp(Number(age)||0,0,span))/span*(bottom-top);
-  // A blank origin date means the lineage predates the oldest archived frame.
+  // Pins are dated occurrences, not birth dates. A blank origin remains
+  // open-ended across the archived history.
   const firstAppearance=species=>{
-   if(species?.originAgeMyr!=null)return Math.max(0,Math.min(span,Number(species.originAgeMyr)));
-   const ages=(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species?.id).map(item=>Number(item.ageMyr)).filter(Number.isFinite);
-   return ages.length?Math.max(0,Math.min(span,Math.max(...ages))):span;
+   if(species?.originAgeMyr==null)return span;
+   const origin=Math.max(0,Math.min(span,Number(species.originAgeMyr)));
+   const oldestPin=(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species?.id)
+    .reduce((oldest,item)=>Math.max(oldest,Number(item.ageMyr)||0),0);
+   return oldestPin>origin+1e-5?span:origin;
   };
   const positions=new Map(),visiting=new Set();let leaf=0;
   function place(id){
@@ -769,8 +772,13 @@ export async function mountBiospherePanels({
   for(const node of treeGroup.querySelectorAll("[data-species-id]")){
    const species=speciesById(node.dataset.speciesId);if(!species)continue;
    const pinAges=(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id).map(item=>Number(item.ageMyr)).filter(Number.isFinite);
-   const inferredOrigin=species.originAgeMyr!=null?Number(species.originAgeMyr):(pinAges.length?Math.max(...pinAges):span);
-   const exists=mapAge<=inferredOrigin+1e-5&&speciesExistsAtAge(species,mapAge);
+   const oldestPinAge=pinAges.length?Math.max(...pinAges):null;
+   const declaredOrigin=species.originAgeMyr==null?null:Number(species.originAgeMyr);
+   const originOverriddenByPin=Number.isFinite(declaredOrigin)&&oldestPinAge!==null&&oldestPinAge>declaredOrigin+1e-5;
+   const inferredOrigin=declaredOrigin===null||originOverriddenByPin?span:declaredOrigin;
+   const exists=originOverriddenByPin
+    ?(species.extinctionAgeMyr==null||mapAge>=Number(species.extinctionAgeMyr)-1e-5)
+    :(mapAge<=inferredOrigin+1e-5&&speciesExistsAtAge(species,mapAge));
    node.classList.toggle("inactive",!exists);
    const meta=node.querySelector(".atlas-bio-node-meta");if(!meta)continue;
    const temporalLabel=exists?"":(mapAge>inferredOrigin?"NOT YET EVOLVED":"EXTINCT");
@@ -1543,6 +1551,15 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
     const lineageToSpecies=new Map();
     for(const lineage of result.lineages||[]){
      if(!lineage.generated&&lineage.speciesId)lineageToSpecies.set(lineage.id,speciesById(lineage.speciesId));
+    }
+    // An older hard occurrence supersedes a conflicting recorded origin.
+    // Retain the pin and leave first appearance unresolved unless ancestry
+    // independently provides an earlier divergence date.
+    for(const lineage of result.lineages||[]){
+     if(!lineage.generated&&lineage.speciesId&&lineage.originOverriddenByOccurrence){
+      const species=speciesById(lineage.speciesId);
+      if(species)species.originAgeMyr=lineage.originAgeMyr??null;
+     }
     }
     let generatedIndex=1;
     for(const lineage of (result.lineages||[]).filter(item=>item.generated&&!item.inferred&&item.parentLineageId)){
