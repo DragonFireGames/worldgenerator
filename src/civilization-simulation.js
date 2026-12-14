@@ -398,6 +398,15 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
       resourceInventory: {}, resourceDemand: {}, resourceOutput: {}
     },
     resources, resourceKnowledge: Object.keys(resources),
+    resourceHistory: [[CIVILIZATION_START_YEAR, Object.entries(resources).map(([id, item]) =>
+      [id, Math.round(item.reserve), 0, 0])]],
+    occupationHistory: [[CIVILIZATION_START_YEAR, Object.entries(occupations)]],
+    infrastructureHistory: [[CIVILIZATION_START_YEAR, Object.entries({
+      farmlandKm2: Math.round(catchmentAreaKm2 * 0.08),
+      irrigation: site.waterAccess > 0.55 ? 0.08 : 0,
+      granaries: 0, roads: 0, port: site.coast > 0.7 ? 0.1 : 0,
+      buildings: Math.max(1, Math.round(foundingPopulation / 500))
+    })]],
     technology: getInitialTech(site.deposits, site.localBiology),
     technologyHistory: [[CIVILIZATION_START_YEAR, ...Object.values(getInitialTech(site.deposits, site.localBiology))]],
     cohortHistory: [[CIVILIZATION_START_YEAR, cohorts.map(item => ({
@@ -1375,6 +1384,12 @@ export async function generateCivilization({
           { population: Math.round(largest.population), occupations: largest.occupations }));
       }
       for (const settlement of settlements) {
+        if (settlement.status === "inhabited") {
+          settlement.resourceHistory.push([year, Object.entries(settlement.resources).map(([id, item]) =>
+            [id, Math.round(item.reserve), Math.round(item.stock), Math.round(item.annualExtraction)])]);
+          settlement.occupationHistory.push([year, Object.entries(settlement.occupations)]);
+          settlement.infrastructureHistory.push([year, Object.entries(settlement.infrastructure)]);
+        }
         const breakthrough = settlement.innovations.find(item => item.year === year);
         if (breakthrough) events.push(makeHistoryEvent(year, "technological-development", [settlement],
           "A technological capability advanced through local experimentation or knowledge diffusion.",
