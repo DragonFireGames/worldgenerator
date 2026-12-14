@@ -1,6 +1,4 @@
 import { paintFinished } from "../../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
-
-import { paintFinished } from "../../vendor/world-orogen/full/v2/js/evolution/finish-view.js";
 import { heightLutOf } from "../../vendor/world-orogen/full/v2/js/evolution/looks.js";
 
 import { washGround, inkWash } from "../../vendor/world-orogen/full/v2/js/evolution/geology-view.js";
