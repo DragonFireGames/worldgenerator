@@ -28,6 +28,24 @@ export const FIELD_TYPE_INFO = Object.freeze({
     }
 });
 export const FIELD_TYPE_LIST = Object.freeze(Object.keys(FIELD_TYPE_INFO));
+
+export const MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND = Object.freeze({
+    scalar: Object.freeze([
+        ["ambient", "Ambient fractal field"],
+        ["biological", "Ecosystem biomass"],
+        ["magnetic", "Magnetic field strength"],
+        ["nodes", "Aura potential strength"],
+        ["circulation", "Circulation magnitude"]
+    ]),
+    vector: Object.freeze([
+        ["ambient", "Fractal gradient"],
+        ["biological", "Biomass gradient"],
+        ["magnetic", "Planetary magnetic field"],
+        ["nodes", "Aura force field"],
+        ["circulation", "Magical circulation"]
+    ])
+});
+
 export const FIELD_DEFAULTS = Object.freeze({
     ambient: {
         intensity: 1, scale: 2.2, octaves: 5,
@@ -204,30 +222,32 @@ function normalizeFieldSettings(type, saved, planet) {
     }
     return output;
 }
-function createFieldDefinition(type, name, id = null, planet = null) {
+function createFieldDefinition(type, name, id = null, planet = null, outputKind = "scalar") {
     if (!FIELD_TYPE_LIST.includes(type)) throw new Error("Unknown magical field source: " + type);
     return {
         id: id || type + "-" + makeRandom(type + ":" + Date.now())().toString(36).slice(2, 10),
         name: String(name || FIELD_TYPE_INFO[type].name).trim().slice(0, 60),
         type,
+        outputKind: outputKind === "vector" ? "vector" : "scalar",
         enabled: true,
         seed: "",
         parameters: normalizeFieldSettings(type, null, planet),
         palette: normalizePalette(DEFAULT_PALETTES[type], DEFAULT_PALETTES[type])
     };
 }
-function normalizeFieldDefinition(saved, index, planet) {
+function normalizeFieldDefinition(saved, index, planet, defaultOutputKind = "scalar") {
     const item = saved && typeof saved === "object" ? saved : {};
     const type = FIELD_TYPE_LIST.includes(item.type) ? item.type :
         FIELD_TYPE_LIST.includes(item.generator) ? item.generator :
         FIELD_TYPE_LIST.includes(item.id) ? item.id : "ambient";
-    const defaults = createFieldDefinition(type, FIELD_TYPE_INFO[type].name, type + "-field-" + (index + 1), planet);
+    const defaults = createFieldDefinition(type, FIELD_TYPE_INFO[type].name, type + "-field-" + (index + 1), planet, defaultOutputKind);
     const rawParameters = item.parameters && typeof item.parameters === "object" ? item.parameters :
         item.settings && typeof item.settings === "object" ? item.settings : item;
     return {
         id: String(item.id || defaults.id).trim().slice(0, 100) || defaults.id,
         name: String(item.name || defaults.name).trim().slice(0, 60) || defaults.name,
         type,
+        outputKind: item.outputKind === "vector" || item.outputKind === "scalar" ? item.outputKind : defaultOutputKind,
         enabled: item.enabled !== false,
         seed: String(item.seed ?? "").slice(0, 80),
         parameters: normalizeFieldSettings(type, rawParameters, planet),
@@ -261,7 +281,7 @@ function normalizeMaterial(material, fields) {
 }
 export function createDefaultMagicalConfiguration() {
     return {
-        schemaVersion: 5,
+        schemaVersion: 6,
         resolution: "standard",
         vectorDisplay: { ...VECTOR_DISPLAY_DEFAULTS },
         combineMode: "additive",
@@ -273,22 +293,33 @@ export function createDefaultMagicalConfiguration() {
 export function normalizeMagicalConfiguration(saved, planet) {
     const base = createDefaultMagicalConfiguration(planet);
     const item = saved && typeof saved === "object" ? saved : {};
+    const savedView = String(item.selectedView || base.selectedView);
     let sources = [];
     const savedSources = Array.isArray(item.sources) ? item.sources : Array.isArray(item.fields) ? item.fields : null;
+    const defaultOutputKindFor = field => {
+        if (field?.outputKind === "vector" || field?.outputKind === "scalar") return field.outputKind;
+        const id = String(field?.id || "");
+        if (savedView === "vector:" + id) return "vector";
+        if (savedView === "vector:combined" && ["magnetic", "nodes", "circulation"].includes(field?.type || field?.generator || id)) return "vector";
+        return "scalar";
+    };
     if (savedSources) {
-        sources = savedSources.map((field, index) => normalizeFieldDefinition(field, index, planet));
+        sources = savedSources.map((field, index) =>
+            normalizeFieldDefinition(field, index, planet, defaultOutputKindFor(field))
+        );
     } else if (item.fields && typeof item.fields === "object") {
         for (const type of FIELD_TYPE_LIST) {
             const legacy = item.fields[type];
             if (!legacy || legacy.enabled !== true) continue;
-            sources.push(normalizeFieldDefinition({
+            const migrated = {
                 id: "migrated-" + type,
                 name: FIELD_TYPE_INFO[type].name,
                 type,
                 enabled: true,
                 parameters: legacy,
                 palette: DEFAULT_PALETTES[type]
-            }, sources.length, planet));
+            };
+            sources.push(normalizeFieldDefinition(migrated, sources.length, planet, defaultOutputKindFor(migrated)));
         }
     }
     const usedIds = new Set();
@@ -298,35 +329,50 @@ export function normalizeMagicalConfiguration(saved, planet) {
         usedIds.add(id);
         return { ...field, id };
     });
-    const defaultFieldView = "field:" + (sources.find(field => field.enabled)?.id || "combined");
+    const fallbackField = sources.find(field => field.enabled);
+    const defaultFieldView = fallbackField
+        ? (fallbackField.outputKind === "vector" ? "vector:" : "field:") + fallbackField.id
+        : "field:combined";
     const materials = Array.isArray(item.materials)
         ? item.materials.map(material => normalizeMaterial(material, sources)).filter(material => material.id && material.name)
         : [];
-    let selectedView = String(item.selectedView || base.selectedView);
+    let selectedView = savedView;
     if (selectedView === "field:ambient" || selectedView === "field:biological" ||
         selectedView === "field:magnetic" || selectedView === "field:nodes" || selectedView === "field:circulation") {
         const type = selectedView.slice(6);
-        selectedView = "field:" + (sources.find(field => field.type === type && field.enabled)?.id || sources.find(field => field.type === type)?.id || defaultFieldView.slice(6));
+        selectedView = "field:" + (sources.find(field => field.type === type && field.enabled && field.outputKind === "scalar")?.id ||
+            sources.find(field => field.type === type && field.enabled)?.id || defaultFieldView.slice(6));
+        const selectedField = sources.find(field => "field:" + field.id === selectedView);
+        if (selectedField?.outputKind === "vector") selectedView = "vector:" + selectedField.id;
     }
     if (selectedView.startsWith("material:")) {
         if (!materials.some(material => "material:" + material.id === selectedView)) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("field:")) {
         const id = selectedView.slice(6);
-        if (id !== "combined" && !sources.some(field => field.id === id)) selectedView = defaultFieldView;
+        if (id === "combined") {
+            if (!sources.some(field => field.enabled && field.outputKind === "scalar")) selectedView = defaultFieldView;
+        } else if (!sources.some(field => field.id === id && field.enabled && field.outputKind === "scalar")) {
+            const selectedField = sources.find(field => field.id === id && field.enabled);
+            selectedView = selectedField?.outputKind === "vector" ? "vector:" + id : defaultFieldView;
+        }
     } else if (selectedView.startsWith("vector:")) {
         const id = selectedView.slice(7);
-        if (id !== "combined" && !sources.some(field => field.id === id && ["magnetic", "nodes", "circulation"].includes(field.type))) {
+        if (id === "combined") {
+            if (!sources.some(field => field.enabled && field.outputKind === "vector")) selectedView = defaultFieldView;
+        } else if (!sources.some(field => field.id === id && field.enabled && field.outputKind === "vector")) {
             selectedView = defaultFieldView;
         }
     } else if (selectedView.startsWith("derived:")) {
-        if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8))) selectedView = defaultFieldView;
+        const hasTransportInputs = sources.some(field => field.enabled && field.outputKind === "vector" && field.type === "circulation") &&
+            sources.some(field => field.enabled && field.outputKind === "scalar");
+        if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8)) || !hasTransportInputs) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("component:")) {
         const [, id, component] = selectedView.split(":");
-        if (!sources.some(field => field.id === id && field.type === "biological") ||
+        if (!sources.some(field => field.id === id && field.enabled && field.type === "biological") ||
             !BIO_COMPONENTS.some(([key]) => key === component)) selectedView = defaultFieldView;
     } else selectedView = defaultFieldView;
     return {
-        schemaVersion: 5,
+        schemaVersion: 6,
         resolution: ["preview", "standard", "high"].includes(item.resolution) ? item.resolution : "standard",
         vectorDisplay: normalizeVectorDisplay(item.vectorDisplay),
         combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "additive",
