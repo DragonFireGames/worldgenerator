@@ -229,6 +229,8 @@ export async function mountCivilizationPanels({
       romanized:historicalForm.romanized || historicalForm.englishFriendly || historicalForm.displayName,
       nativeWritten:historicalForm.nativeWritten || null,
       languageId:historicalForm.languageId || null,
+      semanticConcepts:historicalForm.semanticConcepts || [],
+      literalMeaning:historicalForm.literalMeaning || null,
       reason:historicalForm.reason || null
     };
     const nextSoundChange = (record.history || []).find(change => change.year > currentYear);
@@ -731,7 +733,7 @@ export async function mountCivilizationPanels({
     const settlementNameDetails = historicalNameDetails(settlement);
     addSection("SETTLEMENT NAME ORIGIN", [
       settlement.namingMechanism || settlement.nameRecord?.specification?.kind || "unknown",
-      settlement.toponymConcepts?.join(" + ") ||
+      settlementNameDetails.literalMeaning ||
         settlement.nameRecord?.specification?.literalMeaning || "Meaning not recorded",
       "Story-facing romanization: " + (settlementNameDetails.romanized || entityName(settlement)),
       settlementNameDetails.ipa ? "IPA: /" + settlementNameDetails.ipa + "/" : "",
