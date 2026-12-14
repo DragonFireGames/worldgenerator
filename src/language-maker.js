@@ -260,6 +260,7 @@ export function createProtoLanguage({
   for (const [concept, category, tags, semanticClass] of STARTER_WORDS) {
     addWord(language, concept, formedYear, random, { category, semanticTags: tags, semanticClass });
   }
+  language.snapshots = [makeLanguageSnapshot(language, formedYear)];
   language.phonology.inventoryHistory.push({
     year: formedYear, consonants: [...consonants], vowels: [...vowels], tones: [...language.phonology.tones]
   });
@@ -500,12 +501,14 @@ export function forkLanguage(parent, {
     year, type: "language-split", fromLanguageId: parent.id,
     summary: "A daughter language separated from its parent through " + reason + "."
   }];
+  clone.snapshots = [];
   clone.soundChanges = [...(clone.soundChanges || [])];
   clone.innovations = [...(clone.innovations || [])];
   clone.loans = [...(clone.loans || [])];
   const random = makeRandom(seed + ":" + clone.id + ":daughter");
   const earlyChange = applySoundChange(clone, year, random, { isolation: 0.9, contact: 0.05, urbanity: 0.2 });
   if (earlyChange) clone.innovations.push({ year, type: "founder-sound-change", changeId: earlyChange.id });
+  clone.snapshots.push(makeLanguageSnapshot(clone, year));
   parent.dialectIds = [...new Set([...(parent.dialectIds || []), clone.id])];
   parent.history.push({ year, type: "language-divergence", childLanguageId: clone.id, summary: "A daughter language began developing independently." });
   return clone;
@@ -549,7 +552,21 @@ export function makeLanguageSnapshot(language, year) {
     parentId: language.parentId || null,
     generation: language.generation || 0,
     speakerPopulation: language.speakerPopulation || 0,
-    prestige: language.prestige || 0
+    prestige: language.prestige || 0,
+    phonology: {
+      consonants: [...(language.phonology?.consonants || [])],
+      vowels: [...(language.phonology?.vowels || [])],
+      tones: [...(language.phonology?.tones || [])],
+      stress: language.phonology?.stress || "unfixed"
+    },
+    phonotactics: {
+      syllablePatterns: [...(language.phonotactics?.syllablePatterns || [])]
+    },
+    grammar: JSON.parse(JSON.stringify(language.grammar || {})),
+    words: Object.values(language.lexicon || {}).map(word => ({
+      concept: word.concept, ipa: word.ipa, spelling: word.spelling,
+      category: word.category, source: word.source, borrowedFrom: word.borrowedFrom || null
+    }))
   };
 }
 export function makeLanguageExample(language, concepts = ["person", "go", "place"]) {
