@@ -6,44 +6,76 @@ import { DEPOSITS, DEPOSIT_INDEX } from "../vendor/world-orogen/full/v2/js/geolo
 
 const MAP_WIDTH = 2048;
 const MAP_HEIGHT = 1024;
-const GRID_PRESETS=Object.freeze({preview:{w:512,h:256},standard:{w:1024,h:512},high:{w:2048,h:1024}});
-const FIELD_IDS=["ambient","biological","magnetic","nodes","circulation"];
-const FIELD_INFO = Object.freeze({
+const GRID_PRESETS = Object.freeze({
+    preview: { w: 512, h: 256 },
+    standard: { w: 1024, h: 512 },
+    high: { w: 2048, h: 1024 }
+});
+const FIELD_TYPE_INFO = Object.freeze({
     ambient: {
         name: "Ambient fractal field",
-        description: "Planet-wide, seamless fractal noise with adjustable detail and distortion.",
-        color: [76, 190, 235]
+        description: "A seamless, planet-wide field generated from spherical fractal noise.",
+        color: [83, 177, 226]
     },
     biological: {
-        name: "Biological field",
-        description: "Living population ranges and residual concentrations from extinct organisms.",
-        color: [104, 213, 137]
+        name: "Ecosystem biomass",
+        description: "Forest canopy on land and coral reefs, kelp forests, seagrass, and productive waters at sea.",
+        color: [73, 180, 112]
     },
     magnetic: {
-        name: "Magnetic field",
-        description: "An axial-dipole approximation with procedural crustal magnetic anomalies.",
-        color: [177, 125, 245]
+        name: "Planetary magnetic field",
+        description: "A tilted dipole field with procedural crustal magnetic anomalies.",
+        color: [157, 119, 232]
     },
-    nodes:{name:"Aura nodes",description:"Signed monopoles and oriented dipoles distributed across the planetary surface.",color:[245,181,82]},
-    circulation:{name:"Magical circulation",description:"A coherent spherical flow field built from potential flow, vortices, and prevailing currents.",color:[75,205,190]}
+    nodes: {
+        name: "Aura sources",
+        description: "Positive and negative monopoles and dipoles with an unbounded inverse-square falloff.",
+        color: [224, 161, 77]
+    },
+    circulation: {
+        name: "Magical circulation",
+        description: "A spherical flow field composed from potential flow, vortices, prevailing currents, and turbulence.",
+        color: [65, 190, 181]
+    }
 });
+const FIELD_TYPE_LIST = Object.freeze(Object.keys(FIELD_TYPE_INFO));
 const FIELD_DEFAULTS = Object.freeze({
     ambient: {
-        enabled: true, intensity: 1, scale: 2.2, octaves: 5,
+        intensity: 1, scale: 2.2, octaves: 5,
         persistence: 0.55, lacunarity: 2, distortion: 0.22
     },
     biological: {
-        enabled: false, intensity: 1, livingStrength: 1,
-        fossilStrength: 0.8, fossilHalfLifeMyr: 450
+        intensity: 1,
+        forestStrength: 1,
+        coralReefStrength: 1,
+        kelpForestStrength: 0.8,
+        seagrassStrength: 0.55,
+        productiveWaterStrength: 0.7
     },
     magnetic: {
-        enabled: false, intensity: 1, dipoleStrength: 1,
+        intensity: 1, dipoleStrength: 1,
         dipoleTiltDeg: null, poleLongitudeDeg: null,
         anomalyStrength: 0.45, anomalyScale: 2.8, anomalyOctaves: 3
     },
-    nodes:{enabled:false,intensity:1,count:18,radiusDeg:9,clustering:.45,clusterCount:4,strengthVariation:.3,negativeRatio:.5,dipoleRatio:.35,dipoleSeparationDeg:7},
-    circulation:{enabled:false,intensity:1,scale:2.4,octaves:4,persistence:.55,potentialStrength:.35,rotationalStrength:1,prevailingBearingDeg:90,prevailingStrength:.18,turbulence:.22}
+    nodes: {
+        intensity: 1, count: 18, coreRadiusDeg: 3,
+        clustering: 0.45, clusterCount: 4, strengthVariation: 0.3,
+        negativeRatio: 0.5, dipoleRatio: 0.35, dipoleSeparationDeg: 7
+    },
+    circulation: {
+        intensity: 1, scale: 2.4, octaves: 4, persistence: 0.55,
+        potentialStrength: 0.35, rotationalStrength: 1,
+        prevailingBearingDeg: 90, prevailingStrength: 0.18, turbulence: 0.22
+    }
 });
+const DEFAULT_PALETTES = Object.freeze({
+    ambient: [[39, 96, 172], [87, 202, 220]],
+    biological: [[32, 109, 67], [103, 205, 130]],
+    magnetic: [[68, 47, 133], [201, 160, 246]],
+    nodes: [[153, 91, 38], [246, 202, 109]],
+    circulation: [[25, 105, 129], [93, 220, 197]]
+});
+const COMBINED_PALETTE = [[92, 99, 179], [195, 130, 227]];
 const MATERIAL_CATEGORIES = Object.freeze([
     ["metal", "Magical metal"],
     ["crystal", "Crystal"],
@@ -57,10 +89,24 @@ const DEPOSIT_HOSTS = Object.freeze(DEPOSITS.map(item => ({
     name: item.name,
     group: item.group
 })));
+const BIOME_FOREST_FALLBACK = Object.freeze([
+    0, 0, 0, 0.08, 0.72, 0.8, 0.88, 0.93, 1, 0.72, 0.28, 0.22, 0.45, 0.05, 0.02, 0, 0
+]);
+const BIO_COMPONENTS = Object.freeze([
+    ["forest", "Forest canopy"],
+    ["coralReef", "Coral reef"],
+    ["kelpForest", "Kelp forest"],
+    ["seagrass", "Seagrass beds"],
+    ["productiveWater", "Productive upwelling waters"]
+]);
 const FIELD_CACHE = new WeakMap();
 
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
+}
+function smooth(start, end, value) {
+    const t = clamp((value - start) / (end - start), 0, 1);
+    return t * t * (3 - 2 * t);
 }
 function numberValue(value, fallback, min, max) {
     const parsed = Number(value);
@@ -94,23 +140,29 @@ function normalizedRgb(value, fallback) {
         ? value.map(channel => Math.round(numberValue(channel, 0, 0, 255)))
         : [...fallback];
 }
-function normalizeField(id, saved, planet) {
-    const defaults = FIELD_DEFAULTS[id];
+function normalizePalette(value, fallback) {
+    if (!Array.isArray(value) || !value.length) return fallback.map(color => [...color]);
+    return value.slice(0, 5).map(color => normalizedRgb(color, fallback[0]));
+}
+function normalizeFieldSettings(type, saved, planet) {
+    const defaults = FIELD_DEFAULTS[type];
     const value = saved && typeof saved === "object" ? saved : {};
-    const output = { ...defaults, enabled: value.enabled === undefined ? defaults.enabled : value.enabled === true };
-    if (id === "ambient") {
+    const output = { ...defaults };
+    if (type === "ambient") {
         output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
         output.scale = numberValue(value.scale, defaults.scale, 0.25, 8);
         output.octaves = Math.round(numberValue(value.octaves, defaults.octaves, 1, 8));
         output.persistence = numberValue(value.persistence, defaults.persistence, 0.1, 0.95);
         output.lacunarity = numberValue(value.lacunarity, defaults.lacunarity, 1.25, 3.5);
         output.distortion = numberValue(value.distortion, defaults.distortion, 0, 1);
-    } else if (id === "biological") {
+    } else if (type === "biological") {
         output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
-        output.livingStrength = numberValue(value.livingStrength, defaults.livingStrength, 0, 2);
-        output.fossilStrength = numberValue(value.fossilStrength, defaults.fossilStrength, 0, 2);
-        output.fossilHalfLifeMyr = numberValue(value.fossilHalfLifeMyr, defaults.fossilHalfLifeMyr, 1, 5000);
-    } else if (id === "magnetic") {
+        output.forestStrength = numberValue(value.forestStrength, defaults.forestStrength, 0, 2);
+        output.coralReefStrength = numberValue(value.coralReefStrength, defaults.coralReefStrength, 0, 2);
+        output.kelpForestStrength = numberValue(value.kelpForestStrength, defaults.kelpForestStrength, 0, 2);
+        output.seagrassStrength = numberValue(value.seagrassStrength, defaults.seagrassStrength, 0, 2);
+        output.productiveWaterStrength = numberValue(value.productiveWaterStrength, defaults.productiveWaterStrength, 0, 2);
+    } else if (type === "magnetic") {
         output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
         output.dipoleStrength = numberValue(value.dipoleStrength, defaults.dipoleStrength, 0, 2);
         output.dipoleTiltDeg = numberValue(value.dipoleTiltDeg, planet?.axialTiltDeg ?? 12, 0, 80);
@@ -118,85 +170,176 @@ function normalizeField(id, saved, planet) {
         output.anomalyStrength = numberValue(value.anomalyStrength, defaults.anomalyStrength, 0, 2);
         output.anomalyScale = numberValue(value.anomalyScale, defaults.anomalyScale, 0.25, 8);
         output.anomalyOctaves = Math.round(numberValue(value.anomalyOctaves, defaults.anomalyOctaves, 1, 7));
-    } else if (id === "nodes") {
+    } else if (type === "nodes") {
         output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
         output.count = Math.round(numberValue(value.count, defaults.count, 1, 120));
-        output.radiusDeg = numberValue(value.radiusDeg, defaults.radiusDeg, 1, 45);
+        output.coreRadiusDeg = numberValue(value.coreRadiusDeg ?? value.radiusDeg, defaults.coreRadiusDeg, 0.25, 20);
         output.clustering = numberValue(value.clustering, defaults.clustering, 0, 1);
         output.clusterCount = Math.round(numberValue(value.clusterCount, defaults.clusterCount, 1, 20));
-        output.strengthVariation=numberValue(value.strengthVariation,defaults.strengthVariation,0,.9);
-        output.negativeRatio=numberValue(value.negativeRatio,defaults.negativeRatio,0,1);
-        output.dipoleRatio=numberValue(value.dipoleRatio,defaults.dipoleRatio,0,1);
-        output.dipoleSeparationDeg=numberValue(value.dipoleSeparationDeg,defaults.dipoleSeparationDeg,1,35);
-    }else if(id==="circulation"){
-        output.intensity=numberValue(value.intensity,defaults.intensity,0,2);
-        output.scale=numberValue(value.scale,defaults.scale,.25,10);
-        output.octaves=Math.round(numberValue(value.octaves,defaults.octaves,1,8));
-        output.persistence=numberValue(value.persistence,defaults.persistence,.1,.95);
-        output.potentialStrength=numberValue(value.potentialStrength,defaults.potentialStrength,0,2);
-        output.rotationalStrength=numberValue(value.rotationalStrength,defaults.rotationalStrength,0,2);
-        output.prevailingBearingDeg=numberValue(value.prevailingBearingDeg,defaults.prevailingBearingDeg,-180,180);
-        output.prevailingStrength=numberValue(value.prevailingStrength,defaults.prevailingStrength,0,2);
-        output.turbulence=numberValue(value.turbulence,defaults.turbulence,0,1);
+        output.strengthVariation = numberValue(value.strengthVariation, defaults.strengthVariation, 0, 0.9);
+        output.negativeRatio = numberValue(value.negativeRatio, defaults.negativeRatio, 0, 1);
+        output.dipoleRatio = numberValue(value.dipoleRatio, defaults.dipoleRatio, 0, 1);
+        output.dipoleSeparationDeg = numberValue(value.dipoleSeparationDeg, defaults.dipoleSeparationDeg, 1, 35);
+    } else if (type === "circulation") {
+        output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
+        output.scale = numberValue(value.scale, defaults.scale, 0.25, 10);
+        output.octaves = Math.round(numberValue(value.octaves, defaults.octaves, 1, 8));
+        output.persistence = numberValue(value.persistence, defaults.persistence, 0.1, 0.95);
+        output.potentialStrength = numberValue(value.potentialStrength, defaults.potentialStrength, 0, 2);
+        output.rotationalStrength = numberValue(value.rotationalStrength, defaults.rotationalStrength, 0, 2);
+        output.prevailingBearingDeg = numberValue(value.prevailingBearingDeg, defaults.prevailingBearingDeg, -180, 180);
+        output.prevailingStrength = numberValue(value.prevailingStrength, defaults.prevailingStrength, 0, 2);
+        output.turbulence = numberValue(value.turbulence, defaults.turbulence, 0, 1);
     }
     return output;
 }
-function normalizeMaterial(material) {
+function createFieldDefinition(type, name, id = null, planet = null) {
+    if (!FIELD_TYPE_LIST.includes(type)) throw new Error("Unknown magical field source: " + type);
+    return {
+        id: id || type + "-" + makeRandom(type + ":" + Date.now())().toString(36).slice(2, 10),
+        name: String(name || FIELD_TYPE_INFO[type].name).trim().slice(0, 60),
+        type,
+        enabled: true,
+        seed: "",
+        settings: normalizeFieldSettings(type, null, planet),
+        colors: normalizePalette(DEFAULT_PALETTES[type], DEFAULT_PALETTES[type])
+    };
+}
+function normalizeFieldDefinition(saved, index, planet) {
+    const item = saved && typeof saved === "object" ? saved : {};
+    const type = FIELD_TYPE_LIST.includes(item.type) ? item.type :
+        FIELD_TYPE_LIST.includes(item.generator) ? item.generator :
+        FIELD_TYPE_LIST.includes(item.id) ? item.id : "ambient";
+    const defaults = createFieldDefinition(type, FIELD_TYPE_INFO[type].name, type + "-field-" + (index + 1), planet);
+    const rawSettings = item.settings && typeof item.settings === "object" ? item.settings : item;
+    return {
+        id: String(item.id || defaults.id).trim().slice(0, 100) || defaults.id,
+        name: String(item.name || defaults.name).trim().slice(0, 60) || defaults.name,
+        type,
+        enabled: item.enabled !== false,
+        seed: String(item.seed ?? "").slice(0, 80),
+        settings: normalizeFieldSettings(type, rawSettings, planet),
+        colors: normalizePalette(item.colors || item.colorStops, DEFAULT_PALETTES[type])
+    };
+}
+function normalizeMaterial(material, fields) {
     const item = material && typeof material === "object" ? material : {};
-    const fieldInputs = Array.isArray(item.fieldInputs)
-        ? item.fieldInputs.filter(id => FIELD_IDS.includes(id))
-        : ["ambient"];
+    const legacyInputs = Array.isArray(item.fieldInputs) ? item.fieldInputs : [];
+    const requestedIds = Array.isArray(item.fieldIds) ? item.fieldIds : legacyInputs;
+    const fieldIds = [...new Set(requestedIds.map(id => {
+        if (fields.some(field => field.id === id)) return id;
+        const legacy = fields.find(field => field.type === id);
+        return legacy?.id || null;
+    }).filter(Boolean))];
     return {
         id: String(item.id || ""),
         name: String(item.name || "Unnamed magical material").trim().slice(0, 60),
         category: MATERIAL_CATEGORIES.some(([id]) => id === item.category) ? item.category : "crystal",
         rgb: normalizedRgb(item.rgb, [83, 181, 226]),
-        formation:["field","geological","biological","transport"].includes(item.formation)?item.formation:"field",
-        fieldInputs: [...new Set(fieldInputs)],
+        formation: ["field", "geological", "biological", "transport"].includes(item.formation) ? item.formation : "field",
+        fieldIds,
         combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "maximum",
         threshold: numberValue(item.threshold, 0.2, 0.01, 0.99),
         enrichment: numberValue(item.enrichment, 1, 0.1, 2),
         hostDeposits: Array.isArray(item.hostDeposits)
             ? [...new Set(item.hostDeposits.filter(id => Object.prototype.hasOwnProperty.call(DEPOSIT_INDEX, id)))]
-            : [],
-        biologicalSource: ["living", "fossil", "both"].includes(item.biologicalSource) ? item.biologicalSource : "both"
+            : []
     };
 }
 export function createDefaultMagicalConfiguration(planet) {
+    const starter = createFieldDefinition("ambient", "Ambient field", "field-ambient-default", planet);
     return {
-        schemaVersion:2,resolution:"standard",combineMode:"additive",
-        fields:Object.fromEntries(FIELD_IDS.map(id=>[id,normalizeField(id,null,planet)])),
-        materials:[],selectedView:"field:combined"
+        schemaVersion: 3,
+        resolution: "standard",
+        combineMode: "additive",
+        fields: [starter],
+        materials: [],
+        selectedView: "field:" + starter.id
     };
 }
 export function normalizeMagicalConfiguration(saved, planet) {
     const base = createDefaultMagicalConfiguration(planet);
     const item = saved && typeof saved === "object" ? saved : {};
-    const fields = item.fields && typeof item.fields === "object" ? item.fields : {};
-    const materials = Array.isArray(item.materials) ? item.materials.map(normalizeMaterial).filter(material => material.id && material.name) : [];
-    let selectedView = String(item.selectedView || base.selectedView);
-    if (selectedView.startsWith("material:") && !materials.some(material => "material:" + material.id === selectedView)) {
-        selectedView = base.selectedView;
+    let fields = [];
+    if (Array.isArray(item.fields)) {
+        fields = item.fields.map((field, index) => normalizeFieldDefinition(field, index, planet));
+    } else if (item.fields && typeof item.fields === "object") {
+        for (const type of FIELD_TYPE_LIST) {
+            const legacy = item.fields[type];
+            if (!legacy || legacy.enabled !== true) continue;
+            fields.push(normalizeFieldDefinition({
+                id: "migrated-" + type,
+                name: FIELD_TYPE_INFO[type].name,
+                type,
+                enabled: true,
+                settings: legacy,
+                colors: DEFAULT_PALETTES[type]
+            }, fields.length, planet));
+        }
     }
-    if (selectedView.startsWith("field:")) {
-        const fieldId = selectedView.slice(6);
-        if(fieldId!=="combined"&&!["ambient","biological","living","fossil","magnetic","nodes","circulation"].includes(fieldId))selectedView=base.selectedView;
-    }else if(selectedView.startsWith("vector:")){
-        if(!["combined","magnetic","nodes","circulation"].includes(selectedView.slice(7)))selectedView=base.selectedView;
-    }else if(selectedView.startsWith("derived:")){
-        if(!["flux","divergence","vorticity"].includes(selectedView.slice(8)))selectedView=base.selectedView;
-    }else if(!selectedView.startsWith("material:"))selectedView=base.selectedView;
+    if (!fields.length) fields = base.fields;
+    const usedIds = new Set();
+    fields = fields.map((field, index) => {
+        let id = field.id;
+        while (usedIds.has(id)) id = field.id + "-" + (index + 1);
+        usedIds.add(id);
+        return { ...field, id };
+    });
+    const materials = Array.isArray(item.materials)
+        ? item.materials.map(material => normalizeMaterial(material, fields)).filter(material => material.id && material.name)
+        : [];
+    let selectedView = String(item.selectedView || base.selectedView);
+    if (selectedView === "field:ambient" || selectedView === "field:biological" ||
+        selectedView === "field:magnetic" || selectedView === "field:nodes" || selectedView === "field:circulation") {
+        const type = selectedView.slice(6);
+        selectedView = "field:" + (fields.find(field => field.type === type)?.id || fields[0].id);
+    }
+    if (selectedView.startsWith("material:")) {
+        if (!materials.some(material => "material:" + material.id === selectedView)) selectedView = "field:" + fields[0].id;
+    } else if (selectedView.startsWith("field:")) {
+        const id = selectedView.slice(6);
+        if (id !== "combined" && !fields.some(field => field.id === id)) selectedView = "field:" + fields[0].id;
+    } else if (selectedView.startsWith("vector:")) {
+        const id = selectedView.slice(7);
+        if (id !== "combined" && !fields.some(field => field.id === id && ["magnetic", "nodes", "circulation"].includes(field.type))) {
+            selectedView = "field:" + fields[0].id;
+        }
+    } else if (selectedView.startsWith("derived:")) {
+        if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8))) selectedView = "field:" + fields[0].id;
+    } else if (selectedView.startsWith("component:")) {
+        const [, id, component] = selectedView.split(":");
+        if (!fields.some(field => field.id === id && field.type === "biological") ||
+            !BIO_COMPONENTS.some(([key]) => key === component)) selectedView = "field:" + fields[0].id;
+    } else selectedView = "field:" + fields[0].id;
     return {
-        schemaVersion:2,resolution:["preview","standard","high"].includes(item.resolution)?item.resolution:"standard",
-        combineMode:["maximum","additive","intersection"].includes(item.combineMode)?item.combineMode:"additive",
-        fields:Object.fromEntries(FIELD_IDS.map(id=>[id,normalizeField(id,fields[id],planet)])),materials,selectedView
+        schemaVersion: 3,
+        resolution: ["preview", "standard", "high"].includes(item.resolution) ? item.resolution : "standard",
+        combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "additive",
+        fields,
+        materials,
+        selectedView
     };
 }
-function directionAt(latitude, longitude) {
-    const lat = latitude * Math.PI / 180;
-    const lon = longitude * Math.PI / 180;
-    const cosLat = Math.cos(lat);
-    return [cosLat * Math.cos(lon), cosLat * Math.sin(lon), Math.sin(lat)];
+function getGridSpec(resolution) {
+    const preset = GRID_PRESETS[resolution] || GRID_PRESETS.standard;
+    return { w: preset.w, h: preset.h, step: 360 / preset.w };
+}
+function makeEmptyGrid(spec = getGridSpec("standard")) {
+    return { w: spec.w, h: spec.h, step: spec.step, values: new Float32Array(spec.w * spec.h) };
+}
+function makeVectorGrid(grid) {
+    return { w: grid.w, h: grid.h, step: grid.step, vectors: new Float32Array(grid.w * grid.h * 3) };
+}
+function gridCellIndex(x, y, grid) {
+    return y * grid.w + x;
+}
+function gridCoordinates(index, grid) {
+    const x = index % grid.w, y = Math.floor(index / grid.w);
+    return { longitude: -180 + (x + 0.5) * grid.step, latitude: 90 - (y + 0.5) * grid.step };
+}
+function normalizeVector(vector) {
+    const length = Math.hypot(vector[0], vector[1], vector[2]) || 1;
+    return [vector[0] / length, vector[1] / length, vector[2] / length];
 }
 function fractalNoise(noise, x, y, z, settings, warpNoise = null) {
     const distortion = settings.distortion || 0;
@@ -209,237 +352,20 @@ function fractalNoise(noise, x, y, z, settings, warpNoise = null) {
         y += wy * warp;
         z += wz * warp;
     }
-    let frequency = settings.scale;
-    let amplitude = 1;
-    let total = 0;
-    let maximum = 0;
+    let frequency = settings.scale, amplitude = 1, total = 0, maximum = 0;
     for (let octave = 0; octave < settings.octaves; octave++) {
         total += noise.noise3D(x * frequency, y * frequency, z * frequency) * amplitude;
         maximum += amplitude;
         amplitude *= settings.persistence;
-        frequency *= settings.lacunarity;
+        frequency *= settings.lacunarity ?? 2;
     }
     return clamp(0.5 + 0.5 * total / Math.max(1e-9, maximum), 0, 1);
 }
-function getGridSpec(resolution){const preset=GRID_PRESETS[resolution]||GRID_PRESETS.standard;return {w:preset.w,h:preset.h,step:360/preset.w};}
-function makeEmptyGrid(spec=getGridSpec("standard")){return {w:spec.w,h:spec.h,step:spec.step,values:new Float32Array(spec.w*spec.h)};}
-function makeVectorGrid(grid){return {w:grid.w,h:grid.h,step:grid.step,vectors:new Float32Array(grid.w*grid.h*3)};}
-function gridCellIndex(x,y,grid){return y*grid.w+x;}
-function gridCoordinates(index,grid){const x=index%grid.w,y=Math.floor(index/grid.w);return {longitude:-180+(x+.5)*grid.step,latitude:90-(y+.5)*grid.step};}
-function normalizeVector(vector){const length=Math.hypot(vector[0],vector[1],vector[2])||1;return [vector[0]/length,vector[1]/length,vector[2]/length];}
-function fractalSignal(noise,direction,settings){return fractalNoise(noise,direction[0],direction[1],direction[2],settings)*2-1;}
-function generateAmbient(seed,settings,spec){
- const grid=makeEmptyGrid(spec),noise=new FastNoise(hashSeed(seed+":ambient")),warpNoise=new FastNoise(hashSeed(seed+":ambient-warp"));
- for(let y=0;y<grid.h;y++){const latitude=90-(y+.5)*grid.step,lat=latitude*Math.PI/180,cosLat=Math.cos(lat),sinLat=Math.sin(lat);
-  for(let x=0;x<grid.w;x++){const longitude=-180+(x+.5)*grid.step,lon=longitude*Math.PI/180,point=[cosLat*Math.cos(lon),cosLat*Math.sin(lon),sinLat];
-   grid.values[gridCellIndex(x,y,grid)]=clamp(fractalNoise(noise,point[0],point[1],point[2],settings,warpNoise)*settings.intensity,0,1);
-  }
- }return grid;
+function fractalSignal(noise, direction, settings) {
+    return fractalNoise(noise, direction[0], direction[1], direction[2], settings) * 2 - 1;
 }
-function unwrapPolygon(range) {
-    const points = [];
-    let previous = null;
-    for (const item of range || []) {
-        const longitude = Number(item?.lon), latitude = Number(item?.lat);
-        if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(latitude) > 90) continue;
-        let unwrapped = longitude;
-        if (previous !== null) {
-            while (unwrapped - previous > 180) unwrapped -= 360;
-            while (unwrapped - previous < -180) unwrapped += 360;
-        }
-        points.push({ lon: unwrapped, lat: latitude });
-        previous = unwrapped;
-    }
-    return points.length >= 3 ? points : [];
-}
-function pointInPolygon(longitude, latitude, polygon) {
-    const center = polygon.reduce((sum, point) => sum + point.lon, 0) / polygon.length;
-    while (longitude - center > 180) longitude -= 360;
-    while (longitude - center < -180) longitude += 360;
-    let inside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-        const a = polygon[i], b = polygon[j];
-        const crosses = (a.lat > latitude) !== (b.lat > latitude);
-        if (crosses && longitude < (b.lon - a.lon) * (latitude - a.lat) / (b.lat - a.lat) + a.lon) inside = !inside;
-    }
-    return inside;
-}
-function populationRange(population, extinctionAge) {
-    const history = Array.isArray(population?.rangeHistory) ? population.rangeHistory : [];
-    if (extinctionAge !== null && history.length) {
-        let closest = history[0], distance = Infinity;
-        for (const record of history) {
-            const candidate = Math.abs((Number(record.ageMyr) || 0) - extinctionAge);
-            if (candidate < distance) {
-                closest = record;
-                distance = candidate;
-            }
-        }
-        if (closest?.range?.length >= 3) return closest.range;
-    }
-    if (population?.range?.length >= 3) return population.range;
-    if (history.length) {
-        let mostRecent = history[0];
-        for (const record of history) {
-            if ((Number(record.ageMyr) || 0) < (Number(mostRecent.ageMyr) || 0)) mostRecent = record;
-        }
-        if (mostRecent?.range?.length >= 3) return mostRecent.range;
-    }
-    return [];
-}
-function rasterizeBiologicalRange(grid, range, weight) {
-    const polygon = unwrapPolygon(range);
-    if (!polygon.length || weight <= 0) return;
-    const minLatitude = Math.max(-90, Math.min(...polygon.map(point => point.lat)));
-    const maxLatitude = Math.min(90, Math.max(...polygon.map(point => point.lat)));
-    const minY=clamp(Math.floor((90-maxLatitude)/grid.step),0,grid.h-1),maxY=clamp(Math.floor((90-minLatitude)/grid.step),0,grid.h-1);
-    for(let y=minY;y<=maxY;y++){const latitude=90-(y+.5)*grid.step;
-        for(let x=0;x<grid.w;x++){const longitude=-180+(x+.5)*grid.step;
-            if(!pointInPolygon(longitude,latitude,polygon))continue;
-            const index=gridCellIndex(x,y,grid);
-            grid.values[index] = clamp(grid.values[index] + weight, 0, 1);
-        }
-    }
-}
-function generateBiological(seed,settings,biosphere,spec){
-    const living=makeEmptyGrid(spec),fossil=makeEmptyGrid(spec);
-    let livingRanges = 0, fossilRanges = 0;
-    for (const species of biosphere?.species || []) {
-        const extinctionAge = species.extinctionAgeMyr == null ? null : Math.max(0, Number(species.extinctionAgeMyr) || 0);
-        const extinct = extinctionAge !== null;
-        for (const population of species.populations || []) {
-            const range = populationRange(population, extinct ? extinctionAge : null);
-            if (!range.length) continue;
-            const capacity = Math.max(1, Number(population.ecology?.carryingCapacity) || 1);
-            const populationScale = clamp(Math.log10(capacity + 1) / 5, 0.12, 1);
-            if (extinct) {
-                const decay = Math.pow(0.5, extinctionAge / settings.fossilHalfLifeMyr);
-                const weight = populationScale * settings.fossilStrength * decay * settings.intensity;
-                rasterizeBiologicalRange(fossil, range, weight);
-                fossilRanges++;
-            } else {
-                const weight = populationScale * settings.livingStrength * settings.intensity;
-                rasterizeBiologicalRange(living, range, weight);
-                livingRanges++;
-            }
-        }
-    }
-    const combined=makeEmptyGrid(spec);
-    for(let index=0;index<combined.values.length;index++){
-        combined.values[index] = clamp(living.values[index] + fossil.values[index], 0, 1);
-    }
-    return { living, fossil, combined, livingRanges, fossilRanges };
-}
-function generateMagnetic(seed,settings,planet,spec){
- const grid=makeEmptyGrid(spec),vector=makeVectorGrid(grid),noise=new FastNoise(hashSeed(seed+":magnetic-anomalies"));
- const tilt=settings.dipoleTiltDeg*Math.PI/180,poleLongitude=settings.poleLongitudeDeg*Math.PI/180;
- const axis=[Math.sin(tilt)*Math.cos(poleLongitude),Math.sin(tilt)*Math.sin(poleLongitude),Math.cos(tilt)];
- const anomalySettings={scale:settings.anomalyScale,octaves:settings.anomalyOctaves,persistence:.58,lacunarity:2,distortion:0};
- for(let y=0;y<grid.h;y++){const latitude=90-(y+.5)*grid.step,lat=latitude*Math.PI/180,cosLat=Math.cos(lat),sinLat=Math.sin(lat);
-  for(let x=0;x<grid.w;x++){const longitude=-180+(x+.5)*grid.step,lon=longitude*Math.PI/180,point=[cosLat*Math.cos(lon),cosLat*Math.sin(lon),sinLat];
-   const alignment=point[0]*axis[0]+point[1]*axis[1]+point[2]*axis[2],anomaly=fractalNoise(noise,point[0],point[1],point[2],anomalySettings);
-   const scale=settings.dipoleStrength*settings.intensity*clamp(1+(anomaly-.5)*2*settings.anomalyStrength,0,2),cell=gridCellIndex(x,y,grid);
-   const bx=(3*alignment*point[0]-axis[0])*scale,by=(3*alignment*point[1]-axis[1])*scale,bz=(3*alignment*point[2]-axis[2])*scale;
-   vector.vectors[cell*3]=bx;vector.vectors[cell*3+1]=by;vector.vectors[cell*3+2]=bz;grid.values[cell]=clamp(Math.hypot(bx,by,bz)*.5,0,1);
-  }
- }return {grid,vector};
-}
-function sphericalDistanceSquared(a,b){return Math.max(0,2-2*clamp(a[0]*b[0]+a[1]*b[1]+a[2]*b[2],-1,1));}
-function generateAuraNodes(seed,settings,spec){
- const grid=makeEmptyGrid(spec),vector=makeVectorGrid(grid),random=makeRandom(seed+":aura-nodes"),centers=[];
- const distributedOffset=random()*Math.PI*2,goldenAngle=Math.PI*(3-Math.sqrt(5));
- for(let index=0;index<settings.clusterCount;index++){const z=random()*2-1,longitude=random()*Math.PI*2-Math.PI,radius=Math.sqrt(Math.max(0,1-z*z));centers.push([radius*Math.cos(longitude),radius*Math.sin(longitude),z]);}
- const nodes=[];
- for(let index=0;index<settings.count;index++){let direction;
-  if(random()<settings.clustering&&centers.length){const center=centers[Math.floor(random()*centers.length)],distance=Math.pow(random(),1.7)*(.08+settings.radiusDeg*Math.PI/180*2.8),bearing=random()*Math.PI*2,reference=Math.abs(center[2])>.94?[0,1,0]:[0,0,1];
-   const east=normalizeVector([reference[1]*center[2]-reference[2]*center[1],reference[2]*center[0]-reference[0]*center[2],reference[0]*center[1]-reference[1]*center[0]]);
-   const north=[center[1]*east[2]-center[2]*east[1],center[2]*east[0]-center[0]*east[2],center[0]*east[1]-center[1]*east[0]];
-   direction=normalizeVector(center.map((v,axis)=>v*Math.cos(distance)+(east[axis]*Math.cos(bearing)+north[axis]*Math.sin(bearing))*Math.sin(distance)));
-  }else{const z=1-2*(index+.5)/settings.count,longitude=distributedOffset+index*goldenAngle,radius=Math.sqrt(Math.max(0,1-z*z));direction=[radius*Math.cos(longitude),radius*Math.sin(longitude),z];}
-  const sign=random()<settings.negativeRatio?-1:1,strength=settings.intensity*(1+(random()*2-1)*settings.strengthVariation),isDipole=random()<settings.dipoleRatio;
-  const reference=Math.abs(direction[2])>.94?[0,1,0]:[0,0,1];
-  const east=normalizeVector([reference[1]*direction[2]-reference[2]*direction[1],reference[2]*direction[0]-reference[0]*direction[2],reference[0]*direction[1]-reference[1]*direction[0]]);
-  const north=[direction[1]*east[2]-direction[2]*east[1],direction[2]*east[0]-direction[0]*east[2],direction[0]*east[1]-direction[1]*east[0]];
-  const orientation=random()*Math.PI*2,axis=east.map((value,index)=>value*Math.cos(orientation)+north[index]*Math.sin(orientation));
-  const halfSeparation=settings.dipoleSeparationDeg*Math.PI/360;
-  const positivePole=normalizeVector(direction.map((value,index)=>value*Math.cos(halfSeparation)+axis[index]*Math.sin(halfSeparation)));
-  const negativePole=normalizeVector(direction.map((value,index)=>value*Math.cos(halfSeparation)-axis[index]*Math.sin(halfSeparation)));
-  nodes.push({direction,strength,sign,isDipole,positivePole,negativePole});
- }
- const inverseScale=2/Math.max(1e-9,Math.pow(settings.radiusDeg*Math.PI/180,2));
- for(let y=0;y<grid.h;y++){const latitude=90-(y+.5)*grid.step,lat=latitude*Math.PI/180,cosLat=Math.cos(lat),sinLat=Math.sin(lat);
-  for(let x=0;x<grid.w;x++){const longitude=-180+(x+.5)*grid.step,lon=longitude*Math.PI/180,point=[cosLat*Math.cos(lon),cosLat*Math.sin(lon),sinLat];let scalar=0,vx=0,vy=0,vz=0;
-   for(const node of nodes){const alignment=clamp(point[0]*node.direction[0]+point[1]*node.direction[1]+point[2]*node.direction[2],-1,1),distanceSquared=Math.max(0,2-2*alignment),weight=Math.abs(node.strength)*Math.exp(-distanceSquared*inverseScale);scalar+=weight;
-    const poles=node.isDipole?[[node.positivePole,node.sign],[node.negativePole,-node.sign]]:[[node.direction,node.sign]];
-    for(const [pole,poleSign] of poles){
-     const poleAlignment=clamp(point[0]*pole[0]+point[1]*pole[1]+point[2]*pole[2],-1,1);
-     const tangent=[point[0]-poleAlignment*pole[0],point[1]-poleAlignment*pole[1],point[2]-poleAlignment*pole[2]],length=Math.hypot(...tangent);
-     if(length<1e-7)continue;
-     const radial=tangent.map(value=>value/length),poleWeight=weight*Math.exp(-Math.max(0,2-2*poleAlignment)*inverseScale);
-     vx+=radial[0]*poleSign*poleWeight;vy+=radial[1]*poleSign*poleWeight;vz+=radial[2]*poleSign*poleWeight;
-    }
-   }
-   const cell=gridCellIndex(x,y,grid);grid.values[cell]=clamp(scalar,0,1);vector.vectors[cell*3]=vx;vector.vectors[cell*3+1]=vy;vector.vectors[cell*3+2]=vz;
-  }
- }return {grid,vector,nodes};
-}
-function generateCirculation(seed,settings,spec){
- const grid=makeEmptyGrid(spec),vector=makeVectorGrid(grid),potentialNoise=new FastNoise(hashSeed(seed+":magic-potential-flow")),streamNoise=new FastNoise(hashSeed(seed+":magic-stream-function")),turbulenceNoise=new FastNoise(hashSeed(seed+":magic-turbulence"));
- const noiseSettings={scale:settings.scale,octaves:settings.octaves,persistence:settings.persistence,lacunarity:2,distortion:0},epsilon=.35*Math.PI/180,bearing=settings.prevailingBearingDeg*Math.PI/180;
- const prevailingEast=Math.sin(bearing)*settings.prevailingStrength,prevailingNorth=Math.cos(bearing)*settings.prevailingStrength;
- const displaced=(p,t,s)=>normalizeVector([p[0]+t[0]*s*epsilon,p[1]+t[1]*s*epsilon,p[2]+t[2]*s*epsilon]);
- const sample=(noise,p,m=1)=>fractalSignal(noise,p,{...noiseSettings,scale:noiseSettings.scale*m});
- for(let y=0;y<grid.h;y++){const latitude=90-(y+.5)*grid.step,lat=latitude*Math.PI/180,cosLat=Math.cos(lat),sinLat=Math.sin(lat);
-  for(let x=0;x<grid.w;x++){const longitude=-180+(x+.5)*grid.step,lon=longitude*Math.PI/180,p=[cosLat*Math.cos(lon),cosLat*Math.sin(lon),sinLat],east=[-Math.sin(lon),Math.cos(lon),0],north=[-sinLat*Math.cos(lon),-sinLat*Math.sin(lon),cosLat];
-   const pE=(sample(potentialNoise,displaced(p,east,1))-sample(potentialNoise,displaced(p,east,-1)))/(2*epsilon),pN=(sample(potentialNoise,displaced(p,north,1))-sample(potentialNoise,displaced(p,north,-1)))/(2*epsilon);
-   const sE=(sample(streamNoise,displaced(p,east,1))-sample(streamNoise,displaced(p,east,-1)))/(2*epsilon),sN=(sample(streamNoise,displaced(p,north,1))-sample(streamNoise,displaced(p,north,-1)))/(2*epsilon);
-   const turbulence=(sample(turbulenceNoise,p,2.5)+sample(turbulenceNoise,p.map(v=>v*1.01+.013),3.5))*.5;
-   const u=(settings.potentialStrength*pE+settings.rotationalStrength*sN+prevailingEast)*settings.intensity+turbulence*settings.turbulence*settings.intensity;
-   const v=(settings.potentialStrength*pN-settings.rotationalStrength*sE+prevailingNorth)*settings.intensity+turbulence*settings.turbulence*settings.intensity*.35,cell=gridCellIndex(x,y,grid);
-   vector.vectors[cell*3]=east[0]*u+north[0]*v;vector.vectors[cell*3+1]=east[1]*u+north[1]*v;vector.vectors[cell*3+2]=east[2]*u+north[2]*v;grid.values[cell]=clamp(Math.hypot(u,v)/5,0,1);
-  }
- }return {grid,vector};
-}
-function combineVectorFields(vectors,enabled,spec){
- const output=makeVectorGrid(makeEmptyGrid(spec)),active=["magnetic","nodes","circulation"].filter(id=>enabled[id]?.enabled&&vectors[id]);
- for(let i=0;i<output.w*output.h;i++){const o=i*3;for(const id of active){output.vectors[o]+=vectors[id].vectors[o];output.vectors[o+1]+=vectors[id].vectors[o+1];output.vectors[o+2]+=vectors[id].vectors[o+2];}}
- return output;
-}
-function computeFluxDiagnostics(velocity,concentration,spec){
- const flux=makeVectorGrid(makeEmptyGrid(spec)),fluxMagnitude=makeEmptyGrid(spec),divergence=makeEmptyGrid(spec),vorticity=makeEmptyGrid(spec);
- for(let i=0;i<flux.w*flux.h;i++){const o=i*3,a=concentration.values[i];flux.vectors[o]=velocity.vectors[o]*a;flux.vectors[o+1]=velocity.vectors[o+1]*a;flux.vectors[o+2]=velocity.vectors[o+2]*a;fluxMagnitude.values[i]=Math.hypot(flux.vectors[o],flux.vectors[o+1],flux.vectors[o+2]);}
- const components=(index,x,y)=>{const lat=(90-(y+.5)*spec.step)*Math.PI/180,lon=(-180+(x+.5)*spec.step)*Math.PI/180,sl=Math.sin(lat),cl=Math.cos(lat),so=Math.sin(lon),co=Math.cos(lon),o=index*3,v=flux.vectors;return {east:-so*v[o]+co*v[o+1],north:-sl*co*v[o]-sl*so*v[o+1]+cl*v[o+2]};};
- const delta=spec.step*Math.PI/180,wrap=x=>(x+spec.w)%spec.w;
- for(let y=0;y<spec.h;y++){const lat=(90-(y+.5)*spec.step)*Math.PI/180,cos=Math.max(.06,Math.cos(lat)),tan=Math.sin(lat)/cos,upY=Math.max(0,y-1),downY=Math.min(spec.h-1,y+1),latSpan=Math.max(delta,(downY-upY)*delta);
-  for(let x=0;x<spec.w;x++){const lx=wrap(x-1),rx=wrap(x+1),left=components(y*spec.w+lx,lx,y),right=components(y*spec.w+rx,rx,y),up=components(upY*spec.w+x,x,upY),down=components(downY*spec.w+x,x,downY),center=components(y*spec.w+x,x,y);
-   const dUdl=(right.east-left.east)/(2*delta),dVdl=(right.north-left.north)/(2*delta),dVdp=(up.north-down.north)/latSpan,dUdp=(up.east-down.east)/latSpan,i=y*spec.w+x;
-   divergence.values[i]=dUdl/cos+dVdp-center.north*tan;vorticity.values[i]=dVdl/cos-dUdp+center.east*tan;
-  }
- }return {flux,fluxMagnitude,divergence,vorticity};
-}
-function combineFields(fields,mode){
- const first=FIELD_IDS.map(id=>fields[id]).find(Boolean),output=makeEmptyGrid(first||getGridSpec("standard")),active=FIELD_IDS.filter(id=>fields[id]&&fields.enabled?.[id]?.enabled);
- for(let i=0;i<output.values.length;i++){if(!active.length)continue;
-  if(mode==="maximum"){let value=0;for(const id of active)value=Math.max(value,fields[id].values[i]);output.values[i]=value;}
-  else if(mode==="intersection"){let value=1;for(const id of active)value=Math.min(value,fields[id].values[i]);output.values[i]=value;}
-  else{let rest=1;for(const id of active)rest*=1-fields[id].values[i];output.values[i]=1-rest;}
- }return output;
-}
-async function buildMagicalFields(result,biosphere,config,planet){
- const worldSeed=result?.world?.seed||result?.world?.id||"magical-world",seed=String(worldSeed)+":"+String(planet?.id||"planet"),spec=getGridSpec(config.resolution);
- const cacheKey=JSON.stringify({planetId:planet?.id||null,resolution:config.resolution,fields:config.fields,combineMode:config.combineMode,biosphereUpdatedAt:biosphere?.updatedAt||null,axialTiltDeg:planet?.axialTiltDeg,axialTiltAzimuthDeg:planet?.axialTiltAzimuthDeg});
- let cache=FIELD_CACHE.get(result);if(!cache)FIELD_CACHE.set(result,cache=new Map());if(cache.has(cacheKey))return cache.get(cacheKey);
- const fields={},vectors={},enabled=config.fields;
- if(enabled.ambient.enabled)fields.ambient=generateAmbient(seed,enabled.ambient,spec);
- if(enabled.biological.enabled){const biology=generateBiological(seed,enabled.biological,biosphere,spec);fields.biological=biology.combined;fields.living=biology.living;fields.fossil=biology.fossil;fields.biologicalStats=biology;}
- if(enabled.magnetic.enabled){const magnetic=generateMagnetic(seed,enabled.magnetic,planet,spec);fields.magnetic=magnetic.grid;vectors.magnetic=magnetic.vector;}
- if(enabled.nodes.enabled){const nodes=generateAuraNodes(seed,enabled.nodes,spec);fields.nodes=nodes.grid;vectors.nodes=nodes.vector;fields.auraNodes=nodes.nodes;}
- if(enabled.circulation.enabled){const circulation=generateCirculation(seed,enabled.circulation,spec);fields.circulation=circulation.grid;vectors.circulation=circulation.vector;}
- for(const id of FIELD_IDS)if(!fields[id])fields[id]=makeEmptyGrid(spec);
- fields.enabled=enabled;fields.vectors=vectors;fields.grid=spec;fields.combined=combineFields(fields,config.combineMode);
- fields.vectorCombined=combineVectorFields(vectors,enabled,spec);
- fields.diagnostics=enabled.circulation.enabled?computeFluxDiagnostics(vectors.circulation,fields.combined,spec):null;
- cache.set(cacheKey,fields);while(cache.size>2)cache.delete(cache.keys().next().value);return fields;
+function makeLatLonGrid(spec) {
+    return { w: spec.w, h: spec.h, step: spec.step, values: new Float32Array(spec.w * spec.h) };
 }
 function sampleGrid(grid, latitude, longitude) {
     const x = (longitude + 180) / grid.step - 0.5;
@@ -451,19 +377,429 @@ function sampleGrid(grid, latitude, longitude) {
     const c = grid.values[yb * grid.w + xa], d = grid.values[yb * grid.w + xb];
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
 }
-function sampleVector(grid,latitude,longitude){
- const x=(longitude+180)/grid.step-.5,y=clamp((90-latitude)/grid.step-.5,0,grid.h-1),x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;
- const xa=((x0%grid.w)+grid.w)%grid.w,xb=(xa+1)%grid.w,ya=clamp(y0,0,grid.h-1),yb=clamp(y0+1,0,grid.h-1),out=[0,0,0];
- for(let axis=0;axis<3;axis++){const a=grid.vectors[(ya*grid.w+xa)*3+axis],b=grid.vectors[(ya*grid.w+xb)*3+axis],d=grid.vectors[(yb*grid.w+xa)*3+axis],e=grid.vectors[(yb*grid.w+xb)*3+axis];out[axis]=(a*(1-fx)+b*fx)*(1-fy)+(d*(1-fx)+e*fx)*fy;}
- return out;
+function sampleVector(grid, latitude, longitude) {
+    const x = (longitude + 180) / grid.step - 0.5;
+    const y = clamp((90 - latitude) / grid.step - 0.5, 0, grid.h - 1);
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const xa = ((x0 % grid.w) + grid.w) % grid.w, xb = (xa + 1) % grid.w;
+    const ya = clamp(y0, 0, grid.h - 1), yb = clamp(y0 + 1, 0, grid.h - 1);
+    const values = [0, 0, 0];
+    for (let axis = 0; axis < 3; axis++) {
+        const a = grid.vectors[(ya * grid.w + xa) * 3 + axis];
+        const b = grid.vectors[(ya * grid.w + xb) * 3 + axis];
+        const c = grid.vectors[(yb * grid.w + xa) * 3 + axis];
+        const d = grid.vectors[(yb * grid.w + xb) * 3 + axis];
+        values[axis] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+    }
+    return values;
+}
+function sampleRasterArray(values, width, height, latitude, longitude, fallback = 0) {
+    if (!values || values.length < width * height || !width || !height) return fallback;
+    const x = (longitude + 180) / 360 * width - 0.5;
+    const y = (90 - latitude) / 180 * height - 0.5;
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const xa = ((x0 % width) + width) % width, xb = (xa + 1) % width;
+    const ya = clamp(y0, 0, height - 1), yb = clamp(y0 + 1, 0, height - 1);
+    const a = Number(values[ya * width + xa]), b = Number(values[ya * width + xb]);
+    const c = Number(values[yb * width + xa]), d = Number(values[yb * width + xb]);
+    if (![a, b, c, d].every(Number.isFinite)) return fallback;
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+}
+function sampleClimateArray(values, latitude, longitude, fallback = 0) {
+    return sampleRasterArray(values, 360, 180, latitude, longitude, fallback);
+}
+function generateAmbient(seed, settings, spec) {
+    const grid = makeEmptyGrid(spec);
+    const noise = new FastNoise(hashSeed(seed + ":ambient"));
+    const warpNoise = new FastNoise(hashSeed(seed + ":ambient-warp"));
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = 90 - (y + 0.5) * grid.step;
+        const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = -180 + (x + 0.5) * grid.step;
+            const lon = longitude * Math.PI / 180;
+            const point = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
+            grid.values[gridCellIndex(x, y, grid)] = clamp(
+                fractalNoise(noise, point[0], point[1], point[2], settings, warpNoise) * settings.intensity, 0, 1
+            );
+        }
+    }
+    return grid;
+}
+function generateBiological(finished, settings, spec) {
+    const grid = makeEmptyGrid(spec);
+    const components = Object.fromEntries(BIO_COMPONENTS.map(([id]) => [id, makeEmptyGrid(spec)]));
+    const raster = finished?.climate?.raster;
+    const surface = finished?.raster;
+    const climate = finished?.climate;
+    const rasterW = Number(raster?.w) || 0, rasterH = Number(raster?.h) || 0;
+    const forestValues = raster?.forest;
+    const coverValues = raster?.cover;
+    const bathymetry = surface?.heightM;
+    const oceanMask = surface?.ocean;
+    const surfaceW = Number(surface?.w) || 0, surfaceH = Number(surface?.h) || 0;
+    const oceanWidth = Number(climate?.Tsea?.year?.length) ? 360 : 0;
+    let landSamples = 0, marineSamples = 0;
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = 90 - (y + 0.5) * grid.step;
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = -180 + (x + 0.5) * grid.step;
+            const cell = gridCellIndex(x, y, grid);
+            const heightM = sampleRasterArray(bathymetry, surfaceW, surfaceH, latitude, longitude, 0);
+            const ocean = sampleRasterArray(oceanMask, surfaceW, surfaceH, latitude, longitude, heightM <= 0 ? 1 : 0) > 0.5;
+            if (!ocean) {
+                let forest = 0;
+                if (forestValues && rasterW && rasterH) {
+                    forest = sampleRasterArray(forestValues, rasterW, rasterH, latitude, longitude, 0) / 255;
+                } else if (coverValues && rasterW && rasterH) {
+                    const biome = Math.round(sampleRasterArray(coverValues, rasterW, rasterH, latitude, longitude, 0)) & 31;
+                    forest = BIOME_FOREST_FALLBACK[biome] || 0;
+                }
+                const value = clamp(forest * settings.forestStrength * settings.intensity, 0, 1);
+                components.forest.values[cell] = value;
+                landSamples++;
+            } else {
+                const depthM = Math.max(0, -heightM);
+                const temperature = sampleClimateArray(climate?.Tsea?.year, latitude, longitude, 0);
+                const seaIce = clamp(sampleClimateArray(climate?.seaIce?.year, latitude, longitude, 0), 0, 1);
+                const upwelling = Math.max(0, sampleClimateArray(climate?.upwelling?.year, latitude, longitude, 0));
+                const shelf = 1 - smooth(40, 180, depthM);
+                const shallow = 1 - smooth(18, 65, depthM);
+                const coralTemperature = smooth(20, 25, temperature) * (1 - smooth(29.5, 32, temperature));
+                const coral = coralTemperature * shallow * (1 - seaIce) * (1 - smooth(0.8, 2.4, upwelling));
+                const kelpTemperature = smooth(4, 9, temperature) * (1 - smooth(19, 23, temperature));
+                const kelp = kelpTemperature * shelf * (1 - seaIce) * (0.3 + 0.7 * smooth(0.05, 0.7, upwelling));
+                const grassTemperature = smooth(15, 20, temperature) * (1 - smooth(30, 34, temperature));
+                const seagrass = grassTemperature * (1 - smooth(12, 45, depthM)) * (1 - seaIce) *
+                    (1 - smooth(1, 2.7, upwelling));
+                const productiveWater = smooth(0.08, 0.8, upwelling) * (1 - smooth(3, 7, upwelling)) *
+                    (1 - seaIce) * (0.45 + 0.55 * shelf);
+                components.coralReef.values[cell] = clamp(coral * settings.coralReefStrength * settings.intensity, 0, 1);
+                components.kelpForest.values[cell] = clamp(kelp * settings.kelpForestStrength * settings.intensity, 0, 1);
+                components.seagrass.values[cell] = clamp(seagrass * settings.seagrassStrength * settings.intensity, 0, 1);
+                components.productiveWater.values[cell] = clamp(productiveWater * settings.productiveWaterStrength * settings.intensity, 0, 1);
+                marineSamples++;
+            }
+            let remainder = 1;
+            for (const [id] of BIO_COMPONENTS) remainder *= 1 - components[id].values[cell];
+            grid.values[cell] = clamp(1 - remainder, 0, 1);
+        }
+    }
+    return { grid, components, stats: { landSamples, marineSamples, forestAvailable: Boolean(forestValues) } };
+}
+function generateMagnetic(seed, settings, planet, spec) {
+    const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
+    const noise = new FastNoise(hashSeed(seed + ":magnetic-anomalies"));
+    const tilt = settings.dipoleTiltDeg * Math.PI / 180;
+    const poleLongitude = settings.poleLongitudeDeg * Math.PI / 180;
+    const axis = [Math.sin(tilt) * Math.cos(poleLongitude), Math.sin(tilt) * Math.sin(poleLongitude), Math.cos(tilt)];
+    const anomalySettings = {
+        scale: settings.anomalyScale, octaves: settings.anomalyOctaves,
+        persistence: 0.58, lacunarity: 2, distortion: 0
+    };
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = 90 - (y + 0.5) * grid.step;
+        const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = -180 + (x + 0.5) * grid.step;
+            const lon = longitude * Math.PI / 180;
+            const point = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
+            const alignment = point[0] * axis[0] + point[1] * axis[1] + point[2] * axis[2];
+            const anomaly = fractalNoise(noise, point[0], point[1], point[2], anomalySettings);
+            const scale = settings.dipoleStrength * settings.intensity * clamp(1 + (anomaly - 0.5) * 2 * settings.anomalyStrength, 0, 2);
+            const cell = gridCellIndex(x, y, grid);
+            const bx = (3 * alignment * point[0] - axis[0]) * scale;
+            const by = (3 * alignment * point[1] - axis[1]) * scale;
+            const bz = (3 * alignment * point[2] - axis[2]) * scale;
+            vector.vectors[cell * 3] = bx;
+            vector.vectors[cell * 3 + 1] = by;
+            vector.vectors[cell * 3 + 2] = bz;
+            grid.values[cell] = clamp(Math.hypot(bx, by, bz) * 0.5, 0, 1);
+        }
+    }
+    return { grid, vector };
+}
+function sphericalDistanceSquared(a, b) {
+    return Math.max(0, 2 - 2 * clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
+}
+function generateAuraNodes(seed, settings, spec) {
+    const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
+    const random = makeRandom(seed + ":aura-nodes"), centers = [];
+    const distributedOffset = random() * Math.PI * 2, goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    for (let index = 0; index < settings.clusterCount; index++) {
+        const z = random() * 2 - 1, longitude = random() * Math.PI * 2 - Math.PI;
+        const radius = Math.sqrt(Math.max(0, 1 - z * z));
+        centers.push([radius * Math.cos(longitude), radius * Math.sin(longitude), z]);
+    }
+    const sources = [];
+    for (let index = 0; index < settings.count; index++) {
+        let direction;
+        if (random() < settings.clustering && centers.length) {
+            const center = centers[Math.floor(random() * centers.length)];
+            const distance = Math.pow(random(), 1.7) * (0.08 + settings.coreRadiusDeg * Math.PI / 180 * 3.5);
+            const bearing = random() * Math.PI * 2;
+            const reference = Math.abs(center[2]) > 0.94 ? [0, 1, 0] : [0, 0, 1];
+            const east = normalizeVector([
+                reference[1] * center[2] - reference[2] * center[1],
+                reference[2] * center[0] - reference[0] * center[2],
+                reference[0] * center[1] - reference[1] * center[0]
+            ]);
+            const north = [
+                center[1] * east[2] - center[2] * east[1],
+                center[2] * east[0] - center[0] * east[2],
+                center[0] * east[1] - center[1] * east[0]
+            ];
+            direction = normalizeVector(center.map((value, axis) => value * Math.cos(distance) +
+                (east[axis] * Math.cos(bearing) + north[axis] * Math.sin(bearing)) * Math.sin(distance)));
+        } else {
+            const z = 1 - 2 * (index + 0.5) / settings.count;
+            const longitude = distributedOffset + index * goldenAngle;
+            const radius = Math.sqrt(Math.max(0, 1 - z * z));
+            direction = [radius * Math.cos(longitude), radius * Math.sin(longitude), z];
+        }
+        const polarity = random() < settings.negativeRatio ? -1 : 1;
+        const strength = settings.intensity * (1 + (random() * 2 - 1) * settings.strengthVariation);
+        if (random() < settings.dipoleRatio) {
+            const reference = Math.abs(direction[2]) > 0.94 ? [0, 1, 0] : [0, 0, 1];
+            const east = normalizeVector([
+                reference[1] * direction[2] - reference[2] * direction[1],
+                reference[2] * direction[0] - reference[0] * direction[2],
+                reference[0] * direction[1] - reference[1] * direction[0]
+            ]);
+            const north = [
+                direction[1] * east[2] - direction[2] * east[1],
+                direction[2] * east[0] - direction[0] * east[2],
+                direction[0] * east[1] - direction[1] * east[0]
+            ];
+            const angle = random() * Math.PI * 2;
+            const axis = east.map((value, i) => value * Math.cos(angle) + north[i] * Math.sin(angle));
+            const half = settings.dipoleSeparationDeg * Math.PI / 360;
+            const positive = normalizeVector(direction.map((value, i) => value * Math.cos(half) + axis[i] * Math.sin(half)));
+            const negative = normalizeVector(direction.map((value, i) => value * Math.cos(half) - axis[i] * Math.sin(half)));
+            sources.push({ direction: positive, charge: strength * polarity });
+            sources.push({ direction: negative, charge: -strength * polarity });
+        } else {
+            sources.push({ direction, charge: strength * polarity });
+        }
+    }
+    const coreRadius = settings.coreRadiusDeg * Math.PI / 180;
+    const coreSquared = coreRadius * coreRadius;
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = 90 - (y + 0.5) * grid.step;
+        const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = -180 + (x + 0.5) * grid.step;
+            const lon = longitude * Math.PI / 180;
+            const point = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
+            let potential = 0, vx = 0, vy = 0, vz = 0;
+            for (const source of sources) {
+                const alignment = clamp(point[0] * source.direction[0] + point[1] * source.direction[1] + point[2] * source.direction[2], -1, 1);
+                const angle = Math.acos(alignment);
+                const inverseSquare = coreSquared / (angle * angle + coreSquared);
+                const contribution = source.charge * inverseSquare;
+                potential += contribution;
+                const tangent = [
+                    point[0] - alignment * source.direction[0],
+                    point[1] - alignment * source.direction[1],
+                    point[2] - alignment * source.direction[2]
+                ];
+                const length = Math.hypot(tangent[0], tangent[1], tangent[2]);
+                if (length > 1e-7) {
+                    const scale = contribution / length;
+                    vx += tangent[0] * scale;
+                    vy += tangent[1] * scale;
+                    vz += tangent[2] * scale;
+                }
+            }
+            const cell = gridCellIndex(x, y, grid);
+            grid.values[cell] = clamp(Math.abs(potential), 0, 1);
+            vector.vectors[cell * 3] = vx;
+            vector.vectors[cell * 3 + 1] = vy;
+            vector.vectors[cell * 3 + 2] = vz;
+        }
+    }
+    return { grid, vector, sources };
+}
+function generateCirculation(seed, settings, spec) {
+    const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
+    const potentialNoise = new FastNoise(hashSeed(seed + ":magic-potential-flow"));
+    const streamNoise = new FastNoise(hashSeed(seed + ":magic-stream-function"));
+    const turbulenceNoise = new FastNoise(hashSeed(seed + ":magic-turbulence"));
+    const noiseSettings = {
+        scale: settings.scale, octaves: settings.octaves, persistence: settings.persistence,
+        lacunarity: 2, distortion: 0
+    };
+    const epsilon = 0.35 * Math.PI / 180;
+    const bearing = settings.prevailingBearingDeg * Math.PI / 180;
+    const prevailingEast = Math.sin(bearing) * settings.prevailingStrength;
+    const prevailingNorth = Math.cos(bearing) * settings.prevailingStrength;
+    const displaced = (point, tangent, sign) => normalizeVector([
+        point[0] + tangent[0] * sign * epsilon,
+        point[1] + tangent[1] * sign * epsilon,
+        point[2] + tangent[2] * sign * epsilon
+    ]);
+    const sample = (noise, point, multiplier = 1) => fractalSignal(noise, point, {
+        ...noiseSettings, scale: noiseSettings.scale * multiplier
+    });
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = 90 - (y + 0.5) * grid.step;
+        const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = -180 + (x + 0.5) * grid.step;
+            const lon = longitude * Math.PI / 180;
+            const point = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
+            const east = [-Math.sin(lon), Math.cos(lon), 0];
+            const north = [-sinLat * Math.cos(lon), -sinLat * Math.sin(lon), cosLat];
+            const pEast = (sample(potentialNoise, displaced(point, east, 1)) - sample(potentialNoise, displaced(point, east, -1))) / (2 * epsilon);
+            const pNorth = (sample(potentialNoise, displaced(point, north, 1)) - sample(potentialNoise, displaced(point, north, -1))) / (2 * epsilon);
+            const sEast = (sample(streamNoise, displaced(point, east, 1)) - sample(streamNoise, displaced(point, east, -1))) / (2 * epsilon);
+            const sNorth = (sample(streamNoise, displaced(point, north, 1)) - sample(streamNoise, displaced(point, north, -1))) / (2 * epsilon);
+            const turbulence = (sample(turbulenceNoise, point, 2.5) +
+                sample(turbulenceNoise, point.map(value => value * 1.01 + 0.013), 3.5)) * 0.5;
+            const u = (settings.potentialStrength * pEast + settings.rotationalStrength * sNorth + prevailingEast) * settings.intensity +
+                turbulence * settings.turbulence * settings.intensity;
+            const v = (settings.potentialStrength * pNorth - settings.rotationalStrength * sEast + prevailingNorth) * settings.intensity +
+                turbulence * settings.turbulence * settings.intensity * 0.35;
+            const cell = gridCellIndex(x, y, grid);
+            vector.vectors[cell * 3] = east[0] * u + north[0] * v;
+            vector.vectors[cell * 3 + 1] = east[1] * u + north[1] * v;
+            vector.vectors[cell * 3 + 2] = east[2] * u + north[2] * v;
+            grid.values[cell] = clamp(Math.hypot(u, v) / 5, 0, 1);
+        }
+    }
+    return { grid, vector };
+}
+function combineScalarGrids(grids, mode, spec) {
+    const output = makeEmptyGrid(spec);
+    const active = grids.filter(entry => entry.enabled && entry.grid);
+    if (!active.length) return output;
+    for (let index = 0; index < output.values.length; index++) {
+        if (mode === "maximum") {
+            let value = 0;
+            for (const entry of active) value = Math.max(value, entry.grid.values[index]);
+            output.values[index] = value;
+        } else if (mode === "intersection") {
+            let value = 1;
+            for (const entry of active) value = Math.min(value, entry.grid.values[index]);
+            output.values[index] = value;
+        } else {
+            let remainder = 1;
+            for (const entry of active) remainder *= 1 - entry.grid.values[index];
+            output.values[index] = 1 - remainder;
+        }
+    }
+    return output;
+}
+function combineVectorGrids(entries, spec) {
+    const output = makeVectorGrid(makeEmptyGrid(spec));
+    const active = entries.filter(entry => entry.enabled && entry.vector);
+    for (let index = 0; index < output.w * output.h; index++) {
+        const offset = index * 3;
+        for (const entry of active) {
+            output.vectors[offset] += entry.vector.vectors[offset];
+            output.vectors[offset + 1] += entry.vector.vectors[offset + 1];
+            output.vectors[offset + 2] += entry.vector.vectors[offset + 2];
+        }
+    }
+    return output;
+}
+function computeFluxDiagnostics(velocity, concentration, spec) {
+    const flux = makeVectorGrid(makeEmptyGrid(spec));
+    const fluxMagnitude = makeEmptyGrid(spec), divergence = makeEmptyGrid(spec), vorticity = makeEmptyGrid(spec);
+    for (let index = 0; index < flux.w * flux.h; index++) {
+        const offset = index * 3, amount = concentration.values[index];
+        flux.vectors[offset] = velocity.vectors[offset] * amount;
+        flux.vectors[offset + 1] = velocity.vectors[offset + 1] * amount;
+        flux.vectors[offset + 2] = velocity.vectors[offset + 2] * amount;
+        fluxMagnitude.values[index] = Math.hypot(flux.vectors[offset], flux.vectors[offset + 1], flux.vectors[offset + 2]);
+    }
+    const components = (index, x, y) => {
+        const latitude = (90 - (y + 0.5) * spec.step) * Math.PI / 180;
+        const longitude = (-180 + (x + 0.5) * spec.step) * Math.PI / 180;
+        const sl = Math.sin(latitude), cl = Math.cos(latitude), so = Math.sin(longitude), co = Math.cos(longitude);
+        const offset = index * 3, values = flux.vectors;
+        return {
+            east: -so * values[offset] + co * values[offset + 1],
+            north: -sl * co * values[offset] - sl * so * values[offset + 1] + cl * values[offset + 2]
+        };
+    };
+    const delta = spec.step * Math.PI / 180, wrap = x => (x + spec.w) % spec.w;
+    for (let y = 0; y < spec.h; y++) {
+        const latitude = (90 - (y + 0.5) * spec.step) * Math.PI / 180;
+        const cosLatitude = Math.max(0.06, Math.cos(latitude));
+        const tanLatitude = Math.sin(latitude) / cosLatitude;
+        const upY = Math.max(0, y - 1), downY = Math.min(spec.h - 1, y + 1);
+        const latSpan = Math.max(delta, (downY - upY) * delta);
+        for (let x = 0; x < spec.w; x++) {
+            const leftX = wrap(x - 1), rightX = wrap(x + 1);
+            const left = components(y * spec.w + leftX, leftX, y);
+            const right = components(y * spec.w + rightX, rightX, y);
+            const up = components(upY * spec.w + x, x, upY);
+            const down = components(downY * spec.w + x, x, downY);
+            const center = components(y * spec.w + x, x, y);
+            const dEastDlon = (right.east - left.east) / (2 * delta);
+            const dNorthDlon = (right.north - left.north) / (2 * delta);
+            const dNorthDlat = (up.north - down.north) / latSpan;
+            const dEastDlat = (up.east - down.east) / latSpan;
+            const index = y * spec.w + x;
+            divergence.values[index] = dEastDlon / cosLatitude + dNorthDlat - center.north * tanLatitude;
+            vorticity.values[index] = dNorthDlon / cosLatitude - dEastDlat + center.east * tanLatitude;
+        }
+    }
+    return { flux, fluxMagnitude, divergence, vorticity };
+}
+async function buildMagicalFields(result, config, planet) {
+    const worldSeed = result?.world?.seed || result?.world?.id || "magical-world";
+    const planetSeed = String(worldSeed) + ":" + String(planet?.id || "planet");
+    const spec = getGridSpec(config.resolution);
+    const cacheKey = JSON.stringify({
+        planetId: planet?.id || null, resolution: config.resolution,
+        fields: config.fields, combineMode: config.combineMode,
+        axialTiltDeg: planet?.axialTiltDeg, axialTiltAzimuthDeg: planet?.axialTiltAzimuthDeg
+    });
+    let cache = FIELD_CACHE.get(result);
+    if (!cache) FIELD_CACHE.set(result, cache = new Map());
+    if (cache.has(cacheKey)) return cache.get(cacheKey);
+    const fieldGrids = {}, fieldVectors = {}, fieldComponents = {}, fieldById = new Map();
+    const scalarEntries = [], vectorEntries = [];
+    for (const definition of config.fields) {
+        fieldById.set(definition.id, definition);
+        if (!definition.enabled) continue;
+        const seed = planetSeed + ":" + definition.id + ":" + definition.seed;
+        let generated;
+        if (definition.type === "ambient") generated = { grid: generateAmbient(seed, definition.settings, spec) };
+        else if (definition.type === "biological") {
+            generated = generateBiological(result?.finished, definition.settings, spec);
+            fieldComponents[definition.id] = generated.components;
+        } else if (definition.type === "magnetic") generated = generateMagnetic(seed, definition.settings, planet, spec);
+        else if (definition.type === "nodes") generated = generateAuraNodes(seed, definition.settings, spec);
+        else if (definition.type === "circulation") generated = generateCirculation(seed, definition.settings, spec);
+        else throw new Error("Unsupported magical field source: " + definition.type);
+        fieldGrids[definition.id] = generated.grid;
+        scalarEntries.push({ id: definition.id, enabled: true, grid: generated.grid });
+        if (generated.vector) {
+            fieldVectors[definition.id] = generated.vector;
+            vectorEntries.push({ id: definition.id, enabled: true, vector: generated.vector });
+        }
+    }
+    const combined = combineScalarGrids(scalarEntries, config.combineMode, spec);
+    const vectorCombined = combineVectorGrids(vectorEntries, spec);
+    const hasCirculation = config.fields.some(field => field.enabled && field.type === "circulation");
+    const diagnostics = hasCirculation ? computeFluxDiagnostics(vectorCombined, combined, spec) : null;
+    const data = {
+        grid: spec, fieldById, fieldGrids, fieldVectors, fieldComponents,
+        combined, vectorCombined, diagnostics
+    };
+    cache.set(cacheKey, data);
+    while (cache.size > 2) cache.delete(cache.keys().next().value);
+    return data;
 }
 function sampleDepositStrength(finished, hostIds, latitude, longitude, lookup) {
     const deposits = finished?.raster?.geology?.deposits;
     if (!deposits?.data || !deposits.cells?.length || !hostIds.length) return 0;
     const x = clamp(Math.floor((longitude + 180) / deposits.step), 0, deposits.w - 1);
     const y = clamp(Math.floor((90 - latitude) / deposits.step), 0, deposits.h - 1);
-    const cell = y * deposits.w + x;
-    const keptIndex = lookup[cell];
+    const cell = y * deposits.w + x, keptIndex = lookup[cell];
     if (keptIndex < 0) return 0;
     let strongest = 0;
     for (const id of hostIds) {
@@ -478,113 +814,256 @@ function buildDepositLookup(deposits) {
     for (let index = 0; index < deposits.cells.length; index++) lookup[deposits.cells[index]] = index;
     return lookup;
 }
-function combineMaterialFields(fields,material){
- const inputs=material.fieldInputs.filter(id=>fields[id]&&FIELD_IDS.includes(id)),out=makeEmptyGrid(fields.grid);
- for(let i=0;i<out.values.length;i++){if(!inputs.length)continue;const values=inputs.map(id=>fields[id].values[i]);
-  if(material.combineMode==="maximum")out.values[i]=Math.max(...values);else if(material.combineMode==="intersection")out.values[i]=Math.min(...values);
-  else{let rest=1;for(const value of values)rest*=1-value;out.values[i]=1-rest;}
- }return out;
+function combineMaterialFields(fields, material) {
+    const entries = material.fieldIds
+        .map(id => ({ id, grid: fields.fieldGrids[id] }))
+        .filter(entry => entry.grid);
+    if (!entries.length) throw new Error("Select at least one enabled magical field as a material affinity.");
+    return combineScalarGrids(entries.map(entry => ({ ...entry, enabled: true })), material.combineMode, fields.grid);
 }
-function buildMaterialGrid(finished,fields,material){
- if(!material.fieldInputs.length)throw new Error("Select at least one magical field affinity before mapping this material.");
- const disabled=material.fieldInputs.filter(id=>!fields.enabled?.[id]?.enabled);
- if(disabled.length)throw new Error("Enable these magical field generators before mapping this material: "+disabled.map(id=>FIELD_INFO[id]?.name||id).join(", ")+".");
- if(material.formation==="geological"&&(!finished?.raster?.geology?.deposits?.data||!finished.raster.geology.deposits.cells?.length))throw new Error("This material requires finished geological deposit data. Refinish the planet with geological deposits enabled.");
- if(material.formation==="biological"&&!fields.enabled?.biological?.enabled)throw new Error("Enable the Biological field generator before mapping a biologically accumulated material.");
- if(material.formation==="transport"&&(!fields.enabled?.circulation?.enabled||!fields.diagnostics))throw new Error("Enable Magical circulation before mapping a transport-accumulated material.");
- const combined=combineMaterialFields(fields,material),deposits=finished?.raster?.geology?.deposits,lookup=material.formation==="geological"?buildDepositLookup(deposits):null,out=makeEmptyGrid(fields.grid);
- let maximumConvergence=0;
- if(material.formation==="transport")for(const value of fields.diagnostics.divergence.values)maximumConvergence=Math.max(maximumConvergence,-value);
- for(let i=0;i<out.values.length;i++){const {latitude,longitude}=gridCoordinates(i,out);let value=combined.values[i];
-  if(material.formation==="geological")value*=sampleDepositStrength(finished,material.hostDeposits,latitude,longitude,lookup);
-  else if(material.formation==="biological"){const living=fields.living?.values[i]||0,fossil=fields.fossil?.values[i]||0;value*=material.biologicalSource==="living"?living:material.biologicalSource==="fossil"?fossil:clamp(living+fossil,0,1);}
-  else if(material.formation==="transport")value*=maximumConvergence>1e-9?clamp(-fields.diagnostics.divergence.values[i]/maximumConvergence,0,1):0;
-  value=clamp(value*material.enrichment,0,1);out.values[i]=value<material.threshold?0:(value-material.threshold)/(1-material.threshold);
- }return out;
+function buildMaterialGrid(finished, fields, material) {
+    if (!material.fieldIds.length) throw new Error("Select at least one magical field affinity before mapping this material.");
+    const unknown = material.fieldIds.filter(id => !fields.fieldGrids[id]);
+    if (unknown.length) throw new Error("Enable every magical field selected as an affinity before mapping this material.");
+    if (material.formation === "geological" &&
+        (!finished?.raster?.geology?.deposits?.data || !finished.raster.geology.deposits.cells?.length)) {
+        throw new Error("This material requires finished geological deposit data. Refinish the planet with geological deposits enabled.");
+    }
+    const selectedFields = material.fieldIds.map(id => fields.fieldById.get(id)).filter(Boolean);
+    if (material.formation === "biological" && !selectedFields.some(field => field.type === "biological")) {
+        throw new Error("Select at least one ecosystem-biomass field for biological accumulation.");
+    }
+    if (material.formation === "transport" && !fields.diagnostics) {
+        throw new Error("Enable at least one Magical circulation field before mapping a transport-accumulated material.");
+    }
+    const combined = combineMaterialFields(fields, material);
+    const deposits = finished?.raster?.geology?.deposits;
+    const lookup = material.formation === "geological" ? buildDepositLookup(deposits) : null;
+    const output = makeEmptyGrid(fields.grid);
+    let maximumConvergence = 0;
+    if (material.formation === "transport") {
+        for (const value of fields.diagnostics.divergence.values) maximumConvergence = Math.max(maximumConvergence, -value);
+    }
+    for (let index = 0; index < output.values.length; index++) {
+        const { latitude, longitude } = gridCoordinates(index, output);
+        let value = combined.values[index];
+        if (material.formation === "geological") {
+            value *= sampleDepositStrength(finished, material.hostDeposits, latitude, longitude, lookup);
+        } else if (material.formation === "transport") {
+            value *= maximumConvergence > 1e-9
+                ? clamp(-fields.diagnostics.divergence.values[index] / maximumConvergence, 0, 1)
+                : 0;
+        }
+        value = clamp(value * material.enrichment, 0, 1);
+        output.values[index] = value < material.threshold ? 0 : (value - material.threshold) / (1 - material.threshold);
+    }
+    return output;
 }
-function vectorMagnitudeGrid(vector){const grid=makeEmptyGrid(vector);for(let i=0;i<grid.values.length;i++){const o=i*3;grid.values[i]=Math.hypot(vector.vectors[o],vector.vectors[o+1],vector.vectors[o+2]);}return grid;}
-function paintGrid(result,grid,rgb,title,note,threshold=.025,vectorGrid=null,signed=false){
- const finished=result?.finished;if(!finished?.raster||!finished?.climate)throw new Error("The finished planet surface is unavailable for magical resource rendering.");
- const color=normalizedRgb(rgb,[83,181,226]),wash={};let maxAbs=0;if(signed){for(const value of grid.values)maxAbs=Math.max(maxAbs,Math.abs(value));maxAbs=Math.max(maxAbs,1e-9);}
- const colorAt=(out,offset,x,y,wet,kk,k3,value,lake)=>{washGround(out,offset,wet,kk,lake);const lat=90-(y+.5)/(MAP_HEIGHT/2)*180,lon=(x+.5)/MAP_WIDTH*360-180,amount=sampleGrid(grid,lat,lon);
-  if(signed){const strength=clamp(Math.abs(amount)/maxAbs,0,1);if(strength<threshold)return;inkWash(out,offset,amount>=0?[232,126,91]:[91,157,232],strength,wet,kk,wash);return;}
-  if(amount<threshold)return;inkWash(out,offset,color,amount,wet,kk,wash);
- };
- const canvas=document.createElement("canvas");canvas.width=MAP_WIDTH;canvas.height=MAP_HEIGHT;const context=canvas.getContext("2d",{willReadFrequently:true});if(!context)throw new Error("Could not create the magical resource map canvas.");
- const image=context.createImageData(MAP_WIDTH,MAP_HEIGHT),texture={canvas,ctx:context,width:MAP_WIDTH,height:MAP_HEIGHT,image};
- paintFinished(finished.raster,texture,heightLutOf("natural"),{lakes:true,shaded:true,exaggeration:20,colorAt,keep:false});context.putImageData(image,0,0);
- if(vectorGrid){context.save();context.lineWidth=1.5;context.strokeStyle="rgba(245,250,255,.88)";context.fillStyle="rgba(245,250,255,.92)";
-  for(let py=46;py<MAP_HEIGHT-46;py+=46){const lat=90-py/MAP_HEIGHT*180,la=lat*Math.PI/180;
-   for(let px=54;px<MAP_WIDTH;px+=54){const lon=px/MAP_WIDTH*360-180,lo=lon*Math.PI/180,v=sampleVector(vectorGrid,lat,lon);
-    const east=-Math.sin(lo)*v[0]+Math.cos(lo)*v[1],north=-Math.sin(la)*Math.cos(lo)*v[0]-Math.sin(la)*Math.sin(lo)*v[1]+Math.cos(la)*v[2],m=Math.hypot(east,north);if(m<1e-5)continue;
-    const length=7+7*clamp(Math.log1p(m)/3,0,1),dx=east/m*length,dy=-north/m*length,ex=px+dx,ey=py+dy;
-    context.beginPath();context.moveTo(px-dx*.35,py-dy*.35);context.lineTo(ex,ey);context.stroke();const angle=Math.atan2(dy,dx),head=3.5;
-    context.beginPath();context.moveTo(ex,ey);context.lineTo(ex-Math.cos(angle-.55)*head,ey-Math.sin(angle-.55)*head);context.lineTo(ex-Math.cos(angle+.55)*head,ey-Math.sin(angle+.55)*head);context.closePath();context.fill();
-   }
-  }context.restore();
- }
- const gradient=signed?"linear-gradient(90deg,rgb(91,157,232),rgba(115,132,142,.16),rgb(232,126,91))":"linear-gradient(90deg,rgba(115,132,142,.12),rgb("+color.join(",")+"))";
- const legendScale=signed?'<span>NEGATIVE</span><span class="evo-magical-gradient" style="background:'+gradient+'"></span><span>POSITIVE</span>':'<span>LOW</span><span class="evo-magical-gradient" style="background:'+gradient+'"></span><span>HIGH</span>';
- const legend='<div class="evo-legend-head">'+escapeHtml(title)+'</div><div class="evo-legend-note">'+escapeHtml(note)+'</div><div class="evo-magical-scale">'+legendScale+'</div>';
- return {pixels:new Uint8Array(image.data),width:MAP_WIDTH,height:MAP_HEIGHT,legend,layer:"magical-resource"};
+function interpolatePalette(colors, value) {
+    if (colors.length === 1) return colors[0];
+    const position = clamp(value, 0, 1) * (colors.length - 1);
+    const start = Math.min(colors.length - 2, Math.floor(position));
+    const amount = position - start;
+    return [
+        Math.round(colors[start][0] * (1 - amount) + colors[start + 1][0] * amount),
+        Math.round(colors[start][1] * (1 - amount) + colors[start + 1][1] * amount),
+        Math.round(colors[start][2] * (1 - amount) + colors[start + 1][2] * amount)
+    ];
 }
-function fieldNote(id, config, stats) {
-    if (id === "ambient") {
-        const item = config.fields.ambient;
-        return "Seamless 3D fractal noise · " + item.octaves + " octaves · scale " + item.scale.toFixed(2) +
-            " · persistence " + item.persistence.toFixed(2) + " · distortion " + item.distortion.toFixed(2) + ".";
+function vectorMagnitudeGrid(vector) {
+    const grid = makeEmptyGrid(vector);
+    for (let index = 0; index < grid.values.length; index++) {
+        const offset = index * 3;
+        grid.values[index] = Math.hypot(vector.vectors[offset], vector.vectors[offset + 1], vector.vectors[offset + 2]);
     }
-    if (id === "biological") {
-        return "Living population ranges: " + (stats?.livingRanges || 0) + " · extinct populations with retained ranges: " +
-            (stats?.fossilRanges || 0) + ". Fossil residue decays over a configurable half-life.";
-    }
-    if (id === "living") {
-        return "Current living population ranges: " + (stats?.livingRanges || 0) +
-            ". Intensity scales with population carrying capacity and the configured living-biomass strength.";
-    }
-    if (id === "fossil") {
-        return "Residual magical field from extinct populations and their last recorded ranges. Fossil half-life: " +
-            config.fields.biological.fossilHalfLifeMyr.toLocaleString() + " million years.";
-    }
-    if (id === "magnetic") {
-        return "Axial-dipole field-strength approximation plus procedural crustal anomalies. Its pole is oriented using the planet's axial tilt and configured longitude; this is not a full core-dynamo simulation.";
-    }
-    if(id==="nodes"){const item=config.fields.nodes;return item.count+" aura nodes · "+Math.round(item.negativeRatio*100)+"% negative monopoles · "+Math.round(item.dipoleRatio*100)+"% dipoles · "+item.clusterCount+" cluster centers.";}
-    if(id==="circulation"){const item=config.fields.circulation;return "Spherical flow · potential "+item.potentialStrength.toFixed(2)+" · rotational "+item.rotationalStrength.toFixed(2)+" · prevailing bearing "+item.prevailingBearingDeg.toFixed(0)+"° · turbulence "+item.turbulence.toFixed(2)+".";}
-    return "Combined from enabled magical field generators using the "+config.combineMode+" rule.";
+    return grid;
 }
-export async function paintMagicalResource(result,biosphere,config,planet,viewId){
- if(!FIELD_IDS.some(id=>config.fields[id]?.enabled))throw new Error("Enable at least one magical field generator before displaying magical geography.");
- const fields=await buildMagicalFields(result,biosphere,config,planet);
- if(viewId.startsWith("field:")){const id=viewId.slice(6),source=id==="living"||id==="fossil"?"biological":id;if(id!=="combined"&&(!FIELD_IDS.includes(source)||!config.fields[source]?.enabled))throw new Error("Enable the selected magical field generator before displaying this map.");}
- if(viewId.startsWith("vector:")){
-  const id=viewId.slice(7),source=id==="combined"?null:id;if(source&&(!fields.vectors[source]||!config.fields[source]?.enabled))throw new Error("Enable the selected vector-field generator before displaying its direction map.");
-  const vector=source?fields.vectors[source]:fields.vectorCombined,mag=source?fields[source]:vectorMagnitudeGrid(vector);
-  return paintGrid(result,mag,source?FIELD_INFO[source].color:[103,207,207],source?FIELD_INFO[source].name+" · vector":"Combined magical vector field","Arrows show vectors projected onto the planetary surface. Direction indicates orientation; arrow length indicates relative strength.",.005,vector);
- }
- if(viewId.startsWith("derived:")){
-  if(!fields.diagnostics)throw new Error("Enable Magical circulation to calculate transport flux, divergence, and vorticity.");
-  const kind=viewId.slice(8),diagnostic=fields.diagnostics;
-  if(kind==="flux"){const normalized=makeEmptyGrid(fields.grid);let maximum=0;for(const value of diagnostic.fluxMagnitude.values)maximum=Math.max(maximum,value);const scale=Math.max(maximum,1e-9);for(let i=0;i<normalized.values.length;i++)normalized.values[i]=diagnostic.fluxMagnitude.values[i]/scale;return paintGrid(result,normalized,[83,194,203],"Magical transport flux","Circulation velocity multiplied by combined magical-field concentration; shows relative transported intensity.",.005,diagnostic.flux);}
-  if(kind==="divergence"||kind==="vorticity"){const title=kind==="divergence"?"Flux divergence":"Flux vorticity",note=kind==="divergence"?"Positive values indicate local outflow; negative values indicate convergence and accumulation.":"Signed rotational strength of transported magical flux around the surface normal.";return paintGrid(result,diagnostic[kind],[232,126,91],title,note,.015,null,true);}
-  throw new Error("Unknown magical diagnostic view: "+kind);
- }
- if(viewId.startsWith("material:")){
-  const material=config.materials.find(item=>"material:"+item.id===viewId);if(!material)throw new Error("The selected magical material definition no longer exists.");
-  if(material.formation==="geological"&&!material.hostDeposits.length)throw new Error("This geological magical material has no host deposit systems selected.");
-  if(material.formation==="biological"&&!config.fields.biological.enabled)throw new Error("Enable the Biological field generator before mapping this material.");
-  if(material.formation==="transport"&&!config.fields.circulation.enabled)throw new Error("Enable Magical circulation before mapping this transport-accumulated material.");
-  const grid=buildMaterialGrid(result.finished,fields,material),hosts=material.hostDeposits.map(id=>DEPOSITS[DEPOSIT_INDEX[id]]?.name).filter(Boolean),sources=material.fieldInputs.map(id=>FIELD_INFO[id]?.name||id);
-  const category=MATERIAL_CATEGORIES.find(([id])=>id===material.category)?.[1]||"Magical material",formation=material.formation==="geological"?"Geological host: "+hosts.join(", "):material.formation==="biological"?"Biological accumulation · "+material.biologicalSource+" organisms":material.formation==="transport"?"Magical transport convergence":"Direct magical-field crystallization";
-  return paintGrid(result,grid,material.rgb,material.name,category+" · "+formation+" · Field affinity: "+sources.join(", ")+" · Threshold "+material.threshold.toFixed(2)+" · Enrichment "+material.enrichment.toFixed(2)+".");
- }
- const id=viewId.startsWith("field:")?viewId.slice(6):"combined",selected=id==="combined"?fields.combined:id==="fossil"?(fields.fossil||makeEmptyGrid(fields.grid)):(fields[id]||makeEmptyGrid(fields.grid));
- const info=id==="combined"?["Combined magical field",fieldNote("combined",config)]:[id==="fossil"?"Paleobiological residue":id==="living"?"Living biological field":(FIELD_INFO[id]?.name||"Magical field"),fieldNote(id,config,fields.biologicalStats)];
- const color=id==="combined"?[205,125,246]:id==="living"?[104,213,137]:(FIELD_INFO[id]?.color||[205,125,246]);
- return paintGrid(result,selected,color,info[0],info[1],.015);
+function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorGrid = null, signed = false) {
+    const finished = result?.finished;
+    if (!finished?.raster || !finished?.climate) {
+        throw new Error("The finished planet surface is unavailable for magical resource rendering.");
+    }
+    const palette = normalizePalette(colors, COMBINED_PALETTE);
+    const wash = {};
+    let maxAbs = 0;
+    if (signed) {
+        for (const value of grid.values) maxAbs = Math.max(maxAbs, Math.abs(value));
+        maxAbs = Math.max(maxAbs, 1e-9);
+    }
+    const colorAt = (out, offset, x, y, wet, kk, k3, value, lake) => {
+        washGround(out, offset, wet, kk, lake);
+        const latitude = 90 - (y + 0.5) / MAP_HEIGHT * 180;
+        const longitude = (x + 0.5) / MAP_WIDTH * 360 - 180;
+        const amount = sampleGrid(grid, latitude, longitude);
+        if (signed) {
+            const strength = clamp(Math.abs(amount) / maxAbs, 0, 1);
+            if (strength < threshold) return;
+            const signedColor = amount >= 0 ? [232, 126, 91] : [91, 157, 232];
+            inkWash(out, offset, signedColor, strength, wet, kk, wash);
+            return;
+        }
+        if (amount < threshold) return;
+        inkWash(out, offset, interpolatePalette(palette, amount), amount, wet, kk, wash);
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = MAP_WIDTH;
+    canvas.height = MAP_HEIGHT;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Could not create the magical resource map canvas.");
+    const image = context.createImageData(MAP_WIDTH, MAP_HEIGHT);
+    const texture = { canvas, ctx: context, width: MAP_WIDTH, height: MAP_HEIGHT, image };
+    paintFinished(finished.raster, texture, heightLutOf("natural"), {
+        lakes: true, shaded: true, exaggeration: 20, colorAt, keep: false
+    });
+    context.putImageData(image, 0, 0);
+    if (vectorGrid) {
+        context.save();
+        context.lineWidth = 1.5;
+        context.strokeStyle = "rgba(245,250,255,.88)";
+        context.fillStyle = "rgba(245,250,255,.92)";
+        for (let py = 46; py < MAP_HEIGHT - 46; py += 46) {
+            const latitude = 90 - py / MAP_HEIGHT * 180, lat = latitude * Math.PI / 180;
+            for (let px = 54; px < MAP_WIDTH; px += 54) {
+                const longitude = px / MAP_WIDTH * 360 - 180, lon = longitude * Math.PI / 180;
+                const vector = sampleVector(vectorGrid, latitude, longitude);
+                const east = -Math.sin(lon) * vector[0] + Math.cos(lon) * vector[1];
+                const north = -Math.sin(lat) * Math.cos(lon) * vector[0] -
+                    Math.sin(lat) * Math.sin(lon) * vector[1] + Math.cos(lat) * vector[2];
+                const magnitude = Math.hypot(east, north);
+                if (magnitude < 1e-5) continue;
+                const length = 7 + 7 * clamp(Math.log1p(magnitude) / 3, 0, 1);
+                const dx = east / magnitude * length, dy = -north / magnitude * length;
+                const endX = px + dx, endY = py + dy;
+                context.beginPath();
+                context.moveTo(px - dx * 0.35, py - dy * 0.35);
+                context.lineTo(endX, endY);
+                context.stroke();
+                const angle = Math.atan2(dy, dx), head = 3.5;
+                context.beginPath();
+                context.moveTo(endX, endY);
+                context.lineTo(endX - Math.cos(angle - 0.55) * head, endY - Math.sin(angle - 0.55) * head);
+                context.lineTo(endX - Math.cos(angle + 0.55) * head, endY - Math.sin(angle + 0.55) * head);
+                context.closePath();
+                context.fill();
+            }
+        }
+        context.restore();
+    }
+    const gradient = signed
+        ? "linear-gradient(90deg,rgb(91,157,232),rgba(115,132,142,.16),rgb(232,126,91))"
+        : "linear-gradient(90deg," + palette.map((color, index) => "rgb(" + color.join(",") + ") " +
+            Math.round(index / Math.max(1, palette.length - 1) * 100) + "%").join(",") + ")";
+    const scale = signed
+        ? '<span>NEGATIVE</span><span class="evo-magical-gradient" style="background:' + gradient + '"></span><span>POSITIVE</span>'
+        : '<span>LOW</span><span class="evo-magical-gradient" style="background:' + gradient + '"></span><span>HIGH</span>';
+    const legend = '<div class="evo-legend-head">' + escapeHtml(title) + '</div>' +
+        '<div class="evo-legend-note">' + escapeHtml(note) + '</div>' +
+        '<div class="evo-magical-scale">' + scale + '</div>';
+    return { pixels: new Uint8Array(image.data), width: MAP_WIDTH, height: MAP_HEIGHT, legend, layer: "magical-resource" };
 }
-export const MAGICAL_FIELD_DEFINITIONS = FIELD_INFO;
+function fieldNote(field, biologicalStats = null) {
+    const settings = field.settings;
+    if (field.type === "ambient") {
+        return "Spherical fractal noise · " + settings.octaves + " octaves · scale " + settings.scale.toFixed(2) +
+            " · persistence " + settings.persistence.toFixed(2) + " · distortion " + settings.distortion.toFixed(2) + ".";
+    }
+    if (field.type === "biological") {
+        const note = "Forest canopy, coral reefs, kelp forests, seagrass beds, and productive upwelling waters.";
+        if (!biologicalStats) return note;
+        return note + " The forest component uses Orogen's continuous canopy cover; marine components use temperature, bathymetry, sea ice, and upwelling.";
+    }
+    if (field.type === "magnetic") {
+        return "Planetary dipole plus procedural crustal anomalies. Pole orientation uses the planet's axial tilt; this is not a full core-dynamo simulation.";
+    }
+    if (field.type === "nodes") {
+        return settings.count + " inverse-square sources · " + Math.round(settings.negativeRatio * 100) +
+            "% negative monopoles · " + Math.round(settings.dipoleRatio * 100) + "% dipole systems · " +
+            settings.coreRadiusDeg.toFixed(2) + "° core softening radius. Contributions fade continuously and have no outer cutoff.";
+    }
+    if (field.type === "circulation") {
+        return "Potential flow " + settings.potentialStrength.toFixed(2) + " · rotational flow " +
+            settings.rotationalStrength.toFixed(2) + " · prevailing bearing " +
+            settings.prevailingBearingDeg.toFixed(0) + "° · turbulence " + settings.turbulence.toFixed(2) + ".";
+    }
+    return "User-defined magical field.";
+}
+export async function paintMagicalResource(result, config, planet, viewId) {
+    const enabledFields = config.fields.filter(field => field.enabled);
+    if (!enabledFields.length) throw new Error("Enable at least one named magical field before displaying magical geography.");
+    const data = await buildMagicalFields(result, config, planet);
+    if (viewId.startsWith("vector:")) {
+        const id = viewId.slice(7);
+        const definition = id === "combined" ? null : data.fieldById.get(id);
+        const vector = definition ? data.fieldVectors[id] : data.vectorCombined;
+        if (!vector) throw new Error("The selected field does not produce a vector map.");
+        const grid = definition ? data.fieldGrids[id] : vectorMagnitudeGrid(vector);
+        const palette = definition?.colors || COMBINED_PALETTE;
+        const title = definition ? definition.name + " · direction" : "Combined magical vector field";
+        return paintGrid(result, grid, palette, title,
+            "Arrows show the projected vector direction. Arrow length indicates relative strength.", 0.005, vector);
+    }
+    if (viewId.startsWith("derived:")) {
+        if (!data.diagnostics) throw new Error("Enable a Magical circulation field before calculating transport diagnostics.");
+        const kind = viewId.slice(8), diagnostic = data.diagnostics;
+        if (kind === "flux") {
+            const normalized = makeEmptyGrid(data.grid);
+            let maximum = 0;
+            for (const value of diagnostic.fluxMagnitude.values) maximum = Math.max(maximum, value);
+            const scale = Math.max(maximum, 1e-9);
+            for (let index = 0; index < normalized.values.length; index++) normalized.values[index] = diagnostic.fluxMagnitude.values[index] / scale;
+            return paintGrid(result, normalized, [[49, 133, 155], [116, 223, 197]], "Magical transport flux",
+                "Combined circulation velocity multiplied by combined magical-field concentration.", 0.005, diagnostic.flux);
+        }
+        if (kind === "divergence" || kind === "vorticity") {
+            const title = kind === "divergence" ? "Flux divergence" : "Flux vorticity";
+            const note = kind === "divergence"
+                ? "Positive values indicate local outflow; negative values indicate convergence and accumulation."
+                : "Signed rotational strength of transported magical flux around the surface normal.";
+            return paintGrid(result, diagnostic[kind], [[91, 157, 232], [125, 130, 139], [232, 126, 91]], title, note, 0.015, null, true);
+        }
+        throw new Error("Unknown magical diagnostic view: " + kind);
+    }
+    if (viewId.startsWith("component:")) {
+        const [, fieldId, componentId] = viewId.split(":");
+        const field = data.fieldById.get(fieldId);
+        const grid = data.fieldComponents[fieldId]?.[componentId];
+        if (!field || !grid) throw new Error("The selected ecosystem component is unavailable.");
+        const label = BIO_COMPONENTS.find(([id]) => id === componentId)?.[1] || componentId;
+        return paintGrid(result, grid, field.colors, field.name + " · " + label,
+            "Component of the ecosystem-biomass field. Forest concentration uses modeled tree cover; marine concentrations are derived from the planet's ocean climate and bathymetry.");
+    }
+    if (viewId.startsWith("material:")) {
+        const material = config.materials.find(item => "material:" + item.id === viewId);
+        if (!material) throw new Error("The selected magical material definition no longer exists.");
+        if (material.formation === "geological" && !material.hostDeposits.length) {
+            throw new Error("This geological magical material has no host deposit systems selected.");
+        }
+        const grid = buildMaterialGrid(result?.finished, data, material);
+        const hosts = material.hostDeposits.map(id => DEPOSITS[DEPOSIT_INDEX[id]]?.name).filter(Boolean);
+        const sources = material.fieldIds.map(id => data.fieldById.get(id)?.name).filter(Boolean);
+        const category = MATERIAL_CATEGORIES.find(([id]) => id === material.category)?.[1] || "Magical material";
+        const formation = material.formation === "geological" ? "Geological host: " + hosts.join(", ") :
+            material.formation === "biological" ? "Biological concentration" :
+                material.formation === "transport" ? "Transport convergence" : "Direct magical-field crystallization";
+        return paintGrid(result, grid, [material.rgb], material.name,
+            category + " · " + formation + " · Field affinity: " + sources.join(", ") +
+            " · Threshold " + material.threshold.toFixed(2) + " · Enrichment " + material.enrichment.toFixed(2) + ".");
+    }
+    const id = viewId.startsWith("field:") ? viewId.slice(6) : "combined";
+    if (id === "combined") {
+        return paintGrid(result, data.combined, COMBINED_PALETTE, "Combined magical field",
+            "Composition of all enabled named fields using the " + config.combineMode + " rule.");
+    }
+    const definition = data.fieldById.get(id);
+    const grid = data.fieldGrids[id];
+    if (!definition || !grid) throw new Error("The selected named magical field is missing or disabled.");
+    const note = fieldNote(definition, data.fieldComponents[id]);
+    return paintGrid(result, grid, definition.colors, definition.name, note);
+}
+export const MAGICAL_FIELD_DEFINITIONS = FIELD_TYPE_INFO;
 export const MAGICAL_FIELD_DEFAULTS = FIELD_DEFAULTS;
+export const MAGICAL_FIELD_TYPES = Object.freeze(FIELD_TYPE_LIST.map(id => [id, FIELD_TYPE_INFO[id].name]));
 export const MAGICAL_MATERIAL_CATEGORIES = MATERIAL_CATEGORIES;
 export const MAGICAL_DEPOSIT_HOSTS = DEPOSIT_HOSTS;
-export const MAGICAL_FIELD_IDS = FIELD_IDS;
+export const MAGICAL_BIO_COMPONENTS = BIO_COMPONENTS;
+export { createFieldDefinition as createMagicalField };
