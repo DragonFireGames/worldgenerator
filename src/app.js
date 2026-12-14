@@ -975,7 +975,7 @@ async function enterBiosphereViewer(){
  }
  return openMapViewer("biosphere");
 }
-async function enterCivilizationViewer(){return openMapViewer("civilization");}
+async function enterCivilizationViewer(){await $("map-viewer").mapViewerFlush?.();return openMapViewer("civilization");}
 async function previousViewer(mode){
  if(mode==="resources")return leaveResourcesViewer();
  if(mode==="biosphere")return enterResourcesViewer();
