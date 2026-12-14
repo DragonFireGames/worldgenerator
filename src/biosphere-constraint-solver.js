@@ -672,18 +672,25 @@ export function runEvolutionSimulation(options = {}) {
       const abundance = Math.max(1, Number(anchor.abundance) || initialAnchorPopulation / Math.max(1, anchors.length));
       state.population[anchor.cellId] += abundance;
     }
-    backcast.set(anchorIndex, state.population.slice());
+    const backcastState = {
+      ...state, population: state.population.slice(),
+      traits: makeTraitArrays(n, base), variance: makeVarianceArrays(n)
+    };
+    backcast.set(anchorIndex, backcastState.population.slice());
     // Retrodictive range reconstruction: spread only through habitat reachable on the older plate configuration.
     for (let index = anchorIndex; index > 0; index--) {
       const from = frames[index], to = frames[index - 1], dt = Math.max(0, to.ageMyr - from.ageMyr);
-      transportPopulation(state, from, to, cells, spatial);
-      const environment = prepareEnvironment(to, cells, state);
-      backcastSpread(state, environment, graph, dt, parameters, rng);
-      backcast.set(index - 1, state.population.slice());
+      transportPopulation(backcastState, from, to, cells, spatial);
+      const environment = prepareEnvironment(to, cells, backcastState);
+      backcastSpread(backcastState, environment, graph, dt, parameters, rng);
+      backcast.set(index - 1, backcastState.population.slice());
     }
     backcasts.set(speciesId, backcast);
     // The known occurrence is the starting demographic condition. Older backcast states are retained separately as reconstructions.
     const originAge = species.originAgeMyr == null ? Number(oldestAnchor.ageMyr) : Math.max(Number(species.originAgeMyr), Number(oldestAnchor.ageMyr));
+    if (species.originAgeMyr != null && Number(oldestAnchor.ageMyr) > Number(species.originAgeMyr) + 1e-4) {
+      constraintReport.push({ speciesId, status: "conflict", message: "A dated occurrence predates the species' recorded first-appearance age. The simulation prioritizes the observed occurrence and shifts the working origin older." });
+    }
     const originIndex = frames.reduce((best, frame, index) =>
       Math.abs(frame.ageMyr - originAge) < Math.abs(frames[best].ageMyr - originAge) ? index : best, 0);
     state.startIndex = originIndex;
@@ -711,6 +718,7 @@ export function runEvolutionSimulation(options = {}) {
       degree, divergenceAgeMyr, uncertaintyMyr: explicit > 0 ? 0 : maxTime * (degree === "distant" ? 0.15 : 0.04),
       confidence: "inferred"
     });
+    constraintReport.push({ constraintId: relation.id, status: "inferred", message: "A shared ancestral lineage was inserted at approximately " + divergenceAgeMyr.toFixed(2) + " million years ago. The relationship is a topological constraint, not evidence of a known fossil ancestor." });
   }
 
   // A species with no explicit origin date begins at its nearest constrained divergence, or at its oldest observation.
@@ -734,8 +742,19 @@ export function runEvolutionSimulation(options = {}) {
     state.originAgeMyr = state.startAgeMyr;
   }
 
+  // A nested, older relatedness constraint provides the parent time span for a younger common ancestor.
+  for (const ancestor of inferredAncestors) {
+    const olderParents = inferredAncestors.filter(other =>
+      other.id !== ancestor.id && other.divergenceAgeMyr > ancestor.divergenceAgeMyr &&
+      [ancestor.speciesAId, ancestor.speciesBId].some(id => id === other.speciesAId || id === other.speciesBId)
+    ).sort((a, b) => a.divergenceAgeMyr - b.divergenceAgeMyr);
+    ancestor.ancestorStartAgeMyr = olderParents[0]?.divergenceAgeMyr ?? maxTime;
+    ancestor.parentAncestorId = olderParents[0]?.id ?? null;
+  }
+
   const snapshots = [], lineageEvents = [];
   const lineageStates = states.slice();
+  const ancestorHistory = new Map(inferredAncestors.map(item => [item.id, []]));
   for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
     const frame = frames[frameIndex], age = frame.ageMyr;
     for (const state of states) {
@@ -783,6 +802,7 @@ export function runEvolutionSimulation(options = {}) {
       if (!state.active) continue;
       const children = updateIsolation(state, age, dt, graph, parameters);
       for (const child of children) {
+        child.state.history.push(populationSummary(child.state, age, frame, graph, cells));
         state.children.push(child.state.id); newStates.push(child.state); lineageStates.push(child.state);
         lineageEvents.push(child.event); events.push(child.event);
       }
@@ -796,6 +816,29 @@ export function runEvolutionSimulation(options = {}) {
         lineageId: state.id, speciesId: state.speciesId || null, parentLineageId: state.parentLineageId,
         population: last.population, occupiedCells: last.occupiedCells,
         cellPopulation: last.cellPopulation
+      });
+    }
+    // Explicit ancestor constraints create a shared ancestral population envelope before each divergence.
+    for (const ancestor of inferredAncestors) {
+      if (age < ancestor.divergenceAgeMyr - 1e-4 || age > ancestor.ancestorStartAgeMyr + 1e-4) continue;
+      const a = backcasts.get(ancestor.speciesAId)?.get(frameIndex);
+      const b = backcasts.get(ancestor.speciesBId)?.get(frameIndex);
+      if (!a && !b) continue;
+      const combined = new Float32Array(n);
+      let total = 0, occupied = 0;
+      for (let i = 0; i < n; i++) {
+        combined[i] = (Number(a?.[i]) + Number(b?.[i])) * 0.5;
+        total += combined[i];
+        if (combined[i] >= 1) occupied++;
+      }
+      const encoded = encodePopulation(combined);
+      const record = { ageMyr: age, population: Math.round(total), occupiedCells: occupied, cellPopulation: encoded };
+      ancestorHistory.get(ancestor.id).push(record);
+      lineagesAtFrame.push({
+        lineageId: "ancestor:" + ancestor.id, speciesId: null, parentLineageId: ancestor.parentAncestorId ? "ancestor:" + ancestor.parentAncestorId : null,
+        ancestorId: ancestor.id, speciesAId: ancestor.speciesAId, speciesBId: ancestor.speciesBId,
+        population: Math.round(total), occupiedCells: occupied, cellPopulation: encoded,
+        reconstruction: "inferred-ancestor", confidence: "low"
       });
     }
     // Backcast populations remain visible before the first dated occurrence, explicitly marked as reconstructed.
@@ -821,9 +864,18 @@ export function runEvolutionSimulation(options = {}) {
   const lineages = lineageStates.map(state => ({
     id: state.id, speciesId: state.speciesId || null, seedSpeciesId: state.seedSpeciesId,
     name: state.name, parentLineageId: state.parentLineageId, parentSpeciesId: state.parentSpeciesId,
-    originAgeMyr: state.originAgeMyr, extinctionAgeMyr: state.extinctionAgeMyr ?? null,
+    originAgeMyr: state.originAgeMyr ?? state.startAgeMyr, extinctionAgeMyr: state.extinctionAgeMyr ?? null,
     generated: Boolean(state.isGenerated), history: state.history, children: state.children
   }));
+  for (const ancestor of inferredAncestors) {
+    lineages.push({
+      id: "ancestor:" + ancestor.id, speciesId: null, seedSpeciesId: null,
+      name: "Inferred common ancestor", parentLineageId: ancestor.parentAncestorId ? "ancestor:" + ancestor.parentAncestorId : null,
+      originAgeMyr: ancestor.ancestorStartAgeMyr, extinctionAgeMyr: ancestor.divergenceAgeMyr,
+      generated: true, inferred: true, children: [],
+      history: ancestorHistory.get(ancestor.id) || []
+    });
+  }
   const eventCounts = events.reduce((counts, event) => { counts[event.type] = (counts[event.type] || 0) + 1; return counts; }, {});
   return {
     id: makeId(), model: "spatial-metapopulation-v1", mode: "constraint-reconstruction",
