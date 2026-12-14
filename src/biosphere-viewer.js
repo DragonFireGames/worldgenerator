@@ -1446,10 +1446,10 @@ function renderEvolutionaryTraitsEditor(species){
     }
     copy.append(lineageDetails);
     const apply=action("Apply tree","atlas-bio-button atlas-bio-secondary");
-    apply.disabled=!generated.length||Boolean(result.applied);
+    apply.disabled=(result.mode==="backward"&&!generated.length)||Boolean(result.applied);
     apply.addEventListener("click",()=>{
      const byLineage=new Map(result.lineages.map(item=>[item.id,item]));
-     const created=new Map(),pending=generated.slice().sort((a,b)=>Number(Boolean(a.parentLineageId))-Number(Boolean(b.parentLineageId))||Number(b.originAgeMyr||0)-Number(a.originAgeMyr||0));
+     const created=new Map(),pending=result.lineages.slice().sort((a,b)=>Number(Boolean(a.parentLineageId))-Number(Boolean(b.parentLineageId))||Number(b.originAgeMyr||0)-Number(a.originAgeMyr||0));
      let guard=pending.length+1;
      while(pending.length&&guard-->0){
       let progressed=false;
