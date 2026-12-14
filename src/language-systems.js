@@ -1,5 +1,5 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 5;
+export const LANGUAGE_SYSTEMS_VERSION = 6;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
@@ -84,13 +84,17 @@ function chooseMorphology(random) {
 function symmetricVowelDescription(vowels) {
   const set = new Set(vowels || []);
   const paired = VOWEL_PAIRS.filter(pair => pair.every(vowel => set.has(vowel)));
-  const triangular = set.has("i") && set.has("a") && set.has("u");
+  const triangular = set.has("i") && set.has("a") && set.has("u") &&
+    paired.every(pair => pair[0] === "i" && pair[1] === "u");
+  const adequatelyPaired = paired.length >= 2 &&
+    paired.length * 2 / Math.max(1, set.size) >= 0.55;
+  const pattern = triangular ? "triangular" : adequatelyPaired ? "paired-front-back" : "asymmetric";
   return {
-    pattern: paired.length ? "paired-front-back" : triangular ? "triangular" : "asymmetric",
-    pairedFrontBack: paired,
+    pattern, pairedFrontBack: paired,
     centralVowels: ["a","ɑ","ə","ɨ"].filter(vowel => set.has(vowel)),
-    note: paired.length ? "Front and back vowel qualities form one or more height-matched pairs." :
-      triangular ? "A compact vowel triangle anchors the system." : "The inventory is not fully symmetric."
+    note: triangular ? "A compact high-front / low-central / high-back vowel triangle anchors the system." :
+      adequatelyPaired ? "Front and back vowel qualities form multiple height-matched pairs." :
+        "The inventory is asymmetrical or has only a limited set of front/back matches."
   };
 }
 
@@ -220,7 +224,7 @@ export function createWritingSystem(language, year, seed, options = {}) {
     "pictorial-hieroglyphic","angular-carved","rounded-brush","woven-linear","geometric-tablet"
   ], random);
   const vowelRepresentation = options.vowelRepresentation || (
-    type === "abjad" ? pick(["none","selective-vowels","long-vowels"], random) :
+    type === "abjad" ? pick(["none","selective-vowels"], random) :
     type === "abugida" ? "inherent-vowel-with-marks" :
     type === "syllabary" ? "syllable-encoded" :
     type === "logographic" ? "not-applicable" :
@@ -244,6 +248,8 @@ export function createWritingSystem(language, year, seed, options = {}) {
     const count = Math.min(source.length, 1 + Math.floor(random() * Math.min(2, source.length)));
     return shuffle(source, random).slice(0, count);
   })() : [];
+  const inherentVowel = type === "abugida"
+    ? (options.inherentVowel || pick(language.phonology?.vowels || ["a"], random)) : null;
   const depth = options.orthographicDepth || pick(["phonemic","morphophonemic","historical","etymological"], random);
   const direction = options.direction || pick(["left-to-right","right-to-left","top-to-bottom","boustrophedon"], random);
   const logograms = {};
@@ -254,7 +260,7 @@ export function createWritingSystem(language, year, seed, options = {}) {
     type, style, direction, vowelRepresentation, voicingRepresentation,
     mirrorVoicedPairs: voicingRepresentation === "mirror-pair",
     vowelGlyphSymmetry, mirrorVowelPairs: vowelGlyphSymmetry === "mirror-pairs",
-    vowelMergers, omittedVowels, orthographicDepth: depth,
+    vowelMergers, omittedVowels, inherentVowel, orthographicDepth: depth,
     graphemeMap: makeLetterMaps(language, random, seed, type, {
       voicingRepresentation, vowelMergers, vowelGlyphSymmetry
     }),
@@ -399,7 +405,6 @@ export function nativeWrittenForm(language, ipa, concept = null, word = null) {
     return symbols.filter((symbol, index) => {
       if (!vowels.has(symbol)) return true;
       if (representation === "selective-vowels") return index === symbols.length - 1 || ["a","ɑ"].includes(symbol);
-      if (representation === "long-vowels") return index > 0 && symbols[index - 1] === symbol;
       return false;
     }).map(symbol => grapheme(language, symbol)).join("");
   }
@@ -408,13 +413,16 @@ export function nativeWrittenForm(language, ipa, concept = null, word = null) {
     let output = "", previousConsonant = false;
     for (const symbol of symbols) {
       if (vowels.has(symbol)) {
-        output += previousConsonant ? "ˑ" + grapheme(language, symbol) : grapheme(language, symbol);
+        if (previousConsonant && symbol !== script.inherentVowel) output += "ˑ" + grapheme(language, symbol);
+        else if (!previousConsonant) output += grapheme(language, symbol);
         previousConsonant = false;
       } else {
+        if (previousConsonant) output += "̽";
         output += grapheme(language, symbol);
         previousConsonant = true;
       }
     }
+    if (previousConsonant) output += "̽";
     return output;
   }
   if (type !== "syllabary" && type !== "logographic" &&
