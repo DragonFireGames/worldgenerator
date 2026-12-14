@@ -213,7 +213,13 @@ export function normalizeBiosphere(saved,planetId){
   extinctionEvents:(Array.isArray(saved.extinctionEvents)?saved.extinctionEvents:[]).filter(Boolean).map(item=>normalizeExtinctionEvent(item)),
   evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object"&&["dated-pins-extinctions-v2","dated-pins-speciation-v3"].includes(item.modelVersion))
  });
- if(!normalized.baselineSpeciesSeeded){if(!normalized.species.length)normalized.species=createBaselineSpeciesRecords();normalized.baselineSpeciesSeeded=true;}
+ if(!normalized.baselineSpeciesSeeded){
+  const existingNames=new Set(normalized.species.map(item=>String(item.localName||"").trim().toLowerCase()).filter(Boolean));
+  for(const baseline of createBaselineSpeciesRecords()){
+   if(!existingNames.has(String(baseline.localName||"").trim().toLowerCase()))normalized.species.push(baseline);
+  }
+  normalized.baselineSpeciesSeeded=true;
+ }
  return normalized;
 }
 export async function loadBiosphere(worldId,planetId){
