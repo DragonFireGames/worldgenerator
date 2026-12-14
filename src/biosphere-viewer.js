@@ -687,6 +687,9 @@ export async function mountBiospherePanels({
       }
     } else if (data.lastEvolutionDiagnostics) {
       const diagnostics = data.lastEvolutionDiagnostics;
+      for (const warning of diagnostics.warnings || []) {
+        panel.append(element("p", "atlas-evo-help", warning.message));
+      }
       for (const error of diagnostics.errors || []) {
         panel.append(element("p", "atlas-evo-validation", error.message));
       }
@@ -1521,6 +1524,9 @@ export async function mountBiospherePanels({
       return;
     }
     solverWorker = worker;
+    const reconstructionInputFingerprint = fingerprintEvolutionInputs(
+      graph, climateArchive, climateMesh, maxAgeMyr
+    );
     data.lastEvolutionDiagnostics = null;
     setStatus("Preparing spatial evolutionary reconstruction…");
     updateToolbarState();
@@ -1557,6 +1563,22 @@ export async function mountBiospherePanels({
           suppressReconstructionStale = false;
           const errors = data.lastEvolutionDiagnostics.errors || [];
           setStatus("Reconstruction blocked by " + errors.length + " contradictory or unavailable constraints.", true);
+        } else if (result.simulation.inputFingerprint !== fingerprintEvolutionInputs(
+          graph, climateArchive, climateMesh, maxAgeMyr
+        ) || result.simulation.inputFingerprint !== reconstructionInputFingerprint) {
+          data.evolutionaryHistoryStale = true;
+          data.lastEvolutionDiagnostics = {
+            errors: [],
+            warnings: [{
+              code: "inputs-changed-during-reconstruction",
+              message: "The graph or geological data changed while reconstruction was running. This result was discarded; run it again against the current constraints."
+            }],
+            notes: []
+          };
+          suppressReconstructionStale = true;
+          await save();
+          suppressReconstructionStale = false;
+          setStatus("Reconstruction discarded because its inputs changed during the run.", true);
         } else {
           const simulations = data.evolutionarySimulations || [];
           data.evolutionarySimulations = [...simulations, result.simulation].slice(-3);

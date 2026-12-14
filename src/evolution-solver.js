@@ -1414,6 +1414,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       if (lineage.lowPopulationSteps >= 3 && !hasFuturePin &&
           lineage.extinctionAgeMyr == null && age > 0) {
         lineage.alive = false;
+        lineage.extinctionAgeMyr = age;
         events.push(eventRecord("inferred-extinction", age, {
           lineageId: lineage.id, name: lineage.name,
           mechanism: "persistent-demographic-collapse",

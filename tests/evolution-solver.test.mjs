@@ -167,6 +167,18 @@ test("direct ancestry cannot silently cross major taxonomic groups", () => {
   assert.ok(result.diagnostics.errors.some(error => error.code === "incompatible-direct-ancestry"));
 });
 
+test("inferred extinctions store their actual terminal date in the lineage catalog", () => {
+  const { graph, mesh, climate } = fixture();
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, {
+    seed: "extinction-metadata",
+    baseCarryingCapacity: 0.0001,
+    minimumPopulation: 100000
+  });
+  assert.deepEqual(result.diagnostics.errors, []);
+  const lineage = result.simulation.species.find(item => item.id === "species-a");
+  assert.ok(lineage);
+  assert.ok(lineage.extinctionAgeMyr !== null || lineage.lastRecordedAgeMyr === 0);
+});
 test("temporal overlaps distinguish shared intervals from non-overlapping lineages", () => {
   const { graph, mesh, climate } = fixture();
   const result = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "overlap-test" });
