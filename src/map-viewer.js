@@ -5,7 +5,7 @@ import { mountBiospherePanels } from "./biosphere-viewer.js";
 import { mountCivilizationPanels } from "./civilization-viewer.js";
 import {
  normalizeMagicalConfiguration,paintMagicalResource,createMagicalField,
- MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES,MAGICAL_BIO_COMPONENTS,
+ MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,MAGICAL_BIO_COMPONENTS,
  MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS,VECTOR_DISPLAY_DEFAULTS
 } from "./magical-resources.js";
 
@@ -444,16 +444,18 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const newMagicFieldButton=makeButton("Create field","atlas-toolbar-button");
  const editMagicFieldButton=makeButton("Edit","atlas-toolbar-button");editMagicFieldButton.disabled=true;
  const deleteMagicFieldButton=makeButton("Delete","atlas-toolbar-button");deleteMagicFieldButton.disabled=true;
- const clearAllMagicFieldsButton=makeButton("Delete all fields","atlas-toolbar-button","Remove every magical field and clear material affinities");
- clearAllMagicFieldsButton.disabled=true;
- magicFieldActions.append(newMagicFieldButton,editMagicFieldButton,deleteMagicFieldButton,clearAllMagicFieldsButton);
+ magicFieldActions.append(newMagicFieldButton,editMagicFieldButton,deleteMagicFieldButton);
  const magicFieldEditor=createElement("div","atlas-resource-editor atlas-magic-field-editor");magicFieldEditor.hidden=true;
  const magicFieldEditorTitle=createElement("strong","atlas-resource-editor-title","Create magical field");
  const magicFieldNameInput=createElement("input","atlas-resource-input");
  magicFieldNameInput.type="text";magicFieldNameInput.maxLength=60;magicFieldNameInput.placeholder="Field name";
  magicFieldNameInput.setAttribute("aria-label","Magical field name");
+ const magicFieldKindField=createElement("div","atlas-resource-editor-field");
+ const magicFieldKindSelect=createSelectControl(magicFieldKindField,"Field output",[
+  ["scalar","Scalar field"],["vector","Vector field"]
+ ]);
  const magicFieldTypeField=createElement("div","atlas-resource-editor-field");
- const magicFieldTypeSelect=createSelectControl(magicFieldTypeField,"Source model",MAGICAL_FIELD_TYPES);
+ const magicFieldTypeSelect=createSelectControl(magicFieldTypeField,"Source model",MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND.scalar);
  const magicFieldEnabledInput=createElement("input");magicFieldEnabledInput.type="checkbox";magicFieldEnabledInput.checked=true;
  const magicFieldEnabledLabel=createElement("label","atlas-magic-enabled-toggle");
  magicFieldEnabledLabel.append(magicFieldEnabledInput,createElement("span","","Enabled"));
@@ -477,8 +479,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const cancelMagicFieldButton=makeButton("Cancel","atlas-toolbar-button");
  magicFieldEditorActions.append(saveMagicFieldButton,cancelMagicFieldButton);
  magicFieldEditor.append(
-  magicFieldEditorTitle,magicFieldNameInput,magicFieldTypeField,magicFieldEnabledLabel,
-  magicFieldSeedInput,magicFieldDescription,magicFieldSettings,magicFieldPalette,
+  magicFieldEditorTitle,magicFieldNameInput,magicFieldKindField,magicFieldTypeField,
+  magicFieldEnabledLabel,magicFieldSeedInput,magicFieldDescription,magicFieldSettings,magicFieldPalette,
   magicFieldEditorStatus,magicFieldEditorActions
  );
  magicFieldSection.append(magicFieldList,magicFieldActions,magicFieldEditor);
@@ -947,15 +949,28 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  function rgbToHex(rgb){return "#"+rgb.map(value=>Math.round(value).toString(16).padStart(2,"0")).join("");}
  function hexToRgb(hex){const match=String(hex).match(/^#([0-9a-f]{6})$/i);return match?[0,2,4].map(offset=>parseInt(match[1].slice(offset,offset+2),16)):[83,181,226];}
  function currentMagicalField(id=selectedMagicalFieldId){return magicalConfiguration.sources.find(field=>field.id===id)||null;}
- function currentMagicalType(type){return MAGICAL_FIELD_TYPES.find(item=>item[0]===type)?.[1]||type;}
+ function currentMagicalType(type,outputKind="scalar"){
+  return MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND[outputKind]?.find(item=>item[0]===type)?.[1]||type;
+ }
+ function magicalSourceViewId(field){return (field.outputKind==="vector"?"vector:":"field:")+field.id;}
+ function magicalFallbackView(){
+  const fallback=magicalConfiguration.sources.find(field=>field.enabled);
+  return fallback?magicalSourceViewId(fallback):"field:combined";
+ }
+ function updateMagicalSourceModelOptions(preferredType=magicFieldTypeSelect.value){
+  const entries=MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND[magicFieldKindSelect.value]||MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND.scalar;
+  magicFieldTypeSelect.replaceChildren();
+  for(const [value,label] of entries){
+   const option=createElement("option","",label);option.value=value;magicFieldTypeSelect.append(option);
+  }
+  magicFieldTypeSelect.value=entries.some(([value])=>value===preferredType)?preferredType:entries[0][0];
+ }
  function refreshMagicalFieldActions(){
   const selected=currentMagicalField();
   const hasEnabledFields=magicalConfiguration.sources.some(field=>field.enabled);
   editMagicFieldButton.disabled=!selected;
   deleteMagicFieldButton.disabled=!selected;
-  clearAllMagicFieldsButton.disabled=!magicalConfiguration.sources.length;
   newMagicMaterialButton.disabled=!hasEnabledFields;
-
  }
  function renderMagicalFieldList(){
   magicFieldList.replaceChildren();
@@ -964,7 +979,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const card=createElement("div","atlas-magic-field-card"+(field.id===selectedMagicalFieldId?" selected":"")+(field.enabled?"":" disabled"));
    const select=makeButton(field.name,"atlas-magic-field-select",field.name);
    select.setAttribute("aria-pressed",String(field.id===selectedMagicalFieldId));
-   const meta=createElement("span","atlas-magic-field-meta",currentMagicalType(field.type));
+   const meta=createElement("span","atlas-magic-field-meta",currentMagicalType(field.type,field.outputKind));
    const swatches=createElement("span","atlas-magic-field-swatches");
    for(const color of field.palette){const swatch=createElement("i","atlas-magic-field-swatch");swatch.style.background=rgbToHex(color);swatch.title=rgbToHex(color);swatches.append(swatch);}
    const top=createElement("div","atlas-magic-field-card-top");top.append(select,meta,swatches);
@@ -975,9 +990,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    select.addEventListener("click",()=>{selectedMagicalFieldId=field.id;renderMagicalFieldList();});
    toggle.addEventListener("change",()=>{
     field.enabled=toggle.checked;
-    if(magicalConfiguration.selectedView==="field:"+field.id&&!field.enabled){
-     const fallback=magicalConfiguration.sources.find(item=>item.enabled);
-     magicalConfiguration.selectedView=fallback?"field:"+fallback.id:"field:combined";
+    if((magicalConfiguration.selectedView==="field:"+field.id||magicalConfiguration.selectedView==="vector:"+field.id||
+        magicalConfiguration.selectedView.startsWith("component:"+field.id+":"))&&!field.enabled){
+     magicalConfiguration.selectedView=magicalFallbackView();
     }
     renderMagicalFieldList();updateMagicalViewOptions();scheduleResourceSave();
     if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
@@ -992,13 +1007,22 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   const field=editingMagicalFieldDraft,type=field.type,settings=field.parameters;
   magicFieldSettings.replaceChildren();
   const descriptions={
-   ambient:"A continuous spherical fractal field. Domain warping distorts the field without introducing a longitude seam.",
-   biological:"Uses modeled forest canopy and marine ecosystem suitability, not animal population ranges.",
-   magnetic:"Approximates a planetary dipole aligned to the selected pole, with procedural crustal magnetic anomalies.",
-   nodes:"Each aura node is an independent monopole or dipole system. Contributions use an unbounded softened inverse-square falloff; there is no outer cutoff.",
-   circulation:"Builds a continuous surface flow from potential and rotational components, prevailing direction, and turbulence."
+   scalar:{
+    ambient:"A continuous spherical fractal field. Domain warping distorts the field without introducing a longitude seam.",
+    biological:"Uses modeled forest canopy and marine ecosystem suitability, not animal population ranges.",
+    magnetic:"Displays the strength of the planetary magnetic field as a scalar magnitude map.",
+    nodes:"Displays aura potential strength from independent monopole and dipole systems with unbounded softened inverse-square falloff.",
+    circulation:"Displays the speed of the magical circulation field as a scalar magnitude map."
+   },
+   vector:{
+    ambient:"Calculates the spherical surface gradient of the fractal field. Vectors point toward increasing field values.",
+    biological:"Calculates the spherical surface gradient of ecosystem biomass. Vectors point toward increasing forest and marine ecosystem concentration.",
+    magnetic:"Displays the planetary dipole and procedural crustal anomalies as a three-dimensional magnetic vector field.",
+    nodes:"Displays the vector force field generated by aura monopoles and dipoles. Contributions use unbounded softened inverse-square falloff.",
+    circulation:"Builds a continuous surface flow from potential and rotational components, prevailing direction, and turbulence."
+   }
   };
-  magicFieldDescription.textContent=descriptions[type]||MAGICAL_FIELD_DEFINITIONS[type]?.description||"";
+  magicFieldDescription.textContent=descriptions[field.outputKind]?.[type]||MAGICAL_FIELD_DEFINITIONS[type]?.description||"";
   for(const [key,label,min,max,step] of magicSettingDefinitions[type]||[]){
    const row=createElement("label","atlas-magic-setting"),input=createElement("input","atlas-magic-number"),output=createElement("output","atlas-magic-range-output");
    input.type="range";input.min=String(min);input.max=String(max);input.step=String(step);
@@ -1044,13 +1068,17 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   addMagicColorButton.disabled=editingMagicalFieldDraft.palette.length>=5;
  }
  function openMagicalFieldEditor(definition=null){
-  const source=definition||createMagicalField("ambient","New magical field");
+  const source=definition||createMagicalField("ambient","New magical field",null,planet,"scalar");
   if(!definition)source.id=crypto.randomUUID();
   editingMagicalFieldDraft=JSON.parse(JSON.stringify(source));
   magicFieldEditorTitle.textContent=definition?"Edit magical field":"Create magical field";
-  magicFieldNameInput.value=editingMagicalFieldDraft.name;magicFieldTypeSelect.value=editingMagicalFieldDraft.type;
+  magicFieldNameInput.value=editingMagicalFieldDraft.name;
+  magicFieldKindSelect.value=editingMagicalFieldDraft.outputKind||"scalar";
+  updateMagicalSourceModelOptions(editingMagicalFieldDraft.type);
+  editingMagicalFieldDraft.outputKind=magicFieldKindSelect.value;
+  editingMagicalFieldDraft.type=magicFieldTypeSelect.value;
   magicFieldEnabledInput.checked=editingMagicalFieldDraft.enabled;magicFieldSeedInput.value=editingMagicalFieldDraft.seed||"";
-  magicFieldEditorStatus.textContent="Choose the source model and tune its settings. Color stops are interpolated across field strength.";
+  magicFieldEditorStatus.textContent="Choose whether this source produces a scalar or vector field, then choose its source model. Scalar models can produce vectors through their surface gradient.";
   renderMagicalFieldSettings();renderMagicalFieldPalette();magicFieldEditor.hidden=false;
  }
  function closeMagicalFieldEditor(){magicFieldEditor.hidden=true;editingMagicalFieldDraft=null;}
@@ -1059,28 +1087,35 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicVectorSection.hidden=!(view.startsWith("vector:")||view==="derived:flux");
  }
  function updateMagicalViewOptions(){
-  const previous=magicalConfiguration.selectedView;magicLayerViewSelect.replaceChildren();
-  const scalarGroup=document.createElement("optgroup");scalarGroup.label="Scalar fields";
-  const combinedOption=createElement("option","","Combined magical field");combinedOption.value="field:combined";scalarGroup.append(combinedOption);
-  for(const field of magicalConfiguration.sources.filter(item=>item.enabled)){
-   const option=createElement("option","",field.name);option.value="field:"+field.id;scalarGroup.append(option);
+  const previous=magicalConfiguration.selectedView;
+  magicLayerViewSelect.replaceChildren();
+  const enabledFields=magicalConfiguration.sources.filter(field=>field.enabled);
+  const scalarFields=enabledFields.filter(field=>field.outputKind==="scalar");
+  const vectorFields=enabledFields.filter(field=>field.outputKind==="vector");
+  if(scalarFields.length||!enabledFields.length){
+   const scalarGroup=document.createElement("optgroup");scalarGroup.label="Scalar fields";
+   const combinedOption=createElement("option","","Combined scalar field");combinedOption.value="field:combined";scalarGroup.append(combinedOption);
+   for(const field of scalarFields){
+    const option=createElement("option","",field.name);option.value="field:"+field.id;scalarGroup.append(option);
+   }
+   magicLayerViewSelect.append(scalarGroup);
   }
-  magicLayerViewSelect.append(scalarGroup);
   const biologyGroup=document.createElement("optgroup");biologyGroup.label="Ecosystem components";
-  for(const field of magicalConfiguration.sources.filter(item=>item.enabled&&item.type==="biological")){
+  for(const field of enabledFields.filter(item=>item.type==="biological")){
    for(const [componentId,label] of MAGICAL_BIO_COMPONENTS){
     const option=createElement("option","",field.name+" · "+label);option.value="component:"+field.id+":"+componentId;biologyGroup.append(option);
    }
   }
   if(biologyGroup.children.length)magicLayerViewSelect.append(biologyGroup);
-  const vectorGroup=document.createElement("optgroup");vectorGroup.label="Vector fields";
-  const vectorFields=magicalConfiguration.sources.filter(field=>field.enabled&&["magnetic","nodes","circulation"].includes(field.type));
   if(vectorFields.length){
+   const vectorGroup=document.createElement("optgroup");vectorGroup.label="Vector fields";
    const combinedVector=createElement("option","","Combined vector field");combinedVector.value="vector:combined";vectorGroup.append(combinedVector);
-   for(const field of vectorFields){const option=createElement("option","",field.name+" · vectors");option.value="vector:"+field.id;vectorGroup.append(option);}
+   for(const field of vectorFields){
+    const option=createElement("option","",field.name);option.value="vector:"+field.id;vectorGroup.append(option);
+   }
    magicLayerViewSelect.append(vectorGroup);
   }
-  const circulationEnabled=magicalConfiguration.sources.some(field=>field.enabled&&field.type==="circulation");
+  const circulationEnabled=vectorFields.some(field=>field.type==="circulation")&&scalarFields.length>0;
   if(circulationEnabled){
    const diagnosticGroup=document.createElement("optgroup");diagnosticGroup.label="Transport diagnostics";
    for(const [value,label] of [["derived:flux","Magical flux density"],["derived:divergence","Flux divergence / convergence"],["derived:vorticity","Flux vorticity"]]){
@@ -1101,8 +1136,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    magicLayerViewSelect.append(materialGroup);
   }
   if(![...magicLayerViewSelect.options].some(option=>option.value===previous&&!option.disabled)){
-   const fallback=magicalConfiguration.sources.find(field=>field.enabled);
-   magicalConfiguration.selectedView=fallback?"field:"+fallback.id:"field:combined";
+   magicalConfiguration.selectedView=magicalFallbackView();
   }
   magicLayerViewSelect.value=magicalConfiguration.selectedView;
   updateMagicalVectorSectionVisibility();
@@ -1134,7 +1168,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicMaterialColorInput.value=definition?.rgb?rgbToHex(definition.rgb):"#53b5e2";
   magicMaterialCombineSelect.value=definition?.combineMode||"maximum";
   magicMaterialThresholdInput.value=String(definition?.threshold??0.2);magicMaterialEnrichmentInput.value=String(definition?.enrichment??1);
-  magicMaterialStatus.textContent="Select one or more named fields. Ecosystem accumulation needs an ecosystem-biomass field; transport accumulation needs circulation.";
+  magicMaterialStatus.textContent="Select one or more named fields. Ecosystem accumulation needs an ecosystem-biomass field; transport accumulation needs a circulation vector and scalar concentration field.";
   const selectedFields=new Set(definition?.sourceIds||magicalConfiguration.sources.filter(field=>field.enabled).map(field=>field.id));
   magicMaterialFieldList.replaceChildren();magicalMaterialFieldInputs=[];
   for(const field of magicalConfiguration.sources){
@@ -1170,11 +1204,20 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicalConfiguration.resolution=magicResolutionSelect.value;scheduleResourceSave();
   if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
+ magicFieldKindSelect.addEventListener("change",()=>{
+  if(!editingMagicalFieldDraft)return;
+  editingMagicalFieldDraft.outputKind=magicFieldKindSelect.value;
+  updateMagicalSourceModelOptions(editingMagicalFieldDraft.type);
+  editingMagicalFieldDraft.type=magicFieldTypeSelect.value;
+  renderMagicalFieldSettings();
+ });
  magicFieldTypeSelect.addEventListener("change",()=>{
   if(!editingMagicalFieldDraft)return;
-  const replacement=createMagicalField(magicFieldTypeSelect.value,editingMagicalFieldDraft.name);
-  replacement.id=editingMagicalFieldDraft.id;
-  editingMagicalFieldDraft.type=replacement.type;editingMagicalFieldDraft.parameters=replacement.parameters;
+  const replacement=createMagicalField(
+   magicFieldTypeSelect.value,editingMagicalFieldDraft.name,editingMagicalFieldDraft.id,planet,magicFieldKindSelect.value
+  );
+  editingMagicalFieldDraft.type=replacement.type;
+  editingMagicalFieldDraft.parameters=replacement.parameters;
   editingMagicalFieldDraft.palette=replacement.palette;
   renderMagicalFieldSettings();renderMagicalFieldPalette();
  });
@@ -1192,18 +1235,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   const removed=magicalConfiguration.sources[index];magicalConfiguration.sources.splice(index,1);
   for(const material of magicalConfiguration.materials)material.sourceIds=material.sourceIds.filter(id=>id!==removed.id);
   if(magicalConfiguration.selectedView==="field:"+removed.id||magicalConfiguration.selectedView.startsWith("component:"+removed.id+":")||magicalConfiguration.selectedView==="vector:"+removed.id){
-   const fallback=magicalConfiguration.sources.find(field=>field.enabled);magicalConfiguration.selectedView=fallback?"field:"+fallback.id:"field:combined";
+   magicalConfiguration.selectedView=magicalFallbackView();
   }
   selectedMagicalFieldId=magicalConfiguration.sources[0]?.id||null;
-  renderMagicalFieldList();updateMagicalViewOptions();scheduleResourceSave();
-  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
- });
- clearAllMagicFieldsButton.addEventListener("click",()=>{
-  if(!magicalConfiguration.sources.length)return;
-  magicalConfiguration.sources.splice(0);
-  for(const material of magicalConfiguration.materials)material.sourceIds=[];
-  selectedMagicalFieldId=null;magicalConfiguration.selectedView="field:combined";
-  closeMagicalFieldEditor();closeMagicalMaterialEditor();
   renderMagicalFieldList();updateMagicalViewOptions();scheduleResourceSave();
   if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
@@ -1212,12 +1246,15 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
   const name=magicFieldNameInput.value.trim(),draft=editingMagicalFieldDraft;
   if(!name){magicFieldEditorStatus.textContent="Enter a name for this field.";magicFieldNameInput.focus();return;}
   if(!draft)return;
-  draft.name=name;draft.type=magicFieldTypeSelect.value;draft.enabled=magicFieldEnabledInput.checked;draft.seed=magicFieldSeedInput.value.trim();
+  draft.name=name;draft.type=magicFieldTypeSelect.value;draft.outputKind=magicFieldKindSelect.value;
+  draft.enabled=magicFieldEnabledInput.checked;draft.seed=magicFieldSeedInput.value.trim();
   const index=magicalConfiguration.sources.findIndex(field=>field.id===draft.id);
   if(index>=0)magicalConfiguration.sources[index]=draft;
   else{draft.id=crypto.randomUUID();magicalConfiguration.sources.push(draft);}
   selectedMagicalFieldId=draft.id;
-  if(!magicalConfiguration.selectedView||magicalConfiguration.selectedView==="field:combined")magicalConfiguration.selectedView="field:"+draft.id;
+  if(!magicalConfiguration.selectedView||magicalConfiguration.selectedView==="field:combined"||magicalConfiguration.selectedView==="vector:combined"){
+   magicalConfiguration.selectedView=magicalSourceViewId(draft);
+  }
   closeMagicalFieldEditor();renderMagicalFieldList();updateMagicalViewOptions();scheduleResourceSave();
   if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
@@ -1242,7 +1279,11 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
   if(selected.length!==sourceIds.length||selected.some(field=>!field.enabled)){magicMaterialStatus.textContent="Every selected field must exist and be enabled.";return;}
   if(magicMaterialFormationSelect.value==="geological"&&!hostDeposits.length){magicMaterialStatus.textContent="Select at least one geological host deposit.";return;}
   if(magicMaterialFormationSelect.value==="biological"&&!selected.some(field=>field.type==="biological")){magicMaterialStatus.textContent="Select an ecosystem-biomass field for this material.";return;}
-  if(magicMaterialFormationSelect.value==="transport"&&!magicalConfiguration.sources.some(field=>field.enabled&&field.type==="circulation")){magicMaterialStatus.textContent="Enable a Magical circulation field before using transport accumulation.";return;}
+  if(magicMaterialFormationSelect.value==="transport"&&
+   (!magicalConfiguration.sources.some(field=>field.enabled&&field.type==="circulation"&&field.outputKind==="vector")||
+    !magicalConfiguration.sources.some(field=>field.enabled&&field.outputKind==="scalar"))){
+   magicMaterialStatus.textContent="Transport accumulation needs a circulation vector and at least one scalar concentration field.";return;
+  }
   const hex=magicMaterialColorInput.value.match(/^#([0-9a-f]{6})$/i);
   if(!hex){magicMaterialStatus.textContent="Choose a valid map color.";return;}
   const definition={
