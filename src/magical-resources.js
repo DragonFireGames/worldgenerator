@@ -380,6 +380,8 @@ function generateAuraNodes(seed, settings) {
     const grid = makeEmptyGrid();
     const random = makeRandom(seed + ":aura-nodes");
     const centers = [];
+    const distributedOffset = random() * Math.PI * 2;
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
     for (let index = 0; index < settings.clusterCount; index++) {
         const z = random() * 2 - 1;
         const longitude = random() * Math.PI * 2 - Math.PI;
@@ -409,8 +411,8 @@ function generateAuraNodes(seed, settings) {
             direction = center.map((value, axis) => value * Math.cos(distance) +
                 (tangent[axis] * Math.cos(bearing) + north[axis] * Math.sin(bearing)) * Math.sin(distance));
         } else {
-            const z = random() * 2 - 1;
-            const longitude = random() * Math.PI * 2 - Math.PI;
+            const z = 1 - 2 * (index + 0.5) / settings.count;
+            const longitude = distributedOffset + index * goldenAngle;
             const radius = Math.sqrt(Math.max(0, 1 - z * z));
             direction = [radius * Math.cos(longitude), radius * Math.sin(longitude), z];
         }
