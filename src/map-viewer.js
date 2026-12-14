@@ -6,7 +6,7 @@ import { mountCivilizationPanels } from "./civilization-viewer.js";
 import {
  normalizeMagicalConfiguration,paintMagicalResource,createMagicalField,
  MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES,MAGICAL_BIO_COMPONENTS,
- MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS
+ MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS,VECTOR_DISPLAY_DEFAULTS
 } from "./magical-resources.js";
 
 const MAP_WIDTH=2048;
@@ -365,6 +365,57 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  ]);
  magicResolutionSelect.value=magicalConfiguration.resolution;
  const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution retains finer patterns, at greater memory and calculation cost.");
+ const magicVectorSection=createElement("section","atlas-magic-vector-section");
+ magicVectorSection.hidden=true;
+ magicVectorSection.append(createElement("strong","atlas-resource-editor-title","VECTOR FIELD DISPLAY"));
+ const magicVectorModeField=createElement("div","atlas-resource-editor-field");
+ const magicVectorModeSelect=createSelectControl(magicVectorModeField,"Overlay style",[
+  ["arrows","Direction arrows"],["streamlines","Integrated streamlines"],["both","Arrows and streamlines"]
+ ]);
+ const magicVectorColorField=createElement("div","atlas-resource-editor-field");
+ const magicVectorColorSelect=createSelectControl(magicVectorColorField,"Vector coloring",[
+  ["magnitude","Field magnitude"],["uniform","Single color"]
+ ]);
+ const magicVectorControls=createElement("div","atlas-magic-vector-grid");
+ const vectorDisplayDefinitions=[
+  ["arrowSpacingDeg","Arrow spacing",4,30,1,"°"],
+  ["arrowScale","Arrow length",0.25,2.5,0.05,"×"],
+  ["streamlineCount","Streamline count",16,512,8,""],
+  ["streamlineStepDeg","Integration step",0.25,3,0.05,"°"],
+  ["streamlineMaxSteps","Maximum steps per trace",16,256,8,""],
+  ["lineWidth","Line width",0.5,4,0.05,"px"]
+ ];
+ for(const [key,label,min,max,step,unit] of vectorDisplayDefinitions){
+  const row=createElement("label","atlas-magic-setting"),input=createElement("input","atlas-magic-number"),output=createElement("output","atlas-magic-range-output");
+  input.type="range";input.min=String(min);input.max=String(max);input.step=String(step);
+  input.value=String(magicalConfiguration.vectorDisplay[key]);output.textContent=input.value+unit;
+  input.addEventListener("input",()=>{
+   magicalConfiguration.vectorDisplay[key]=Number(input.value);
+   output.textContent=input.value+unit;
+  });
+  input.addEventListener("change",()=>{
+   scheduleResourceSave();
+   if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
+    loadLayer("Magic").catch(reportLayerError);
+  });
+  row.append(createElement("span","",label),input,output);
+  magicVectorControls.append(row);
+ }
+ magicVectorModeSelect.value=magicalConfiguration.vectorDisplay.mode;
+ magicVectorColorSelect.value=magicalConfiguration.vectorDisplay.colorMode;
+ magicVectorModeSelect.addEventListener("change",()=>{
+  magicalConfiguration.vectorDisplay.mode=magicVectorModeSelect.value;
+  scheduleResourceSave();
+  if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
+   loadLayer("Magic").catch(reportLayerError);
+ });
+ magicVectorColorSelect.addEventListener("change",()=>{
+  magicalConfiguration.vectorDisplay.colorMode=magicVectorColorSelect.value;
+  scheduleResourceSave();
+  if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
+   loadLayer("Magic").catch(reportLayerError);
+ });
+ magicVectorSection.append(magicVectorModeField,magicVectorColorField,magicVectorControls);
  const magicFieldSection=createElement("section","atlas-magic-field-section");
  magicFieldSection.append(createElement("strong","atlas-resource-editor-title","NAMED FIELDS"));
  const magicFieldList=createElement("div","atlas-magic-field-list");
@@ -469,7 +520,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  );
  magicMaterialSection.append(magicMaterialSelect,magicMaterialDescription,magicMaterialActions,magicMaterialEditor);
  const showMagicButton=makeButton("Show selected map","atlas-toolbar-button");
- magicPopover.append(magicCombineField,magicResolutionField,magicResolutionNote,magicFieldSection,magicMaterialSection,showMagicButton);
+ magicPopover.append(magicCombineField,magicResolutionField,magicResolutionNote,magicVectorSection,magicFieldSection,magicMaterialSection,showMagicButton);
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
  const foodLayer=createSelectControl(foodOptions,"Food layer",[
   ["farmLand","Farmland potential"],["farmStaple","Staple foods"],["farmLife","Lifestyle"],
@@ -707,10 +758,26 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   if(resourceSaveTimer!==null){clearTimeout(resourceSaveTimer);resourceSaveTimer=null;await saveResourceConfiguration();}
   else await resourceSaveQueue;
  }
- const cleanup=async()=>{
-  if(disposed)return Promise.all([mapPreferencesSave,flushResourceSave(),civilizationController?.cleanup()]);
-  await Promise.all([mapPreferencesSave,flushResourceSave(),biosphereController?.cleanup(),civilizationController?.cleanup()]);
-  pause();renderToken++;renderer?.destroy();disposed=true;
+ let cleanupPromise=null;
+ const cleanup=()=>{
+  if(cleanupPromise)return cleanupPromise;
+  disposed=true;pause();renderToken++;
+  cleanupPromise=(async()=>{
+   const tasks=[
+    Promise.resolve().then(()=>mapPreferencesSave),
+    Promise.resolve().then(()=>flushResourceSave()),
+    Promise.resolve().then(()=>biosphereController?.cleanup()),
+    Promise.resolve().then(()=>civilizationController?.cleanup())
+   ];
+   const results=await Promise.allSettled(tasks);
+   const failures=results.filter(result=>result.status==="rejected").map(result=>result.reason);
+   try{renderer?.destroy();}catch(error){failures.push(error);}finally{renderer=null;}
+   if(failures.length){
+    console.error("Map viewer cleanup failed.",failures);
+    throw new AggregateError(failures,"The map viewer could not complete all save and cleanup operations.");
+   }
+  })();
+  return cleanupPromise;
  };
  root.mapViewerCleanup=cleanup;
  root.mapViewerFlush=async()=>{
@@ -835,9 +902,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    ["anomalyOctaves","Anomaly octaves",1,7,1]
   ],
   nodes:[
-   ["intensity","Overall intensity",0,2,.05],["count","Source count",1,120,1],
+   ["intensity","Overall intensity",0,2,.05],["count","Aura node systems",1,10000,1],
    ["coreRadiusDeg","Core softening radius (degrees)",.25,20,.25],["clustering","Clustering",0,1,.05],
-   ["clusterCount","Cluster centers",1,20,1],["strengthVariation","Strength variation",0,.9,.05],
+   ["clusterCount","Cluster centers",1,512,1],["strengthVariation","Strength variation",0,.9,.05],
    ["negativeRatio","Negative polarity share",0,1,.05],["dipoleRatio","Dipole source share",0,1,.05],
    ["dipoleSeparationDeg","Dipole separation (degrees)",1,35,1]
   ],
@@ -900,18 +967,38 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    ambient:"A continuous spherical fractal field. Domain warping distorts the field without introducing a longitude seam.",
    biological:"Uses modeled forest canopy and marine ecosystem suitability, not animal population ranges.",
    magnetic:"Approximates a planetary dipole aligned to the selected pole, with procedural crustal magnetic anomalies.",
-   nodes:"Each source contributes by a softened inverse-square law. There is no outer radius or distance cutoff.",
+   nodes:"Each aura node is an independent monopole or dipole system. Contributions use an unbounded softened inverse-square falloff; there is no outer cutoff.",
    circulation:"Builds a continuous surface flow from potential and rotational components, prevailing direction, and turbulence."
   };
   magicFieldDescription.textContent=descriptions[type]||MAGICAL_FIELD_DEFINITIONS[type]?.description||"";
   for(const [key,label,min,max,step] of magicSettingDefinitions[type]||[]){
-   const row=createElement("label","atlas-magic-setting"),input=createElement("input","atlas-magic-number");
-   input.type="number";input.min=String(min);input.max=String(max);input.step=String(step);input.value=String(settings[key]);
-   row.append(createElement("span","",label),input);magicFieldSettings.append(row);
-   input.addEventListener("change",()=>{
-    const value=Number(input.value);if(!Number.isFinite(value)){input.value=String(settings[key]);return;}
-    settings[key]=Math.max(min,Math.min(max,step===1?Math.round(value):value));input.value=String(settings[key]);
-   });
+   const row=createElement("label","atlas-magic-setting"),input=createElement("input","atlas-magic-number"),output=createElement("output","atlas-magic-range-output");
+   input.type="range";input.min=String(min);input.max=String(max);input.step=String(step);
+   input.value=String(settings[key]);output.textContent=String(settings[key]);
+   let numberInput=null;
+   const updateValue=rawValue=>{
+    const value=Number(rawValue);
+    if(!Number.isFinite(value))return;
+    settings[key]=Math.max(min,Math.min(max,step===1?Math.round(value):value));
+    input.value=String(settings[key]);output.textContent=String(settings[key]);
+    if(numberInput)numberInput.value=String(settings[key]);
+   };
+   if(type==="nodes"&&key==="count"){
+    numberInput=createElement("input","atlas-magic-number");
+    numberInput.type="number";numberInput.min=String(min);numberInput.max=String(max);
+    numberInput.step="1";numberInput.value=String(settings[key]);
+    numberInput.setAttribute("aria-label","Exact number of aura node systems");
+    numberInput.addEventListener("change",()=>{
+     if(numberInput.value.trim()===""||!Number.isFinite(Number(numberInput.value))){
+      numberInput.value=String(settings[key]);return;
+     }
+     updateValue(numberInput.value);
+    });
+   }
+   input.addEventListener("input",()=>updateValue(input.value));
+   row.append(createElement("span","",label),input,output);
+   if(numberInput)row.append(numberInput);
+   magicFieldSettings.append(row);
   }
  }
  function renderMagicalFieldPalette(){
@@ -956,6 +1043,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   if(biologyGroup.children.length)magicLayerViewSelect.append(biologyGroup);
   const vectorGroup=document.createElement("optgroup");vectorGroup.label="Vector fields";
   const vectorFields=magicalConfiguration.fields.filter(field=>field.enabled&&["magnetic","nodes","circulation"].includes(field.type));
+  magicVectorSection.hidden=!vectorFields.length;
   if(vectorFields.length){
    const combinedVector=createElement("option","","Combined vector field");combinedVector.value="vector:combined";vectorGroup.append(combinedVector);
    for(const field of vectorFields){const option=createElement("option","",field.name+" · vectors");option.value="vector:"+field.id;vectorGroup.append(option);}
@@ -1284,7 +1372,10 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
     if(isCivilization){
      surface=await paintOrogenView(orogenResult,"satellite",{season:"year",clouds:false});
     }else if(layer==="Magic"&&magicalConfiguration.fields.some(field=>field.enabled)){
-     surface=await paintMagicalResource(orogenResult,magicalConfiguration,planet,magicalConfiguration.selectedView);
+     const magicalSnapshot=JSON.parse(JSON.stringify(magicalConfiguration));
+      surface=await paintMagicalResource(orogenResult,magicalSnapshot,planet,magicalSnapshot.selectedView,{
+       shouldContinue:()=>!disposed&&token===renderToken
+      });
     }else if(layer==="Magic"){
      surface=await paintOrogenView(orogenResult,"satellite",{season:"year",clouds:false});
      surface.legend='<div class="evo-legend-head">No enabled magical fields</div><div class="evo-legend-note">Create or enable a field in the Magic menu to generate magical geography.</div>';
@@ -1325,6 +1416,9 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
 
    }
    if(disposed||token!==renderToken)return;
+  }catch(error){
+   if(error?.name==="AbortError"||disposed||token!==renderToken)return;
+   throw error;
   }finally{
    if(!disposed&&token===renderToken)layerSelect.disabled=false;
   }
