@@ -539,8 +539,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   const group=createElement("fieldset","atlas-resource-source-group");
   group.append(createElement("legend","",groupName));
   for(const source of sources){
-   const row=createElement("label","atlas-resource-source-row");
-   const checkbox=createElement("input");checkbox.type="checkbox";checkbox.checked=selectedKeys.has(source.key);
+   const row=createElement("div","atlas-resource-source-row");
+   const checkbox=createElement("input");checkbox.type="checkbox";checkbox.checked=selectedKeys.has(source.key);checkbox.setAttribute("aria-label",source.label);
    const name=createElement("span","atlas-resource-source-name",source.label);
    const weight=createElement("input","atlas-resource-source-weight");weight.type="number";weight.min="0.05";weight.max="2";weight.step="0.05";weight.value=String(selectedKeys.get(source.key)??1);weight.disabled=!checkbox.checked;
    checkbox.addEventListener("change",()=>{weight.disabled=!checkbox.checked;});
