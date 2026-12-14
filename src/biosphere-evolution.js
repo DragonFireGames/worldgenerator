@@ -153,6 +153,25 @@ export function runEvolutionSimulation({mode="forward",seeds=[],climate,mesh,max
   if(next.length)lineages.push(...next);
   snapshots.push({ageMyr:age,lineages:lineages.map(item=>({id:item.id,occupiedCells:count(item.occupancy),parentLineageId:item.parentLineageId}))});
  }
+ if(mode==="backward"&&lineages.length>=2){
+  const roots=lineages.filter(item=>!item.parentLineageId&&item.seedSpeciesId);
+  let common=null;
+  const ageFrames=roots[0]?.history||[];
+  for(const candidate of ageFrames){
+   const sets=roots.map(root=>root.history.find(frame=>Math.abs(frame.ageMyr-candidate.ageMyr)<1e-4)?.cellIds||[]);
+   if(sets.length<2||sets.some(set=>!set.length))continue;
+   let shared=new Set(sets[0]);for(const set of sets.slice(1)){const current=new Set(set);shared=new Set([...shared].filter(id=>current.has(id)));}
+   if(shared.size>=2){common={ageMyr:candidate.ageMyr,cellIds:[...shared]};break;}
+  }
+  if(common){
+   const ancestor={id:crypto.randomUUID(),seedSpeciesId:null,name:"Inferred common ancestor",parentLineageId:null,
+    originAgeMyr:common.ageMyr,extinctionAgeMyr:null,history:[{ageMyr:common.ageMyr,occupiedCells:common.cellIds.length,
+    range:polygonFromCells(common.cellIds,cells),cellIds:common.cellIds}],children:roots.map(root=>root.id)};
+   for(const root of roots)root.parentLineageId=ancestor.id;
+   lineages.push(ancestor);
+   events.push({type:"inferred-common-ancestor",ageMyr:common.ageMyr,lineageId:ancestor.id,descendantLineageIds:ancestor.children.slice()});
+  }
+ }
  return {id:crypto.randomUUID(),mode,createdAt:new Date().toISOString(),startAgeMyr:firstAge,endAgeMyr:lastAge,
   dispersalKmPerMyr:Number(dispersalKmPerMyr),speciationIsolationMyr:Number(speciationIsolationMyr),
   seedSpeciesIds:seeds.map(item=>item.id),events,snapshots,
