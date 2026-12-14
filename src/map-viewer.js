@@ -786,7 +786,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  function currentMagicalType(type){return MAGICAL_FIELD_TYPES.find(item=>item[0]===type)?.[1]||type;}
  function refreshMagicalFieldActions(){
   const selected=currentMagicalField();
-  editMagicFieldButton.disabled=!selected;deleteMagicFieldButton.disabled=!selected;
+  editMagicFieldButton.disabled=!selected;deleteMagicFieldButton.disabled=!selected||magicalConfiguration.fields.length<=1;
  }
  function renderMagicalFieldList(){
   magicFieldList.replaceChildren();
@@ -856,6 +856,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  function openMagicalFieldEditor(definition=null){
   const source=definition||createMagicalField("ambient","New magical field");
+  if(!definition)source.id=crypto.randomUUID();
   editingMagicalFieldId=definition?.id||null;editingMagicalFieldDraft=JSON.parse(JSON.stringify(source));
   magicFieldEditorTitle.textContent=definition?"Edit magical field":"Create magical field";
   magicFieldNameInput.value=editingMagicalFieldDraft.name;magicFieldTypeSelect.value=editingMagicalFieldDraft.type;
@@ -1067,7 +1068,6 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicPopover.hidden=!magicPopover.hidden;
   resourcePopover.hidden=true;layerPopover.hidden=true;mapPopover.hidden=true;infoPopover.hidden=true;
  });
- renderMagicalFieldList();updateMagicalViewOptions();
 
  resourceSelect.addEventListener("change",()=>{
   selectedResourceId=resourceSelect.value;updateResourceDetails();scheduleResourceSave();
