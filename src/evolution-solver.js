@@ -1108,7 +1108,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     if (generatedBranches >= Number(options.maxGeneratedBranches) ||
         active.length >= Number(options.maxLineages)) return;
     const candidates = active.filter(lineage =>
-      lineage.alive && lineage.kind !== "root-ancestor" && populationTotal(lineage.abundance) > 18 &&
+      lineage.alive && populationTotal(lineage.abundance) > 18 &&
       lineage.speciationCooldown <= 0
     );
     for (const parent of candidates) {
