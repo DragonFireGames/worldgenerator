@@ -524,6 +524,7 @@ export async function mountCivilizationPanels({
       writingSystem.status === "written" ? "Direction: " + (writingSystem.direction || "—") : "",
       writingSystem.status === "written" ? "Adopted/invented: " + civilizationYearLabel(writingSystem.adoptedYear) : "",
       writingSystem.status === "written" ? "Vowel representation: " + (writingSystem.vowelRepresentation || "—") : "",
+      writingSystem.type === "abugida" ? "Inherent vowel: /" + writingSystem.inherentVowel + "/" : "",
       writingSystem.status === "written" ? "Voicing representation: " + (writingSystem.voicingRepresentation || "—") : "",
       writingSystem.status === "written" ? "Consonant glyph pairing: " + (writingSystem.mirrorVoicedPairs ? "voiced/voiceless pairs are mirrored" : "independent glyphs or merged contrasts") : "",
       writingSystem.status === "written" ? "Vowel glyph symmetry: " + (writingSystem.vowelGlyphSymmetry || "—") : "",
@@ -569,17 +570,28 @@ export async function mountCivilizationPanels({
       item.feature + " · " + item.attachment + " · " + item.ipa +
       " · from “" + (item.derivedFromConcept || "unknown") + "”"
     ));
-    const writtenVowels = writingSystem.status === "written" &&
-      !["not-applicable","none","long-vowels"].includes(writingSystem.vowelRepresentation)
-        ? (phonology.vowels || []).filter(vowel => !(writingSystem.omittedVowels || []).includes(vowel))
-        : [];
+    const writtenVowels = (phonology.vowels || []).filter(vowel =>
+      !(writingSystem.omittedVowels || []).includes(vowel));
     const vowelGlyphCount = new Set(writtenVowels.map(vowel =>
       writingSystem.graphemeMap?.[vowel] || vowel
     )).size;
     const vowelWritingSummary = writingSystem.status !== "written" ? "" :
       writingSystem.type === "logographic"
-        ? "This script writes meanings directly; it does not encode vowel phonemes."
-        : "Vowel inventory: " + (phonology.vowels || []).length + " IPA sounds · " +
+        ? "This script writes meanings directly; it does not encode vowel phonemes." :
+      writingSystem.type === "logographic-phonetic"
+        ? "Word signs carry meaning; phonetic complements provide pronunciation clues." :
+      writingSystem.type === "logosyllabic"
+        ? "The script combines word signs with syllable signs; vowels are encoded inside syllabic readings." :
+      writingSystem.type === "syllabary"
+        ? "Vowels are bundled into syllable signs rather than written as independent vowel letters." :
+      writingSystem.type === "abjad"
+        ? writingSystem.vowelRepresentation === "none"
+          ? "Vowels are normally omitted; readers infer them from consonants and context."
+          : "Vowels are selectively marked rather than represented consistently as full letters." :
+      writingSystem.type === "abugida"
+        ? "Consonant signs carry the inherent vowel /" + (writingSystem.inherentVowel || "a") +
+          "/; other vowel qualities use marks." :
+        "Vowel inventory: " + (phonology.vowels || []).length + " IPA sounds · " +
           vowelGlyphCount + " distinct vowel signs; mergers and omissions can make these counts differ.";
     const exampleLanguage = historicState ? {
       ...language, phonology, grammar,
