@@ -336,6 +336,10 @@ export async function mountCivilizationPanels({
   function renderStructure() {
     if (!data || destroyed) return;
     rightBody.replaceChildren();
+    if (!data.naming?.providerAvailable) {
+      rightBody.append(element("div", "atlas-civ-naming-note",
+        "PROVISIONAL NAMES · Semantic origins and languages are saved; the phonetic builder is not connected yet."));
+    }
     let items = [];
     if (currentView === "Politics") items = (data.polities || []).filter(item =>
       visibleSettlements().some(settlement => polityAtYear(settlement) === item.id));
@@ -431,6 +435,9 @@ export async function mountCivilizationPanels({
     const header = element("div", "atlas-civ-detail-header");
     header.append(element("div", "atlas-civ-detail-name", getSettlementName(settlement)));
     header.append(element("span", "atlas-civ-tag", developmentLabel(snapshot.population ?? settlement.population)));
+    if (settlement.nameRecord?.provisional) {
+      header.append(element("span", "atlas-civ-tag", "NAME PROVISIONAL"));
+    }
     bottomBody.append(header);
 
     const overview = element("div", "atlas-civ-detail-grid");
