@@ -289,7 +289,7 @@ function summarizeState(state,cells,age,fitness){
   indices.push(i);total+=amount;
   weightedFitness+=amount*(fitness?.[i]??0);
  }
- const traitProfile=weightedTraits(state.traits,state.population,indices);
+ const traitProfile=indices.length?weightedTraits(state.traits,state.population,indices):(state.baseTraits||state.history[state.history.length-1]?.traitProfile||{});\n if(indices.length)state.baseTraits=traitProfile;
  return{
   ageMyr:age,population:Math.round(total),occupiedCells:indices.length,
   meanFitness:total?weightedFitness/total:0,traitProfile,
@@ -342,14 +342,14 @@ function adaptAndMutate(state,environment,fitness,dt,parameters,rng){
   state.traits.logPrecipitationOptimum[i]=clamp(state.traits.logPrecipitationOptimum[i],0,4);
  }
 }
-function disperse(state,fitness,graph,dt,migrationRate){
+function disperse(state,fitness,graph,dt,migrationRate,dispersalScale){
  if(dt<=0||migrationRate<=0)return;
  const changes=new Float64Array(state.population.length);
  for(let i=0;i<state.population.length;i++){
   const amount=state.population[i];if(amount<1)continue;
   const neighbours=graph.neighbors[i],distances=graph.distances[i];
   if(!neighbours.length)continue;
-  const dispersal=state.traits.dispersalKmPerMyr[i]*dt;
+  const dispersal=state.traits.dispersalKmPerMyr[i]*dispersalScale*dt;
   let weight=0;const targets=[];
   for(let j=0;j<neighbours.length;j++){
    const distance=distances[j],id=neighbours[j];
@@ -381,7 +381,7 @@ function applySelection(state,frameFitness,environment,dt,parameters,lineages,re
   frameFitness.fitness[i]=fit;
  }
  adaptAndMutate(state,environment,frameFitness.fitness,dt,parameters,rng);
- disperse(state,frameFitness.fitness,graph,dt,parameters.migrationRate);
+ disperse(state,frameFitness.fitness,graph,dt,parameters.migrationRate,parameters.dispersalScale);
 }
 function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCount){
  const active=state.population.reduce((sum,value)=>sum+(value>=.5?1:0),0);
@@ -455,7 +455,7 @@ function normalizedParameters(options){
    mass:number(source.mutationMass,.012,.0001,.3),
    dispersal:number(source.mutationDispersal,.025,.0001,.5)
   },
-  migrationRate:clamp(Number(source.migrationRate??.025),0,1),
+  migrationRate:clamp(Number(source.migrationRate??.025),0,1),\n  dispersalScale:clamp(Number(source.dispersalScale??1),0,20),
   speciationIsolationMyr:number(source.speciationIsolationMyr??12),
   divergenceThreshold:number(source.divergenceThreshold??.72),
   maxLineages:number(source.maxLineages??32),
