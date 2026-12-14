@@ -294,6 +294,7 @@ function pointInPolygon(cell,polygon){
 }
 function initialMask(species,cells,frame,age,mode){
  const populationRecords=(species.populations||[]).filter(Boolean),mask=new Uint8Array(cells.length);
+ const suitable=frameSuitability(species,frame,cells);
  let hasRange=false;
  for(const population of populationRecords){
   const polygon=preparePolygon(rangeAtAge(population,age,mode));
@@ -301,19 +302,12 @@ function initialMask(species,cells,frame,age,mode){
   const hasRecord=mode==="backward"
    ?records.some(record=>Math.abs(Number(record.ageMyr)-age)<1e-4)
    :records.some(record=>Number(record.ageMyr)>=age-1e-6);
-  if(polygon){hasRange=true;for(const cell of cells)if(pointInPolygon(cell,polygon))mask[cell.i]=1;}
-  else if(hasRecord||population.range?.length>=3)hasRange=true;
+  if(polygon){
+   hasRange=true;
+   for(const cell of cells)if(suitable[cell.i]&&pointInPolygon(cell,polygon))mask[cell.i]=1;
+  }else if(hasRecord||population.range?.length>=3)hasRange=true;
  }
- if(!hasRange){
-  const traits=seedTraits(species),env=prepareFrame(frame,cells.length,traits.surfacePreference);
-  for(const cell of cells){
-   const t=env.temperature[cell.i]/10-273.15,r=Math.log10(Math.max(1,Number(env.precipitation[cell.i])));
-   if(traits.surfacePreference==="land"&&Number(env.surface[cell.i])!==1)continue;
-   if(traits.surfacePreference==="ocean"&&Number(env.surface[cell.i])===1)continue;
-   if(Math.abs(t-traits.temperatureOptimumC)<=traits.temperatureBreadthC*2.5&&
-      Math.abs(r-traits.logPrecipitationOptimum)<=traits.logPrecipitationBreadth*2.5)mask[cell.i]=1;
-  }
- }
+ if(!hasRange)mask.set(suitable);
  return mask;
 }
 function makeLineage(species,cells,frame,age,mode,seededRandom){
