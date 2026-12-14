@@ -466,13 +466,13 @@ export async function mountBiospherePanels({
     (item.description?"\nRelationship notes: "+item.description:"");
   }).filter(Boolean);
   const magicRules=String(world?.metaphysics||"").trim();
-  const enabledFields=(magicalConfiguration?.fields||[]).filter(item=>item.enabled!==false);
+  const enabledFields=(magicalConfiguration?.sources||[]).filter(item=>item.enabled!==false);
   const fieldContext=enabledFields.map(item=>{
    const definition=MAGICAL_FIELD_DEFINITIONS[item.type];
    return"- "+item.name+" · "+(definition?.name||item.type)+": "+(definition?.description||"No further field description is available.");
   });
   const materials=(magicalConfiguration?.materials||[]).map(item=>{
-   const affinity=(item.fieldIds||[]).map(id=>(magicalConfiguration?.fields||[]).find(field=>field.id===id)?.name).filter(Boolean);
+   const affinity=(item.sourceIds||[]).map(id=>(magicalConfiguration?.sources||[]).find(field=>field.id===id)?.name).filter(Boolean);
    return"- "+item.name+" ("+item.category+", "+item.formation+" formation)"+(affinity.length?"; associated fields: "+affinity.join(", "):"");
   });
   const environment=values.environmentalPreferences||species.environmentalPreferences||{};
