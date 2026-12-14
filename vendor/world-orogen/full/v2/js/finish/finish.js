@@ -533,7 +533,7 @@ export function finishRaster(mesh, z, ocean, w, onRow = null, lake = null, lakeL
     // mean) and its biome and snow (the weightiest's))
     const cw = climate ? Math.min(w, CLIMATE_WIDTH_MAX) : 0, ch = cw >> 1, f = cw ? w / cw : 0;
     const kop = cw ? new Uint8Array(cw * ch) : null, tA = cw ? new Int16Array(cw * ch).fill(-32768) : null, pA = cw ? new Uint16Array(cw * ch) : null;
-    const sat = cw && climate.sat ? climate.sat.map(() => new Uint8Array(3 * cw * ch)) : null, cov = sat ? new Uint8Array(cw * ch) : null, s3 = [0, 0, 0];
+    const sat = cw && climate.sat ? climate.sat.map(() => new Uint8Array(3 * cw * ch)) : null, cov = sat ? new Uint8Array(cw * ch) : null, forestPx = cw && climate.forest ? new Uint8Array(cw * ch) : null, s3 = [0, 0, 0];
     const mottle = sat ? new FastNoise(climate.mottleSeed ?? 0) : null, flowPx = sat && climate.flow ? new Float32Array(cw * ch) : null;
     const youngPx = sat && climate.young ? new Uint8Array(cw * ch) : null;
     const ripPx = sat && climate.ripSat ? climate.ripSat.map(() => new Uint8Array(3 * cw * ch)) : null;
@@ -571,6 +571,14 @@ export function finishRaster(mesh, z, ocean, w, onRow = null, lake = null, lakeL
                 if (best >= 0) {
                     const k = (py / f) * cw + px / f;
                     kop[k] = climate.koppen[best]; tA[k] = Math.round(100 * t / ws); pA[k] = Math.min(65535, Math.round(p / ws));
+                    if (forestPx) {
+                        let tree = 0;
+                        for (let j = 0; j < 3; j++) {
+                            const c = c3[j];
+                            if (!ocean[c] && climate.tAnnual[c] === climate.tAnnual[c]) tree += w3[j] * climate.forest[c];
+                        }
+                        forestPx[k] = Math.round(255 * Math.min(1, Math.max(0, tree / ws)));
+                    }
                     if (statPx) for (const key of STAT_KEYS) statPx[key][k] = climate.stats[key][best];
                     if (farmPx) {
                         for (const key of FARM_KEYS) {
@@ -642,7 +650,7 @@ export function finishRaster(mesh, z, ocean, w, onRow = null, lake = null, lakeL
     // (the terrain on the satellite picture: rock where steep, slopes and valleys in dry country — from the heights)
     if (sat) terrainLook({ w: cw, h: ch, sat: { year: sat[0], jan: sat[1], jul: sat[2] }, cover: cov, tAnnual: tA, pAnnual: pA, koppen: kop, flow: flowPx, young: youngPx, noise: mottle, rivers: climate.rivers, water: lake ? water : null, ripSat: ripPx ? { year: ripPx[0], jan: ripPx[1], jul: ripPx[2] } : null }, heightM, w);
     return { w, h, heightM, ocean: sea, water, geology: rockPx ? { w: cw, h: ch, rock: rockPx, rec: recPx, deposits: geology.deposits ?? null } : null,
-        farming: farmPx ? { w: cw, h: ch, ...farmPx, kind: farmKind, ...(cropPx ? { crops: cropPx } : {}) } : null, climate: cw ? { w: cw, h: ch, koppen: kop, tAnnual: tA, pAnnual: pA, ...(statPx ? { stats: statPx } : {}), ...(climate.families ? { families: climate.families } : {}), ...(sat ? { sat: { year: sat[0], jan: sat[1], jul: sat[2] }, cover: cov } : {}) } : null };
+        farming: farmPx ? { w: cw, h: ch, ...farmPx, kind: farmKind, ...(cropPx ? { crops: cropPx } : {}) } : null, climate: cw ? { w: cw, h: ch, koppen: kop, tAnnual: tA, pAnnual: pA, ...(statPx ? { stats: statPx } : {}), ...(climate.families ? { families: climate.families } : {}), ...(sat ? { sat: { year: sat[0], jan: sat[1], jul: sat[2] }, cover: cov } : {}), ...(forestPx ? { forest: forestPx } : {}) } : null };
 }
 
 /** The widest climate picture a finish makes: the page's sharpest texture (finer would not be seen). */
