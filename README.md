@@ -140,3 +140,10 @@ Each population also has an editable scenario model: initial population, carryin
 ### Evolutionary species identifiers
 
 New species receive a stable identifier in the form `Species-XXXX-XXXX-XXXX`. The first code segment is inherited by descendants from their founding family, the second identifies the immediate ancestral lineage, and the final segment uniquely identifies the species. This is a machine-readable evolutionary label rather than a generated spoken name. The optional local name and scientific name fields are blank by default; when no local name is supplied, the identifier is used in the species tree and references. Existing named species retain their names during migration.
+
+
+### Geological-time evolution simulator (Stages 4–5)
+
+The Biosphere Evolution panel can run a forward simulation from ancestral species toward the present or a backward reconstruction from modern species into the geological past. It evaluates each saved geological climate frame on the planet's surface mesh, tracks suitable occupied cells, and allows dispersal into nearby suitable cells at a configurable rate. Persistent disconnected occupied regions can form descendant lineages, while loss of all suitable occupied habitat records a local lineage extinction. Descendant lineages can be added to the species tree with dated range snapshots.
+
+The simulator supports both land and ocean organisms through each species' surface preference and the archived land/ocean state. Land-animal evolution is the primary use case. Its results are scenario reconstructions: dispersal, isolation thresholds, and speciation are heuristic, and backward runs cannot uniquely recover true ancestry. Geographic occupancy is simulated on the climate mesh; the current species map stores a simplified polygon envelope for displaying the resulting dated ranges. It does not yet model genes, mutation, natural selection on heritable traits, explicit ocean currents, or plate-relative population genetics.
