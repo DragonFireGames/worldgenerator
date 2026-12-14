@@ -321,7 +321,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     const population = available.population;
     const populationSites = Math.max(1, available.siteCount || 1);
     const regionalPopulation = Math.max(0, safeNumber(population.ecology?.initialSize, 5000));
-    const count = Math.max(500, Math.min(7000, regionalPopulation / populationSites * 0.72));
+    const desiredShare = regionalPopulation / populationSites * 0.72;
+    const count = Math.max(100, Math.min(desiredShare, carryingCapacity * 0.55));
     const cultureId = available.cultureId;
     cohorts.push(makeCohort(species, population, cultureId, count));
     cultureShares[cultureId] = (cultureShares[cultureId] || 0) + count;
@@ -1167,7 +1168,7 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
       )).reduce((sum, settlement) => sum + settlement.cohorts.filter(cohort =>
         cohort.speciesId === species.id && cohort.sourcePopulationId === population.id
       ).reduce((n, cohort) => n + cohort.count, 0), 0);
-      const nomadicCount = Math.max(0, Math.round(Math.max(0, total - settledShare) * 0.12));
+      const nomadicCount = Math.max(0, Math.round(total - settledShare));
       if (nomadicCount < 100) continue;
       const nomadicNameSpec = nameSpecification("descriptive",
         [species.localName || species.name || "people", "mobile", "population"], culture.id, null);
@@ -1181,7 +1182,12 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
         cultureId: culture.id, range, population: nomadicCount,
         populationHistory: [nomadicCount], subsistence: ["foraging", "hunting", "pastoralism"],
         associatedSettlementIds: settlements.filter(settlement =>
-          greatCircleKm(settlement, range[0]) < 900).map(item => item.id),
+          pointInPolygon(settlement.lon, settlement.lat, range))
+          .sort((a, b) => greatCircleKm(a, { lon: range.reduce((sum, point) => sum + point.lon, 0) / range.length,
+            lat: range.reduce((sum, point) => sum + point.lat, 0) / range.length }) -
+            greatCircleKm(b, { lon: range.reduce((sum, point) => sum + point.lon, 0) / range.length,
+              lat: range.reduce((sum, point) => sum + point.lat, 0) / range.length }))
+          .slice(0, 8).map(item => item.id),
         mobility: 0.25, history: []
       });
       culture.nomadicGroupIds.push(groups[groups.length - 1].id);
