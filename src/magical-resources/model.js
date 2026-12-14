@@ -207,8 +207,8 @@ function createFieldDefinition(type, name, id = null, planet = null) {
         type,
         enabled: true,
         seed: "",
-        settings: normalizeFieldSettings(type, null, planet),
-        colors: normalizePalette(DEFAULT_PALETTES[type], DEFAULT_PALETTES[type])
+        parameters: normalizeFieldSettings(type, null, planet),
+        palette: normalizePalette(DEFAULT_PALETTES[type], DEFAULT_PALETTES[type])
     };
 }
 function normalizeFieldDefinition(saved, index, planet) {
@@ -217,21 +217,23 @@ function normalizeFieldDefinition(saved, index, planet) {
         FIELD_TYPE_LIST.includes(item.generator) ? item.generator :
         FIELD_TYPE_LIST.includes(item.id) ? item.id : "ambient";
     const defaults = createFieldDefinition(type, FIELD_TYPE_INFO[type].name, type + "-field-" + (index + 1), planet);
-    const rawSettings = item.settings && typeof item.settings === "object" ? item.settings : item;
+    const rawParameters = item.parameters && typeof item.parameters === "object" ? item.parameters :
+        item.settings && typeof item.settings === "object" ? item.settings : item;
     return {
         id: String(item.id || defaults.id).trim().slice(0, 100) || defaults.id,
         name: String(item.name || defaults.name).trim().slice(0, 60) || defaults.name,
         type,
         enabled: item.enabled !== false,
         seed: String(item.seed ?? "").slice(0, 80),
-        settings: normalizeFieldSettings(type, rawSettings, planet),
-        colors: normalizePalette(item.colors || item.colorStops, DEFAULT_PALETTES[type])
+        parameters: normalizeFieldSettings(type, rawParameters, planet),
+        palette: normalizePalette(item.palette || item.colors || item.colorStops, DEFAULT_PALETTES[type])
     };
 }
 function normalizeMaterial(material, fields) {
     const item = material && typeof material === "object" ? material : {};
     const legacyInputs = Array.isArray(item.fieldInputs) ? item.fieldInputs : [];
-    const requestedIds = Array.isArray(item.fieldIds) ? item.fieldIds : legacyInputs;
+    const requestedIds = Array.isArray(item.sourceIds) ? item.sourceIds :
+        Array.isArray(item.fieldIds) ? item.fieldIds : legacyInputs;
     const fieldIds = [...new Set(requestedIds.map(id => {
         if (fields.some(field => field.id === id)) return id;
         const legacy = fields.find(field => field.type === id);
@@ -243,7 +245,7 @@ function normalizeMaterial(material, fields) {
         category: MATERIAL_CATEGORIES.some(([id]) => id === item.category) ? item.category : "crystal",
         rgb: normalizedRgb(item.rgb, [83, 181, 226]),
         formation: ["field", "geological", "biological", "transport"].includes(item.formation) ? item.formation : "field",
-        fieldIds,
+        sourceIds: fieldIds,
         combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "maximum",
         threshold: numberValue(item.threshold, 0.2, 0.01, 0.99),
         enrichment: numberValue(item.enrichment, 1, 0.1, 2),
@@ -254,11 +256,11 @@ function normalizeMaterial(material, fields) {
 }
 export function createDefaultMagicalConfiguration() {
     return {
-        schemaVersion: 4,
+        schemaVersion: 5,
         resolution: "standard",
         vectorDisplay: { ...VECTOR_DISPLAY_DEFAULTS },
         combineMode: "additive",
-        fields: [],
+        sources: [],
         materials: [],
         selectedView: "field:combined"
     };
@@ -266,64 +268,64 @@ export function createDefaultMagicalConfiguration() {
 export function normalizeMagicalConfiguration(saved, planet) {
     const base = createDefaultMagicalConfiguration(planet);
     const item = saved && typeof saved === "object" ? saved : {};
-    let fields = [];
-    if (Array.isArray(item.fields)) {
-        fields = item.fields.map((field, index) => normalizeFieldDefinition(field, index, planet));
+    let sources = [];
+    const savedSources = Array.isArray(item.sources) ? item.sources : Array.isArray(item.fields) ? item.fields : null;
+    if (savedSources) {
+        sources = savedSources.map((field, index) => normalizeFieldDefinition(field, index, planet));
     } else if (item.fields && typeof item.fields === "object") {
         for (const type of FIELD_TYPE_LIST) {
             const legacy = item.fields[type];
             if (!legacy || legacy.enabled !== true) continue;
-            fields.push(normalizeFieldDefinition({
+            sources.push(normalizeFieldDefinition({
                 id: "migrated-" + type,
                 name: FIELD_TYPE_INFO[type].name,
                 type,
                 enabled: true,
-                settings: legacy,
-                colors: DEFAULT_PALETTES[type]
-            }, fields.length, planet));
+                parameters: legacy,
+                palette: DEFAULT_PALETTES[type]
+            }, sources.length, planet));
         }
     }
-    if (!fields.length) fields = base.fields;
     const usedIds = new Set();
-    fields = fields.map((field, index) => {
+    sources = sources.map((field, index) => {
         let id = field.id;
         while (usedIds.has(id)) id = field.id + "-" + (index + 1);
         usedIds.add(id);
         return { ...field, id };
     });
-    const defaultFieldView = "field:" + (fields.find(field => field.enabled)?.id || "combined");
+    const defaultFieldView = "field:" + (sources.find(field => field.enabled)?.id || "combined");
     const materials = Array.isArray(item.materials)
-        ? item.materials.map(material => normalizeMaterial(material, fields)).filter(material => material.id && material.name)
+        ? item.materials.map(material => normalizeMaterial(material, sources)).filter(material => material.id && material.name)
         : [];
     let selectedView = String(item.selectedView || base.selectedView);
     if (selectedView === "field:ambient" || selectedView === "field:biological" ||
         selectedView === "field:magnetic" || selectedView === "field:nodes" || selectedView === "field:circulation") {
         const type = selectedView.slice(6);
-        selectedView = "field:" + (fields.find(field => field.type === type && field.enabled)?.id || fields.find(field => field.type === type)?.id || defaultFieldView.slice(6));
+        selectedView = "field:" + (sources.find(field => field.type === type && field.enabled)?.id || sources.find(field => field.type === type)?.id || defaultFieldView.slice(6));
     }
     if (selectedView.startsWith("material:")) {
         if (!materials.some(material => "material:" + material.id === selectedView)) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("field:")) {
         const id = selectedView.slice(6);
-        if (id !== "combined" && !fields.some(field => field.id === id)) selectedView = defaultFieldView;
+        if (id !== "combined" && !sources.some(field => field.id === id)) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("vector:")) {
         const id = selectedView.slice(7);
-        if (id !== "combined" && !fields.some(field => field.id === id && ["magnetic", "nodes", "circulation"].includes(field.type))) {
+        if (id !== "combined" && !sources.some(field => field.id === id && ["magnetic", "nodes", "circulation"].includes(field.type))) {
             selectedView = defaultFieldView;
         }
     } else if (selectedView.startsWith("derived:")) {
         if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8))) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("component:")) {
         const [, id, component] = selectedView.split(":");
-        if (!fields.some(field => field.id === id && field.type === "biological") ||
+        if (!sources.some(field => field.id === id && field.type === "biological") ||
             !BIO_COMPONENTS.some(([key]) => key === component)) selectedView = defaultFieldView;
     } else selectedView = defaultFieldView;
     return {
-        schemaVersion: 4,
+        schemaVersion: 5,
         resolution: ["preview", "standard", "high"].includes(item.resolution) ? item.resolution : "standard",
         vectorDisplay: normalizeVectorDisplay(item.vectorDisplay),
         combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "additive",
-        fields,
+        sources,
         materials,
         selectedView
     };
