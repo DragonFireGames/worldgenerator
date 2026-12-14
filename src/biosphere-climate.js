@@ -135,7 +135,7 @@ export function analyzeClimateTimeline(species, population, climate, mesh, maxTi
     });
 }
 
-export function potentialClimateHabitat(species, ageMyr, climate, mesh, maxTimeMyr) {
+export function potentialClimateHabitat(species, ageMyr, climate, mesh, maxTimeMyr, rangePolygon = null) {
   const age = Math.max(0, Number(ageMyr) || 0);
   if (!speciesExistsAtAge(species, age)) return { ageMyr: age, status: "absent", points: [] };
   const preferences = preferenceState(species);
@@ -157,8 +157,18 @@ export function potentialClimateHabitat(species, ageMyr, climate, mesh, maxTimeM
   if (preferences.surface !== "any" && (!surfaceTypes || surfaceTypes.length < cells)) {
     return { ageMyr: age, frameTime: Number(frame.time) || 0, status: "surface-unavailable", points: [] };
   }
+  const polygon = rangePolygon ? preparePolygon(rangePolygon) : null;
+  if (rangePolygon && !polygon) return {
+    ageMyr: age, frameTime: Number(frame.time) || 0, status: "no-range", points: []
+  };
   const points = [];
+  let rangeCells = 0;
   for (let index = 0; index < cells; index++) {
+    const offset = index * 3;
+    const longitude = Math.atan2(mesh.xyz[offset + 1], mesh.xyz[offset]) * DEG;
+    const latitude = Math.asin(Math.max(-1, Math.min(1, mesh.xyz[offset + 2]))) * DEG;
+    if (polygon && !pointInPolygon(longitude, latitude, polygon)) continue;
+    rangeCells++;
     const temperatureC = Number(temperatures[index]) / 10 - 273.15;
     const precipitationMmYr = Number(precipitation[index]);
     const isLand = Number(surfaceTypes?.[index]) === 1;
@@ -172,20 +182,16 @@ export function potentialClimateHabitat(species, ageMyr, climate, mesh, maxTimeM
       (preferences.surface === "land" && isLand) ||
       (preferences.surface === "ocean" && !isLand);
     if (!temperatureFits || !precipitationFits || !surfaceFits) continue;
-    const offset = index * 3;
-    points.push({
-      lon: Math.atan2(mesh.xyz[offset + 1], mesh.xyz[offset]) * DEG,
-      lat: Math.asin(Math.max(-1, Math.min(1, mesh.xyz[offset + 2]))) * DEG
-    });
+    points.push({ lon: longitude, lat: latitude });
   }
   return {
     ageMyr: age,
     frameTime: Number(frame.time) || 0,
     status: "measured",
-    totalCells: cells,
+    totalCells: polygon ? rangeCells : cells,
     suitableCells: points.length,
-    percent: points.length / cells * 100,
-    points
+    percent: (polygon ? rangeCells : cells) ? points.length / (polygon ? rangeCells : cells) * 100 : 0,
+    points, rangeRestricted: Boolean(polygon)
   };
 }
 
