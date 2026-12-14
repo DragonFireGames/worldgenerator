@@ -4,7 +4,7 @@ import {
   createEvolutionNode, connectEvolutionLineage, disconnectEvolutionLineage,
   insertEvolutionNodeOnEdge, addEvolutionLocationPin, removeEvolutionNode,
   moveEvolutionNodeInTime, validateEvolutionGraph, EVOLUTION_GRAPH_ORIGIN,
-  EVOLUTION_GRAPH_PRESENT
+  EVOLUTION_GRAPH_PRESENT, EVOLUTION_DOMESTICATION_RESOURCES
 } from "./evolution-graph.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -657,6 +657,61 @@ export async function mountBiospherePanels({
         wrapper.append(control);
         detailsBody.append(wrapper);
       }
+
+      const domestication = node.domestication || { enabled: false, resources: [], description: "" };
+      const domesticationToggle = element("label", "atlas-evo-domestication-toggle");
+      const domesticationCheckbox = element("input", "atlas-evo-domestication-checkbox");
+      domesticationCheckbox.type = "checkbox";
+      domesticationCheckbox.checked = domestication.enabled === true;
+      domesticationToggle.append(domesticationCheckbox, element("span", "", "Domesticated / cultivated"));
+      detailsBody.append(domesticationToggle);
+      domesticationCheckbox.addEventListener("change", () => commitEdit(() => {
+        node.domestication = Object.assign({}, node.domestication || {}, {
+          enabled: domesticationCheckbox.checked
+        });
+      }, domesticationCheckbox.checked ? "Domestication enabled." : "Domestication disabled."));
+
+      if (domestication.enabled) {
+        const domesticationPanel = element("section", "atlas-evo-domestication-panel");
+        domesticationPanel.append(element("div", "atlas-evo-inspector-heading", "RESOURCES / USES"));
+        domesticationPanel.append(element("p", "atlas-evo-help",
+          "Select everything people obtain from or use this species for."));
+        const resourceGrid = element("div", "atlas-evo-domestication-resources");
+        for (const [resourceId, resourceLabel] of EVOLUTION_DOMESTICATION_RESOURCES) {
+          const label = element("label", "atlas-evo-domestication-resource");
+          const checkbox = element("input", "");
+          checkbox.type = "checkbox";
+          checkbox.value = resourceId;
+          checkbox.checked = (domestication.resources || []).includes(resourceId);
+          label.append(checkbox, element("span", "", resourceLabel));
+          resourceGrid.append(label);
+        }
+        const descriptionField = element("label", "atlas-evo-field");
+        descriptionField.append(element("span", "atlas-evo-field-label", "DESCRIPTION"));
+        const descriptionInput = element("textarea", "atlas-evo-input");
+        descriptionInput.rows = 3;
+        descriptionInput.maxLength = 500;
+        descriptionInput.placeholder = "Briefly describe how people use, manage, or cultivate this species.";
+        descriptionInput.value = domestication.description || "";
+        descriptionField.append(descriptionInput);
+        const saveDomesticationDetails = (message) => {
+          const before = JSON.stringify(graph);
+          node.domestication = {
+            enabled: true,
+            resources: Array.from(resourceGrid.querySelectorAll("input:checked")).map(input => input.value),
+            description: descriptionInput.value.slice(0, 500)
+          };
+          if (JSON.stringify(graph) === before) return;
+          captureHistory(before);
+          save();
+          setStatus(message);
+        };
+        resourceGrid.addEventListener("change", () => saveDomesticationDetails("Domestication resources updated."));
+        descriptionInput.addEventListener("change", () => saveDomesticationDetails("Domestication description updated."));
+        domesticationPanel.append(resourceGrid, descriptionField);
+        detailsBody.append(domesticationPanel);
+      }
+
       const preferences = node.environmentalPreferences || {
         temperatureC: { min: null, max: null },
         precipitationMmYr: { min: null, max: null },

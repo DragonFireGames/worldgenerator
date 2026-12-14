@@ -7,6 +7,25 @@ const SPECIES_COLOURS = [
   "#79b8e0", "#75c9a0", "#c79be8", "#e6b66f",
   "#e28d87", "#79c9cc", "#b5c47a", "#d39ab4"
 ];
+
+export const EVOLUTION_DOMESTICATION_RESOURCES = [
+  ["food", "Meat / food"],
+  ["milk", "Milk"],
+  ["eggs", "Eggs"],
+  ["wool-fiber", "Wool / fiber"],
+  ["hide-leather", "Hide / leather"],
+  ["draft-labor", "Draft / labor"],
+  ["transport-pack", "Pack / transport"],
+  ["riding", "Riding"],
+  ["guarding", "Guarding"],
+  ["hunting", "Hunting"],
+  ["companionship", "Companionship"],
+  ["pest-control", "Pest control"],
+  ["manure", "Manure / fertilizer"],
+  ["ritual-cultural", "Ritual / cultural use"]
+];
+
+const DOMESTICATION_RESOURCE_IDS = new Set(EVOLUTION_DOMESTICATION_RESOURCES.map(([id]) => id));
 const EPSILON = 1e-6;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -30,6 +49,18 @@ function normalizeEnvironmentalPreferences(value) {
     temperatureC: { min: optionalBound(temperature.min), max: optionalBound(temperature.max) },
     precipitationMmYr: { min: optionalBound(precipitation.min), max: optionalBound(precipitation.max) },
     surface
+  };
+}
+
+function normalizeDomestication(value) {
+  const item = value && typeof value === "object" ? value : {};
+  const legacyEnabled = ["domesticated", "feral"].includes(item.status);
+  const sourceResources = Array.isArray(item.resources) ? item.resources :
+    (Array.isArray(item.uses) ? item.uses : []);
+  return {
+    enabled: item.enabled === true || legacyEnabled,
+    resources: [...new Set(sourceResources.map(String).filter(id => DOMESTICATION_RESOURCE_IDS.has(id)))],
+    description: String(item.description ?? item.useDescription ?? "").slice(0, 500)
   };
 }
 
@@ -71,8 +102,7 @@ export function createEvolutionNode(graph, type, fields = {}) {
     node.habitat = String(fields.habitat || "");
     node.environmentalPreferences = normalizeEnvironmentalPreferences(fields.environmentalPreferences);
     node.civilizationBuilder = fields.civilizationBuilder === true;
-    node.domestication = fields.domestication && typeof fields.domestication === "object"
-      ? structuredClone(fields.domestication) : null;
+    node.domestication = normalizeDomestication(fields.domestication);
   } else if (type === "divergence") {
     node.label = String(fields.label || "Divergence").slice(0, 100);
   } else {
@@ -265,7 +295,7 @@ export function normalizeEvolutionGraph(saved, planetId, maxAgeMyr = 300) {
     if (raw.type === "species") {
       node.colour = /^#[0-9a-f]{6}$/i.test(raw.colour || "") ? raw.colour : colourFor(index);
       node.name = String(raw.name || "New species").slice(0, 100);
-      node.domestication = raw.domestication && typeof raw.domestication === "object" ? structuredClone(raw.domestication) : null;
+      node.domestication = normalizeDomestication(raw.domestication);
       node.environmentalPreferences = normalizeEnvironmentalPreferences(raw.environmentalPreferences);
     }
   }

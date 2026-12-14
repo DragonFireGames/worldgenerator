@@ -6,7 +6,7 @@ import {
   createEvolutionGraph, createEvolutionNode, connectEvolutionLineage,
   disconnectEvolutionLineage, insertEvolutionNodeOnEdge, addEvolutionLocationPin,
   removeEvolutionNode, moveEvolutionNodeInTime, validateEvolutionGraph,
-  normalizeEvolutionGraph
+  normalizeEvolutionGraph, EVOLUTION_DOMESTICATION_RESOURCES
 } from "../src/evolution-graph.js";
 
 function graph(maxAgeMyr = 500) {
@@ -216,4 +216,44 @@ test("dated climate suitability filters map cells by temperature, rainfall, and 
   assert.equal(habitat.status, "measured");
   assert.deepEqual(habitat.suitableCellIds, [2]);
   assert.equal(habitat.ageMyr, 0);
+});
+
+
+test("domestication is a species-level checkbox with selectable resources and a short description", () => {
+  const data = graph();
+  const wild = node(data, "species", 0, 230, { name: "Wild grass" });
+  assert.deepEqual(wild.domestication, {
+    enabled: false,
+    resources: [],
+    description: ""
+  });
+
+  wild.domestication = {
+    enabled: true,
+    resources: ["food", "wool-fiber", "food", "not-a-resource"],
+    description: "Cultivated for grain and straw."
+  };
+  const restored = normalizeEvolutionGraph(data, "planet-a", 500);
+  assert.deepEqual(restored.nodes[0].domestication, {
+    enabled: true,
+    resources: ["food", "wool-fiber"],
+    description: "Cultivated for grain and straw."
+  });
+  assert.ok(EVOLUTION_DOMESTICATION_RESOURCES.some(([id]) => id === "food"));
+});
+
+test("domestication normalization accepts the previous implementation's use fields", () => {
+  const data = graph();
+  const species = node(data, "species", 0, 230, { name: "Goat" });
+  species.domestication = {
+    status: "domesticated",
+    uses: ["milk", "hide-leather", "invalid"],
+    useDescription: "Kept for milk and hides."
+  };
+  const restored = normalizeEvolutionGraph(data, "planet-a", 500);
+  assert.deepEqual(restored.nodes[0].domestication, {
+    enabled: true,
+    resources: ["milk", "hide-leather"],
+    description: "Kept for milk and hides."
+  });
 });
