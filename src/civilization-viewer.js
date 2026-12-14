@@ -169,7 +169,7 @@ export async function mountCivilizationPanels({
   bottomBody?.classList.add("atlas-civ-body");
   if (!rightBody || !bottomBody) throw new Error("The Civilization viewer panels could not be initialized.");
 
-  let destroyed = false, selectedSettlementId = null, selectedLanguageId = null, currentView = "Settlements";
+  let destroyed = false, selectedSettlementId = null, selectedLanguageId = null, selectedCultureId = null, currentView = "Settlements";
   let currentYear = CIVILIZATION_END_YEAR, data = null, renderFrame = 0;
   const mapView = Object.assign({ projection: "equal-earth", centralMeridian: 0, flipPoles: false }, mapOptions || {});
   const overlay = element("canvas", "atlas-civilization-overlay");
@@ -234,7 +234,7 @@ export async function mountCivilizationPanels({
   function functionalRolesAtYear(language) {
     const snapshot = recordAt(language?.snapshots, currentYear);
     const roles = { ...(snapshot?.functionalRoles || language?.functionalRoles || {}) };
-    for (const role of ["trade", "administrative", "imperial", "scholarly"]) {
+    for (const role of ["trade", "administrative", "imperial", "colonial", "scholarly"]) {
       const changes = (language?.roleHistory || []).filter(item => item.role === role && item.year <= currentYear);
       const last = changes.at(-1);
       if (!last) continue;
@@ -254,6 +254,21 @@ export async function mountCivilizationPanels({
       const population = civilizationSnapshot(settlement, currentYear)?.population ?? settlement.population;
       return sum + Math.max(0, population) * use * (1 - nativeShare);
     }, 0);
+  }
+  function culturalProfileAtYear(culture) {
+    const record = recordAt(culture?.normHistory, currentYear);
+    return record?.[1] || {
+      values: culture?.culturalNorms || {},
+      conventions: culture?.linguisticConventions || {}
+    };
+  }
+  function culturesUsingLanguage(language) {
+    return (data?.cultures || []).filter(culture =>
+      culture.id === language.originatingCultureId || culture.languageId === language.id ||
+      (data?.settlements || []).some(settlement =>
+        (cultureSharesAtYear(settlement)[culture.id] || 0) > 0.02 &&
+        settlement.languageByCulture?.[culture.id] === language.id)
+    );
   }
   function resourceTotalAtYear(settlement) {
     return Object.values(resourceStateAtYear(settlement, currentYear)).reduce((sum, item) =>
@@ -502,6 +517,12 @@ export async function mountCivilizationPanels({
           labelFor(item.type);
       row.append(element("strong", "", label), element("span", "atlas-civ-entity-meta", sub));
       row.addEventListener("click", () => {
+        if (currentView === "Cultures") {
+          selectedCultureId = item.id;
+          renderDetails();
+          renderStructure();
+          return;
+        }
         if (currentView === "Languages") selectedLanguageId = item.id;
         const target = settlement || (isRoute ? (data.settlements || []).find(s => s.id === item.fromId) : null);
         if (target) setSelection(target.id);
@@ -514,7 +535,7 @@ export async function mountCivilizationPanels({
           if (related) setSelection(related.id);
         }
       });
-      if ((currentView === "Languages" ? item.id === selectedLanguageId : item.id === selectedSettlementId)) row.classList.add("selected");
+      if ((currentView === "Languages" ? item.id === selectedLanguageId : currentView === "Cultures" ? item.id === selectedCultureId : item.id === selectedSettlementId)) row.classList.add("selected");
       rightBody.append(row);
     }
     if (currentView === "Settlements" && data.nomadicGroups?.length) {
@@ -537,6 +558,77 @@ export async function mountCivilizationPanels({
   }
   function settlementName(id) {
     return entityName((data.settlements || []).find(item => item.id === id));
+  }
+  function renderCultureDetails(culture) {
+    bottomBody.replaceChildren();
+    const profile = culturalProfileAtYear(culture);
+    const values = profile.values || {};
+    const conventions = profile.conventions || {};
+    const language = (data.languages || []).find(item =>
+      item.id === culture.languageId || item.originatingCultureId === culture.id);
+    const population = (data.settlements || []).reduce((sum, settlement) =>
+      sum + (civilizationSnapshot(settlement, currentYear)?.population || 0) *
+        (cultureSharesAtYear(settlement)[culture.id] || 0), 0);
+    const presentSettlements = visibleSettlements().filter(settlement =>
+      (cultureSharesAtYear(settlement)[culture.id] || 0) > 0.02);
+    const header = element("div", "atlas-civ-detail-header");
+    header.append(element("div", "atlas-civ-detail-name", entityName(culture)));
+    header.append(element("span", "atlas-civ-tag", language ? "Language: " + entityName(language) : "Language not recorded"));
+    bottomBody.append(header);
+    const overview = element("div", "atlas-civ-detail-grid");
+    overview.append(
+      createMeta("Population", formatNumber(population)),
+      createMeta("Settlements", formatNumber(presentSettlements.length)),
+      createMeta("Native language", language ? entityName(language) : "Unknown"),
+      createMeta("Species", (culture.speciesIds || []).map(speciesName).join(", ") || "—")
+    );
+    bottomBody.append(overview);
+    const addSection = (title, lines) => {
+      const section = element("section", "atlas-civ-detail-section");
+      section.append(element("strong", "atlas-civ-section-title", title));
+      if (!lines.length) section.append(element("span", "atlas-civ-muted", "None recorded."));
+      else for (const line of lines) section.append(element("span", "atlas-civ-detail-line", line));
+      bottomBody.append(section);
+    };
+    const valueLabels = {
+      hierarchy:"Social hierarchy", honor:"Honour and reputation",
+      egalitarianism:"Egalitarian values", collectivism:"Collective obligation",
+      kinshipOrientation:"Kinship orientation", faceSensitivity:"Face and social embarrassment",
+      hospitality:"Hospitality", ancestorReverence:"Ancestor reverence",
+      tabooSensitivity:"Taboo sensitivity", socialPrivacy:"Social privacy",
+      personalNamePrivacy:"Given-name privacy", lineageNamePrivacy:"Family / lineage-name privacy",
+      ancestorNameAvoidance:"Avoidance of ancestor names", directness:"Conversational directness",
+      formality:"Social formality"
+    };
+    addSection("CULTURAL VALUES", Object.entries(valueLabels).map(([key, label]) =>
+      label + " · " + Math.round(Math.max(0, Math.min(1, Number(values[key]) || 0)) * 100) + "%"
+    ));
+    addSection("LANGUAGE, ADDRESS & ETIQUETTE", [
+      "Honorific system: " + (conventions.honorificSystem || "not recorded") +
+        " · " + (conventions.honorificTiers || 1) + " modeled social levels",
+      "Address convention: " + (conventions.addressMode || "context-dependent"),
+      "Formal address: " + (conventions.formalAddress || "not recorded"),
+      "Informal address: " + (conventions.informalAddress || "not recorded"),
+      "Honorific pronouns: " + (conventions.honorificPronouns ? "yes" : "no"),
+      "Honorific verb forms: " + (conventions.honorificVerbForms ? "yes" : "no"),
+      "Humble self-reference: " + (conventions.humbleSelfReference ? "expected in some formal contexts" : "not strongly differentiated"),
+      "Given names: " + (conventions.publicGivenNameUse || "not recorded"),
+      "Family / lineage names: " + (conventions.publicFamilyNameUse || "not recorded"),
+      "Ancestor names: " + (conventions.ancestorNameUse || "not recorded"),
+      "Indirectness: " + (conventions.indirectness || "not recorded"),
+      "Taboo speech: " + (conventions.tabooAvoidance || "not recorded"),
+      "Hospitality: " + (conventions.hospitalityRegister || "not recorded"),
+      "Registers: " + (conventions.socialRegister || "not recorded")
+    ]);
+    addSection("CULTURAL HISTORY", (culture.history || []).filter(item => item.year <= currentYear)
+      .slice(-16).reverse().map(item =>
+        civilizationYearLabel(item.year) + " · " + (item.summary || item.type || "Cultural change")
+      ));
+    addSection("LANGUAGE FAMILY & CONTACT", [
+      language ? "Current associated language: " + entityName(language) : "",
+      "Source population: " + (culture.originLabel || "not recorded"),
+      "Language changes can diverge from cultural customs when communities split or adopt another language."
+    ].filter(Boolean));
   }
   function renderLanguageDetails(language) {
     bottomBody.replaceChildren();
@@ -626,6 +718,23 @@ export async function mountCivilizationPanels({
       "Native-speaker distribution is tracked separately from people using the language for trade, government or scholarship.",
       ...roleLines,
       ...roleHistoryLines
+    ]);
+    const culturalProfiles = culturesUsingLanguage(language).filter(culture => culture.formedYear == null || culture.formedYear <= currentYear)
+      .map(culture => {
+        const profile = culturalProfileAtYear(culture);
+        const values = profile.values || {};
+        const practices = profile.conventions || {};
+        return entityName(culture) + " · " +
+          (practices.honorificSystem || "ordinary") + " honorifics · " +
+          (practices.addressMode || "contextual address") + " · " +
+          (practices.publicGivenNameUse || "given-name use not recorded") + " · " +
+          (practices.publicFamilyNameUse || "family-name use not recorded") +
+          " · honour " + Math.round((values.honor || 0) * 100) + "%" +
+          " · hierarchy " + Math.round((values.hierarchy || 0) * 100) + "%";
+      });
+    addSection("CULTURAL PRAGMATICS", [
+      "A language does not impose one universal etiquette. Each society can develop its own address rules and taboos while sharing the same vocabulary and grammar.",
+      ...culturalProfiles
     ]);
     addSection("LANGUAGE NAME", [
       "Story-facing romanization: " + (languageNameDetails.romanized || language.displayName),
@@ -781,6 +890,14 @@ export async function mountCivilizationPanels({
   }
   function renderDetails() {
     if (!data || destroyed) return;
+    if (currentView === "Cultures" && selectedCultureId) {
+      const culture = (data.cultures || []).find(item => item.id === selectedCultureId);
+      if (culture) {
+        if (bottomTitle) bottomTitle.textContent = "CULTURAL DETAILS";
+        renderCultureDetails(culture);
+        return;
+      }
+    }
     if (currentView === "Languages" && selectedLanguageId) {
       const language = (data.languages || []).find(item => item.id === selectedLanguageId);
       if (language) {
@@ -844,6 +961,12 @@ export async function mountCivilizationPanels({
       entityName(founder) + " · " + (data.environmentalInputs.speciesCatalog || []).find(item => item.id === founder.speciesId)?.name,
       founderNameDetails.ipa ? "IPA: /" + founderNameDetails.ipa + "/" : "",
       founderNameDetails.nativeWritten ? "Native script: " + founderNameDetails.nativeWritten : "",
+      founder.nameRecord?.culturalNameEtiquette?.publicGivenNameUse
+        ? "Public naming etiquette: " + founder.nameRecord.culturalNameEtiquette.publicGivenNameUse
+        : "",
+      founder.nameRecord?.culturalNameEtiquette?.formalAddress
+        ? "Formal address: " + founder.nameRecord.culturalNameEtiquette.formalAddress
+        : "",
       civilizationYearLabel(founder.birthYear) + " – " + civilizationYearLabel(founder.deathYear)
     ].filter(Boolean) : []);
     const settlementNameDetails = historicalNameDetails(settlement);
@@ -949,7 +1072,7 @@ export async function mountCivilizationPanels({
     return ({
       Settlements: "Permanent communities, their population and local economic conditions.",
       Politics: "Political organizations and the settlements within their spheres of authority.",
-      Cultures: "Cultural groups and their distribution through settlement populations.",
+      Cultures: "Cultural groups, social values and the language etiquette those values produce.",
       Languages: "Base colours show native speech; inset dots show second languages used for trade, government, colonization or scholarship.",
       Trade: "Modeled exchange routes between settlements.",
       People: "Founders and other historically significant individuals associated with settlements.",
@@ -963,8 +1086,10 @@ export async function mountCivilizationPanels({
     if (!VIEWS.includes(view)) return;
     currentView = view;
     if (rightTitle) rightTitle.textContent = view.toUpperCase();
-    if (bottomTitle) bottomTitle.textContent = view === "Languages" ? "LANGUAGE DETAILS" : "SETTLEMENT DETAILS";
+    if (bottomTitle) bottomTitle.textContent = view === "Languages" ? "LANGUAGE DETAILS" :
+      view === "Cultures" ? "CULTURAL DETAILS" : "SETTLEMENT DETAILS";
     if (view !== "Languages") selectedLanguageId = null;
+    if (view !== "Cultures") selectedCultureId = null;
     renderMap();
     renderStructure();
     renderDetails();
