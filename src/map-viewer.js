@@ -745,8 +745,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   if(magicalConfiguration.materials.length){
    const materialGroup=document.createElement("optgroup");materialGroup.label="Magical materials";
    for(const material of magicalConfiguration.materials){
-    const unavailable=material.fieldInputs.some(id=>!magicalConfiguration.fields[id]?.enabled)||
-     (material.formation==="biological"&&!magicalConfiguration.fields.biological.enabled);
+    const unavailable=!material.fieldInputs.length||
+     material.fieldInputs.some(id=>!magicalConfiguration.fields[id]?.enabled)||
+     (material.formation==="biological"&&!magicalConfiguration.fields.biological.enabled)||
+     (material.formation==="geological"&&!material.hostDeposits.length);
     const option=createElement("option","",material.name);option.value="material:"+material.id;option.disabled=unavailable;materialGroup.append(option);
    }
    magicLayerViewSelect.append(materialGroup);
