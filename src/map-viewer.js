@@ -348,12 +348,34 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  resourceEditor.append(resourceEditorTitle,resourceNameInput,resourceCategoryField,resourceCombineField,resourceColorField,resourceSourceList,resourceEditorStatus,resourceEditorActions);
  resourcePopover.append(resourceSelect,resourceDescription,resourceActions,resourceEditor);
 
- const magicPopover=createElement("div","atlas-popover atlas-magic-popover");magicPopover.hidden=true;
- magicPopover.append(
-  createElement("div","atlas-popover-title","MAGICAL GEOGRAPHY"),
-  createElement("p","atlas-resource-description","Each field is an independent named source with its own parameters, seed offset, and color ramp. Fields can be combined or used as affinities for magical materials.")
- );
- const magicLayerViewSelect=createSelectControl(magicPopover,"Map view",[]);
+ const magicWorkspace=createElement("div","atlas-magic-workspace");magicWorkspace.hidden=true;
+ const magicWorkspaceTitle=createElement("strong","atlas-magic-workspace-title","MAGICAL GEOGRAPHY");
+ const magicWorkspaceDescription=createElement("p","atlas-magic-workspace-description","Build named sources that define where magic exists and how it moves. Each source has independent parameters and a color ramp; materials can form from selected sources.");
+ const magicViewField=createElement("div","atlas-magic-view-control");
+ const magicLayerViewSelect=createSelectControl(magicViewField,"Map output",[]);
+ const magicTabs=createElement("div","atlas-magic-tabs");magicTabs.setAttribute("role","tablist");magicTabs.setAttribute("aria-label","Magical resource editor");
+ const magicFieldsPanel=createElement("section","atlas-magic-tab-panel");magicFieldsPanel.setAttribute("role","tabpanel");
+ const magicMaterialsPanel=createElement("section","atlas-magic-tab-panel");magicMaterialsPanel.setAttribute("role","tabpanel");
+ const magicDisplayPanel=createElement("section","atlas-magic-tab-panel");magicDisplayPanel.setAttribute("role","tabpanel");
+ const magicTabButtons=[
+  ["fields","Fields"],["materials","Materials"],["display","Display"]
+ ].map(([key,label])=>{
+  const button=makeButton(label,"atlas-magic-tab-button");
+  button.setAttribute("role","tab");button.setAttribute("aria-selected","false");
+  button.addEventListener("click",()=>setMagicalTab(key));
+  magicTabs.append(button);
+  return {key,button};
+ });
+ function setMagicalTab(selectedTab){
+  for(const {key,button} of magicTabButtons){
+   const selected=key===selectedTab;
+   button.setAttribute("aria-selected",String(selected));
+   if(key==="fields")magicFieldsPanel.hidden=!selected;
+   if(key==="materials")magicMaterialsPanel.hidden=!selected;
+   if(key==="display")magicDisplayPanel.hidden=!selected;
+  }
+ }
+ setMagicalTab("fields");
  const magicCombineField=createElement("div","atlas-resource-editor-field");
  const magicCombineSelect=createSelectControl(magicCombineField,"Combine enabled fields",[
   ["additive","Reinforce one another"],["maximum","Use strongest field"],["intersection","Require overlap"]
@@ -519,8 +541,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicMaterialFieldGroup,magicMaterialHostGroup,magicMaterialStatus,magicMaterialEditorActions
  );
  magicMaterialSection.append(magicMaterialSelect,magicMaterialDescription,magicMaterialActions,magicMaterialEditor);
- const showMagicButton=makeButton("Show selected map","atlas-toolbar-button");
- magicPopover.append(magicCombineField,magicResolutionField,magicResolutionNote,magicVectorSection,magicFieldSection,magicMaterialSection,showMagicButton);
+ magicFieldsPanel.append(magicFieldSection);
+ magicMaterialsPanel.append(magicMaterialSection);
+ magicDisplayPanel.append(magicCombineField,magicResolutionField,magicResolutionNote,magicVectorSection);
+ magicWorkspace.append(
+  magicWorkspaceTitle,magicWorkspaceDescription,magicViewField,magicTabs,
+  magicFieldsPanel,magicMaterialsPanel,magicDisplayPanel
+ );
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
  const foodLayer=createSelectControl(foodOptions,"Food layer",[
   ["farmLand","Farmland potential"],["farmStaple","Staple foods"],["farmLife","Lifestyle"],
@@ -572,17 +599,19 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  legendToggle.hidden=true;legendToggle.setAttribute("aria-expanded","false");
  const legendPanel=createElement("aside","atlas-legend-panel");legendPanel.hidden=true;
  const legendHeading=createElement("div","atlas-legend-heading");
- const legendCloseButton=makeButton("×","atlas-legend-close","Close map legend");
- legendCloseButton.setAttribute("aria-label","Close map legend");
- legendHeading.append(createElement("strong","","MAP LEGEND"),legendCloseButton);
- legendPanel.append(legendHeading,legend);
+ const legendPanelTitle=createElement("strong","","MAP LEGEND");
+ const legendCloseButton=makeButton("×","atlas-legend-close","Close side panel");
+ legendCloseButton.setAttribute("aria-label","Close side panel");
+ legendHeading.append(legendPanelTitle,legendCloseButton);
+ legendPanel.append(legendHeading,magicWorkspace,legend);
  let legendOpen=false;
  const setLegendOpen=open=>{
   legendOpen=Boolean(open)&&!legendToggle.hidden;
   mapPane.classList.toggle("atlas-legend-open",legendOpen);
   legendPanel.hidden=!legendOpen;
   legendToggle.setAttribute("aria-expanded",String(legendOpen));
-  legendToggle.textContent=legendOpen?"Legend ×":"Legend ▾";
+  const panelLabel=currentLayer==="Magic"?"Magic":"Legend";
+   legendToggle.textContent=legendOpen?panelLabel+" ×":panelLabel+" ▾";
  };
  legendToggle.addEventListener("click",()=>setLegendOpen(!legendOpen));
  legendCloseButton.addEventListener("click",()=>setLegendOpen(false));
@@ -613,7 +642,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
  const playButton=makeButton("▶","atlas-play-button","Play geological history");playButton.disabled=true;
  timeline.append(createElement("span","atlas-timeline-label",isCivilization?"CIVILIZATION TIME":"GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
- mapStage.append(canvas,toolbar,layerPopover,resourcePopover,magicPopover,mapPopover,infoPopover,status,legendToggle,timeline);
+ mapStage.append(canvas,toolbar,layerPopover,resourcePopover,mapPopover,infoPopover,status,legendToggle,timeline);
  mapPane.append(mapStage,legendPanel);
  workspace.append(mapPane);
  let rightPanel=null,bottomPanel=null,syncPanelButtons=()=>{};
