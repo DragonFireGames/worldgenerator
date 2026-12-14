@@ -238,7 +238,7 @@ function displayNameFor(entityType, index) {
   const labels = {
     settlement: "Settlement ", culture: "Culture ", language: "Language ",
     polity: "Political entity ", religion: "Religious tradition ",
-    route: "Trade route ", institution: "Institution ", nomadic: "Nomadic population "
+    route: "Trade route ", institution: "Institution ", nomadic: "Nomadic population ", person: "Person "
   };
   return (labels[entityType] || "Entity ") + String(index + 1).padStart(2, "0");
 }
@@ -406,12 +406,17 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const agriculturalPlantPotential = localPlants.filter(item =>
     item.domesticationStatus === "wild" && (item.uses.includes("food") || item.selectionGoals.includes("food")));
   const cultureIds = [...settlementCultureIds];
-  const polityNaming = nameRecord("polity", polities.length,
-    nameSpecification("descriptive", ["community", "council", concepts[0] || "settlement"], firstCultureId, id),
-    { worldSeed: seed, settlementId: id, entityType: "polity" });
-  const religionNaming = nameRecord("religion", religions.length,
-    nameSpecification("descriptive", ["sacred", concepts[0] || "place", "tradition"], firstCultureId, id),
-    { worldSeed: seed, settlementId: id, entityType: "religion" });
+  const localLanguageId = cultures.find(item => item.id === firstCultureId)?.languageId || null;
+  const polityNameSpec = nameSpecification("descriptive",
+    ["community", "council", concepts[0] || "settlement"], firstCultureId, id);
+  polityNameSpec.languageId = localLanguageId;
+  const polityNaming = nameRecord("polity", polities.length, polityNameSpec,
+    { worldSeed: seed, settlementId: id, entityType: "polity", languageId: localLanguageId });
+  const religionNameSpec = nameSpecification("descriptive",
+    ["sacred", concepts[0] || "place", "tradition"], firstCultureId, id);
+  religionNameSpec.languageId = localLanguageId;
+  const religionNaming = nameRecord("religion", religions.length, religionNameSpec,
+    { worldSeed: seed, settlementId: id, entityType: "religion", languageId: localLanguageId });
   const polity = {
     id: polityId, type: "local-polity", nameRecord: polityNaming, displayName: polityNaming.displayName,
     foundedYear: CIVILIZATION_START_YEAR, endedYear: null, settlementIds: [id],
@@ -499,13 +504,17 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
 function makeCulture(species, population, index) {
   const id = makeId("culture");
   const label = currentSpeciesName(species) + " · " + (population.name || "regional population");
-  const naming = nameRecord("culture", index,
-    nameSpecification("descriptive", [species.localName || species.name || "people", population.name || "population"], id, null),
-    { speciesId: species.id, populationId: population.id, kind: "culture" });
   const languageId = makeId("language");
-  const languageNaming = nameRecord("language", index,
-    nameSpecification("descriptive", [species.localName || species.name || "people", population.name || "regional", "speech"], id, null),
-    { speciesId: species.id, populationId: population.id, cultureId: id, kind: "language" });
+  const cultureNameSpec = nameSpecification("descriptive",
+    [species.localName || species.name || "people", population.name || "population"], id, null);
+  cultureNameSpec.languageId = languageId;
+  const naming = nameRecord("culture", index, cultureNameSpec,
+    { speciesId: species.id, populationId: population.id, kind: "culture", languageId });
+  const languageNameSpec = nameSpecification("descriptive",
+    [species.localName || species.name || "people", population.name || "regional", "speech"], id, null);
+  languageNameSpec.languageId = languageId;
+  const languageNaming = nameRecord("language", index, languageNameSpec,
+    { speciesId: species.id, populationId: population.id, cultureId: id, kind: "language", languageId });
   const languageRecord = {
     id: languageId, type: "language", displayName: languageNaming.displayName,
     nameRecord: languageNaming, originatingCultureId: id, sourcePopulationId: population.id,
@@ -682,11 +691,12 @@ function buildTradeRoutes(settlements) {
       const mode = source.geography.coast > 0.65 && item.target.geography.coast > 0.65 ? "maritime" :
         source.geography.freshwater > 0.62 || item.target.geography.freshwater > 0.62 ? "river-and-land" : "overland";
       const routeId = makeId("route");
-      const routeNaming = nameRecord("route", routes.length,
-        nameSpecification("descriptive", [
-          source.displayName, item.target.displayName,
-          mode === "maritime" ? "sea passage" : mode === "river-and-land" ? "river road" : "trade path"
-        ], source.dominantCultureId, null),
+      const routeNameSpec = nameSpecification("descriptive", [
+        source.displayName, item.target.displayName,
+        mode === "maritime" ? "sea passage" : mode === "river-and-land" ? "river road" : "trade path"
+      ], source.dominantCultureId, null);
+      routeNameSpec.languageId = source.languageId || null;
+      const routeNaming = nameRecord("route", routes.length, routeNameSpec,
         { fromSettlementId: source.id, toSettlementId: item.target.id, worldSeed: source.id + ":" + item.target.id });
       const route = {
         id: routeId, type: "trade-route", displayName: routeNaming.displayName,
