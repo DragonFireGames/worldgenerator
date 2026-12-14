@@ -13,7 +13,7 @@ import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.j
 export const CIVILIZATION_START_YEAR = -5200; // Years relative to the present; negative values are years before present.
 export const CIVILIZATION_END_YEAR = 0;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 25;
+export const CIVILIZATION_SCHEMA_VERSION = 26;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -219,6 +219,14 @@ function nameRecord(type, index, specification, context, language = null) {
   const languageForm = language ? generateLanguageName(language, specification, context) : null;
   const externalName = !languageForm ? resolvePhoneticName(specification, context) : null;
   const generated = languageForm?.romanized || externalName || null;
+  const conventions = context?.culturalLinguisticConventions || null;
+  const culturalNameEtiquette = specification?.kind === "personal" && conventions ? {
+    publicGivenNameUse: conventions.publicGivenNameUse,
+    formalAddress: conventions.formalAddress,
+    informalAddress: conventions.informalAddress,
+    familyNameUse: conventions.publicFamilyNameUse,
+    ancestorNameUse: conventions.ancestorNameUse
+  } : null;
   return {
     displayName: generated || displayNameFor(type, index),
     generatedName: generated,
@@ -229,6 +237,7 @@ function nameRecord(type, index, specification, context, language = null) {
     writtenScriptId: language?.writingSystem?.status === "written" ? language.writingSystem.id : null,
     languageId: language?.id || specification.languageId || null,
     provisional: !generated,
+    culturalNameEtiquette,
     specification
   };
 }
@@ -327,7 +336,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const founderName = nameRecord("person", people.length, founderNameSpec, {
     worldSeed: seed, speciesId: firstSpecies?.id, populationId: founderPopulation?.id,
     cultureId: firstCultureId, settlementId: id, role: "founder",
-    coordinates: { lon: site.lon, lat: site.lat }
+    coordinates: { lon: site.lon, lat: site.lat },
+    culturalLinguisticConventions: firstCulture?.linguisticConventions || null
   }, foundingLanguage);
   const founder = {
     id: founderId, type: "person", role: "settlement-founder",
@@ -518,6 +528,82 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     migrationPressure: 0, instability: 0, prestige: 0
   };
 }
+function createCulturalNorms(seed) {
+  const random = createRandom(seed + ":social-values");
+  const privacyValue = () => random() < 0.16 ? 0.74 + random() * 0.24 : 0.08 + random() * 0.68;
+  return {
+    hierarchy:0.12 + random() * 0.82,
+    honor:0.12 + random() * 0.84,
+    egalitarianism:0.12 + random() * 0.82,
+    collectivism:0.12 + random() * 0.84,
+    kinshipOrientation:0.12 + random() * 0.84,
+    faceSensitivity:0.08 + random() * 0.88,
+    hospitality:0.12 + random() * 0.84,
+    ancestorReverence:0.08 + random() * 0.9,
+    tabooSensitivity:0.08 + random() * 0.9,
+    socialPrivacy:0.08 + random() * 0.9,
+    personalNamePrivacy:privacyValue(),
+    lineageNamePrivacy:privacyValue(),
+    ancestorNameAvoidance:0.08 + random() * 0.9,
+    directness:0.08 + random() * 0.88,
+    formality:0.08 + random() * 0.88
+  };
+}
+function deriveLinguisticConventions(values = {}) {
+  const n = key => clamp(values[key] ?? 0.5);
+  const honorScore = n("hierarchy") * 0.30 + n("honor") * 0.30 +
+    n("formality") * 0.22 + n("faceSensitivity") * 0.18;
+  const honorificTiers = honorScore >= 0.78 ? 4 : honorScore >= 0.58 ? 3 :
+    honorScore >= 0.36 ? 2 : 1;
+  const privacyPolicy = (value, kind) => value >= 0.78
+    ? "Restricted: " + kind + " names are normally withheld in public address."
+    : value >= 0.56
+      ? "Contextual: " + kind + " names are shared only with familiar people or in appropriate settings."
+      : value >= 0.34
+        ? "Selective: use depends on rank, age, intimacy and setting."
+        : "Open: " + kind + " names are generally acceptable in public address.";
+  const addressMode = n("hierarchy") >= 0.68 ? "Titles and rank" :
+    n("kinshipOrientation") >= 0.68 ? "Age and kinship terms" :
+    n("egalitarianism") >= 0.68 ? "Personal names and peer address" :
+    n("faceSensitivity") >= 0.68 ? "Respectful particles and softened address" : "Context-dependent address";
+  const honorificSystem = honorificTiers >= 4 ? "elaborate" :
+    honorificTiers === 3 ? "developed" : honorificTiers === 2 ? "limited" : "minimal";
+  return {
+    honorificSystem, honorificTiers,
+    honorificPronouns: honorScore >= 0.48,
+    honorificVerbForms: honorScore >= 0.72,
+    humbleSelfReference: n("honor") >= 0.68 && n("hierarchy") >= 0.52,
+    titleBasedAddress: n("hierarchy") >= 0.58,
+    kinshipAddress: n("kinshipOrientation") >= 0.58,
+    addressMode,
+    publicGivenNameUse: privacyPolicy(n("personalNamePrivacy"), "given"),
+    publicFamilyNameUse: privacyPolicy(n("lineageNamePrivacy"), "family or lineage"),
+    ancestorNameUse: n("ancestorNameAvoidance") >= 0.74
+      ? "Avoidance: personal names of the dead or revered ancestors are avoided or replaced."
+      : n("ancestorNameAvoidance") >= 0.48
+        ? "Respectful: ancestor names are used selectively, with special forms or context."
+        : "Ordinary: ancestor names can be spoken without a special restriction.",
+    indirectness: n("faceSensitivity") >= 0.76 ? "Strongly indirect; disagreement and refusal are heavily softened." :
+      n("faceSensitivity") >= 0.52 ? "Tactful; criticism and refusal often use softened forms." :
+      n("directness") >= 0.68 ? "Direct; explicit requests and disagreement are socially acceptable." :
+      "Mixed; directness depends on rank, familiarity and context.",
+    tabooAvoidance: n("tabooSensitivity") >= 0.76 ? "Strong euphemism and avoidance around taboo subjects." :
+      n("tabooSensitivity") >= 0.5 ? "Some subjects require euphemisms or careful wording." :
+      "Few broad speech taboos; context carries most restrictions.",
+    hospitalityRegister: n("hospitality") >= 0.72 ? "Dedicated guest greetings and hospitality expressions are expected." :
+      n("hospitality") >= 0.46 ? "Guest greetings and courtesy formulas are common." :
+      "No strongly differentiated guest register is modeled.",
+    socialRegister: honorificTiers >= 3 ? "Distinct familiar, respectful and formal registers." :
+      honorificTiers === 2 ? "A limited respectful register contrasts with ordinary speech." :
+      "Mostly one everyday register, with vocabulary shaped by context."
+  };
+}
+function culturalNormSnapshot(culture) {
+  return {
+    values:{ ...(culture.culturalNorms || {}) },
+    conventions:{ ...(culture.linguisticConventions || {}) }
+  };
+}
 function makeCulture(species, population, index, worldSeed = "world") {
   const id = makeId("culture");
   const label = currentSpeciesName(species) + " · " + (population.name || "regional population");
@@ -542,14 +628,18 @@ function makeCulture(species, population, index, worldSeed = "world") {
   languageRecord.nameRecord = languageNaming;
   languageRecord.displayName = languageNaming.displayName;
   languageRecord.provisionalName = languageNaming.provisional;
-  return {
+  const culturalNorms = createCulturalNorms(String(worldSeed) + ":" + species.id + ":" + population.id);
+  const culture = {
     id, type: "ethnocultural-group", displayName: naming.displayName, nameRecord: naming,
     speciesIds: [species.id], sourcePopulationIds: [population.id], settlementIds: [],
     diasporaSettlementIds: [], nomadicGroupIds: [], originSpeciesId: species.id,
     originPopulationId: population.id, originLabel: label, languageId, languageRecord,
     languageStatus: "living", languageHistory: [],
-    traits: [], traditions: [], prestige: 0, history: []
+    culturalNorms, linguisticConventions: deriveLinguisticConventions(culturalNorms),
+    normHistory: [], traits: [], traditions: [], prestige: 0, history: []
   };
+  culture.normHistory.push([CIVILIZATION_START_YEAR, culturalNormSnapshot(culture)]);
+  return culture;
 }
 function candidateConcepts(site) {
   return {
@@ -1902,10 +1992,181 @@ function advanceSettlementToponyms(settlements, languages, polities, year, seed,
   }
 }
 
+function advanceCulturalNorms(cultures, settlements, polities, year, seed, events) {
+  const polityById = new Map(polities.map(item => [item.id, item]));
+  for (const culture of cultures) {
+    const members = settlements.filter(item =>
+      item.status === "inhabited" && (item.populationByCulture?.[culture.id] || 0) > 0.002);
+    if (!members.length) continue;
+    let total = 0;
+    const average = key => members.reduce((sum, item) => {
+      const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
+      total += 0; // The denominator is accumulated separately below.
+      return sum + safeNumber(item.technology?.[key]) * weight;
+    }, 0);
+    const culturePopulation = members.reduce((sum, item) =>
+      sum + Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0)), 0);
+    if (culturePopulation < 1) continue;
+    const meanTech = key => average(key) / culturePopulation;
+    const urbanity = members.reduce((sum, item) => {
+      const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
+      return sum + (item.population > 100000 ? 1 : item.population > 20000 ? 0.78 :
+        item.population > 5000 ? 0.48 : 0.16) * weight;
+    }, 0) / culturePopulation;
+    const tradeExposure = members.reduce((sum, item) => {
+      const routes = item.tradePartners?.length || 0;
+      const volume = safeNumber(item.economy?.tradeVolume);
+      const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
+      return sum + clamp(routes / 5 * 0.55 + volume / Math.max(1000, item.population * 0.35) * 0.45) * weight;
+    }, 0) / culturePopulation;
+    const polityHierarchy = members.reduce((sum, item) => {
+      const polity = polityById.get(item.polityId);
+      const score = polity?.type === "empire" ? 0.98 :
+        polity?.type === "kingdom" ? 0.82 :
+        polity?.type === "city-state-network" ? 0.61 :
+        polity?.type === "local-polity" ? 0.26 : 0.42;
+      const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
+      return sum + score * weight;
+    }, 0) / culturePopulation;
+    const administration = members.reduce((sum, item) => {
+      const technology = clamp(safeNumber(item.technology?.writing) / 100) * 0.36 +
+        clamp(safeNumber(item.technology?.military) / 100) * 0.15 +
+        (item.institutions?.includes("administration") ? 0.24 : 0) +
+        (item.institutions?.includes("recordkeeping") ? 0.15 : 0) +
+        (item.institutions?.includes("craft-guilds") ? 0.10 : 0);
+      const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
+      return sum + clamp(technology) * weight;
+    }, 0) / culturePopulation;
+    const ritual = members.reduce((sum, item) => {
+      const value = item.institutions?.includes("formal-ritual-center") ? 1 :
+        item.religiousTraditionIds?.length ? 0.35 : 0;
+      const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
+      return sum + value * weight;
+    }, 0) / culturePopulation;
+    const localGovernance = members.reduce((sum, item) => {
+      const polity = polityById.get(item.polityId);
+      const value = polity?.authority?.includes("communal") || polity?.authority?.includes("council") ? 1 :
+        polity?.type === "local-polity" ? 0.62 : 0.16;
+      const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
+      return sum + value * weight;
+    }, 0) / culturePopulation;
+    const isolation = 1 - tradeExposure;
+    const current = culture.culturalNorms || (culture.culturalNorms = createCulturalNorms(seed + culture.id));
+    const targets = {
+      hierarchy:clamp(0.12 + polityHierarchy * 0.48 + administration * 0.26 + meanTech("military") / 100 * 0.14),
+      honor:clamp(0.16 + current.hierarchy * 0.32 + meanTech("military") / 100 * 0.22 +
+        current.ancestorReverence * 0.14 + current.faceSensitivity * 0.16),
+      egalitarianism:clamp(0.72 - polityHierarchy * 0.50 + localGovernance * 0.24),
+      collectivism:clamp(0.20 + current.kinshipOrientation * 0.34 +
+        current.ancestorReverence * 0.18 + (1 - current.socialPrivacy) * 0.12),
+      kinshipOrientation:clamp(0.22 + (1 - urbanity) * 0.24 + current.collectivism * 0.28 +
+        current.ancestorReverence * 0.12),
+      faceSensitivity:clamp(0.12 + urbanity * 0.22 + tradeExposure * 0.18 +
+        current.hierarchy * 0.18 + current.formality * 0.12 + current.honor * 0.10),
+      hospitality:clamp(0.18 + tradeExposure * 0.42 + (1 - isolation) * 0.16 +
+        current.collectivism * 0.12 + current.hospitality * 0.12),
+      ancestorReverence:clamp(0.72 * current.ancestorReverence + 0.16 * ritual + 0.12 * current.collectivism),
+      tabooSensitivity:clamp(0.22 + current.ancestorReverence * 0.22 + current.socialPrivacy * 0.22 +
+        current.honor * 0.16 + ritual * 0.10 + current.tabooSensitivity * 0.08),
+      socialPrivacy:clamp(0.20 + current.tabooSensitivity * 0.24 +
+        current.kinshipOrientation * 0.12 + current.socialPrivacy * 0.64),
+      personalNamePrivacy:clamp(0.10 + current.tabooSensitivity * 0.27 +
+        current.ancestorReverence * 0.17 + current.honor * 0.15 +
+        current.faceSensitivity * 0.12 + current.personalNamePrivacy * 0.19),
+      lineageNamePrivacy:clamp(0.10 + current.tabooSensitivity * 0.22 +
+        current.kinshipOrientation * 0.20 + current.socialPrivacy * 0.20 +
+        (1 - administration) * 0.10 + current.lineageNamePrivacy * 0.18),
+      ancestorNameAvoidance:clamp(0.10 + current.ancestorReverence * 0.46 +
+        current.tabooSensitivity * 0.22 + current.ancestorNameAvoidance * 0.22),
+      directness:clamp(0.14 + (1 - current.faceSensitivity) * 0.56 +
+        isolation * 0.12 + current.directness * 0.18),
+      formality:clamp(0.10 + current.hierarchy * 0.20 + administration * 0.24 +
+        meanTech("writing") / 100 * 0.16 + current.faceSensitivity * 0.18 +
+        current.formality * 0.12)
+    };
+    const random = createRandom(seed + ":" + culture.id + ":" + year + ":norm-drift");
+    for (const [key, target] of Object.entries(targets)) {
+      const drift = key === "personalNamePrivacy" || key === "lineageNamePrivacy" ||
+        key === "ancestorNameAvoidance" ? 0.009 : 0.018;
+      current[key] = clamp(current[key] + (target - current[key]) * drift +
+        (random() - 0.5) * 0.0022);
+    }
+    const before = culture.linguisticConventions || {};
+    const after = deriveLinguisticConventions(current);
+    const changed = Object.keys(after).filter(key => after[key] !== before[key]);
+    culture.linguisticConventions = after;
+    if (changed.length) {
+      const summary = culture.displayName + " changed its conventions for address, politeness or public names.";
+      culture.history ||= [];
+      culture.history.push({
+        year, type:"linguistic-etiquette-change", changed,
+        summary, conventions:{ ...after }
+      });
+      events.push({
+        id:makeId("event"), year, type:"linguistic-etiquette-change",
+        settlementIds:members.map(item => item.id), entityIds:[culture.id, culture.languageId],
+        summary, details:{ changed, conventions:{ ...after } }
+      });
+    }
+    culture.normHistory ||= [];
+    if (culture.normHistory.at(-1)?.[0] !== year) {
+      culture.normHistory.push([year, culturalNormSnapshot(culture)]);
+    }
+  }
+}
+function enrichLanguageWithCulturalVocabulary(culture, language, year, seed) {
+  if (!culture?.culturalNorms || !language) return 0;
+  const n = culture.culturalNorms, c = culture.linguisticConventions || {};
+  const concepts = new Set();
+  if (n.honor > 0.38 || n.hierarchy > 0.52) {
+    concepts.add("respect"); concepts.add("honor");
+  }
+  if (c.honorificTiers >= 2) concepts.add("elder");
+  if (n.hierarchy > 0.72) { concepts.add("rank"); concepts.add("chief"); concepts.add("title"); }
+  if (n.egalitarianism > 0.72) { concepts.add("equal"); concepts.add("peer"); }
+  if (n.kinshipOrientation > 0.62) { concepts.add("kin"); concepts.add("family"); }
+  if (n.hospitality > 0.64) { concepts.add("guest"); concepts.add("welcome"); concepts.add("gift"); }
+  if (n.personalNamePrivacy > 0.62 || n.lineageNamePrivacy > 0.62) {
+    concepts.add("name"); concepts.add("secret");
+  }
+  if (n.ancestorNameAvoidance > 0.66) { concepts.add("ancestor"); concepts.add("remember"); }
+  if (n.faceSensitivity > 0.64) { concepts.add("please"); concepts.add("pardon"); concepts.add("apology"); }
+  if (n.tabooSensitivity > 0.68) { concepts.add("taboo"); concepts.add("forbidden"); concepts.add("avoid"); }
+  let added = 0;
+  for (const concept of concepts) {
+    if (language.lexicon?.[concept]) continue;
+    const word = addLanguageConcept(language, concept, year, seed, {
+      category:"social-and-pragmatic-vocabulary",
+      semanticTags:["culture", "social-relations", "pragmatics"]
+    });
+    if (word) {
+      added++;
+      language.innovations.push({
+        year, type:"cultural-vocabulary", concept, form:word.ipa,
+        cultureId:culture.id,
+        summary:"The language developed a socially important term associated with " + concept + "."
+      });
+    }
+  }
+  return added;
+}
 function advanceLanguageSystems(languages, cultures, settlements, routes, polities, nomadicGroups, namedEntities, year, seed, events) {
   recalculateLanguageComposition(settlements, cultures);
+  advanceCulturalNorms(cultures, settlements, polities, year, seed, events);
   const languageById = new Map(languages.map(item => [item.id, item]));
   const settlementById = new Map(settlements.map(item => [item.id, item]));
+  for (const culture of cultures) {
+    const cultureLanguageIds = new Set([culture.languageId].filter(Boolean));
+    for (const settlement of settlements) {
+      if ((settlement.populationByCulture?.[culture.id] || 0) <= 0.002) continue;
+      const languageId = settlement.languageByCulture?.[culture.id];
+      if (languageId) cultureLanguageIds.add(languageId);
+    }
+    for (const languageId of cultureLanguageIds) {
+      const language = languageById.get(languageId);
+      if (language) enrichLanguageWithCulturalVocabulary(culture, language, year, seed + ":" + culture.id);
+    }
+  }
   // A literate trade partner can transmit a script without transmitting its language.
   for (const route of routes) {
     if (!route.active || route.volume < 180) continue;
@@ -2308,7 +2569,7 @@ export async function generateCivilization({
     throw new Error("The selected Biosphere reconstruction has no living intellectual population at the present day. Add a present-day occurrence constraint and reconstruct evolutionary history.");
   }
   const inputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v25");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v26");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, populationState, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
