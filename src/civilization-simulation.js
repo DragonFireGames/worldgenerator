@@ -1,5 +1,5 @@
 import { populationRangeAtAge, speciesExistsAtAge } from "./biosphere-data.js";
-import { DEPOSITS, DEPOSIT_INDEX } from "../vendor/world-orogen/full/v2/js/geology/deposits.js";
+import { DEPOSITS, DEPOSIT_INDEX, METALS } from "../vendor/world-orogen/full/v2/js/geology/deposits.js";
 import { createFarmingSampler } from "./orogen-display.js";
 import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from "./magical-resources.js";
 
@@ -95,8 +95,11 @@ function buildDepositSampler(finished) {
   }
   const lookup = new Int32Array(deposits.w * deposits.h).fill(-1);
   for (let i = 0; i < deposits.cells.length; i++) lookup[deposits.cells[i]] = i;
-  const rows = DEPOSITS.map(item => ({ ...item, row: DEPOSIT_INDEX[item.id] }))
-    .filter(item => Number.isInteger(item.row));
+  const rows = [
+    ...DEPOSITS.map(item => ({ ...item, resourceId: item.id, row: DEPOSIT_INDEX[item.id] })),
+    ...METALS.map((item, index) => ({ ...item, id: "metal:" + item.id, resourceId: "metal:" + item.id,
+      group: item.group === "fuel" ? "fuel" : "metal", row: DEPOSITS.length + index }))
+  ].filter(item => Number.isInteger(item.row));
   return (lon, lat, radiusCells = 3) => {
     const x = Math.max(0, Math.min(deposits.w - 1, Math.floor((normalizeLon(lon) + 180) / deposits.step)));
     const y = Math.max(0, Math.min(deposits.h - 1, Math.floor((90 - lat) / deposits.step)));
@@ -116,7 +119,7 @@ function buildDepositSampler(finished) {
         }
       }
       const strength = Math.max(strongest * 0.72, samples ? total / samples : 0);
-      if (strength >= 0.045) strengths[item.id] = {
+      if (strength >= 0.045) strengths[item.resourceId] = {
         id: item.id, name: item.name, group: item.group, yields: item.yields,
         strength: clamp(strength), reserve: Math.round(strength * 180000)
       };
@@ -347,7 +350,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     },
     geography: {
       coast: site.coast, freshwater: site.waterAccess, floodplain: site.floodplain,
-      slope: site.slope, localBiology: site.localBiology
+      slope: site.slope, localBiology: site.localBiology, climate: site.climate
     },
     population: foundingPopulation, populationHistory: [Math.round(foundingPopulation)],
     populationByCulture: { ...cultureShares },
@@ -456,6 +459,22 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
       const floodplain = clamp(safeNumber(farming.flood?.[index], 0) / 255);
       const soil = clamp(safeNumber(farmingValues.soil, safeNumber(farming.soil?.[index], 0) / 255));
       const deposits = depositSample(lon, lat, 3);
+      for (const definition of resourceConfig?.definitions || []) {
+        const values = (definition.sources || []).map(source => ({
+          strength: safeNumber(deposits[String(source.key || "").replace(/^deposit:/, "").replace(/^metal:/, "metal:") ]?.strength),
+          weight: safeNumber(source.weight, 1)
+        })).filter(item => item.strength > 0);
+        if (!values.length) continue;
+        let strength = 0;
+        if (definition.combineMode === "weighted-sum") strength = Math.min(1, values.reduce((sum, item) => sum + item.strength * item.weight, 0));
+        else if (definition.combineMode === "weighted-average") strength = values.reduce((sum, item) => sum + item.strength * item.weight, 0) /
+          Math.max(0.0001, values.reduce((sum, item) => sum + item.weight, 0));
+        else strength = Math.max(...values.map(item => item.strength));
+        if (strength >= 0.045) deposits["custom:" + definition.id] = {
+          id: "custom:" + definition.id, name: definition.name, group: definition.category || "other",
+          yields: "custom derived resource", strength, reserve: Math.round(strength * 100000)
+        };
+      }
       const resourceDiversity = Object.keys(deposits).length;
       const localBiology = collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat);
       const climate = getSeasonalClimate(orogenResult, lon, lat);
@@ -597,7 +616,9 @@ function applyFoodAndPopulation(settlement, year, rng) {
   const oldPopulation = settlement.population;
   const technology = settlement.technology;
   const agriculturalTech = technology.agriculture || 0;
-  const seasonalStress = clamp((0.68 - settlement.catchment.waterAccess) * 0.5 + (0.18 - settlement.catchment.soil) * 0.4);
+  const climateStress = clamp((safeNumber(settlement.geography.climate?.aridity, 0) || 0) / 100);
+  const seasonalStress = clamp((0.68 - settlement.catchment.waterAccess) * 0.5 +
+    (0.18 - settlement.catchment.soil) * 0.4 + climateStress * 0.1);
   const droughtCycle = 0.96 + 0.06 * Math.sin((year + settlement.lat * 17) / (13 + settlement.catchment.growingSeason));
   const cropMultiplier = 0.46 + agriculturalTech / 100 * 1.22;
   const domesticationBonus = settlement.domesticatedAnimalIds.length ? Math.min(0.18, settlement.domesticatedAnimalIds.length * 0.025) : 0;
