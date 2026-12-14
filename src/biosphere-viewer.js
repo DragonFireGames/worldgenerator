@@ -1751,8 +1751,13 @@ function renderEvolutionaryTraitsEditor(species){
   });
   const captureNote=element("p","atlas-bio-muted",constraintCapture
    ?"Click the map once to record the selected species at the current geological date."
-   :"The map pin records exact longitude and latitude. The solver uses that date as a hard occurrence constraint.");
+   :"The map pin records longitude and latitude. It is resolved to the nearest geological simulation cell.");
   occurrencePanel.append(occurrenceControls,pin,captureNote);
+  if(constraintCapture){
+   const cancelPin=action("Cancel pin","atlas-bio-button atlas-bio-subtle");
+   cancelPin.addEventListener("click",()=>{constraintCapture=null;renderDetails();});
+   occurrencePanel.append(cancelPin);
+  }
 
   const relationshipPanel=element("section","atlas-bio-detail-section");
   relationshipPanel.append(labeledHeading("2 · HOW ARE THEY RELATED?",
