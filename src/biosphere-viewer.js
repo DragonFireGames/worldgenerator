@@ -68,7 +68,8 @@ function relationLabel(type){
   "pollinates":"Pollinates",
   "parasitizes":"Parasitizes",
   "hosts":"Hosts",
-  "depends-on":"Depends on"
+  "depends-on":"Depends on",
+  "domesticates":"Domesticates"
  })[type]||"Interacts with";
 }
 function isValidParent(data,speciesId,parentId){
@@ -131,7 +132,7 @@ export async function mountBiospherePanels({
  function speciesById(id){return data.species.find(item=>item.id===id)||null;}
  function ecosystemById(id){return data.ecosystems.find(item=>item.id===id)||null;}
  function populationById(species,populationId){return species?.populations?.find(item=>item.id===populationId)||null;}
- function activeSpecies(){return speciesById(selectedSpeciesId);}
+ function activeSpecies(){return speciesById(selectedSpeciesId);}\n function intellectualSpeciesAtAge(age=mapAge){return data.species.filter(item=>item.civilizationBuilder&&speciesExistsAtAge(item,age));}
  function save(){
   saveQueue=saveQueue.catch(()=>{}).then(()=>saveBiosphere(world.id,data)).then(()=>{
    lastSaveError=null;saveStatus.textContent="Saved";saveStatus.classList.remove("atlas-bio-save-error");
@@ -1081,6 +1082,9 @@ function renderEvolutionaryTraitsEditor(species){
   const group=field("ORGANISM GROUP",select(species.taxonomicGroup,[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
   ]));
+  const civilizationBuilder=input("","checkbox");civilizationBuilder.checked=Boolean(species.civilizationBuilder);
+  const civilizationField=field("INTELLECTUAL · CIVILIZATION BUILDER",civilizationBuilder);
+  const civilizationNote=element("small","atlas-bio-muted","A sapient species capable of language, cumulative culture, tool use and organized civilization.");
   const description=makeFormField("DESCRIPTION",species.description,"textarea",3);
   const bodyPlan=makeFormField("BODY PLAN",species.bodyPlan);
   const locomotion=makeFormField("LOCOMOTION",species.locomotion);
@@ -1096,7 +1100,7 @@ function renderEvolutionaryTraitsEditor(species){
   const parents=[["","No known ancestor"],...data.species.filter(item=>item.id!==species.id&&isValidParent(data,species.id,item.id)).map(item=>[item.id,displaySpeciesName(item)])];
   const parent=field("ANCESTOR",select(species.parentSpeciesIds?.[0]||"",parents));
   form.append(
-   name.wrapper,scientific.wrapper,group,description.wrapper,
+   name.wrapper,scientific.wrapper,group,civilizationField,civilizationNote,description.wrapper,
    bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
    labeledHeading("GEOLOGICAL LIFESPAN","Leave first appearance blank if it predates the archive; leave extinction blank if still extant."),
    temporalGrid,labeledHeading("CLIMATE PREFERENCES","Conditions this species can tolerate; blank limits are unrestricted."),preferences.wrapper,parent
@@ -1109,6 +1113,7 @@ function renderEvolutionaryTraitsEditor(species){
    species.name=species.evolutionaryId;
    species.scientificName=scientific.control.value.trim();
    species.taxonomicGroup=group.querySelector("select").value;
+   species.civilizationBuilder=civilizationBuilder.checked;
    species.description=description.control.value;
    species.bodyPlan=bodyPlan.control.value;
    species.locomotion=locomotion.control.value;
@@ -1139,6 +1144,116 @@ function renderEvolutionaryTraitsEditor(species){
    climateTimelineCache.clear();save();renderTree();renderDetails();drawRangeOverlay();
   });
   detailsBody.append(form);
+  const domesticationSection=element("section","atlas-bio-detail-section atlas-bio-domestication-section");
+  const domestication=species.domestication||{status:"wild",uses:[],useDescription:""};
+  const useOptions=[
+   ["food","Meat / food"],["milk","Milk"],["eggs","Eggs"],["wool-fiber","Wool / fiber"],
+   ["hide-leather","Hide / leather"],["draft-labor","Draft / labor"],["transport-pack","Pack / transport"],
+   ["riding","Riding"],["guarding","Guarding"],["hunting","Hunting"],["companionship","Companionship"],
+   ["pest-control","Pest control"],["manure","Manure / fertilizer"],["ritual-cultural","Ritual / cultural use"]
+  ];
+  function makeDomesticationUseEditor(selected=[]){
+   const chosen=new Set(selected);
+   const grid=element("div","atlas-bio-domestication-uses");
+   for(const [key,labelText] of useOptions){
+    const check=input("", "checkbox");check.checked=chosen.has(key);check.value=key;
+    const label=element("label","atlas-bio-domestication-use");
+    label.append(check,element("span","",labelText));grid.append(label);
+   }
+   return{wrapper:grid,read:()=>Array.from(grid.querySelectorAll("input:checked")).map(control=>control.value)};
+  }
+  if(domestication.status==="domesticated"||domestication.status==="feral"){
+   domesticationSection.append(labeledHeading("DOMESTICATED ANIMAL","Recorded domestication lineage and the practical roles this animal serves."));
+   const wild=speciesById(domestication.wildAncestorSpeciesId);
+   const domesticator=speciesById(domestication.domesticatedBySpeciesId);
+   domesticationSection.append(element("p","atlas-bio-muted",
+    "Wild progenitor: "+(wild?displaySpeciesName(wild):"Unknown")+" · Domesticating species: "+(domesticator?displaySpeciesName(domesticator):"Unknown")+
+    " · "+(domestication.domesticationAgeMyr==null?"date unspecified":formatBioAge(domestication.domesticationAgeMyr))));
+   const useLabels=useOptions.filter(([key])=>(domestication.uses||[]).includes(key)).map(([,labelText])=>labelText);
+   domesticationSection.append(element("p","atlas-bio-domestication-summary",useLabels.length?useLabels.join(" · "):"No utilitarian roles recorded."));
+   if(domestication.useDescription)domesticationSection.append(element("p","atlas-bio-muted",domestication.useDescription));
+   const editUses=action(editingDomesticationId===species.id?"Cancel editing":"Edit uses","atlas-bio-button atlas-bio-subtle");
+   editUses.addEventListener("click",()=>{editingDomesticationId=editingDomesticationId===species.id?null:species.id;renderDetails();});
+   domesticationSection.append(editUses);
+   if(editingDomesticationId===species.id){
+    const useEditor=makeDomesticationUseEditor(domestication.uses||[]);
+    const useDescription=textarea(domestication.useDescription||"",3);useDescription.placeholder="Describe what the animal provides, how it is managed, and who uses it.";
+    const saveUses=action("Save animal uses","atlas-bio-button atlas-bio-primary");
+    saveUses.addEventListener("click",()=>{
+     const uses=useEditor.read();
+     if(!uses.length||!useDescription.value.trim()){saveStatus.textContent="Choose at least one use and describe how the species is used.";return;}
+     species.domestication.uses=uses;species.domestication.selectionGoals=uses.slice();species.domestication.useDescription=useDescription.value.trim();
+     for(const relationship of data.relationships)if(relationship.type==="domesticates"&&relationship.targetSpeciesId===species.id&&relationship.sourceSpeciesId===domestication.domesticatedBySpeciesId)relationship.description=useDescription.value.trim();
+     editingDomesticationId=null;save();renderDetails();
+    });
+    domesticationSection.append(useEditor.wrapper,field("UTILITARIAN DESCRIPTION",useDescription),saveUses);
+   }
+  }else if(species.taxonomicGroup==="animal"){
+   domesticationSection.append(labeledHeading("DOMESTICATION","Create a descendant stock species selected and managed by an intellectual species."));
+   const descendants=data.species.filter(item=>item.domestication?.wildAncestorSpeciesId===species.id);
+   if(descendants.length){
+    for(const child of descendants){
+     const row=element("div","atlas-bio-domestication-descendant");
+     const copy=element("span","",displaySpeciesName(child)+" · "+(child.domestication.uses||[]).map(key=>useOptions.find(option=>option[0]===key)?.[1]||key).join(", "));
+     const view=action("View","atlas-bio-button atlas-bio-subtle");view.addEventListener("click",()=>selectSpecies(child.id));
+     row.append(copy,view);domesticationSection.append(row);
+    }
+   }else domesticationSection.append(element("p","atlas-bio-muted","No domesticated descendants recorded."));
+   const intellectuals=intellectualSpeciesAtAge(mapAge);
+   const domesticate=action("Domesticate this animal","atlas-bio-button atlas-bio-secondary");
+   domesticate.disabled=!intellectuals.length;
+   domesticate.title=intellectuals.length?"Create a selected descendant stock.":"A living intellectual species is required before domestication.";
+   domesticate.addEventListener("click",()=>{
+    if(!intellectuals.length)return;
+    const domesticName=input(species.localName?species.localName.replace(/^Wild\s+/i,""):"");
+    domesticName.placeholder="e.g. Pig, Horse, Sheep";
+    const domesticator=select(intellectuals[0].id,intellectuals.map(item=>[item.id,displaySpeciesName(item)]));
+    const useEditor=makeDomesticationUseEditor(["food"]);
+    const useDescription=textarea("",3);useDescription.placeholder="Describe what this civilization uses the animal for and how it manages it.";
+    const form=element("form","atlas-bio-inline-form atlas-bio-domestication-form");
+    form.append(field("DOMESTICATED NAME",domesticName),field("DOMESTICATING SPECIES",domesticator),
+     labeledHeading("SELECTION PURPOSES","Select all roles that apply."),useEditor.wrapper,field("UTILITARIAN DESCRIPTION",useDescription));
+    const submit=action("Create domesticated species","atlas-bio-button atlas-bio-primary");submit.type="submit";
+    form.append(submit);
+    form.addEventListener("submit",event=>{
+     event.preventDefault();
+     const uses=useEditor.read(),explanation=useDescription.value.trim(),localName=domesticName.value.trim();
+     const domesticatingSpecies=speciesById(domesticator.value);
+     if(!localName||!uses.length||!explanation||!domesticatingSpecies||!domesticatingSpecies.civilizationBuilder||!speciesExistsAtAge(domesticatingSpecies,mapAge)){
+      saveStatus.textContent="Provide a name, a living intellectual domesticator, at least one use and a practical description.";return;
+     }
+     const domesticSpecies=createSpeciesRecord({
+      localName,taxonomicGroup:species.taxonomicGroup,
+      description:"Domesticated descendant of "+displaySpeciesName(species)+". "+explanation,
+      bodyPlan:species.bodyPlan,locomotion:species.locomotion,diet:species.diet,habitat:species.habitat,
+      parentSpeciesId:species.id,parentSpecies:species,originAgeMyr:mapAge,
+      environmentalPreferences:species.environmentalPreferences,
+      evolutionaryTraits:Object.assign({},species.evolutionaryTraits),
+      initialPopulation:"Managed domestic stock",
+      domestication:{status:"domesticated",wildAncestorSpeciesId:species.id,domesticatedBySpeciesId:domesticatingSpecies.id,
+       domesticationAgeMyr:mapAge,uses,selectionGoals:uses,useDescription:explanation,generation:1}
+     });
+     data.species.push(domesticSpecies);
+     data.relationships.push({id:crypto.randomUUID(),sourceSpeciesId:domesticatingSpecies.id,targetSpeciesId:domesticSpecies.id,type:"domesticates",description:explanation});
+     data.evolutionaryEvents.push(createEvolutionEvent({
+      type:"domestication",ageMyr:mapAge,title:displaySpeciesName(domesticSpecies)+" domesticated",
+      description:displaySpeciesName(domesticator.value?domesticatingSpecies:domesticatingSpecies)+" begins deliberately managing and selecting "+displaySpeciesName(species)+
+       " for "+uses.map(key=>useOptions.find(option=>option[0]===key)?.[1]||key).join(", ").toLowerCase()+". "+explanation,
+      speciesIds:[species.id,domesticSpecies.id,domesticatingSpecies.id]
+     }));
+     selectedSpeciesId=domesticSpecies.id;selectedPopulationId=domesticSpecies.populations[0]?.id||null;
+     editingDomesticationId=null;save();renderTree();renderDetails();drawRangeOverlay();
+    });
+    domesticationSection.append(form);
+   });
+   domesticationSection.append(domesticate);
+   if(!intellectuals.length)domesticationSection.append(element("small","atlas-bio-muted","Add a civilization-building species that exists in this era to unlock domestication."));
+  }
+  if(species.civilizationBuilder){
+   const built=data.species.filter(item=>item.domestication?.domesticatedBySpeciesId===species.id);
+   if(built.length)domesticationSection.append(element("small","atlas-bio-muted","Domesticates "+built.length+" managed animal species."));
+  }
+  detailsBody.append(domesticationSection);
   const traitSection=element("section","atlas-bio-detail-section");
   const traitHeading=element("div","atlas-bio-subsection-heading");
   traitHeading.append(element("strong","","EVOLUTIONARY TRAITS"));
