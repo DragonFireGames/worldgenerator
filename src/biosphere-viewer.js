@@ -1411,7 +1411,7 @@ function renderEvolutionaryTraitsEditor(species){
   );
   section.append(mode,seeds,controls,field("RANDOM SEED",randomSeed));
   const help=element("p","atlas-bio-muted",
-   "Forward runs simulate survival, reproduction, mutation, inherited trait variation and natural selection in local populations. Dispersal moves individuals between neighboring suitable habitats. Geographic isolation plus trait divergence can produce a new species. Backward runs are constrained reconstructions, not literal reverse evolution. Draw realistic starting ranges before using multiple modern species.");
+   "Populations follow moving plates and climate. Heritable variation and local selection change traits; dispersal includes nearby movement and rare longer-distance colonization. Predators and prey coevolve through linked local abundance. Persistent geographic and trait divergence can create species. Backward runs reconstruct plausible ancestors rather than reverse evolution.");
   section.append(help);
   const run=action("Run evolutionary simulation","atlas-bio-button atlas-bio-primary");
   run.addEventListener("click",()=>{
@@ -1492,7 +1492,7 @@ function renderEvolutionaryTraitsEditor(species){
       (massStart>0?((mass/massStart-1)*100).toFixed(1):"0")+"% · variation SD "+Math.sqrt(Math.max(0,last?.traitVariation?.temperatureOptimumC||0)).toFixed(2)+" °C"));
      const viewEra=action("View era","atlas-bio-button atlas-bio-subtle");
      viewEra.addEventListener("click",()=>onRequestAge?.(last?.ageMyr??lineage.originAgeMyr??0));
-     traitRow.append(traitCopy,viewEra);lineageDetails.append(traitRow);
+     traitCopy.append(element("small","",String(last?.rangeRegions?.length||0)+" separate occupied regions in the selected snapshot."));\n     traitRow.append(traitCopy,viewEra);lineageDetails.append(traitRow);
     }
     copy.append(lineageDetails);
     const apply=action("Apply tree","atlas-bio-button atlas-bio-secondary");
