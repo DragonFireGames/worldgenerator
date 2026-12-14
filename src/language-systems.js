@@ -404,12 +404,12 @@ function markerFor(language, features) {
 }
 function romanWord(word) { return word?.romanized || word?.spelling || word?.ipa || ""; }
 function ipaWord(word) { return word?.ipa || ""; }
-function applyWordMarker(word, marker, position = "suffix") {
+function applyWordMarker(word, marker, position = "suffix", language = null) {
   if (!marker || !word) return { ipa: ipaWord(word), romanized: romanWord(word), nativeWritten: word.nativeWritten || null };
   const side = marker.attachment || position;
   const baseIPA = ipaWord(word), baseRomanized = romanWord(word);
   const baseWritten = word.nativeWritten || null;
-  const markerWritten = languageScriptGlyph(word, marker);
+  const markerWritten = languageScriptGlyph(language, marker);
   if (side === "particle" || side === "clitic") return {
     ipa: baseIPA + " " + marker.ipa,
     romanized: baseRomanized + " " + (marker.spelling || marker.ipa),
@@ -431,8 +431,9 @@ function applyWordMarker(word, marker, position = "suffix") {
     nativeWritten: baseWritten && markerWritten ? baseWritten + markerWritten : null
   };
 }
-function languageScriptGlyph(word, marker) {
-  return marker?.feature ? glyphFor(word?.id || "grammar", "grammatical:" + marker.feature) : null;
+function languageScriptGlyph(language, marker) {
+  return marker?.feature && language?.writingSystem?.status === "written"
+    ? glyphFor(language.writingSystem.id, "grammatical:" + marker.feature) : null;
 }
 function joinPieces(pieces, language, phraseKind = "phrase") {
   const grammar = language.grammar || {};
@@ -464,13 +465,13 @@ function wordPiece(language, concept, marker = null) {
     nativeWritten: word.nativeWritten || nativeWrittenForm(language, word.ipa, word.concept, word)
   };
   if (!marker) return value;
-  return { ...value, ...applyWordMarker(word, marker) };
+  return { ...value, ...applyWordMarker(word, marker, "suffix", language) };
 }
 function inflectForRole(language, word, role) {
   if (!word) return null;
   const marker = role === "possessor" ? markerFor(language, ["genitive","possessive"]) :
     role === "locative" ? markerFor(language, ["locative","allative"]) : null;
-  return marker ? { ...word, ...applyWordMarker(word, marker) } : word;
+  return marker ? { ...word, ...applyWordMarker(word, marker, "suffix", language) } : word;
 }
 function joinWithAdposition(language, phrase, concept = "at") {
   const adposition = wordPiece(language, concept);
