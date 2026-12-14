@@ -1404,6 +1404,32 @@ function renderEvolutionaryTraitsEditor(species){
     copy.append(element("strong","",result.mode==="backward"?"Backward reconstruction":"Forward evolution"));
     copy.append(element("span","",result.lineages.length+" lineages · "+(eventCounts.speciation||0)+" speciations · "+(eventCounts.extinction||0)+" extinctions"));
     copy.append(element("small","",formatBioAge(result.startAgeMyr)+" → "+formatBioAge(result.endAgeMyr)+" · "+result.cellCount.toLocaleString()+" cells · "+result.frameCount+" frames"));
+    const lineageDetails=element("details","atlas-bio-evolution-lineage-details");
+    const lineageSummary=element("summary","","Lineage outcomes and trait changes");
+    lineageDetails.append(lineageSummary);
+    for(const lineage of result.lineages){
+     const first=lineage.history?.[0],last=lineage.history?.[lineage.history.length-1];
+     const profile=last?.traitProfile||lineage.traitProfile||{};
+     const initial=first?.traitProfile||profile;
+     const traitRow=element("div","atlas-bio-evolution-event");
+     const traitCopy=element("div","atlas-bio-evolution-copy");
+     const role=lineage.name==="Inferred common ancestor"||lineage.name==="Reconstructed ancestor"?"Reconstructed ancestor":
+      lineage.parentLineageId?"Descendant lineage":"Starting lineage";
+     traitCopy.append(element("strong","",lineage.name+" · "+role));
+     const mass=Math.pow(10,Number(profile.logBodyMassKg)||0);
+     const massStart=Math.pow(10,Number(initial.logBodyMassKg)||0);
+     traitCopy.append(element("span","",
+      "Population "+Math.round(last?.population||0).toLocaleString()+" · "+
+      Number(profile.temperatureOptimumC||0).toFixed(1)+" °C optimum · "+
+      mass.toPrecision(3)+" kg · defense "+Math.round((profile.predatorResistance||0)*100)+"% · hunting "+Number(profile.huntingEfficiency||1).toFixed(2)));
+     traitCopy.append(element("small","",
+      "Trait shifts: temperature "+(Number(profile.temperatureOptimumC||0)-Number(initial.temperatureOptimumC||0)).toFixed(1)+" °C · body mass "+
+      (massStart>0?((mass/massStart-1)*100).toFixed(1):"0")+"% · variation SD "+Math.sqrt(Math.max(0,last?.traitVariation?.temperatureOptimumC||0)).toFixed(2)+" °C"));
+     const viewEra=action("View era","atlas-bio-button atlas-bio-subtle");
+     viewEra.addEventListener("click",()=>onRequestAge?.(last?.ageMyr??lineage.originAgeMyr??0));
+     traitRow.append(traitCopy,viewEra);lineageDetails.append(traitRow);
+    }
+    copy.append(lineageDetails);
     const apply=action("Apply tree","atlas-bio-button atlas-bio-secondary");
     apply.disabled=!generated.length||Boolean(result.applied);
     apply.addEventListener("click",()=>{
@@ -1421,6 +1447,18 @@ function renderEvolutionaryTraitsEditor(species){
         if(parent&&parent.id!==existing.id)existing.parentSpeciesIds=[parent.id];
         created.set(lineage.id,existing);pending.splice(index,1);progressed=true;continue;
        }
+       const evolvedTraits=speciesTraitProfile(lineage.traitProfile,parent?.evolutionaryTraits||{});
+       const climatePreferences={
+        temperatureC:{
+         min:Math.max(-80,evolvedTraits.temperatureOptimumC-2.5*evolvedTraits.temperatureBreadthC),
+         max:Math.min(65,evolvedTraits.temperatureOptimumC+2.5*evolvedTraits.temperatureBreadthC)
+        },
+        precipitationMmYr:{
+         min:Math.max(0,Math.pow(10,Math.log10(evolvedTraits.precipitationOptimumMmYr)-2*evolvedTraits.precipitationBreadthLog10)),
+         max:Math.min(100000,Math.pow(10,Math.log10(evolvedTraits.precipitationOptimumMmYr)+2*evolvedTraits.precipitationBreadthLog10))
+        },
+        surface:parent?.environmentalPreferences?.surface||"any"
+       };
        const child=createSpeciesRecord({
         parentSpecies:parent||null,parentSpeciesId:parent?.id||null,
         taxonomicGroup:parent?.taxonomicGroup||"animal",
@@ -1428,8 +1466,8 @@ function renderEvolutionaryTraitsEditor(species){
          (lineage.name==="Inferred common ancestor"?"Inferred ancestral species reconstructed from overlapping modern distributions.":"Ancestral lineage reconstructed backward from a modern species distribution."):
          "Descendant lineage produced by inherited variation, environmental selection and geographic isolation.",
         bodyPlan:parent?.bodyPlan||"",locomotion:parent?.locomotion||"",diet:parent?.diet||"",habitat:parent?.habitat||"",
-        environmentalPreferences:parent?.environmentalPreferences||{},
-        evolutionaryTraits:speciesTraitProfile(lineage.traitProfile,parent?.evolutionaryTraits||{}),
+        environmentalPreferences:climatePreferences,
+        evolutionaryTraits:evolvedTraits,
         originAgeMyr:lineage.originAgeMyr
        });
        child.extinctionAgeMyr=lineage.extinctionAgeMyr??null;
