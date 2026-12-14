@@ -416,7 +416,7 @@ function historySnapshot() {
   climate:{
    formatVersion:1,model:"latitudinal-energy-balance-proxy-v1",
    grid:{kind:"tectonic-simulation-mesh",cells:simMesh.numCells},
-   units:{temperature:"0.1 K",precipitation:"mm/year",icePotential:"boolean",weatheringPotential:"0–255"},
+   units:{temperature:"0.1 K",precipitation:"mm/year",surfaceType:"0 = ocean; 1 = land",icePotential:"boolean",weatheringPotential:"0–255"},
    forcing:activeInitialConditions?.climate||{},frames:climateFrames
   },
   archiveIntervalMyr:SATELLITE_CAPTURE_INTERVAL_MYR,
