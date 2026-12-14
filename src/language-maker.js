@@ -3,7 +3,7 @@ export const LANGUAGE_SCHEMA_VERSION = 2;
 
 const VOWELS = ["i", "e", "a", "o", "u", "ə", "ɪ", "ɛ", "ɔ", "ʊ"];
 const CONSONANTS = ["p", "b", "t", "d", "k", "g", "m", "n", "ŋ", "s", "z", "ʃ", "h", "l", "r", "w", "j", "f", "v", "x", "ʔ"];
-const ROUND_VOWELS = ["o", "u", "ɔ", "ʊ", "a"];
+const ROUND_VOWELS = ["o", "u", "ɔ", "ʊ"];
 const SHARP_VOWELS = ["i", "e", "ɪ", "ɛ"];
 const ROUND_CONSONANTS = ["m", "b", "w", "l", "n"];
 const SHARP_CONSONANTS = ["k", "t", "p", "s", "ʃ"];
