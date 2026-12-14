@@ -666,6 +666,12 @@ export function forkLanguage(parent, {
   clone.lastAdvancedYear = year;
   clone.status = "living";
   clone.speakerPopulation = 0;
+  clone.secondarySpeakerPopulation = 0;
+  clone.functionalSettlementIds = [];
+  clone.functionalRoles = Object.fromEntries(["trade", "administrative", "imperial", "scholarly"].map(role => [
+    role, { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null }
+  ]));
+  clone.roleHistory = [];
   clone.isolationGroups = {};
   clone.history = [...(clone.history || []), {
     year, type: "language-split", fromLanguageId: parent.id,
