@@ -135,6 +135,60 @@ export function analyzeClimateTimeline(species, population, climate, mesh, maxTi
     });
 }
 
+export function potentialClimateHabitat(species, ageMyr, climate, mesh, maxTimeMyr) {
+  const age = Math.max(0, Number(ageMyr) || 0);
+  if (!speciesExistsAtAge(species, age)) return { ageMyr: age, status: "absent", points: [] };
+  const preferences = preferenceState(species);
+  if (!hasAnyPreference(preferences)) return { ageMyr: age, status: "no-preferences", points: [] };
+  const frames = Array.isArray(climate?.frames) ? climate.frames : [];
+  if (!frames.length || !mesh?.xyz) return { ageMyr: age, status: "climate-unavailable", points: [] };
+  const targetTime = Math.max(0, Number(maxTimeMyr) - age);
+  let frame = frames[0];
+  for (const candidate of frames) {
+    if (Math.abs(Number(candidate.time) - targetTime) < Math.abs(Number(frame.time) - targetTime)) frame = candidate;
+  }
+  const cells = Number(mesh.numCells) || 0;
+  const temperatures = frame.temperatureDeciK, precipitation = frame.precipitationMmYr;
+  if (!cells || !temperatures || !precipitation ||
+      temperatures.length < cells || precipitation.length < cells) {
+    return { ageMyr: age, frameTime: Number(frame.time) || 0, status: "climate-unavailable", points: [] };
+  }
+  const surfaceTypes = frame.surfaceType;
+  if (preferences.surface !== "any" && (!surfaceTypes || surfaceTypes.length < cells)) {
+    return { ageMyr: age, frameTime: Number(frame.time) || 0, status: "surface-unavailable", points: [] };
+  }
+  const points = [];
+  for (let index = 0; index < cells; index++) {
+    const temperatureC = Number(temperatures[index]) / 10 - 273.15;
+    const precipitationMmYr = Number(precipitation[index]);
+    const isLand = Number(surfaceTypes?.[index]) === 1;
+    const temperatureFits =
+      (preferences.tempMin === null || temperatureC >= preferences.tempMin) &&
+      (preferences.tempMax === null || temperatureC <= preferences.tempMax);
+    const precipitationFits =
+      (preferences.rainMin === null || precipitationMmYr >= preferences.rainMin) &&
+      (preferences.rainMax === null || precipitationMmYr <= preferences.rainMax);
+    const surfaceFits = preferences.surface === "any" ||
+      (preferences.surface === "land" && isLand) ||
+      (preferences.surface === "ocean" && !isLand);
+    if (!temperatureFits || !precipitationFits || !surfaceFits) continue;
+    const offset = index * 3;
+    points.push({
+      lon: Math.atan2(mesh.xyz[offset + 1], mesh.xyz[offset]) * DEG,
+      lat: Math.asin(Math.max(-1, Math.min(1, mesh.xyz[offset + 2]))) * DEG
+    });
+  }
+  return {
+    ageMyr: age,
+    frameTime: Number(frame.time) || 0,
+    status: "measured",
+    totalCells: cells,
+    suitableCells: points.length,
+    percent: points.length / cells * 100,
+    points
+  };
+}
+
 export function climateSummaryAtAge(timeline, ageMyr) {
   if (!timeline?.length) return null;
   const target = Math.max(0, Number(ageMyr) || 0);
