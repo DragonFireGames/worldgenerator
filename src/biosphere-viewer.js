@@ -1189,7 +1189,7 @@ function renderEvolutionaryTraitsEditor(species){
     });
     domesticationSection.append(useEditor.wrapper,field("UTILITARIAN DESCRIPTION",useDescription),saveUses);
    }
-  }else if(species.taxonomicGroup==="animal"){
+  }else if(species.taxonomicGroup==="animal"&&!species.civilizationBuilder){
    domesticationSection.append(labeledHeading("DOMESTICATION","Create a descendant stock species selected and managed by an intellectual species."));
    const descendants=data.species.filter(item=>item.domestication?.wildAncestorSpeciesId===species.id);
    if(descendants.length){
@@ -1206,7 +1206,7 @@ function renderEvolutionaryTraitsEditor(species){
    domesticate.title=intellectuals.length?"Create a selected descendant stock.":"A living intellectual species is required before domestication.";
    domesticate.addEventListener("click",()=>{
     if(!intellectuals.length)return;
-    const domesticName=input(species.localName?species.localName.replace(/^Wild\s+/i,""):"");
+    const suggestedNames={"Wild boar":"Pig","Wild horse":"Horse","Aurochs":"Cattle","Wild goat":"Goat","Mouflon":"Sheep","Red junglefowl":"Chicken","African wildcat":"Domestic cat","Gray wolf":"Dog","Wild Bactrian camel":"Camel","Asian elephant":"Working elephant"};\n    const domesticName=input(suggestedNames[species.localName]||(species.localName?"Domestic "+species.localName:""));
     domesticName.placeholder="e.g. Pig, Horse, Sheep";
     const domesticator=select(intellectuals[0].id,intellectuals.map(item=>[item.id,displaySpeciesName(item)]));
     const useEditor=makeDomesticationUseEditor(["food"]);
