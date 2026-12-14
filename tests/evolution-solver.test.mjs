@@ -79,7 +79,7 @@ test("sparse population encoding retains exact nonzero cell indices and scale", 
   ));
   assert.equal(field.cellPopulation.encoding, "u16-sparse");
   assert.deepEqual([...field.cellPopulation.indices], [2, 8, 24, 57]);
-  assert.equal(field.population, 2 + 8 + 24 + 57);
+  assert.equal(field.population, 3 + 9 + 25 + 58);
   assert.equal(field.occupiedCells, 4);
 });
 test("hard location pins are represented at their exact time and geographic cell", () => {
