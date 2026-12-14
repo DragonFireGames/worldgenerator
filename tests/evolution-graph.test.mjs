@@ -6,7 +6,8 @@ import {
   createEvolutionGraph, createEvolutionNode, connectEvolutionLineage,
   disconnectEvolutionLineage, insertEvolutionNodeOnEdge, addEvolutionLocationPin,
   removeEvolutionNode, moveEvolutionNodeInTime, moveEvolutionSpeciesInTime, validateEvolutionGraph,
-  normalizeEvolutionGraph, EVOLUTION_DOMESTICATION_RESOURCES
+  normalizeEvolutionGraph, EVOLUTION_DOMESTICATION_RESOURCES,
+  EVOLUTION_PHENOTYPE_FIELDS, normalizeSpeciesGenes
 } from "../src/evolution-graph.js";
 
 function graph(maxAgeMyr = 500) {
@@ -284,4 +285,53 @@ test("moving a species to the same date preserves its existing pins", () => {
   moveEvolutionSpeciesInTime(data, species.id, 100);
 
   assert.deepEqual(data.locationPins, [pin]);
+});
+
+
+test("species phenotypes are structured, taxon-specific dropdown values", () => {
+  const data = graph();
+  const species = node(data, "species", 0, 900, {
+    name: "River grazer",
+    phenotype: {
+      ecologicalRole: "grazer",
+      bodySize: "large",
+      locomotion: "quadrupedal",
+      feeding: "herbivore",
+      inventedField: "free text should not survive"
+    }
+  });
+  assert.equal(species.phenotype.ecologicalRole, "grazer");
+  assert.equal(species.phenotype.locomotion, "quadrupedal");
+  assert.equal(Object.hasOwn(species.phenotype, "inventedField"), false);
+  const restored = normalizeEvolutionGraph(data, "planet-a", 500);
+  assert.deepEqual(restored.nodes[0].phenotype, species.phenotype);
+  assert.ok(EVOLUTION_PHENOTYPE_FIELDS.animal.some(field => field.id === "feeding"));
+  assert.ok(EVOLUTION_PHENOTYPE_FIELDS.plant.some(field => field.id === "carbonFixation"));
+});
+
+test("gene markers are taxon-specific, unique per locus, and store selected variant states", () => {
+  const data = graph();
+  const species = node(data, "species", 0, 900, {
+    genes: [
+      { geneId: "mstn", variantId: "reduced" },
+      { geneId: "mstn", variantId: "increased" },
+      { geneId: "flc", variantId: "high" },
+      { geneId: "mc1r", variantId: "not-a-variant" }
+    ]
+  });
+  assert.deepEqual(species.genes, [{ geneId: "mstn", variantId: "reduced" }]);
+  const restored = normalizeEvolutionGraph(data, "planet-a", 500);
+  assert.deepEqual(restored.nodes[0].genes, species.genes);
+  const plant = node(data, "species", 0, 1100, { taxonomicGroup: "plant", genes: [{ geneId: "flc", variantId: "high" }] });
+  assert.deepEqual(plant.genes, [{ geneId: "flc", variantId: "high" }]);
+  assert.deepEqual(normalizeSpeciesGenes([{ geneId: "flc", variantId: "high" }], "animal"), []);
+});
+
+test("normalization expands old graph coordinates to the wider lineage canvas", () => {
+  const saved = graph();
+  saved.canvasWidth = 460;
+  saved.nodes = [{ id: "wide-node", type: "species", x: 230, ageMyr: 100, name: "Centered" }];
+  const restored = normalizeEvolutionGraph(saved, "planet-a", 500);
+  assert.equal(restored.canvasWidth, 1800);
+  assert.equal(restored.nodes[0].x, 900);
 });
