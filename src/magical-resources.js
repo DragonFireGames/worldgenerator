@@ -405,8 +405,9 @@ function sampleRasterArray(values, width, height, latitude, longitude, fallback 
     if (![a, b, c, d].every(Number.isFinite)) return fallback;
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
 }
-function sampleClimateArray(values, latitude, longitude, fallback = 0) {
-    return sampleRasterArray(values, 360, 180, latitude, longitude, fallback);
+function sampleClimateArray(values, climate, latitude, longitude, fallback = 0) {
+    const width=Number(climate?.grid?.w)||360,height=Number(climate?.grid?.h)||180;
+    return sampleRasterArray(values,width,height,latitude,longitude,fallback);
 }
 function generateAmbient(seed, settings, spec) {
     const grid = makeEmptyGrid(spec);
@@ -438,7 +439,6 @@ function generateBiological(finished, settings, spec) {
     const bathymetry = surface?.heightM;
     const oceanMask = surface?.ocean;
     const surfaceW = Number(surface?.w) || 0, surfaceH = Number(surface?.h) || 0;
-    const oceanWidth = Number(climate?.Tsea?.year?.length) ? 360 : 0;
     let landSamples = 0, marineSamples = 0;
     for (let y = 0; y < grid.h; y++) {
         const latitude = 90 - (y + 0.5) * grid.step;
@@ -460,9 +460,9 @@ function generateBiological(finished, settings, spec) {
                 landSamples++;
             } else {
                 const depthM = Math.max(0, -heightM);
-                const temperature = sampleClimateArray(climate?.Tsea?.year, latitude, longitude, 0);
-                const seaIce = clamp(sampleClimateArray(climate?.seaIce?.year, latitude, longitude, 0), 0, 1);
-                const upwelling = Math.max(0, sampleClimateArray(climate?.upwelling?.year, latitude, longitude, 0));
+                const temperature = sampleClimateArray(climate?.Tsea?.year, climate, latitude, longitude, 0);
+                const seaIce = clamp(sampleClimateArray(climate?.seaIce?.year, climate, latitude, longitude, 0), 0, 1);
+                const upwelling = Math.max(0, sampleClimateArray(climate?.upwelling?.year, climate, latitude, longitude, 0));
                 const shelf = 1 - smooth(40, 180, depthM);
                 const shallow = 1 - smooth(18, 65, depthM);
                 const coralTemperature = smooth(20, 25, temperature) * (1 - smooth(29.5, 32, temperature));
@@ -830,9 +830,13 @@ function buildMaterialGrid(finished, fields, material) {
         throw new Error("This material requires finished geological deposit data. Refinish the planet with geological deposits enabled.");
     }
     const selectedFields = material.fieldIds.map(id => fields.fieldById.get(id)).filter(Boolean);
-    if (material.formation === "biological" && !selectedFields.some(field => field.type === "biological")) {
+    const biologicalIds=material.fieldIds.filter(id=>fields.fieldById.get(id)?.type==="biological");
+    if (material.formation === "biological" && !biologicalIds.length) {
         throw new Error("Select at least one ecosystem-biomass field for biological accumulation.");
     }
+    const biologicalAffinity=biologicalIds.length
+        ?combineScalarGrids(biologicalIds.map(id=>({id,grid:fields.fieldGrids[id],enabled:true})),material.combineMode,fields.grid)
+        :null;
     if (material.formation === "transport" && !fields.diagnostics) {
         throw new Error("Enable at least one Magical circulation field before mapping a transport-accumulated material.");
     }
@@ -847,6 +851,7 @@ function buildMaterialGrid(finished, fields, material) {
     for (let index = 0; index < output.values.length; index++) {
         const { latitude, longitude } = gridCoordinates(index, output);
         let value = combined.values[index];
+        if (material.formation === "biological") value*=biologicalAffinity.values[index];
         if (material.formation === "geological") {
             value *= sampleDepositStrength(finished, material.hostDeposits, latitude, longitude, lookup);
         } else if (material.formation === "transport") {
