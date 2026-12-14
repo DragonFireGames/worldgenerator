@@ -211,15 +211,15 @@ export async function mountCivilizationPanels({
   function languageUseAtYear(settlement) {
     const record = recordAt(settlement?.languageUseHistory, currentYear);
     if (record && Array.isArray(record[1])) {
-      return Object.fromEntries(record[1].map(([id, trade = 0, administrative = 0, imperial = 0, scholarly = 0]) => [
-        id, { trade, administrative, imperial, scholarly }
+      return Object.fromEntries(record[1].map(([id, trade = 0, administrative = 0, imperial = 0, colonial = 0, scholarly = 0]) => [
+        id, { trade, administrative, imperial, colonial, scholarly }
       ]));
     }
     return settlement?.languageUse || {};
   }
   function languageFunctionalStrength(settlement, languageId) {
     const use = languageUseAtYear(settlement)[languageId] || {};
-    return Math.max(0, ...["trade", "administrative", "imperial", "scholarly"].map(role =>
+    return Math.max(0, ...["trade", "administrative", "imperial", "colonial", "scholarly"].map(role =>
       Math.max(0, Math.min(1, Number(use[role]) || 0))));
   }
   function languagePresenceAtYear(settlement) {
@@ -491,7 +491,7 @@ export async function mountCivilizationPanels({
             .filter(([, state]) => state?.status === "active")
             .map(([role]) => ({
               trade:"Trade lingua franca", administrative:"Administrative",
-              imperial:"Imperial", scholarly:"Scholarly / scientific"
+              imperial:"Imperial", colonial:"Colonial", scholarly:"Scholarly / scientific"
             })[role]);
           const secondUsers = secondLanguageUsersAtYear(item.id);
           return (roleNames.join(" · ") || "Community language") +
@@ -577,7 +577,7 @@ export async function mountCivilizationPanels({
       .filter(([, role]) => role?.status === "active")
       .map(([role]) => ({
         trade:"Trade lingua franca", administrative:"Administrative",
-        imperial:"Imperial", scholarly:"Scholarly / scientific"
+        imperial:"Imperial", colonial:"Colonial", scholarly:"Scholarly / scientific"
       })[role]);
     overview.append(
       createMeta("Native speakers", formatNumber(speakers)),
@@ -611,7 +611,7 @@ export async function mountCivilizationPanels({
     const roleLines = Object.entries(historicRoles).map(([role, state]) => {
       const label = ({
         trade:"Trade lingua franca", administrative:"Administrative language",
-        imperial:"Imperial language", scholarly:"Scholarly / scientific language"
+        imperial:"Imperial language", colonial:"Colonial language", scholarly:"Scholarly / scientific language"
       })[role] || role;
       return label + " · " + (state?.status || "inactive") +
         " · " + formatNumber(state?.population || 0) + " second-language users" +
@@ -887,7 +887,7 @@ export async function mountCivilizationPanels({
       const roles = Object.entries(use).filter(([, strength]) => strength > 0.04)
         .map(([role]) => ({
           trade:"trade", administrative:"administration",
-          imperial:"imperial administration", scholarly:"scholarship"
+          imperial:"imperial administration", colonial:"colonial administration", scholarly:"scholarship"
         })[role]);
       return entityName(language) + (nativeShare > 0.02
         ? " · native speech " + Math.round(nativeShare * 100) + "%"
