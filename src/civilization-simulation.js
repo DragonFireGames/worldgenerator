@@ -576,6 +576,13 @@ function deriveLinguisticConventions(values = {}) {
     titleBasedAddress: n("hierarchy") >= 0.58,
     kinshipAddress: n("kinshipOrientation") >= 0.58,
     addressMode,
+    formalAddress: n("hierarchy") >= 0.65 ? "Use office, rank or title before a personal name." :
+      n("kinshipOrientation") >= 0.65 ? "Use age- or kinship-based forms before personal names." :
+      n("faceSensitivity") >= 0.65 ? "Use a respectful particle or softened form with unfamiliar people." :
+      "Use the context-appropriate name or relationship term.",
+    informalAddress: n("personalNamePrivacy") >= 0.76 ? "Avoid given names except among trusted intimates." :
+      n("kinshipOrientation") >= 0.72 ? "Kinship and age terms are common even among non-relatives." :
+      "Given names or familiar relationship terms are common among peers.",
     publicGivenNameUse: privacyPolicy(n("personalNamePrivacy"), "given"),
     publicFamilyNameUse: privacyPolicy(n("lineageNamePrivacy"), "family or lineage"),
     ancestorNameUse: n("ancestorNameAvoidance") >= 0.74
@@ -1998,10 +2005,8 @@ function advanceCulturalNorms(cultures, settlements, polities, year, seed, event
     const members = settlements.filter(item =>
       item.status === "inhabited" && (item.populationByCulture?.[culture.id] || 0) > 0.002);
     if (!members.length) continue;
-    let total = 0;
     const average = key => members.reduce((sum, item) => {
       const weight = Math.max(0, item.population * (item.populationByCulture?.[culture.id] || 0));
-      total += 0; // The denominator is accumulated separately below.
       return sum + safeNumber(item.technology?.[key]) * weight;
     }, 0);
     const culturePopulation = members.reduce((sum, item) =>
