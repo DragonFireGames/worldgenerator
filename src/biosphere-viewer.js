@@ -1123,7 +1123,7 @@ export async function mountBiospherePanels({
       const speciesAgeChanged = movedNode?.type === "species" &&
         Math.abs(Number(movedNode.ageMyr) - Number(dragState.startAgeMyr)) > 1e-6;
       if (speciesAgeChanged) {
-        moveEvolutionSpeciesInTime(graph, movedNode.id, movedNode.ageMyr);
+        moveEvolutionSpeciesInTime(graph, movedNode.id, movedNode.ageMyr, dragState.startAgeMyr);
       }
       dragState = null;
       if (before !== JSON.stringify(graph)) {

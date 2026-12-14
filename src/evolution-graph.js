@@ -251,12 +251,12 @@ export function moveEvolutionNodeInTime(graph, nodeId, requestedAgeMyr) {
 
 // Moving a species' temporal anchor invalidates every geographic observation
 // attached to that species. The user must place new pins for the new interval.
-export function moveEvolutionSpeciesInTime(graph, nodeId, requestedAgeMyr) {
+export function moveEvolutionSpeciesInTime(graph, nodeId, requestedAgeMyr, previousAgeMyr) {
   const node = getEvolutionNode(graph, nodeId);
   if (!node || node.type !== "species") {
     throw new Error("Only species nodes have dated location pins.");
   }
-  const previousAge = Number(node.ageMyr);
+  const previousAge = Number.isFinite(Number(previousAgeMyr)) ? Number(previousAgeMyr) : Number(node.ageMyr);
   const nextAge = moveEvolutionNodeInTime(graph, nodeId, requestedAgeMyr);
   if (Math.abs(nextAge - previousAge) > EPSILON) {
     graph.locationPins = (graph.locationPins || []).filter(pin => pin.speciesNodeId !== nodeId);
