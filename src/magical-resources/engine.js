@@ -4,7 +4,7 @@ import { DEPOSITS, DEPOSIT_INDEX } from "../../vendor/world-orogen/full/v2/js/ge
 
 import { BIO_COMPONENTS, BIOME_FOREST_FALLBACK, MATERIAL_CATEGORIES, normalizeMagicalConfiguration, clamp, hashSeed, makeRandom, smooth } from "./model.js";
 
-const GRID_PRESETS = Object.freeze({ preview: { w: 512, h: 256 }, standard: { w: 1024, h: 512 }, high: { w: 2048, h: 1024 } });
+const GRID_PRESETS = Object.freeze({ preview: { w: 1024, h: 512 }, standard: { w: 2048, h: 1024 }, high: { w: 3072, h: 1536 } });
 
 const FIELD_CACHE = new WeakMap();
 
@@ -16,7 +16,7 @@ export function makeEmptyGrid(spec = getGridSpec("standard")) {
     return { w: spec.w, h: spec.h, step: spec.step, values: new Float32Array(spec.w * spec.h) };
 }
 function getAuraCalculationSpec(spec, sourceCount) {
-    const maximumWidth = sourceCount >= 5000 ? 256 : sourceCount >= 2500 ? 384 : sourceCount >= 1000 ? 512 : sourceCount >= 500 ? 768 : spec.w;
+    const maximumWidth = sourceCount >= 5000 ? 512 : sourceCount >= 2500 ? 768 : sourceCount >= 1000 ? 1024 : sourceCount >= 500 ? 1536 : spec.w;
     const width = Math.min(spec.w, maximumWidth);
     if (width === spec.w) return spec;
     return { w: width, h: Math.floor(width / 2), step: 360 / width };
@@ -659,7 +659,7 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
     }
     const cacheKey = JSON.stringify({
         worldSeed: String(worldSeed), planetId: planet?.id || null, resolution: config.resolution,
-        fields: config.fields, combineMode: config.combineMode,
+        sources: config.sources, combineMode: config.combineMode,
         axialTiltDeg: planet?.axialTiltDeg, axialTiltAzimuthDeg: planet?.axialTiltAzimuthDeg
     });
     let cache = FIELD_CACHE.get(result);
@@ -667,7 +667,7 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
     if (cache.has(cacheKey)) return cache.get(cacheKey);
     const fieldGrids = {}, fieldVectors = {}, fieldComponents = {}, fieldById = new Map();
     const scalarEntries = [], vectorEntries = [];
-    for (const definition of config.fields) {
+    for (const definition of config.sources) {
         if (options?.shouldContinue && !options.shouldContinue()) {
             const error = new Error("Magical field calculation was superseded by a newer map request.");
             error.name = "AbortError";
@@ -677,17 +677,17 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
         if (!definition.enabled) continue;
         const seed = planetSeed + ":" + definition.id + ":" + definition.seed;
         let generated;
-        if (definition.type === "ambient") generated = { grid: await generateAmbient(seed, definition.settings, spec, options) };
+        if (definition.type === "ambient") generated = { grid: await generateAmbient(seed, definition.parameters, spec, options) };
         else if (definition.type === "biological") {
-            generated = await generateBiological(result?.finished, definition.settings, spec, options);
+            generated = await generateBiological(result?.finished, definition.parameters, spec, options);
             fieldComponents[definition.id] = generated.components;
-        } else if (definition.type === "magnetic") generated = await generateMagnetic(seed, definition.settings, planet, spec, options);
+        } else if (definition.type === "magnetic") generated = await generateMagnetic(seed, definition.parameters, planet, spec, options);
         else if (definition.type === "nodes") {
-            const auraSpec = getAuraCalculationSpec(spec, definition.settings.count);
-            generated = await generateAuraNodes(seed, definition.settings, auraSpec, options);
+            const auraSpec = getAuraCalculationSpec(spec, definition.parameters.count);
+            generated = await generateAuraNodes(seed, definition.parameters, auraSpec, options);
             if (auraSpec.w !== spec.w) generated = await resampleAuraField(generated, spec, options);
         }
-        else if (definition.type === "circulation") generated = await generateCirculation(seed, definition.settings, spec, options);
+        else if (definition.type === "circulation") generated = await generateCirculation(seed, definition.parameters, spec, options);
         else throw new Error("Unsupported magical field source: " + definition.type);
         fieldGrids[definition.id] = generated.grid;
         scalarEntries.push({ id: definition.id, enabled: true, grid: generated.grid });
@@ -698,14 +698,14 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
     }
     const combined = combineScalarGrids(scalarEntries, config.combineMode, spec);
     const vectorCombined = combineVectorGrids(vectorEntries, spec);
-    const hasCirculation = config.fields.some(field => field.enabled && field.type === "circulation");
+    const hasCirculation = config.sources.some(field => field.enabled && field.type === "circulation");
     const diagnostics = hasCirculation ? await computeFluxDiagnostics(vectorCombined, combined, spec, options) : null;
     const data = {
         grid: spec, fieldById, fieldGrids, fieldVectors, fieldComponents,
         combined, vectorCombined, diagnostics
     };
     cache.set(cacheKey, data);
-    while (cache.size > 2) cache.delete(cache.keys().next().value);
+    while (cache.size > 1) cache.delete(cache.keys().next().value);
     return data;
 }
 function sampleDepositStrength(finished, hostIds, latitude, longitude, lookup) {
@@ -729,22 +729,22 @@ function buildDepositLookup(deposits) {
     return lookup;
 }
 function combineMaterialFields(fields, material) {
-    const entries = material.fieldIds
+    const entries = material.sourceIds
         .map(id => ({ id, grid: fields.fieldGrids[id] }))
         .filter(entry => entry.grid);
     if (!entries.length) throw new Error("Select at least one enabled magical field as a material affinity.");
     return combineScalarGrids(entries.map(entry => ({ ...entry, enabled: true })), material.combineMode, fields.grid);
 }
 export function buildMaterialGrid(finished, fields, material) {
-    if (!material.fieldIds.length) throw new Error("Select at least one magical field affinity before mapping this material.");
-    const unknown = material.fieldIds.filter(id => !fields.fieldGrids[id]);
+    if (!material.sourceIds.length) throw new Error("Select at least one magical field affinity before mapping this material.");
+    const unknown = material.sourceIds.filter(id => !fields.fieldGrids[id]);
     if (unknown.length) throw new Error("Enable every magical field selected as an affinity before mapping this material.");
     if (material.formation === "geological" &&
         (!finished?.raster?.geology?.deposits?.data || !finished.raster.geology.deposits.cells?.length)) {
         throw new Error("This material requires finished geological deposit data. Refinish the planet with geological deposits enabled.");
     }
-    const biologicalIds = material.fieldIds.filter(id => fields.fieldById.get(id)?.type === "biological");
-    const nonBiologicalIds = material.fieldIds.filter(id => fields.fieldById.get(id)?.type !== "biological");
+    const biologicalIds = material.sourceIds.filter(id => fields.fieldById.get(id)?.type === "biological");
+    const nonBiologicalIds = material.sourceIds.filter(id => fields.fieldById.get(id)?.type !== "biological");
     if (material.formation === "biological" && !biologicalIds.length) {
         throw new Error("Select at least one ecosystem-biomass field for biological accumulation.");
     }
