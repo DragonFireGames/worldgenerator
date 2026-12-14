@@ -10,8 +10,8 @@ import {
 } from "./language-maker.js";
 import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.js";
 
-export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
-export const CIVILIZATION_END_YEAR = 1800;
+export const CIVILIZATION_START_YEAR = -5200; // Years relative to the present; negative values are years before present.
+export const CIVILIZATION_END_YEAR = 0;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
 export const CIVILIZATION_SCHEMA_VERSION = 19;
 
@@ -2226,7 +2226,7 @@ export async function generateCivilization({
 
 export function civilizationYearLabel(year) {
   const value = Math.round(safeNumber(year, CIVILIZATION_START_YEAR));
-  return value <= 0 ? ((1 - value) + " BC") : (value + " AD");
+  return value >= 0 ? "Present" : (Math.abs(value).toLocaleString() + " years before present");
 }
 export function civilizationSnapshot(settlement, year) {
   if (!settlement) return null;
