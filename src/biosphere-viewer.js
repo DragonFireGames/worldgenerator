@@ -479,9 +479,9 @@ export async function mountBiospherePanels({
 
   const span=Math.max(1,Number(climateMaxTimeMyr)||300);
   const top=48,bottom=940,axisX=45,laneStart=88,laneSpacing=174,labelWidth=148;
-  const yForAge=age=>top+(span-clamp(Number(age)||0,0,span))/span*(bottom-top);
+  const yForAge=age=>top+(span-Math.clamp(Number(age)||0,0,span))/span*(bottom-top);
   // A blank origin date means the lineage predates the oldest archived frame.
-  const firstAppearance=species=>species?.originAgeMyr==null?span:clamp(Number(species.originAgeMyr),0,span);
+  const firstAppearance=species=>species?.originAgeMyr==null?span:Math.clamp(Number(species.originAgeMyr),0,span);
   const positions=new Map(),visiting=new Set();let leaf=0;
   function place(id){
    if(positions.has(id))return positions.get(id).x;
@@ -493,7 +493,7 @@ export async function mountBiospherePanels({
    const x=childXs.length?childXs.reduce((sum,value)=>sum+value,0)/childXs.length:laneStart+leaf++*laneSpacing;
    const species=byId.get(id);
    const birth=firstAppearance(species);
-   const death=species?.extinctionAgeMyr==null?0:clamp(Number(species.extinctionAgeMyr),0,span);
+   const death=species?.extinctionAgeMyr==null?0:Math.clamp(Number(species.extinctionAgeMyr),0,span);
    positions.set(id,{x,birth,death,yBirth:yForAge(birth),yDeath:yForAge(death)});
    visiting.delete(id);return x;
   }
@@ -565,7 +565,7 @@ export async function mountBiospherePanels({
    node.append(svgElement("circle",{
     cx:pos.x,cy:pos.yBirth,r:3.2,class:"atlas-bio-tree-origin-point"
    }));
-   const labelY=clamp(pos.yBirth+7,top+4,bottom-35);
+   const labelY=Math.clamp(pos.yBirth+7,top+4,bottom-35);
    node.append(svgElement("rect",{
     x:pos.x+8,y:labelY,width:labelWidth,height:34,rx:3,class:"atlas-bio-node-shape"
    }));
@@ -600,7 +600,7 @@ export async function mountBiospherePanels({
   svg.addEventListener("wheel",event=>{
    event.preventDefault();
    const point=svgPointFromClient(event.clientX,event.clientY);
-   const old=treeTransform.scale,next=clamp(old*Math.exp(-event.deltaY*.0012),.3,4);
+   const old=treeTransform.scale,next=Math.clamp(old*Math.exp(-event.deltaY*.0012),.3,4);
    const worldX=(point.x-treeTransform.x)/old,worldY=(point.y-treeTransform.y)/old;
    treeTransform.scale=next;treeTransform.x=point.x-worldX*next;
    treeTransform.y=point.y-worldY*next;setTreeTransform();
@@ -626,7 +626,7 @@ export async function mountBiospherePanels({
  function updateTreeTemporalState(){
   if(treeMode!=="species"||!treeGroup)return;
   const span=Math.max(1,Number(climateMaxTimeMyr)||300);
-  const currentY=48+(span-clamp(mapAge,0,span))/span*(940-48);
+  const currentY=48+(span-Math.clamp(mapAge,0,span))/span*(940-48);
   const currentMarker=treeGroup.querySelector("[data-current-age]");
   if(currentMarker)currentMarker.setAttribute("d","M 45 "+currentY+" H "+(Number(currentMarker.getAttribute("data-axis-end"))||704));
   for(const node of treeGroup.querySelectorAll("[data-species-id]")){
