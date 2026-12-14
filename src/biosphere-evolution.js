@@ -449,20 +449,21 @@ function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCo
 }
 function overlapEvidence(states){
  if(states.length<2)return null;
- const count=states[0].population.length,shared=[];
+ const count=states[0].population.length,shared=[],participants=new Set();
  const roots=states.filter(state=>state.active);
  for(let i=0;i<count;i++){
-  let present=0;
-  for(const root of roots)if(root.population[i]>=.5)present++;
-  if(present>=2)shared.push(i);
+  const hits=[];
+  for(let rootIndex=0;rootIndex<roots.length;rootIndex++)if(roots[rootIndex].population[i]>=.5)hits.push(rootIndex);
+  if(hits.length>=2){shared.push(i);for(const rootIndex of hits)participants.add(rootIndex);}
  }
- if(shared.length<4)return null;
- return{cellIds:shared,states:roots};
+ const contributing=[...participants].map(index=>roots[index]);
+ if(shared.length<4||contributing.length<2)return null;
+ return{cellIds:shared,states:contributing};
 }
 function inferCommonAncestor(states,cells,age){
  const overlap=overlapEvidence(states);if(!overlap)return null;
  const totalTrait=Object.fromEntries(TRAIT_KEYS.map(key=>[key,0]));
- let weight=0;
+ let weight=0,population=0;
  for(const id of overlap.cellIds){
   let cellWeight=0;
   for(const root of overlap.states){
@@ -470,16 +471,26 @@ function inferCommonAncestor(states,cells,age){
    cellWeight+=amount;
    for(const key of TRAIT_KEYS)totalTrait[key]+=root.traits[key][id]*amount;
   }
-  weight+=cellWeight;
+  weight+=cellWeight;population+=cellWeight;
  }
  if(!weight)return null;
  for(const key of TRAIT_KEYS)totalTrait[key]/=weight;
  const lineage={id:stableId(),seedSpeciesId:null,name:"Inferred common ancestor",parentLineageId:null,
   originAgeMyr:age,extinctionAgeMyr:null,traitProfile:totalTrait,
   children:overlap.states.map(state=>state.id),
-  history:[{ageMyr:age,population:0,occupiedCells:overlap.cellIds.length,meanFitness:null,
+  history:[{ageMyr:age,population:Math.round(population),occupiedCells:overlap.cellIds.length,meanFitness:null,
    traitProfile:totalTrait,range:polygonFromCells(overlap.cellIds,cells)}]};
  return{lineage,children:overlap.states.map(state=>state.id),sharedCells:overlap.cellIds.length};
+}
+function inferSingleAncestor(state){
+ const viable=state.history.filter(frame=>frame.occupiedCells>=4&&frame.range?.length>=3);
+ if(!viable.length)return null;
+ const oldest=viable[viable.length-1];
+ const traitProfile=oldest.traitProfile||state.baseTraits;
+ const lineage={id:stableId(),seedSpeciesId:null,name:"Reconstructed ancestor",parentLineageId:null,
+  originAgeMyr:oldest.ageMyr,extinctionAgeMyr:null,traitProfile,children:[state.id],
+  history:[{...oldest,traitProfile,range:oldest.range}]};
+ return{lineage,children:[state.id],sharedCells:oldest.occupiedCells};
 }
 function normalizedParameters(options){
  const source=options.parameters||{};
@@ -551,7 +562,7 @@ export function runEvolutionSimulation(options={}){
   const newStates=[];
   for(const state of states){
    if(!state.active||state.pendingInitial)continue;
-   const children=splitDivergentPopulations(state,age,dt,graph,cells,parameters,allStates.length+newStates.length);
+   const children=mode==="forward"?splitDivergentPopulations(state,age,dt,graph,cells,parameters,allStates.length+newStates.length):[];
    for(const child of children){
     state.children.push(child.state.id);newStates.push(child.state);allStates.push(child.state);
     events.push(child.event);
@@ -560,7 +571,7 @@ export function runEvolutionSimulation(options={}){
   if(newStates.length)states.push(...newStates);
   if(mode==="backward"){
    const roots=states.filter(state=>!state.parentLineageId&&state.seedSpeciesId&&state.active&&!state.pendingInitial);
-   const evidence=inferCommonAncestor(roots,cells,age);
+   const evidence=roots.length>=2?inferCommonAncestor(roots,cells,age):roots.length===1?inferSingleAncestor(roots[0]):null;
    if(evidence){
     inferredAncestor={...evidence,ageMyr:age};
    }
@@ -578,7 +589,7 @@ export function runEvolutionSimulation(options={}){
   lineage.children=childStates.map(state=>state.id);
   for(const child of childStates)child.parentLineageId=lineage.id;
   inferredLineage=lineage;
-  events.push({type:"inferred-common-ancestor",ageMyr:inferredAncestor.ageMyr,lineageId:lineage.id,
+  events.push({type:lineage.name==="Inferred common ancestor"?"inferred-common-ancestor":"reconstructed-ancestor",ageMyr:inferredAncestor.ageMyr,lineageId:lineage.id,
    descendantLineageIds:lineage.children,sharedCells:inferredAncestor.sharedCells});
  }
  const lineages=allStates.map(state=>{
