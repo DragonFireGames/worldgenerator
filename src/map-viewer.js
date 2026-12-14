@@ -595,6 +595,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    bottomResizer.setAttribute("aria-valuenow",String(value));
    return value;
   }
+  requestAnimationFrame(()=>{
+   if(bottomResizer.isConnected)setBottomPanelHeight(bottomPanel.getBoundingClientRect().height);
+  });
   let panelResizeStart=null;
   bottomResizer.addEventListener("pointerdown",event=>{
    if(event.button!==0||!event.isPrimary)return;
