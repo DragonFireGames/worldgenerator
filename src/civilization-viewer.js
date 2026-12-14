@@ -95,13 +95,15 @@ function entityForView(data, view) {
   return data.settlements || [];
 }
 function recordAt(history, year) {
-  if (!Array.isArray(history)) return null;
-  let selected = null;
-  for (const record of history) {
-    if (!Array.isArray(record) || record[0] > year) break;
-    selected = record;
+  if (!Array.isArray(history) || !history.length) return null;
+  let low = 0, high = history.length - 1, best = -1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const record = history[middle];
+    if (Array.isArray(record) && record[0] <= year) { best = middle; low = middle + 1; }
+    else high = middle - 1;
   }
-  return selected;
+  return best >= 0 ? history[best] : null;
 }
 function routeActiveAtYear(route, year) {
   const record = recordAt(route?.history, year);
@@ -138,13 +140,8 @@ function developmentLabel(population) {
   return population > 100000 ? "major-city" : population > 20000 ? "city" : population > 5000 ? "town" : "village";
 }
 function timelineValue(history, year, fallback) {
-  if (!Array.isArray(history) || !history.length) return fallback;
-  let value = fallback;
-  for (const record of history) {
-    if (!Array.isArray(record) || record[0] > year) break;
-    value = record[1];
-  }
-  return value;
+  const record = recordAt(history, year);
+  return record ? record[1] : fallback;
 }
 function latestCheckpoint(checkpoints, planetId) {
   return (checkpoints || []).filter(item =>
