@@ -5,6 +5,7 @@ import {
     createDefaultMagicalConfiguration,
     getMagicalFieldPalette,
     MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,
+    MAGICAL_DERIVED_OPERATIONS,
     normalizeMagicalConfiguration
 } from "../src/magical-resources/model.js";
 import {
@@ -16,7 +17,7 @@ import {
 test("magical configuration starts with no sources and a versioned source schema", () => {
     const configuration = createDefaultMagicalConfiguration();
 
-    assert.equal(configuration.schemaVersion, 6);
+    assert.equal(configuration.schemaVersion, 7);
     assert.deepEqual(configuration.sources, []);
     assert.deepEqual(configuration.materials, []);
     assert.equal(configuration.selectedView, "field:combined");
@@ -182,6 +183,38 @@ test("explicit source output kinds persist and determine the initial map view", 
 
     assert.deepEqual(configuration.sources.map(field => field.outputKind), ["vector", "scalar"]);
     assert.equal(configuration.selectedView, "vector:ambient-gradient");
+});
+
+test("derived operation metadata declares compatible inputs and output kinds", () => {
+    assert.deepEqual(MAGICAL_DERIVED_OPERATIONS.gradient.inputKinds, ["scalar"]);
+    assert.equal(MAGICAL_DERIVED_OPERATIONS.gradient.outputKind, "vector");
+    assert.deepEqual(MAGICAL_DERIVED_OPERATIONS.divergence.inputKinds, ["vector"]);
+    assert.equal(MAGICAL_DERIVED_OPERATIONS.divergence.outputKind, "scalar");
+    assert.deepEqual(MAGICAL_DERIVED_OPERATIONS.flux.inputKinds, ["vector", "scalar"]);
+    assert.equal(MAGICAL_DERIVED_OPERATIONS.flux.outputKind, "vector");
+});
+
+test("derived source definitions preserve operation inputs and derive output kind", () => {
+    const configuration = normalizeMagicalConfiguration({
+        schemaVersion: 7,
+        sources: [
+            { id: "potential", name: "Potential", type: "ambient", outputKind: "scalar" },
+            {
+                id: "potential-gradient", name: "Potential gradient", type: "derived",
+                operation: "gradient", inputFieldId: "potential", outputKind: "scalar",
+                parameters: { multiplier: 2.5, normalize: true }
+            }
+        ],
+        selectedView: "vector:potential-gradient"
+    });
+    const derived = configuration.sources[1];
+    assert.equal(derived.type, "derived");
+    assert.equal(derived.outputKind, "vector");
+    assert.equal(derived.inputFieldId, "potential");
+    assert.equal(derived.operation, "gradient");
+    assert.equal(derived.parameters.multiplier, 2.5);
+    assert.equal(derived.parameters.normalize, true);
+    assert.equal(configuration.selectedView, "vector:potential-gradient");
 });
 
 test("scalar surface gradients become tangent vector fields", async () => {
