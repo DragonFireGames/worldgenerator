@@ -372,7 +372,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const newMagicFieldButton=makeButton("Create field","atlas-toolbar-button");
  const editMagicFieldButton=makeButton("Edit","atlas-toolbar-button");editMagicFieldButton.disabled=true;
  const deleteMagicFieldButton=makeButton("Delete","atlas-toolbar-button");deleteMagicFieldButton.disabled=true;
- magicFieldActions.append(newMagicFieldButton,editMagicFieldButton,deleteMagicFieldButton);
+ const clearAllMagicFieldsButton=makeButton("Delete all fields","atlas-toolbar-button","Remove every magical field and clear material affinities");
+ clearAllMagicFieldsButton.disabled=true;
+ magicFieldActions.append(newMagicFieldButton,editMagicFieldButton,deleteMagicFieldButton,clearAllMagicFieldsButton);
  const magicFieldEditor=createElement("div","atlas-resource-editor atlas-magic-field-editor");magicFieldEditor.hidden=true;
  const magicFieldEditorTitle=createElement("strong","atlas-resource-editor-title","Create magical field");
  const magicFieldNameInput=createElement("input","atlas-resource-input");
@@ -853,11 +855,16 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  function currentMagicalType(type){return MAGICAL_FIELD_TYPES.find(item=>item[0]===type)?.[1]||type;}
  function refreshMagicalFieldActions(){
   const selected=currentMagicalField();
-  editMagicFieldButton.disabled=!selected;deleteMagicFieldButton.disabled=!selected||magicalConfiguration.fields.length<=1;
+  const hasEnabledFields=magicalConfiguration.fields.some(field=>field.enabled);
+  editMagicFieldButton.disabled=!selected;
+  deleteMagicFieldButton.disabled=!selected;
+  clearAllMagicFieldsButton.disabled=!magicalConfiguration.fields.length;
+  newMagicMaterialButton.disabled=!hasEnabledFields;
+  showMagicButton.disabled=!hasEnabledFields;
  }
  function renderMagicalFieldList(){
   magicFieldList.replaceChildren();
-  if(!magicalConfiguration.fields.length)magicFieldList.append(createElement("p","atlas-resource-description","No fields yet. Create a field to define a magical source."));
+  if(!magicalConfiguration.fields.length)magicFieldList.append(createElement("p","atlas-resource-description","No magical fields are defined. This planet starts with no magical sources; create a field when you are ready."));
   for(const field of magicalConfiguration.fields){
    const card=createElement("div","atlas-magic-field-card"+(field.id===selectedMagicalFieldId?" selected":"")+(field.enabled?"":" disabled"));
    const select=makeButton(field.name,"atlas-magic-field-select",field.name);
@@ -1067,7 +1074,16 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   renderMagicalFieldList();updateMagicalViewOptions();scheduleResourceSave();
   if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
- cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
+ clearAllMagicFieldsButton.addEventListener("click",()=>{
+  if(!magicalConfiguration.fields.length)return;
+  magicalConfiguration.fields.splice(0);
+  for(const material of magicalConfiguration.materials)material.fieldIds=[];
+  selectedMagicalFieldId=null;magicalConfiguration.selectedView="field:combined";
+  closeMagicalFieldEditor();closeMagicalMaterialEditor();
+  renderMagicalFieldList();updateMagicalViewOptions();scheduleResourceSave();
+  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
+ });
+cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
  saveMagicFieldButton.addEventListener("click",()=>{
   const name=magicFieldNameInput.value.trim(),draft=editingMagicalFieldDraft;
   if(!name){magicFieldEditorStatus.textContent="Enter a name for this field.";magicFieldNameInput.focus();return;}
@@ -1267,8 +1283,11 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     let surface;
     if(isCivilization){
      surface=await paintOrogenView(orogenResult,"satellite",{season:"year",clouds:false});
-    }else if(layer==="Magic"){
+    }else if(layer==="Magic"&&magicalConfiguration.fields.some(field=>field.enabled)){
      surface=await paintMagicalResource(orogenResult,magicalConfiguration,planet,magicalConfiguration.selectedView);
+    }else if(layer==="Magic"){
+     surface=await paintOrogenView(orogenResult,"satellite",{season:"year",clouds:false});
+     surface.legend='<div class="evo-legend-head">No enabled magical fields</div><div class="evo-legend-note">Create or enable a field in the Magic menu to generate magical geography.</div>';
     }else if(layer==="Geology"&&geologyLayer.value==="geoDeposits"&&selectedResourceId.startsWith("custom:")){
      const definition=customResources.find(item=>"custom:"+item.id===selectedResourceId);
      if(!definition)throw new Error("The selected custom resource definition could not be found.");
