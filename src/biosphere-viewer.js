@@ -2097,6 +2097,10 @@ function renderEvolutionaryTraitsEditor(species){
    rangeDrawing=null;
    saveStatus.textContent="Range drawing cancelled because the geological time changed.";
   }
+  if(constraintCapture&&Math.abs(nextAge-Number(constraintCapture.ageMyr))>1e-4){
+   constraintCapture=null;
+   saveStatus.textContent="Occurrence pin cancelled because the geological time changed.";
+  }
   mapAge=nextAge;
   drawRangeOverlay();
   updateTreeTemporalState();
