@@ -1,184 +1,564 @@
 const DEG=180/Math.PI;
 const RAD=Math.PI/180;
+const EARTH_RADIUS_KM=6371;
+const TRAIT_KEYS=["temperatureOptimumC","logPrecipitationOptimum","temperatureBreadthC","logPrecipitationBreadth","logBodyMassKg","dispersalKmPerMyr"];
+
 function clamp(value,min,max){return Math.max(min,Math.min(max,value));}
-function wrapLon(value){return ((value+180)%360+360)%360-180;}
-function inside(point,polygon){
- if(!polygon||polygon.length<3)return true;
- let inside=false,reference=polygon[0].lon;
- const x=reference+((point.lon-reference+540)%360)-180;
- for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
-  const a=polygon[i],b=polygon[j];
-  if((a.lat>point.lat)!==(b.lat>point.lat)&&x<(b.lon-a.lon)*(point.lat-a.lat)/(b.lat-a.lat)+a.lon)inside=!inside;
- }
- return inside;
+function stableId(){return globalThis.crypto?.randomUUID?.()||("evo-"+Math.random().toString(36).slice(2));}
+function makeRandom(seed){
+ let state=2166136261;
+ for(const char of String(seed??"world-evolution")){state^=char.charCodeAt(0);state=Math.imul(state,16777619);}
+ let spare=null;
+ const uniform=()=>{state+=0x6D2B79F5;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};
+ return{
+  uniform,
+  normal(){
+   if(spare!==null){const value=spare;spare=null;return value;}
+   const u=Math.max(1e-12,uniform()),v=uniform(),m=Math.sqrt(-2*Math.log(u));
+   spare=m*Math.sin(2*Math.PI*v);return m*Math.cos(2*Math.PI*v);
+  }
+ };
 }
 function frameAge(frame,maxTime){return Math.max(0,maxTime-(Number(frame.time)||0));}
 function makeCells(mesh){
- const xyz=mesh?.xyz,n=Number(mesh?.numCells)||0,out=[];
- if(!xyz||!n)return out;
+ const xyz=mesh?.xyz,n=Number(mesh?.numCells)||0;
+ if(!xyz||!n||xyz.length<n*3)throw new Error("The saved surface mesh is missing valid cell coordinates.");
+ const cells=new Array(n);
  for(let i=0;i<n;i++){
   const x=Number(xyz[i*3]),y=Number(xyz[i*3+1]),z=Number(xyz[i*3+2]);
-  out.push({i,lon:Math.atan2(y,x)*DEG,lat:Math.asin(clamp(z,-1,1))*DEG});
+  const length=Math.hypot(x,y,z)||1;
+  cells[i]={i,x:x/length,y:y/length,z:z/length,lon:Math.atan2(y,x)*DEG,lat:Math.asin(clamp(z/length,-1,1))*DEG};
  }
- return out;
-}
-function frameSuitability(species,frame,cells,rangePolygon=null){
- const p=species.environmentalPreferences||{},t=p.temperatureC||{},r=p.precipitationMmYr||{};
- const surface=p.surface||"any",temp=frame.temperatureDeciK,rain=frame.precipitationMmYr,land=frame.surfaceType;
- const result=new Uint8Array(cells.length);
- if(!temp||!rain)return result;
- for(const cell of cells){
-  if(rangePolygon&&!inside(cell,rangePolygon))continue;
-  const c=temp[cell.i]/10-273.15,mm=Number(rain[cell.i]),isLand=Number(land?.[cell.i])===1;
-  if((t.min==null||c>=Number(t.min))&&(t.max==null||c<=Number(t.max))&&
-   (r.min==null||mm>=Number(r.min))&&(r.max==null||mm<=Number(r.max))&&
-   (surface==="any"||(surface==="land"&&isLand)||(surface==="ocean"&&!isLand)))result[cell.i]=1;
- }
- return result;
+ return cells;
 }
 function angularDistance(a,b){
- const p1=a.lat*RAD,p2=b.lat*RAD,dl=(a.lon-b.lon)*RAD;
- return Math.acos(clamp(Math.sin(p1)*Math.sin(p2)+Math.cos(p1)*Math.cos(p2)*Math.cos(dl),-1,1));
+ return Math.acos(clamp(a.x*b.x+a.y*b.y+a.z*b.z,-1,1));
 }
-function buildSpatialIndex(cells,binDegrees){
- const bins=new Map();
+function buildCellGraph(cells){
+ const count=cells.length,spacing=Math.sqrt(4*Math.PI/count),binDeg=Math.max(.35,spacing*DEG*2.15);
+ const nx=Math.max(1,Math.ceil(360/binDeg)),ny=Math.max(1,Math.ceil(180/binDeg));
+ const bins=new Map(),binOf=new Int32Array(count*2);
+ const key=(x,y)=>y*nx+x;
  for(const cell of cells){
-  const key=Math.floor((cell.lon+180)/binDegrees)+":"+Math.floor((cell.lat+90)/binDegrees);
-  if(!bins.has(key))bins.set(key,[]);
-  bins.get(key).push(cell.i);
+  const bx=clamp(Math.floor((cell.lon+180)/360*nx),0,nx-1);
+  const by=clamp(Math.floor((cell.lat+90)/180*ny),0,ny-1);
+  binOf[cell.i*2]=bx;binOf[cell.i*2+1]=by;
+  const k=key(bx,by);if(!bins.has(k))bins.set(k,[]);bins.get(k).push(cell.i);
  }
- return bins;
-}
-function nearbyCandidates(cell,bins,binDegrees){
- const bx=Math.floor((cell.lon+180)/binDegrees),by=Math.floor((cell.lat+90)/binDegrees),found=[];
- for(let y=by-1;y<=by+1;y++)for(let x=bx-1;x<=bx+1;x++)
-  for(const id of bins.get(x+":"+y)||[])found.push(id);
- return found;
-}
-function connectedComponents(occupied,cells,bins,binDegrees,cellSpacingRad){
- const unseen=new Set();for(let i=0;i<occupied.length;i++)if(occupied[i])unseen.add(i);
- const groups=[];
- while(unseen.size){
-  const start=unseen.values().next().value;unseen.delete(start);
-  const group=[start],queue=[start];
-  while(queue.length){
-   const id=queue.pop(),cell=cells[id];
-   for(const candidate of nearbyCandidates(cell,bins,binDegrees)){
-    if(!unseen.has(candidate))continue;
-    if(angularDistance(cell,cells[candidate])<=cellSpacingRad*1.8){
-     unseen.delete(candidate);queue.push(candidate);group.push(candidate);
+ const neighbors=new Array(count),distances=new Array(count),edgeLimit=spacing*2.05;
+ for(const cell of cells){
+  const bx=binOf[cell.i*2],by=binOf[cell.i*2+1],seen=new Set(),ids=[],dists=[];
+  for(let dy=-1;dy<=1;dy++){
+   const y=by+dy;if(y<0||y>=ny)continue;
+   for(let dx=-1;dx<=1;dx++){
+    const x=(bx+dx+nx)%nx;
+    for(const candidate of bins.get(key(x,y))||[]){
+     if(candidate===cell.i||seen.has(candidate))continue;
+     const distance=angularDistance(cell,cells[candidate]);
+     if(distance<=edgeLimit){seen.add(candidate);ids.push(candidate);dists.push(distance*EARTH_RADIUS_KM);}
     }
+   }
+  }
+  neighbors[cell.i]=Int32Array.from(ids);distances[cell.i]=Float32Array.from(dists);
+ }
+ return{neighbors,distances,spacingRad:spacing,meanCellKm:spacing*EARTH_RADIUS_KM};
+}
+function prepareFrame(frame,count,surfacePreference){
+ const temperature=frame?.temperatureDeciK,precipitation=frame?.precipitationMmYr,surface=frame?.surfaceType;
+ if(!temperature||!precipitation||temperature.length<count||precipitation.length<count)
+  throw new Error("A saved climate frame is incomplete (temperature or precipitation data is missing).");
+ if(surfacePreference!=="any"&&(!surface||surface.length<count))
+  throw new Error("Land/ocean evolution requires archived land/ocean classifications. Rebuild geological history to save them.");
+ return{temperature,precipitation,surface};
+}
+function inferDiet(species){
+ const value=String(species?.diet||"").toLowerCase();
+ if(/carniv|predat|insectiv|pisciv|meat|flesh/.test(value))return"carnivore";
+ if(/herbiv|plant.?eat|foliv|graze|browse/.test(value))return"herbivore";
+ if(/omniv/.test(value))return"omnivore";
+ if(/detrit|scaveng|decompos/.test(value))return"detritivore";
+ if(/filter.?feed|plankton/.test(value))return"filter-feeder";
+ return"generalist";
+}
+function seedTraits(species){
+ const stored=species?.evolutionaryTraits||{},pref=species?.environmentalPreferences||{};
+ const t=pref.temperatureC||{},r=pref.precipitationMmYr||{};
+ const tmin=Number.isFinite(Number(t.min))&&t.min!==null?Number(t.min):null;
+ const tmax=Number.isFinite(Number(t.max))&&t.max!==null?Number(t.max):null;
+ const rmin=Number.isFinite(Number(r.min))&&r.min!==null?Number(r.min):null;
+ const rmax=Number.isFinite(Number(r.max))&&r.max!==null?Number(r.max):null;
+ const tempOpt=stored.temperatureOptimumC??(tmin!==null&&tmax!==null?(tmin+tmax)/2:tmin!==null?tmin+8:tmax!==null?tmax-8:15);
+ const rainOpt=stored.precipitationOptimumMmYr??(rmin!==null&&rmax!==null?Math.sqrt(Math.max(1,rmin)*Math.max(1,rmax)):rmin!==null?rmin*2:rmax!==null?rmax/2:1000);
+ const tempBreadth=stored.temperatureBreadthC??(tmin!==null&&tmax!==null?Math.max(2,(tmax-tmin)/2):12);
+ const rainBreadth=stored.precipitationBreadthLog10??(rmin!==null&&rmax!==null?Math.max(.12,Math.log10(Math.max(1,rmax)/Math.max(1,rmin))/2):.55);
+ const surface=String(pref.surface||"any");
+ const bodyMass=Number(stored.bodyMassKg);
+ const dispersal=Number(stored.dispersalKmPerMyr);
+ const adaptation=Number(stored.adaptationRatePerMyr);
+ return{
+  temperatureOptimumC:clamp(Number(tempOpt),-80,65),
+  logPrecipitationOptimum:clamp(Math.log10(Math.max(1,Number(rainOpt))),0,4),
+  temperatureBreadthC:clamp(Number(tempBreadth),1,35),
+  logPrecipitationBreadth:clamp(Number(rainBreadth),.08,1.5),
+  logBodyMassKg:clamp(Math.log10(Number.isFinite(bodyMass)&&bodyMass>0?bodyMass:10),-4,5),
+  dispersalKmPerMyr:clamp(Number.isFinite(dispersal)&&dispersal>=0?dispersal:12,0,5000),
+  adaptationRatePerMyr:clamp(Number.isFinite(adaptation)&&adaptation>0?adaptation:.035,.001,.5),
+  surfacePreference:surface==="land"||surface==="ocean"?surface:"any",
+  dietGuild:inferDiet(species)
+ };
+}
+function makeTraitArrays(count,traits){
+ const arrays={};
+ for(const key of TRAIT_KEYS){arrays[key]=new Float32Array(count);arrays[key].fill(traits[key]);}
+ return arrays;
+}
+function traitAt(arrays,key,index){return arrays[key][index];}
+function weightedTraits(arrays,population,indices){
+ const sum=Object.fromEntries(TRAIT_KEYS.map(key=>[key,0]));
+ let weight=0;
+ for(const index of indices){
+  const w=Math.max(0,population[index]);if(!w)continue;weight+=w;
+  for(const key of TRAIT_KEYS)sum[key]+=arrays[key][index]*w;
+ }
+ if(!weight)return Object.fromEntries(TRAIT_KEYS.map(key=>[key,0]));
+ for(const key of TRAIT_KEYS)sum[key]/=weight;
+ return sum;
+}
+function countOccupied(population,threshold=.5){
+ let count=0,total=0;
+ for(const value of population){total+=value;if(value>=threshold)count++;}
+ return{count,total};
+}
+function polygonFromCells(indices,cells){
+ if(!indices.length)return[];
+ let sx=0,sy=0;
+ for(const id of indices){sx+=Math.cos(cells[id].lon*RAD);sy+=Math.sin(cells[id].lon*RAD);}
+ const anchor=Math.atan2(sy,sx)*DEG;
+ const points=indices.length>240?indices.filter((_,i)=>i%Math.ceil(indices.length/240)===0):indices;
+ const sorted=points.map(id=>{
+  const cell=cells[id];let lon=anchor+((cell.lon-anchor+540)%360)-180;
+  return{lon,lat:cell.lat};
+ }).sort((a,b)=>a.lon-b.lon||a.lat-b.lat);
+ const cross=(o,a,b)=>(a.lon-o.lon)*(b.lat-o.lat)-(a.lat-o.lat)*(b.lon-o.lon);
+ const lower=[],upper=[];
+ for(const p of sorted){while(lower.length>=2&&cross(lower.at(-2),lower.at(-1),p)<=0)lower.pop();lower.push(p);}
+ for(const p of sorted.slice().reverse()){while(upper.length>=2&&cross(upper.at(-2),upper.at(-1),p)<=0)upper.pop();upper.push(p);}
+ return lower.slice(0,-1).concat(upper.slice(0,-1)).map(point=>({lon:((point.lon+180)%360+360)%360-180,lat:point.lat}));
+}
+function rangeAtAge(population,ageMyr,mode){
+ const records=Array.isArray(population?.rangeHistory)?population.rangeHistory:[];
+ if(!records.length)return Array.isArray(population?.range)?population.range:[];
+ const ordered=records.slice().sort((a,b)=>Math.abs(Number(a.ageMyr)-ageMyr)-Math.abs(Number(b.ageMyr)-ageMyr));
+ if(mode==="backward"){
+  const exact=records.find(item=>Math.abs(Number(item.ageMyr)-ageMyr)<1e-4);
+  return exact?.range||population.range||[];
+ }
+ const candidate=records.filter(item=>Number(item.ageMyr)>=ageMyr-1e-6).sort((a,b)=>Number(a.ageMyr)-Number(b.ageMyr))[0];
+ return candidate?.range||ordered[0]?.range||[];
+}
+function pointInPolygon(cell,polygon){
+ if(!polygon||polygon.length<3)return true;
+ const reference=polygon[0].lon,x=reference+((cell.lon-reference+540)%360)-180;
+ let inside=false;
+ for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+  const a=polygon[i],b=polygon[j];
+  if((a.lat>cell.lat)!==(b.lat>cell.lat)&&x<(b.lon-a.lon)*(cell.lat-a.lat)/(b.lat-a.lat)+a.lon)inside=!inside;
+ }
+ return inside;
+}
+function initialMask(species,cells,frame,age,mode){
+ const populationRecords=(species.populations||[]).filter(Boolean),mask=new Uint8Array(cells.length);
+ let hasRange=false;
+ for(const population of populationRecords){
+  const polygon=rangeAtAge(population,age,mode);
+  if(polygon.length>=3){hasRange=true;for(const cell of cells)if(pointInPolygon(cell,polygon))mask[cell.i]=1;}
+ }
+ if(!hasRange){
+  const traits=seedTraits(species),env=prepareFrame(frame,cells.length,traits.surfacePreference);
+  for(const cell of cells){
+   const t=env.temperature[cell.i]/10-273.15,r=Math.log10(Math.max(1,Number(env.precipitation[cell.i])));
+   if(traits.surfacePreference==="land"&&Number(env.surface[cell.i])!==1)continue;
+   if(traits.surfacePreference==="ocean"&&Number(env.surface[cell.i])===1)continue;
+   if(Math.abs(t-traits.temperatureOptimumC)<=traits.temperatureBreadthC*2.5&&
+      Math.abs(r-traits.logPrecipitationOptimum)<=traits.logPrecipitationBreadth*2.5)mask[cell.i]=1;
+  }
+ }
+ return mask;
+}
+function makeLineage(species,cells,frame,age,mode,seededRandom){
+ const traits=seedTraits(species),populations=(species.populations||[]).filter(Boolean);
+ const firstPop=populations[0]||{},ecology=firstPop.ecology||{};
+ const state={
+  id:stableId(),seedSpeciesId:species.id,name:species.localName||species.name||species.evolutionaryId||"Ancestral lineage",
+  parentLineageId:null,parentSpeciesId:species.id,originAgeMyr:age,extinctionAgeMyr:null,
+  species,dietGuild:traits.dietGuild,surfacePreference:traits.surfacePreference,
+  ecology:{initialSize:Math.max(1,Number(ecology.initialSize)||5000),carryingCapacity:Math.max(1,Number(ecology.carryingCapacity)||100000),
+   growthRatePerMyr:clamp(Number(ecology.growthRatePerMyr)||.35,0,5),declineRatePerMyr:clamp(Number(ecology.declineRatePerMyr)||.12,0,5)},
+  population:new Float32Array(cells.length),traits:makeTraitArrays(cells.length,traits),
+  isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false
+ };
+ const mask=initialMask(species,cells,frame,age,mode);
+ const indices=[];for(let i=0;i<mask.length;i++)if(mask[i])indices.push(i);
+ const totalInitial=populations.reduce((sum,item)=>sum+Math.max(0,Number(item.ecology?.initialSize)||0),0)||state.ecology.initialSize;
+ const totalWeight=indices.reduce((sum,id)=>sum+1,0);
+ if(totalWeight){
+  const perCell=totalInitial/totalWeight;
+  for(const id of indices)state.population[id]=perCell;
+ }else state.pendingInitial=true;
+ return state;
+}
+function getFitness(state,frame,cells,baseFitness){
+ const env=prepareFrame(frame,cells.length,state.surfacePreference),fitness=baseFitness||new Float32Array(cells.length);
+ const temperature=new Float32Array(cells.length),logRain=new Float32Array(cells.length),productivity=new Float32Array(cells.length);
+ for(let i=0;i<cells.length;i++){
+  const t=env.temperature[i]/10-273.15,r=Math.max(0,Number(env.precipitation[i]));
+  const logR=Math.log10(Math.max(1,r));
+  temperature[i]=t;logRain[i]=logR;
+  const isLand=env.surface?Number(env.surface[i])===1:null;
+  if(state.surfacePreference==="land"&&isLand===false){fitness[i]=0;continue;}
+  if(state.surfacePreference==="ocean"&&isLand===true){fitness[i]=0;continue;}
+  const tBreadth=Math.max(1,state.traits.temperatureBreadthC[i]);
+  const rBreadth=Math.max(.08,state.traits.logPrecipitationBreadth[i]);
+  const tz=(t-state.traits.temperatureOptimumC[i])/tBreadth;
+  const rz=(logR-state.traits.logPrecipitationOptimum[i])/rBreadth;
+  const tempFit=Math.exp(-.5*tz*tz),rainFit=Math.exp(-.5*rz*rz);
+  const resource=isLand===false?.68:
+   clamp(.18+.82*Math.sqrt(r/(r+700))*Math.exp(-Math.max(0,Math.abs(t-19)-25)/34),.08,1);
+  const mass=state.traits.logBodyMassKg[i];
+  const massLimit=Math.log10(Math.max(.1,resource*80));
+  const massCost=Math.exp(-.018*Math.pow(Math.max(0,mass-massLimit),2));
+  productivity[i]=resource;
+  fitness[i]=clamp(tempFit*rainFit*massCost,0,1);
+ }
+ return{fitness,temperature,logRain,productivity,environment:env};
+}
+function logistic(population,capacity,growth,interval){
+ if(population<=0)return 0;
+ if(capacity<=0||!Number.isFinite(capacity))return population;
+ if(interval<=0||growth<=0)return Math.min(population,capacity);
+ const decay=Math.exp(clamp(-growth*interval,-50,50));
+ const denominator=1+(capacity/population-1)*decay;
+ return clamp(capacity/Math.max(1e-12,denominator),0,1e18);
+}
+function meanForGroup(arrays,population,group){return weightedTraits(arrays,population,group);}
+function traitDistance(a,b){
+ const scales={temperatureOptimumC:8,logPrecipitationOptimum:.45,temperatureBreadthC:6,
+  logPrecipitationBreadth:.3,logBodyMassKg:1,dispersalKmPerMyr:Math.max(12,(a.dispersalKmPerMyr+b.dispersalKmPerMyr)/2)};
+ let sum=0,count=0;
+ for(const key of TRAIT_KEYS){
+  const scale=scales[key],av=key==="dispersalKmPerMyr"?Math.log1p(a[key]):a[key],bv=key==="dispersalKmPerMyr"?Math.log1p(b[key]):b[key];
+  sum+=Math.pow((av-bv)/scale,2);count++;
+ }
+ return Math.sqrt(sum/count);
+}
+function connectedComponents(population,neighbors,minPopulation){
+ const n=population.length,visited=new Uint8Array(n),groups=[],queue=new Int32Array(n);
+ for(let i=0;i<n;i++){
+  if(visited[i]||population[i]<minPopulation)continue;
+  let head=0,tail=0;queue[tail++]=i;visited[i]=1;const group=[];
+  while(head<tail){
+   const id=queue[head++];group.push(id);
+   for(const next of neighbors[id])if(!visited[next]&&population[next]>=minPopulation){
+    visited[next]=1;queue[tail++]=next;
    }
   }
   groups.push(group);
  }
  return groups.sort((a,b)=>b.length-a.length);
 }
-function polygonFromCells(ids,cells){
- if(!ids.length)return [];
- const sample=ids.length>180?ids.filter((_,i)=>i%Math.ceil(ids.length/180)===0):ids;
- const points=sample.map(id=>({lon:cells[id].lon,lat:cells[id].lat}));
- // This hull is a display envelope only; occupancy remains cell-based in the simulation record.
- const sorted=points.slice().sort((a,b)=>a.lon-b.lon||a.lat-b.lat);
- const cross=(o,a,b)=>(a.lon-o.lon)*(b.lat-o.lat)-(a.lat-o.lat)*(b.lon-o.lon);
- const lower=[],upper=[];
- for(const p of sorted){while(lower.length>=2&&cross(lower.at(-2),lower.at(-1),p)<=0)lower.pop();lower.push(p);}
- for(const p of sorted.slice().reverse()){while(upper.length>=2&&cross(upper.at(-2),upper.at(-1),p)<=0)upper.pop();upper.push(p);}
- return lower.slice(0,-1).concat(upper.slice(0,-1));
-}
-function initialOccupancy(species,population,cells,frame,ageMyr){
- const records=population?.rangeHistory||[];
- const selected=records.filter(item=>Number(item.ageMyr)>=Number(ageMyr)-1e-6).sort((a,b)=>Number(a.ageMyr)-Number(b.ageMyr))[0]||records.slice().sort((a,b)=>Math.abs(Number(a.ageMyr)-Number(ageMyr))-Math.abs(Number(b.ageMyr)-Number(ageMyr)))[0];
- const range=selected?.range?.length?selected.range:population?.range;
- const occupancy=new Uint8Array(cells.length);
- if(Array.isArray(range)&&range.length>=3){
-  for(const cell of cells)if(inside(cell,range))occupancy[cell.i]=1;
- }else{
-  const suitable=frameSuitability(species,frame,cells);
-  occupancy.set(suitable);
- }
- return occupancy;
-}
-export function runEvolutionSimulation({mode="forward",seeds=[],climate,mesh,maxTimeMyr,dispersalKmPerMyr=8,speciationIsolationMyr=12,maxBranches=24}={}){
- const frames=(climate?.frames||[]).slice().sort((a,b)=>Number(a.time)-Number(b.time));
- const cells=makeCells(mesh),maxTime=Math.max(0,Number(maxTimeMyr)||0);
- if(!frames.length||!cells.length)throw new Error("Saved geological climate frames and mesh data are required.");
- if(!seeds.length)throw new Error("Select at least one starting species.");
- const ordered=mode==="backward"?frames.slice().reverse():frames;
- const first=ordered[0],last=ordered.at(-1);
- const firstAge=frameAge(first,maxTime),lastAge=frameAge(last,maxTime);
- const cellSpacing=Math.sqrt(4*Math.PI/cells.length),binDegrees=Math.max(1,cellSpacing*DEG*2);
- const bins=buildSpatialIndex(cells,binDegrees);
- const lineages=seeds.map(seed=>{
-  const population=(seed.populations||[])[0]||null;
-  return {id:crypto.randomUUID(),seedSpeciesId:seed.id,name:seed.localName||seed.name||seed.evolutionaryId,
-   parentLineageId:null,originAgeMyr:firstAge,extinctionAgeMyr:null,occupancy:initialOccupancy(seed,population,cells,first,firstAge),
-   species:seed,isolatedFrames:0,history:[],children:[]};
+function cloneComponent(parent,indices){
+ const child=Object.assign({},parent,{
+  id:stableId(),population:new Float32Array(parent.population.length),
+  traits:Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float32Array(parent.population.length)])),
+  isolation:new Map(),history:[],children:[],active:true
  });
- const events=[],snapshots=[];
- const count=mask=>{let n=0;for(const v of mask)if(v)n++;return n;};
+ const selected=new Uint8Array(parent.population.length);
+ for(const id of indices){
+  selected[id]=1;child.population[id]=parent.population[id];parent.population[id]=0;
+  for(const key of TRAIT_KEYS){child.traits[key][id]=parent.traits[key][id];}
+ }
+ return child;
+}
+function seedTraitsFromArrays(state,indices){
+ return weightedTraits(state.traits,state.population,indices);
+}
+function summarizeState(state,cells,age,fitness){
+ const indices=[],fitnessSum=0;let total=0,weightedFitness=0;
+ for(let i=0;i<state.population.length;i++){
+  const amount=state.population[i];if(amount<.5)continue;
+  indices.push(i);total+=amount;
+  weightedFitness+=amount*(fitness?.[i]??0);
+ }
+ const traitProfile=weightedTraits(state.traits,state.population,indices);
+ return{
+  ageMyr:age,population:Math.round(total),occupiedCells:indices.length,
+  meanFitness:total?weightedFitness/total:0,traitProfile,
+  range:polygonFromCells(indices,cells)
+ };
+}
+function relationshipEffects(state,lineages,relationships,cell,capacity){
+ let food=1,predation=1,competition=1,mutualism=1;
+ for(const relation of relationships){
+  const source=relation.sourceSpeciesId===state.seedSpeciesId;
+  const target=relation.targetSpeciesId===state.seedSpeciesId;
+  if(!source&&!target)continue;
+  const partnerId=source?relation.targetSpeciesId:relation.sourceSpeciesId;
+  let abundance=0;
+  for(const partner of lineages){
+   if(partner.seedSpeciesId!==partnerId||!partner.active)continue;
+   abundance+=partner.population[cell];
+  }
+  if(relation.type==="preys-on"&&source){
+   food*=.12+.88*(abundance/(abundance+Math.max(1,capacity*.4)));
+  }else if(relation.type==="preys-on"&&target){
+   predation*=clamp(1-.55*(abundance/(abundance+Math.max(1,state.population[cell]))),.2,1);
+  }else if(relation.type==="parasitizes"&&source){
+   food*=.25+.75*(abundance/(abundance+Math.max(1,capacity*.25)));
+  }else if(relation.type==="parasitizes"&&target){
+   predation*=.65;
+  }else if(relation.type==="competes-with"){
+   competition*=1/(1+.35*abundance/(abundance+Math.max(1,capacity)));
+  }else if(["symbiotic-with","pollinates","hosts","depends-on"].includes(relation.type)){
+   mutualism*=abundance>0?1.06:1;
+  }
+ }
+ return{food,predation,competition,mutualism};
+}
+function adaptAndMutate(state,environment,fitness,dt,parameters,rng){
+ const sqrtDt=Math.sqrt(Math.max(0,dt)),mutation=parameters.mutationRate;
+ for(let i=0;i<state.population.length;i++){
+  if(state.population[i]<.5||fitness[i]<=0)continue;
+  const pressure=1-fitness[i],alpha=1-Math.exp(-state.species.evolutionaryTraits?.adaptationRatePerMyr*dt*pressure||-0.01);
+  const blend=clamp(alpha,0,.35);
+  state.traits.temperatureOptimumC[i]+= (environment.temperature[i]-state.traits.temperatureOptimumC[i])*blend+
+   rng.normal()*mutation.temp*sqrtDt;
+  state.traits.logPrecipitationOptimum[i]+=(environment.logRain[i]-state.traits.logPrecipitationOptimum[i])*blend+
+   rng.normal()*mutation.rain*sqrtDt;
+  state.traits.temperatureBreadthC[i]=clamp(state.traits.temperatureBreadthC[i]+rng.normal()*mutation.breadth*sqrtDt,1,40);
+  state.traits.logPrecipitationBreadth[i]=clamp(state.traits.logPrecipitationBreadth[i]+rng.normal()*mutation.rainBreadth*sqrtDt,.08,1.7);
+  state.traits.logBodyMassKg[i]=clamp(state.traits.logBodyMassKg[i]+rng.normal()*mutation.mass*sqrtDt,-4,5);
+  state.traits.dispersalKmPerMyr[i]=clamp(state.traits.dispersalKmPerMyr[i]*Math.exp(rng.normal()*mutation.dispersal*sqrtDt),0,5000);
+  state.traits.temperatureOptimumC[i]=clamp(state.traits.temperatureOptimumC[i],-80,65);
+  state.traits.logPrecipitationOptimum[i]=clamp(state.traits.logPrecipitationOptimum[i],0,4);
+ }
+}
+function disperse(state,fitness,graph,dt,migrationRate){
+ if(dt<=0||migrationRate<=0)return;
+ const changes=new Float64Array(state.population.length);
+ for(let i=0;i<state.population.length;i++){
+  const amount=state.population[i];if(amount<1)continue;
+  const neighbours=graph.neighbors[i],distances=graph.distances[i];
+  if(!neighbours.length)continue;
+  const dispersal=state.traits.dispersalKmPerMyr[i]*dt;
+  let weight=0;const targets=[];
+  for(let j=0;j<neighbours.length;j++){
+   const distance=distances[j],id=neighbours[j];
+   if(distance>dispersal+graph.meanCellKm*.15||fitness[id]<.025)continue;
+   const w=fitness[id]*Math.max(.05,1-distance/Math.max(1,dispersal+graph.meanCellKm*.15));
+   if(w>0){targets.push([id,w]);weight+=w;}
+  }
+  if(!weight)continue;
+  const migration=clamp(1-Math.exp(-migrationRate*dt),0,.65)*
+   clamp(dispersal/Math.max(1,graph.meanCellKm),0,1);
+  const moved=amount*migration;if(moved<=0)continue;
+  changes[i]-=moved;
+  for(const [id,w] of targets)changes[id]+=moved*w/weight;
+ }
+ for(let i=0;i<state.population.length;i++)state.population[i]=Math.max(0,state.population[i]+changes[i]);
+}
+function applySelection(state,frameFitness,environment,dt,parameters,lineages,relationships,rng,graph){
+ const n=state.population.length,pop=state.population,fitness=frameFitness.fitness,cap=state.ecology.carryingCapacity;
+ for(let i=0;i<n;i++){
+  const old=pop[i];
+  if(old<=0)continue;
+  const effects=relationshipEffects(state,lineages,relationships,i,cap/n);
+  const fit=clamp(fitness[i]*effects.food*effects.predation*effects.competition*effects.mutualism,0,1);
+  const localCapacity=cap/n*frameFitness.productivity[i]*fit;
+  let next=logistic(old,localCapacity,state.ecology.growthRatePerMyr*Math.max(.02,fit)*effects.food,dt);
+  if(fit<.08)next=old*Math.exp(-state.ecology.declineRatePerMyr*dt*(.5+1-fit));
+  else next*=Math.exp(-state.ecology.declineRatePerMyr*dt*Math.pow(1-fit,2)*.12);
+  pop[i]=clamp(next,0,1e18);
+  frameFitness.fitness[i]=fit;
+ }
+ adaptAndMutate(state,environment,frameFitness.fitness,dt,parameters,rng);
+ disperse(state,frameFitness.fitness,graph,dt,parameters.migrationRate);
+}
+function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCount){
+ const active=state.population.reduce((sum,value)=>sum+(value>=.5?1:0),0);
+ if(active<8||dt<=0||lineageCount>=parameters.maxLineages)return[];
+ const groups=connectedComponents(state.population,graph.neighbors,.5);
+ if(groups.length<2){state.isolation.clear();return[];}
+ const dominant=groups[0],dominantTraits=seedTraitsFromArrays(state,dominant);
+ const children=[];
+ for(const group of groups.slice(1)){
+  if(lineageCount+children.length>=parameters.maxLineages)break;
+  if(group.length<Math.max(4,Math.ceil(active*.025)))continue;
+  const traits=seedTraitsFromArrays(state,group),distance=traitDistance(dominantTraits,traits),key=String(group[0]);
+  const prior=state.isolation.get(key)||{duration:0,distance:0};
+  prior.duration+=dt;prior.distance=distance;state.isolation.set(key,prior);
+  if(distance<parameters.divergenceThreshold||prior.duration<parameters.speciationIsolationMyr)continue;
+  const child=cloneComponent(state,group);
+  child.name=state.name+" · divergent lineage";
+  child.parentLineageId=state.id;child.parentSpeciesId=state.seedSpeciesId;
+  child.originAgeMyr=age;child.isolation=new Map();child.children=[];
+  children.push({state:child,event:{type:"speciation",ageMyr:age,parentLineageId:state.id,
+   childLineageId:child.id,isolatedMyr:prior.duration,traitDistance:distance,traits}});
+  state.isolation.delete(key);
+ }
+ const remaining=new Set(groups.slice(1).filter(group=>group.some(id=>state.population[id]>=.5)).map(group=>String(group[0])));
+ for(const key of state.isolation.keys())if(!remaining.has(key))state.isolation.delete(key);
+ return children;
+}
+function overlapEvidence(states){
+ if(states.length<2)return null;
+ const count=states[0].population.length,shared=[];
+ const roots=states.filter(state=>state.active);
+ for(let i=0;i<count;i++){
+  let present=0;
+  for(const root of roots)if(root.population[i]>=.5)present++;
+  if(present>=2)shared.push(i);
+ }
+ if(shared.length<4)return null;
+ return{cellIds:shared,states:roots};
+}
+function inferCommonAncestor(states,cells,age){
+ const overlap=overlapEvidence(states);if(!overlap)return null;
+ const totalTrait=Object.fromEntries(TRAIT_KEYS.map(key=>[key,0]));
+ let weight=0;
+ for(const id of overlap.cellIds){
+  let cellWeight=0;
+  for(const root of overlap.states){
+   const amount=root.population[id];if(amount<.5)continue;
+   cellWeight+=amount;
+   for(const key of TRAIT_KEYS)totalTrait[key]+=root.traits[key][id]*amount;
+  }
+  weight+=cellWeight;
+ }
+ if(!weight)return null;
+ for(const key of TRAIT_KEYS)totalTrait[key]/=weight;
+ const lineage={id:stableId(),seedSpeciesId:null,name:"Inferred common ancestor",parentLineageId:null,
+  originAgeMyr:age,extinctionAgeMyr:null,traitProfile:totalTrait,
+  children:overlap.states.map(state=>state.id),
+  history:[{ageMyr:age,population:0,occupiedCells:overlap.cellIds.length,meanFitness:null,
+   traitProfile:totalTrait,range:polygonFromCells(overlap.cellIds,cells)}]};
+ return{lineage,children:overlap.states.map(state=>state.id),sharedCells:overlap.cellIds.length};
+}
+function normalizedParameters(options){
+ const source=options.parameters||{};
+ const number=(value,fallback,min,max)=>{const n=Number(value);return Number.isFinite(n)?clamp(n,min,max):fallback;};
+ return{
+  mutationRate:{
+   temp:number(source.mutationTemp,.12,.001,4),
+   rain:number(source.mutationRain,.012,.0001,.3),
+   breadth:number(source.mutationBreadth,.025,.0001,.5),
+   rainBreadth:number(source.mutationRainBreadth,.006,.0001,.2),
+   mass:number(source.mutationMass,.012,.0001,.3),
+   dispersal:number(source.mutationDispersal,.025,.0001,.5)
+  },
+  migrationRate:number(source.migrationRate??.025),
+  speciationIsolationMyr:number(source.speciationIsolationMyr??12),
+  divergenceThreshold:number(source.divergenceThreshold??.72),
+  maxLineages:number(source.maxLineages??32),
+  randomSeed:String(source.randomSeed??"world-evolution"),
+  mutationRateValue:number(source.mutationRate??1,1,.1,5)
+ };
+}
+export function runEvolutionSimulation(options={}){
+ const mode=options.mode==="backward"?"backward":"forward";
+ const seeds=Array.isArray(options.seeds)?options.seeds.filter(Boolean):[];
+ if(!seeds.length)throw new Error("Select at least one starting species.");
+ const climate=options.climate,frames=(climate?.frames||[]).slice().sort((a,b)=>Number(a.time)-Number(b.time));
+ if(frames.length<2)throw new Error("At least two saved geological climate frames are required for evolution.");
+ const cells=makeCells(options.mesh),maxTime=Math.max(0,Number(options.maxTimeMyr)||0);
+ const graph=buildCellGraph(cells);
+ const ordered=mode==="backward"?frames.slice().reverse():frames;
+ const parameters=normalizedParameters(options),rng=makeRandom(parameters.randomSeed);
+ const events=[],snapshots=[],states=[],allStates=[];
+ const firstAge=frameAge(ordered[0],maxTime),lastAge=frameAge(ordered[ordered.length-1],maxTime);
+ const firstFrame=ordered[0];
+ for(const seed of seeds){
+  const state=makeLineage(seed,cells,firstFrame,firstAge,mode,rng);
+  if(mode==="forward"&&seed.originAgeMyr!=null&&Number(seed.originAgeMyr)<firstAge-1e-4){
+   state.population.fill(0);state.pendingInitial=true;
+  }
+  states.push(state);allStates.push(state);
+ }
+ let inferredAncestor=null;
+ let previousAge=firstAge;
  for(let step=0;step<ordered.length;step++){
-  const frame=ordered[step],age=frameAge(frame,maxTime),dt=step?Math.abs(frameAge(ordered[step-1],maxTime)-age):0;
-  const next=[];
-  for(const lineage of lineages){
-   if(lineage.extinctionAgeMyr!==null)continue;
-   const suitable=frameSuitability(lineage.species,frame,cells);
-   const previous=lineage.occupancy,expanded=new Uint8Array(previous.length);
-   const maxDistance=Math.max(cellSpacing*1.25,Number(dispersalKmPerMyr)*1000*dt/6371000);
-   for(let i=0;i<previous.length;i++)if(previous[i]&&suitable[i])expanded[i]=1;
-   for(let i=0;i<previous.length;i++)if(suitable[i]&&!expanded[i]){
-    const cell=cells[i];
-    for(const sourceId of nearbyCandidates(cell,bins,binDegrees)){
-     if(previous[sourceId]&&angularDistance(cell,cells[sourceId])<=maxDistance){expanded[i]=1;break;}
-    }
+  const frame=ordered[step],age=frameAge(frame,maxTime),dt=step?Math.abs(previousAge-age):0;
+  previousAge=age;
+  for(const state of states){
+   if(!state.active)continue;
+   if(state.pendingInitial&&(mode==="backward"||age<=(Number(state.species.originAgeMyr)??age)+1e-6)){
+    const initial=makeLineage(state.species,cells,frame,age,mode,rng);
+    state.population=initial.population;state.traits=initial.traits;state.pendingInitial=false;
    }
-   const groups=connectedComponents(expanded,cells,bins,binDegrees,cellSpacing);
-   const viable=groups.filter(group=>group.length>=Math.max(2,Math.ceil(cells.length*0.00008)));
-   const major=viable[0]||[];
-   lineage.occupancy=new Uint8Array(previous.length);for(const id of major)lineage.occupancy[id]=1;
-   const occupied=count(lineage.occupancy);
-   lineage.history.push({ageMyr:age,occupiedCells:occupied,range:polygonFromCells(major,cells),cellIds:major.slice()});
-   if(occupied===0){lineage.extinctionAgeMyr=age;events.push({type:"extinction",ageMyr:age,lineageId:lineage.id});}
-   const isolated=viable.slice(1);
-   if(isolated.length&&step>0)lineage.isolatedFrames++;else lineage.isolatedFrames=0;
-   if(lineage.isolatedFrames>=Math.max(1,Math.floor(Number(speciationIsolationMyr)/Math.max(1,dt)))&&lineages.length<maxBranches){
-    const split=isolated[0];const childMask=new Uint8Array(previous.length);for(const id of split)childMask[id]=1;
-    const child={id:crypto.randomUUID(),seedSpeciesId:lineage.seedSpeciesId,name:lineage.name+" · isolated lineage",
-     parentLineageId:lineage.id,originAgeMyr:age,extinctionAgeMyr:null,occupancy:childMask,species:lineage.species,
-     isolatedFrames:0,history:[{ageMyr:age,occupiedCells:split.length,range:polygonFromCells(split,cells),cellIds:split.slice()}],children:[]};
-    lineage.children.push(child.id);next.push(child);lineage.isolatedFrames=0;
-    events.push({type:"allopatric-split",ageMyr:age,parentLineageId:lineage.id,childLineageId:child.id,isolatedCells:split.length});
+   if(state.pendingInitial)continue;
+   const prepared=getFitness(state,frame,cells);
+   if(dt>0)applySelection(state,prepared,prepared,dt,parameters,states,options.relationships||[],rng,graph);
+   const totals=countOccupied(state.population);
+   if(mode==="forward"&&totals.total<.5){
+    state.active=false;state.extinctionAgeMyr=age;
+    events.push({type:"extinction",ageMyr:age,lineageId:state.id,population:0});
+   }
+   const summary=summarizeState(state,cells,age,prepared.fitness);
+   state.history.push(summary);
+  }
+  const newStates=[];
+  for(const state of states){
+   if(!state.active||state.pendingInitial)continue;
+   const children=splitDivergentPopulations(state,age,dt,graph,cells,parameters,allStates.length+newStates.length);
+   for(const child of children){
+    state.children.push(child.state.id);newStates.push(child.state);allStates.push(child.state);
+    events.push(child.event);
    }
   }
-  if(next.length)lineages.push(...next);
-  snapshots.push({ageMyr:age,lineages:lineages.map(item=>({id:item.id,occupiedCells:count(item.occupancy),parentLineageId:item.parentLineageId}))});
- }
- if(mode==="backward"&&lineages.length>=2){
-  const roots=lineages.filter(item=>!item.parentLineageId&&item.seedSpeciesId);
-  let common=null;
-  const ageFrames=roots[0]?.history||[];
-  for(const candidate of ageFrames){
-   const sets=roots.map(root=>root.history.find(frame=>Math.abs(frame.ageMyr-candidate.ageMyr)<1e-4)?.cellIds||[]);
-   if(sets.length<2||sets.some(set=>!set.length))continue;
-   let shared=new Set(sets[0]);for(const set of sets.slice(1)){const current=new Set(set);shared=new Set([...shared].filter(id=>current.has(id)));}
-   if(shared.size>=2){common={ageMyr:candidate.ageMyr,cellIds:[...shared]};break;}
+  if(newStates.length)states.push(...newStates);
+  if(mode==="backward"){
+   const roots=states.filter(state=>!state.parentLineageId&&state.seedSpeciesId&&state.active&&!state.pendingInitial);
+   const evidence=inferCommonAncestor(roots,cells,age);
+   if(evidence){
+    inferredAncestor={...evidence,ageMyr:age};
+   }
   }
-  if(common){
-   const ancestor={id:crypto.randomUUID(),seedSpeciesId:null,name:"Inferred common ancestor",parentLineageId:null,
-    originAgeMyr:common.ageMyr,extinctionAgeMyr:null,history:[{ageMyr:common.ageMyr,occupiedCells:common.cellIds.length,
-    range:polygonFromCells(common.cellIds,cells),cellIds:common.cellIds}],children:roots.map(root=>root.id)};
-   for(const root of roots)root.parentLineageId=ancestor.id;
-   lineages.push(ancestor);
-   events.push({type:"inferred-common-ancestor",ageMyr:common.ageMyr,lineageId:ancestor.id,descendantLineageIds:ancestor.children.slice()});
-  }
+  snapshots.push({ageMyr:age,lineages:states.map(state=>{
+   const totals=countOccupied(state.population);
+   return{id:state.id,seedSpeciesId:state.seedSpeciesId,parentLineageId:state.parentLineageId,
+    population:Math.round(totals.total),occupiedCells:totals.count,active:state.active};
+  })});
  }
- return {id:crypto.randomUUID(),mode,createdAt:new Date().toISOString(),startAgeMyr:firstAge,endAgeMyr:lastAge,
-  dispersalKmPerMyr:Number(dispersalKmPerMyr),speciationIsolationMyr:Number(speciationIsolationMyr),
-  seedSpeciesIds:seeds.map(item=>item.id),events,snapshots,
-  lineages:lineages.map(({id,seedSpeciesId,name,parentLineageId,originAgeMyr,extinctionAgeMyr,history,children})=>
-   ({id,seedSpeciesId,name,parentLineageId,originAgeMyr,extinctionAgeMyr,history:history.map(({cellIds,...frame})=>frame),children})),
-  notes:["Cell-based range and dispersal reconstruction across saved geological climate frames.",
-   "Continental barriers are represented indirectly through land/ocean and climate suitability; ocean crossings depend on dispersal distance.",
-   "Speciation is a heuristic triggered by persistent disconnected suitable regions, not a genetic or fully spatial population-genetics model.",
-   "Backward runs reconstruct plausible ancestral occupancy from present-day ranges; they do not uniquely infer true ancestry."]};
+ let inferredLineage=null;
+ if(mode==="backward"&&inferredAncestor){
+  const lineage=inferredAncestor.lineage;
+  const childStates=states.filter(state=>inferredAncestor.children.includes(state.id));
+  lineage.children=childStates.map(state=>state.id);
+  for(const child of childStates)child.parentLineageId=lineage.id;
+  inferredLineage=lineage;
+  events.push({type:"inferred-common-ancestor",ageMyr:inferredAncestor.ageMyr,lineageId:lineage.id,
+   descendantLineageIds:lineage.children,sharedCells:inferredAncestor.sharedCells});
+ }
+ const lineages=allStates.map(state=>{
+  const latest=state.history[state.history.length-1];
+  return{
+   id:state.id,seedSpeciesId:state.seedSpeciesId,name:state.name,parentLineageId:state.parentLineageId,
+   parentSpeciesId:state.parentSpeciesId,originAgeMyr:state.originAgeMyr,extinctionAgeMyr:state.extinctionAgeMyr,
+   dietGuild:state.dietGuild,surfacePreference:state.surfacePreference,traitProfile:latest?.traitProfile||seedTraits(state.species),
+   history:state.history,children:state.children
+  };
+ });
+ if(inferredLineage)lineages.push(inferredLineage);
+ return{
+  id:stableId(),mode,modelVersion:2,createdAt:new Date().toISOString(),
+  startAgeMyr:firstAge,endAgeMyr:lastAge,seedSpeciesIds:seeds.map(item=>item.id),
+  parameters:{...parameters,mutationRate:parameters.mutationRateValue,mutationComponents:parameters.mutationRate},
+  cellCount:cells.length,frameCount:ordered.length,events,snapshots,lineages,
+  notes:[
+   "Forward runs model local populations, environment-dependent survival and reproduction, inherited trait variation, mutation, dispersal, competition, predation, adaptation, and isolation-driven speciation on the archived surface mesh.",
+   "Cell occupancy is resolved on the geological mesh. Species range polygons are simplified display envelopes derived from occupied cells.",
+   "Backward runs are retrodictive reconstructions. They use present distributions to search older habitats and trait space; they are not a time-reversed proof of a unique ancestor.",
+   "Mutation and selection rates are explicit worldbuilding parameters. The paleoclimate archive is a simplified climate proxy, not a general-circulation model.",
+   "Food-web effects are active only for relationships explicitly recorded between the starting species. Unlinked species are not assumed to be predator or prey."
+  ]
+ };
 }
