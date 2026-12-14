@@ -1127,6 +1127,14 @@ function recalculateLanguageComposition(settlements, cultures, year = null) {
   const cultureById = new Map(cultures.map(item => [item.id, item]));
   for (const settlement of settlements) {
     const composition = {};
+    if (settlement.status !== "inhabited" || settlement.population <= 0) {
+      settlement.languageComposition = composition;
+      settlement.dominantLanguageId = null;
+      if (year !== null && settlement.languageHistory?.at(-1)?.[0] !== year) {
+        settlement.languageHistory.push([year, []]);
+      }
+      continue;
+    }
     for (const [cultureId, share] of Object.entries(settlement.populationByCulture || {})) {
       if (share <= 0.001) continue;
       const culture = cultureById.get(cultureId);
@@ -1144,7 +1152,12 @@ function recalculateLanguageComposition(settlements, cultures, year = null) {
   }
 }
 function languagePopulationInSettlement(settlement, languageId) {
+  if (settlement.status !== "inhabited") return 0;
   return Math.max(0, settlement.population * (settlement.languageComposition?.[languageId] || 0));
+}
+function languagePopulationInNomads(nomadicGroups, languageId) {
+  return (nomadicGroups || []).reduce((sum, group) =>
+    sum + (group.languageId === languageId ? Math.max(0, Number(group.population) || 0) : 0), 0);
 }
 function languageComponents(language, settlements, routes) {
   const members = settlements.filter(item => (item.languageComposition?.[language.id] || 0) >= 0.04);
@@ -1200,9 +1213,11 @@ function addCulturalVocabulary(language, settlements, year, seed) {
     }
   }
 }
-function measureLanguageContext(language, settlements, routes, polities, settlementById) {
-  const members = settlements.filter(item => (item.languageComposition?.[language.id] || 0) > 0.02);
-  const population = members.reduce((sum, item) => sum + languagePopulationInSettlement(item, language.id), 0);
+function measureLanguageContext(language, settlements, routes, polities, settlementById, nomadicGroups = []) {
+  const members = settlements.filter(item => item.status === "inhabited" && (item.languageComposition?.[language.id] || 0) > 0.02);
+  const settledPopulation = members.reduce((sum, item) => sum + languagePopulationInSettlement(item, language.id), 0);
+  const nomadicPopulation = languagePopulationInNomads(nomadicGroups, language.id);
+  const population = settledPopulation + nomadicPopulation;
   let internalLinks = 0, crossLinks = 0, weightedContact = 0;
   for (const route of routes) {
     if (!route.active || route.volume <= 0) continue;
@@ -1235,10 +1250,13 @@ function measureLanguageContext(language, settlements, routes, polities, settlem
     Math.max(1, population) / 100;
   const prestige = members.reduce((sum, item) =>
     sum + Math.max(0, item.prestige || 0) * languagePopulationInSettlement(item, language.id), 0) /
-    Math.max(1, population);
+    Math.max(1, settledPopulation);
+  const nomadicShare = nomadicPopulation / Math.max(1, population);
+  const mobileContact = clamp((nomadicGroups || []).filter(item => item.languageId === language.id)
+    .reduce((sum, item) => sum + (Number(item.mobility) || 0), 0) / Math.max(1, (nomadicGroups || []).filter(item => item.languageId === language.id).length));
   return {
-    population, isolation: clamp(1 - connected * 0.82),
-    contact, urbanity: clamp(urbanity),
+    population, isolation: clamp(1 - connected * 0.82 - nomadicShare * mobileContact * 0.18),
+    contact: clamp(contact + nomadicShare * mobileContact * 0.15), urbanity: clamp(urbanity),
     administrativeReach, literacy: clamp(literacy),
     prestige: clamp(prestige / 18)
   };
@@ -1299,16 +1317,16 @@ function perhapsForkIsolatedLanguage(language, languages, settlements, routes, y
   }
   return null;
 }
-function advanceLanguageSystems(languages, cultures, settlements, routes, polities, year, seed, events) {
+function advanceLanguageSystems(languages, cultures, settlements, routes, polities, nomadicGroups, year, seed, events) {
   recalculateLanguageComposition(settlements, cultures);
   const languageById = new Map(languages.map(item => [item.id, item]));
   const settlementById = new Map(settlements.map(item => [item.id, item]));
   for (const language of [...languages]) {
-    const context = measureLanguageContext(language, settlements, routes, polities, settlementById);
+    const context = measureLanguageContext(language, settlements, routes, polities, settlementById, nomadicGroups);
     language.settlementIds = settlements.filter(item =>
       (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
-    if (!language.settlementIds.length) {
-      language.status = context.population < 1 ? "dormant" : language.status;
+    if (!language.settlementIds.length && context.population < 1) {
+      language.status = "dormant";
       continue;
     }
     addCulturalVocabulary(language, settlements, year, seed);
@@ -1364,7 +1382,8 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
     language.settlementIds = settlements.filter(item =>
       (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
     language.speakerPopulation = settlements.reduce((sum, item) =>
-      sum + languagePopulationInSettlement(item, language.id), 0);
+      sum + languagePopulationInSettlement(item, language.id), 0) +
+      languagePopulationInNomads(nomadicGroups, language.id);
     if (!language.speakerPopulation && language.status === "living") language.status = "dormant";
     else if (language.speakerPopulation > 0 && language.status === "dormant") language.status = "living";
   }
@@ -1719,7 +1738,7 @@ export async function generateCivilization({
     }
     if (elapsed % 25 === 0 && elapsed > 0) {
       advanceLanguageSystems(
-        languages, cultures, settlements, tradeRoutes, polities,
+        languages, cultures, settlements, tradeRoutes, polities, nomadicGroups,
         year, String(world.seed || "world") + ":" + planet.id, events
       );
     }
@@ -1803,6 +1822,17 @@ export async function generateCivilization({
       }
       settlement.annualHistory = settlement.annualHistory.slice(0, totalYears + 1);
     }
+  }
+  for (const language of languages) {
+    language.snapshots ||= [];
+    if (language.snapshots.at(-1)?.year !== CIVILIZATION_END_YEAR &&
+        language.formedYear <= CIVILIZATION_END_YEAR) {
+      language.snapshots.push(makeLanguageSnapshot(language, CIVILIZATION_END_YEAR));
+    }
+    language.speakerPopulation = settlements.reduce((sum, item) =>
+      sum + languagePopulationInSettlement(item, language.id), 0) +
+      languagePopulationInNomads(nomadicGroups, language.id);
+    if (language.speakerPopulation <= 0) language.status = "dormant";
   }
   data.completed = true;
   data.currentYear = CIVILIZATION_END_YEAR;
