@@ -257,3 +257,21 @@ test("domestication normalization accepts the previous implementation's use fiel
     description: "Kept for milk and hides."
   });
 });
+
+
+test("moving a species node changes its reference age without moving or deleting its dated pins", () => {
+  const data = graph();
+  const species = node(data, "species", 100, 230, { name: "Migratory grazer" });
+  const firstPin = addEvolutionLocationPin(data, {
+    speciesNodeId: species.id, ageMyr: 80, lon: 12, lat: 35
+  });
+  const secondPin = addEvolutionLocationPin(data, {
+    speciesNodeId: species.id, ageMyr: 20, lon: 18, lat: 39
+  });
+
+  moveEvolutionNodeInTime(data, species.id, 160);
+
+  assert.equal(species.ageMyr, 160);
+  assert.deepEqual(data.locationPins, [firstPin, secondPin]);
+  assert.deepEqual(data.locationPins.map(pin => pin.ageMyr), [80, 20]);
+});

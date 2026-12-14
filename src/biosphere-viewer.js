@@ -770,7 +770,7 @@ export async function mountBiospherePanels({
       detailsBody.append(surfaceField);
       const pinCount = graph.locationPins.filter(pin => pin.speciesNodeId === node.id).length;
       const pinNote = element("p", "atlas-evo-help",
-        pinCount + " dated location pins. Placing a pin highlights and enforces these climate preferences at that geological date. The simulator will infer ranges between pins.");
+        pinCount + " dated location pins. Placing a pin highlights and enforces these climate preferences at that geological date. The simulator will infer ranges between pins. Dragging this species vertically moves the map to its new geological date; existing pins keep their original dates.");
       detailsBody.append(pinNote);
       const deleteButton = button("Delete species node", "atlas-evo-button atlas-evo-button-danger");
       deleteButton.addEventListener("click", removeSelectedSpecies);
@@ -862,17 +862,26 @@ export async function mountBiospherePanels({
   function drawPotentialHabitat(context, species, width, height) {
     const habitat = habitatFor(species);
     if (habitat?.status !== "measured" || !habitat.points?.length) return;
-    const stride = Math.max(1, Math.ceil(habitat.points.length / 7000));
+
+    // Climate values live at mesh-cell centres. Overlap their projected footprints
+    // into one filled path so the preview reads as a habitable region, not scattered dots.
+    const cellCount = Number(climateMesh?.numCells) || Number(habitat.totalCells) || habitat.points.length;
+    const cellRadius = Math.sqrt(4 * Math.PI / Math.max(1, cellCount)) *
+      width / (2 * Math.PI) * 1.5;
+    const radius = clamp(cellRadius * 1.65, 2.5, 18);
+
     context.save();
-    context.fillStyle = "rgba(113, 190, 164, 0.30)";
-    for (let index = 0; index < habitat.points.length; index += stride) {
-      const cell = habitat.points[index];
+    context.beginPath();
+    for (const cell of habitat.points) {
       const point = projectedPoint(cell.lon, cell.lat, width, height);
       if (!point.inside) continue;
-      context.beginPath();
-      context.arc(point.x, point.y, 2.1, 0, Math.PI * 2);
-      context.fill();
+      context.moveTo(point.x + radius, point.y);
+      context.arc(point.x, point.y, radius, 0, Math.PI * 2);
     }
+    context.fillStyle = "rgba(74, 196, 139, 0.40)";
+    context.shadowColor = "rgba(56, 190, 129, 0.24)";
+    context.shadowBlur = Math.min(5, radius * 0.35);
+    context.fill();
     context.restore();
   }
   function screenToGeographic(event) {
@@ -1054,6 +1063,7 @@ export async function mountBiospherePanels({
       dragState = {
         kind: "node", id, pointerId: event.pointerId,
         offsetX: point.x - node.x,
+        startAgeMyr: Number(node.ageMyr),
         before: JSON.stringify(graph)
       };
       svg.setPointerCapture(event.pointerId);
@@ -1108,12 +1118,23 @@ export async function mountBiospherePanels({
     }
     if (dragState?.kind === "node" && event.pointerId === dragState.pointerId) {
       const before = dragState.before;
+      const movedNode = nodeById(dragState.id);
+      const speciesAgeChanged = movedNode?.type === "species" &&
+        Math.abs(Number(movedNode.ageMyr) - Number(dragState.startAgeMyr)) > 1e-6;
       dragState = null;
       if (before !== JSON.stringify(graph)) {
         undoStack.push(before);
         if (undoStack.length > MAX_HISTORY) undoStack.shift();
         redoStack.length = 0;
         save();
+      }
+      if (speciesAgeChanged) {
+        // A species node's vertical position is its geological reference date.
+        // Follow that date on the map; previously recorded pins remain at their
+        // own dates and will reappear when the timeline returns to them.
+        mapAge = clamp(Number(movedNode.ageMyr) || 0, 0, maxAgeMyr);
+        potentialHabitatCache.clear();
+        onRequestAge?.(mapAge);
       }
       renderGraph();
       renderDetails();
