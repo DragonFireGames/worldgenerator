@@ -1335,10 +1335,15 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
     record.generatedName = form.spelling;
     record.romanized = form.romanized || form.spelling;
     record.englishFriendly = form.englishFriendly || form.spelling;
-    if (!record.nativeWritten || language.writingSystem?.orthographicDepth === "phonemic") {
-      record.nativeWritten = nativeWrittenForm(language, form.ipa,
-        (record.specification?.semanticConcepts || []).join("-"));
+    const previousWritten = record.nativeWritten || null;
+    const nextWritten = !previousWritten || language.writingSystem?.orthographicDepth === "phonemic"
+      ? nativeWrittenForm(language, form.ipa, (record.specification?.semanticConcepts || []).join("-"))
+      : previousWritten;
+    if (nextWritten !== previousWritten) {
+      record.orthographyHistory ||= [];
+      record.orthographyHistory.push({ year, from:previousWritten, to:nextWritten, scriptId:language.writingSystem?.id || null });
     }
+    record.nativeWritten = nextWritten;
     record.displayName = form.spelling;
     record.provisional = false;
     if (record.specification) {
