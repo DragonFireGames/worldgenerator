@@ -176,7 +176,7 @@ export function runEvolutionSimulation({mode="forward",seeds=[],climate,mesh,max
   dispersalKmPerMyr:Number(dispersalKmPerMyr),speciationIsolationMyr:Number(speciationIsolationMyr),
   seedSpeciesIds:seeds.map(item=>item.id),events,snapshots,
   lineages:lineages.map(({id,seedSpeciesId,name,parentLineageId,originAgeMyr,extinctionAgeMyr,history,children})=>
-   ({id,seedSpeciesId,name,parentLineageId,originAgeMyr,extinctionAgeMyr,history,children})),
+   ({id,seedSpeciesId,name,parentLineageId,originAgeMyr,extinctionAgeMyr,history:history.map(({cellIds,...frame})=>frame),children})),
   notes:["Cell-based range and dispersal reconstruction across saved geological climate frames.",
    "Continental barriers are represented indirectly through land/ocean and climate suitability; ocean crossings depend on dispersal distance.",
    "Speciation is a heuristic triggered by persistent disconnected suitable regions, not a genetic or fully spatial population-genetics model.",
