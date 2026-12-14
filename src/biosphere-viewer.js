@@ -396,12 +396,10 @@ export async function mountBiospherePanels({
   const heading=element("div","atlas-bio-population-heading");
   const name=input(population.name);name.setAttribute("aria-label","Population name");
   name.addEventListener("change",()=>{population.name=name.value.trim()||"Unnamed population";save();renderTree();});
-  const selectPopulation=action("","atlas-bio-population-select");
-  selectPopulation.append(name);
-  selectPopulation.addEventListener("click",event=>{
-   if(event.target===name)return;
+  const selectPopulation=action(selectedPopulationId===population.id?"Range selected":"Show range","atlas-bio-button atlas-bio-subtle");
+  selectPopulation.addEventListener("click",()=>{
    selectedPopulationId=selectedPopulationId===population.id?null:population.id;
-   selectPopulation.classList.toggle("selected",selectedPopulationId===population.id);
+   selectPopulation.textContent=selectedPopulationId===population.id?"Range selected":"Show range";
    drawRangeOverlay();
   });
   const remove=action("×","atlas-bio-icon-button");remove.title="Remove population";
@@ -412,7 +410,7 @@ export async function mountBiospherePanels({
    if(rangeDrawing?.populationId===population.id)rangeDrawing=null;
    save();renderDetails();drawRangeOverlay();
   });
-  heading.append(selectPopulation,remove);card.append(heading);
+  heading.append(name,selectPopulation,remove);card.append(heading);
   const description=textarea(population.description,2);description.placeholder="Population notes";
   description.addEventListener("change",()=>{population.description=description.value;save();});
   card.append(field("POPULATION NOTES",description));
@@ -477,16 +475,16 @@ export async function mountBiospherePanels({
  function renderSpeciesDetails(species){
   setDetailsTitle("SPECIES DETAILS");
   const form=element("form","atlas-bio-form");
-  const name=makeFormField(species.name);name.control.required=true;
-  const scientific=makeFormField(species.scientificName);
+  const name=makeFormField("NAME",species.name);name.control.required=true;
+  const scientific=makeFormField("SCIENTIFIC NAME",species.scientificName);
   const group=field("ORGANISM GROUP",select(species.taxonomicGroup,[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
   ]));
-  const description=makeFormField(species.description,"textarea",3);
-  const bodyPlan=makeFormField(species.bodyPlan);
-  const locomotion=makeFormField(species.locomotion);
-  const diet=makeFormField(species.diet);
-  const habitat=makeFormField(species.habitat);
+  const description=makeFormField("DESCRIPTION",species.description,"textarea",3);
+  const bodyPlan=makeFormField("BODY PLAN",species.bodyPlan);
+  const locomotion=makeFormField("LOCOMOTION",species.locomotion);
+  const diet=makeFormField("DIET",species.diet);
+  const habitat=makeFormField("HABITAT",species.habitat);
   const parents=[["","No known ancestor"],...data.species.filter(item=>item.id!==species.id&&isValidParent(data,species.id,item.id)).map(item=>[item.id,item.name])];
   const parent=field("ANCESTOR",select(species.parentSpeciesIds?.[0]||"",parents));
   form.append(
@@ -577,9 +575,9 @@ export async function mountBiospherePanels({
  function renderEcosystemDetails(ecosystem){
   setDetailsTitle("ECOSYSTEM DETAILS");
   const form=element("form","atlas-bio-form");
-  const name=makeFormField(ecosystem.name);name.control.required=true;
-  const biome=makeFormField(ecosystem.biome);
-  const description=makeFormField(ecosystem.description,"textarea",4);
+  const name=makeFormField("NAME",ecosystem.name);name.control.required=true;
+  const biome=makeFormField("BIOME",ecosystem.biome);
+  const description=makeFormField("DESCRIPTION",ecosystem.description,"textarea",4);
   form.append(name.wrapper,biome.wrapper,description.wrapper,labeledHeading("SPECIES","Select the organisms present in this ecosystem."));
   const membership=element("div","atlas-bio-membership-list");
   for(const species of data.species){
@@ -614,18 +612,18 @@ export async function mountBiospherePanels({
  function renderSpeciesCreateForm(){
   setDetailsTitle("NEW SPECIES");
   const form=element("form","atlas-bio-form");
-  const name=makeFormField("");name.control.placeholder="Common or working name";name.control.required=true;
-  const scientific=makeFormField("");
+  const name=makeFormField("NAME","");name.control.placeholder="Common or working name";name.control.required=true;
+  const scientific=makeFormField("SCIENTIFIC NAME","");
   const group=field("ORGANISM GROUP",select("animal",[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
   ]));
-  const description=makeFormField("","textarea",4);
-  const bodyPlan=makeFormField("");
-  const locomotion=makeFormField("");
-  const diet=makeFormField("");
-  const habitat=makeFormField("");
+  const description=makeFormField("DESCRIPTION","","textarea",4);
+  const bodyPlan=makeFormField("BODY PLAN","");
+  const locomotion=makeFormField("LOCOMOTION","");
+  const diet=makeFormField("DIET","");
+  const habitat=makeFormField("HABITAT","");
   const ancestor=field("ANCESTOR",select("",[["","No known ancestor"],...data.species.map(item=>[item.id,item.name])]));
-  const population=makeFormField("Initial population");
+  const population=makeFormField("INITIAL POPULATION","");
   population.control.placeholder="Initial population";
   form.append(name.wrapper,scientific.wrapper,group,description.wrapper,bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,ancestor,population.wrapper);
   const actions=element("div","atlas-bio-form-actions");
@@ -656,9 +654,9 @@ export async function mountBiospherePanels({
  function renderEcosystemCreateForm(){
   setDetailsTitle("NEW ECOSYSTEM");
   const form=element("form","atlas-bio-form");
-  const name=makeFormField("");name.control.placeholder="Ecosystem name";name.control.required=true;
-  const biome=makeFormField("");biome.control.placeholder="e.g. Temperate forest";
-  const description=makeFormField("","textarea",4);
+  const name=makeFormField("NAME","");name.control.placeholder="Ecosystem name";name.control.required=true;
+  const biome=makeFormField("BIOME","");biome.control.placeholder="e.g. Temperate forest";
+  const description=makeFormField("DESCRIPTION","","textarea",4);
   const selectedIds=new Set();
   const membership=element("div","atlas-bio-membership-list");
   for(const species of data.species){
