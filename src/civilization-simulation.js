@@ -538,6 +538,7 @@ function createCulturalNorms(seed) {
   const privacyValue = () => random() < 0.16 ? 0.74 + random() * 0.24 : 0.08 + random() * 0.68;
   return {
     hierarchy:0.12 + random() * 0.82,
+    socialStratification:0.08 + random() * 0.88,
     honor:0.12 + random() * 0.84,
     egalitarianism:0.12 + random() * 0.82,
     collectivism:0.12 + random() * 0.84,
@@ -556,8 +557,8 @@ function createCulturalNorms(seed) {
 }
 function deriveLinguisticConventions(values = {}) {
   const n = key => clamp(values[key] ?? 0.5);
-  const honorScore = n("hierarchy") * 0.30 + n("honor") * 0.30 +
-    n("formality") * 0.22 + n("faceSensitivity") * 0.18;
+  const honorScore = n("hierarchy") * 0.24 + n("socialStratification") * 0.26 +
+    n("honor") * 0.26 + n("formality") * 0.15 + n("faceSensitivity") * 0.09;
   const honorificTiers = honorScore >= 0.78 ? 4 : honorScore >= 0.58 ? 3 :
     honorScore >= 0.36 ? 2 : 1;
   const privacyPolicy = (value, kind) => value >= 0.78
@@ -567,7 +568,7 @@ function deriveLinguisticConventions(values = {}) {
       : value >= 0.34
         ? "Selective: use depends on rank, age, intimacy and setting."
         : "Open: " + kind + " names are generally acceptable in public address.";
-  const addressMode = n("hierarchy") >= 0.68 ? "Titles and rank" :
+  const addressMode = Math.max(n("hierarchy"), n("socialStratification")) >= 0.68 ? "Titles, rank and class" :
     n("kinshipOrientation") >= 0.68 ? "Age and kinship terms" :
     n("egalitarianism") >= 0.68 ? "Personal names and peer address" :
     n("faceSensitivity") >= 0.68 ? "Respectful particles and softened address" : "Context-dependent address";
@@ -578,10 +579,11 @@ function deriveLinguisticConventions(values = {}) {
     honorificPronouns: honorScore >= 0.48,
     honorificVerbForms: honorScore >= 0.72,
     humbleSelfReference: n("honor") >= 0.68 && n("hierarchy") >= 0.52,
-    titleBasedAddress: n("hierarchy") >= 0.58,
+    titleBasedAddress: Math.max(n("hierarchy"), n("socialStratification")) >= 0.58,
     kinshipAddress: n("kinshipOrientation") >= 0.58,
     addressMode,
-    formalAddress: n("hierarchy") >= 0.65 ? "Use office, rank or title before a personal name." :
+    formalAddress: Math.max(n("hierarchy"), n("socialStratification")) >= 0.65
+      ? "Use office, rank or class title before a personal name." :
       n("kinshipOrientation") >= 0.65 ? "Use age- or kinship-based forms before personal names." :
       n("faceSensitivity") >= 0.65 ? "Use a respectful particle or softened form with unfamiliar people." :
       "Use the context-appropriate name or relationship term.",
@@ -2071,9 +2073,12 @@ function advanceCulturalNorms(cultures, settlements, polities, year, seed, event
     const current = culture.culturalNorms || (culture.culturalNorms = createCulturalNorms(seed + culture.id));
     const targets = {
       hierarchy:clamp(0.12 + polityHierarchy * 0.48 + administration * 0.26 + meanTech("military") / 100 * 0.14),
+      socialStratification:clamp(0.10 + polityHierarchy * 0.34 + administration * 0.24 +
+        meanTech("military") / 100 * 0.16 + current.hierarchy * 0.16),
       honor:clamp(0.16 + current.hierarchy * 0.32 + meanTech("military") / 100 * 0.22 +
         current.ancestorReverence * 0.14 + current.faceSensitivity * 0.16),
-      egalitarianism:clamp(0.72 - polityHierarchy * 0.50 + localGovernance * 0.24),
+      egalitarianism:clamp(0.72 - polityHierarchy * 0.42 -
+        current.socialStratification * 0.18 + localGovernance * 0.24),
       collectivism:clamp(0.20 + current.kinshipOrientation * 0.34 +
         current.ancestorReverence * 0.18 + (1 - current.socialPrivacy) * 0.12),
       kinshipOrientation:clamp(0.22 + (1 - urbanity) * 0.24 + current.collectivism * 0.28 +
@@ -2138,8 +2143,12 @@ function enrichLanguageWithCulturalVocabulary(culture, language, year, seed) {
   if (n.honor > 0.38 || n.hierarchy > 0.52) {
     concepts.add("respect"); concepts.add("honor");
   }
+  if (n.honor > 0.72) { concepts.add("oath"); concepts.add("shame"); }
   if (c.honorificTiers >= 2) concepts.add("elder");
-  if (n.hierarchy > 0.72) { concepts.add("rank"); concepts.add("chief"); concepts.add("title"); }
+  if (Math.max(n.hierarchy, n.socialStratification) > 0.72) {
+    concepts.add("rank"); concepts.add("chief"); concepts.add("title");
+    concepts.add("servant");
+  }
   if (n.egalitarianism > 0.72) { concepts.add("equal"); concepts.add("peer"); }
   if (n.kinshipOrientation > 0.62) { concepts.add("kin"); concepts.add("family"); }
   if (n.hospitality > 0.64) { concepts.add("guest"); concepts.add("welcome"); concepts.add("gift"); }
