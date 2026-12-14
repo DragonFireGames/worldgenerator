@@ -1,5 +1,5 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 1;
+export const LANGUAGE_SYSTEMS_VERSION = 2;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
@@ -100,6 +100,7 @@ export function initializeLanguageSystems(language, seed = "") {
   language.phonology ||= {};
   language.phonology.voicingContrast = presentPairs.length > 0 && random() < 0.82;
   language.phonology.voicingPairs = language.phonology.voicingContrast ? presentPairs : [];
+  language.phonology.voicedAllophones = language.phonology.voicingContrast ? [] : presentPairs;
   language.phonology.vowelSymmetry = symmetricVowels;
   language.phonology.diphthongs = selectedDiphthongs.map(pair => pair.join(""));
   language.phonology.vowelLength = random() < 0.25 ? "contrastive" : "non-contrastive";
@@ -215,8 +216,10 @@ export function createWritingSystem(language, year, seed, options = {}) {
     type === "abugida" ? "inherent-vowel-with-marks" :
     type === "logographic" ? "not-applicable" : pick(["full","full","partial"], random)
   );
-  const voicingRepresentation = options.voicingRepresentation || pick(
-    ["separate-glyphs","diacritic","merged","mirror-pair"], random
+  const voicingRepresentation = options.voicingRepresentation || (
+    language.phonology?.voicingContrast
+      ? pick(["separate-glyphs","diacritic","merged","mirror-pair"], random)
+      : pick(["merged","merged","diacritic"], random)
   );
   const vowelMergers = [];
   for (const pair of VOWEL_PAIRS) if (pair.every(v => (language.phonology?.vowels || []).includes(v)) && random() < 0.45) vowelMergers.push(pair);
