@@ -864,7 +864,7 @@ function updatePipelineStages(){
   const civilizationReady=Boolean(state.development?.civilizationSpeciesReady);
   const locked=!completed||(stageName==="civilization"&&!civilizationReady);
   stage.classList.toggle("active",inMapViewer&&state.activeViewer===stageName);
-  stage.classList.toggle("complete",stageStatus==="complete");
+  stage.classList.toggle("complete",stageStatus==="complete"&&!locked);
   stage.classList.toggle("locked",locked);
   stage.querySelector("small").textContent=inMapViewer&&state.activeViewer===stageName?"IN PROGRESS":
    stageName==="civilization"&&!civilizationReady&&completed?"ADD INTELLECTUAL SPECIES":
