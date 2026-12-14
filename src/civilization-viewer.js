@@ -494,7 +494,7 @@ export async function mountCivilizationPanels({
               imperial:"Imperial", colonial:"Colonial", scholarly:"Scholarly / scientific"
             })[role]);
           const secondUsers = secondLanguageUsersAtYear(item.id);
-          return (roleNames.join(" · ") || "Community language") +
+          return (roleNames.join(" · ") || (secondUsers > 0 ? "Secondary-language use" : "Community language")) +
             (secondUsers > 0 ? " · " + formatCompact(secondUsers) + " second-language users" : "");
         })() :
         currentView === "Settlements" || currentView === "Economy" || currentView === "Resources" || currentView === "Technology" ?
@@ -608,7 +608,7 @@ export async function mountCivilizationPanels({
       bottomBody.append(section);
     };
     const languageNameDetails = historicalNameDetails(language);
-    const roleLines = Object.entries(historicRoles).map(([role, state]) => {
+    const roleLines = Object.entries(historicRoles).filter(([, state]) => state?.status !== "inactive").map(([role, state]) => {
       const label = ({
         trade:"Trade lingua franca", administrative:"Administrative language",
         imperial:"Imperial language", colonial:"Colonial language", scholarly:"Scholarly / scientific language"
@@ -950,7 +950,7 @@ export async function mountCivilizationPanels({
       Settlements: "Permanent communities, their population and local economic conditions.",
       Politics: "Political organizations and the settlements within their spheres of authority.",
       Cultures: "Cultural groups and their distribution through settlement populations.",
-      Languages: "Native communities and second-language use across trade, government and scholarship.",
+      Languages: "Base colours show native speech; inset dots show second languages used for trade, government, colonization or scholarship.",
       Trade: "Modeled exchange routes between settlements.",
       People: "Founders and other historically significant individuals associated with settlements.",
       Economy: "Food balances, local production, wealth and resource specialization.",
