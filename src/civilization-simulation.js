@@ -208,8 +208,9 @@ function nameSpecification(kind, concepts, cultureId, settlementId) {
 }
 function displayNameFor(entityType, index) {
   const labels = {
-    settlement: "Settlement ", culture: "Culture ", polity: "Polity ",
-    religion: "Religious tradition ", route: "Trade route ", institution: "Institution "
+    settlement: "Settlement ", culture: "Culture ", language: "Language ",
+    polity: "Political entity ", religion: "Religious tradition ",
+    route: "Trade route ", institution: "Institution ", nomadic: "Nomadic population "
   };
   return (labels[entityType] || "Entity ") + String(index + 1).padStart(2, "0");
 }
@@ -350,7 +351,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     if (culture && !culture.settlementIds.includes(id)) culture.settlementIds.push(id);
   }
   return {
-    id, type: site.coast > 0.65 ? "coastal-agricultural" : "riverine-agricultural",
+    id, type: site.coast > 0.65 ? "coastal-agricultural" :
+      site.waterAccess > 0.58 ? "riverine-agricultural" : "inland-agricultural",
     nameRecord: naming, displayName: naming.displayName,
     lon: site.lon, lat: site.lat, foundingYear: CIVILIZATION_START_YEAR,
     abandonedYear: null, destroyedYear: null, status: "inhabited",
@@ -410,11 +412,22 @@ function makeCulture(species, population, index) {
   const naming = nameRecord("culture", index,
     nameSpecification("descriptive", [species.localName || species.name || "people", population.name || "population"], id, null),
     { speciesId: species.id, populationId: population.id, kind: "culture" });
+  const languageId = makeId("language");
+  const languageNaming = nameRecord("language", index,
+    nameSpecification("descriptive", [species.localName || species.name || "people", population.name || "regional", "speech"], id, null),
+    { speciesId: species.id, populationId: population.id, cultureId: id, kind: "language" });
+  const languageRecord = {
+    id: languageId, type: "language", displayName: languageNaming.displayName,
+    nameRecord: languageNaming, originatingCultureId: id, sourcePopulationId: population.id,
+    phoneticProfile: null, writingSystemId: null, dialectIds: [],
+    status: "awaiting-phonetic-builder", formedYear: CIVILIZATION_START_YEAR,
+    history: []
+  };
   return {
     id, type: "ethnocultural-group", displayName: naming.displayName, nameRecord: naming,
     speciesIds: [species.id], sourcePopulationIds: [population.id], settlementIds: [],
     diasporaSettlementIds: [], nomadicGroupIds: [], originSpeciesId: species.id,
-    originPopulationId: population.id, originLabel: label, languageId: null,
+    originPopulationId: population.id, originLabel: label, languageId, languageRecord,
     languageStatus: "awaiting-phonetic-builder", languageHistory: [],
     traits: [], traditions: [], prestige: 0, history: []
   };
@@ -563,8 +576,16 @@ function buildTradeRoutes(settlements) {
           (route.toId === source.id && route.fromId === item.target.id))) continue;
       const mode = source.geography.coast > 0.65 && item.target.geography.coast > 0.65 ? "maritime" :
         source.geography.freshwater > 0.62 || item.target.geography.freshwater > 0.62 ? "river-and-land" : "overland";
+      const routeId = makeId("route");
+      const routeNaming = nameRecord("route", routes.length,
+        nameSpecification("descriptive", [
+          source.displayName, item.target.displayName,
+          mode === "maritime" ? "sea passage" : mode === "river-and-land" ? "river road" : "trade path"
+        ], source.dominantCultureId, null),
+        { fromSettlementId: source.id, toSettlementId: item.target.id, worldSeed: source.id + ":" + item.target.id });
       const route = {
-        id: makeId("route"), fromId: source.id, toId: item.target.id,
+        id: routeId, type: "trade-route", displayName: routeNaming.displayName,
+        nameRecord: routeNaming, fromId: source.id, toId: item.target.id,
         distanceKm: Math.round(item.distanceKm), mode,
         capacity: Math.max(120, 8500 / Math.max(1, item.distanceKm / 100)),
         security: 0.72, volume: 0, foundedYear: CIVILIZATION_START_YEAR,
@@ -1031,7 +1052,7 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
       groups.push({
         id: makeId("nomadic"), type: "nomadic-population",
         displayName: "Nomadic population " + String(groups.length + 1).padStart(2, "0"),
-        nameRecord: nameRecord("institution", groups.length,
+        nameRecord: nameRecord("nomadic", groups.length,
           nameSpecification("descriptive", [species.localName || species.name || "people", "mobile", "population"], culture.id, null),
           { speciesId: species.id, populationId: population.id, kind: "nomadic-group" }),
         speciesId: species.id, sourcePopulationId: population.id,
@@ -1250,7 +1271,8 @@ export async function generateCivilization({
         domestication: item.domestication || {}
       }))
     },
-    settlements, cultures, polities, religions, tradeRoutes, nomadicGroups,
+    settlements, cultures, languages: cultures.map(item => item.languageRecord),
+    polities, religions, tradeRoutes, nomadicGroups,
     historicalEvents: events, technologyDomains: [
       "agriculture", "animalHusbandry", "metallurgy", "stoneworking", "construction",
       "transportation", "navigation", "writing", "mathematics", "medicine",
