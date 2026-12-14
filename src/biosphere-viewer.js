@@ -1932,10 +1932,12 @@ function renderEvolutionaryTraitsEditor(species){
   }else if(!editorMode&&!relationEditorOpen&&!eventEditorOpen&&!editingPhenotypePopulationId)renderDetails();
  }
  renderAll();drawRangeOverlay();
+ onIntellectualSpeciesChange?.(data.species.some(item=>item.civilizationBuilder&&speciesExistsAtAge(item,0)));
  return{
   setMapOptions,
   setMapTime,
   setClimateHistory,
+  async flush(){await saveQueue;if(lastSaveError)throw lastSaveError;},
   async cleanup(){
    if(destroyed)return;
    destroyed=true;
