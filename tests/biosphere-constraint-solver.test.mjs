@@ -360,3 +360,27 @@ test("a materialized naturally speciated ancestor can seed a later descendant on
 
 test("baseline species seed suitable habitat without fabricated occurrence pins",()=>{const mesh=makeMesh(),baseline=makeSpecies("baseline-land");baseline.baselineSpecies=true;const result=run(baseline,[],makeClimate(mesh),mesh);assert.ok(result.seedSpeciesIds.includes(baseline.id));assert.ok(result.snapshots.every(frame=>frame.lineages.some(item=>item.speciesId===baseline.id)));assert.equal(result.constraints.length,0);});
 test("baseline species are not seeded into a surface they cannot inhabit",()=>{const mesh=makeMesh(),land=makeSpecies("baseline-land"),ocean=makeSpecies("baseline-ocean");land.baselineSpecies=true;ocean.baselineSpecies=true;ocean.environmentalPreferences.surface="ocean";const climate=makeClimate(mesh);for(const frame of climate.frames)frame.surfaceType.fill(1);const result=run([land,ocean],[],climate,mesh);assert.ok(result.snapshots[0].lineages.some(item=>item.speciesId===land.id));assert.ok(!result.snapshots[0].lineages.some(item=>item.speciesId===ocean.id));});
+
+
+test("persistent geographic isolation creates a distinct descendant species lineage", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies("allopatric-baseline");
+  species.baselineSpecies = true;
+  const climate = makeClimate(mesh);
+  for (const frame of climate.frames) {
+    frame.surfaceType.fill(0);
+    for (const id of [...Array(7).keys(), ...Array.from({length:7},(_,i)=>i+18)]) frame.surfaceType[id] = 1;
+  }
+  const result = run(species, [], climate, mesh, {
+    migrationRate: 0,
+    speciationIsolationMyr: 1,
+    divergenceThreshold: 3
+  });
+  const event = result.events.find(item => item.type === "speciation");
+  assert.ok(event, "two long-isolated habitat components should form a new lineage even without phenotype divergence");
+  const child = result.lineages.find(item => item.id === event.childLineageId);
+  assert.ok(child?.generated);
+  assert.notEqual(child.speciesId, species.id);
+  assert.ok(String(child.speciesId).startsWith("generated:"));
+  assert.ok(result.snapshots.some(frame => frame.lineages.some(item => item.lineageId === child.id)));
+});
