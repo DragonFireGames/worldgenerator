@@ -7,7 +7,7 @@ import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from ".
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 1;
+export const CIVILIZATION_SCHEMA_VERSION = 2;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -416,7 +416,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     }))]],
     culturalHistory: [[CIVILIZATION_START_YEAR, Object.entries(cultureShares)]],
     politicalHistory: [[CIVILIZATION_START_YEAR, polityId]],
-    religiousHistory: [[CIVILIZATION_START_YEAR, religionId]],
+    religiousHistory: [[CIVILIZATION_START_YEAR, [religionId]]],
     culturalIds: cultureIds, dominantCultureId: firstCultureId,
     polityId, religiousTraditionIds: [religionId], dominantReligionId: religionId,
     tradeRouteIds: [], tradePartners: [], events: [],
@@ -1039,7 +1039,7 @@ function updateReligionAndInstitutions(settlements, religions, routes, year, rng
         target.settlementIds.push(b.id);
         b.religiousTraditionIds.push(target.id);
         target.history.push({ year, type: "tradition-spread", settlementId: b.id, sourceSettlementId: a.id });
-        b.religiousHistory.push([year, target.id]);
+        b.religiousHistory.push([year, [...b.religiousTraditionIds]]);
       }
     }
   }
@@ -1194,6 +1194,7 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
     }))
   }));
   const source = {
+    modelVersion: CIVILIZATION_SCHEMA_VERSION,
     planet: {
       id: planet?.id, massEarths: planet?.massEarths, radiusKm: planet?.radiusKm,
       gravityMS2: planet?.gravityMS2, axialTiltDeg: planet?.axialTiltDeg,
@@ -1366,7 +1367,7 @@ export async function generateCivilization({
           elder: Math.round(item.ageBands.elder)
         }))]);
         if (settlement.politicalHistory.at(-1)?.[0] !== year) settlement.politicalHistory.push([year, settlement.polityId]);
-        if (settlement.religiousHistory.at(-1)?.[0] !== year) settlement.religiousHistory.push([year, settlement.dominantReligionId]);
+        if (settlement.religiousHistory.at(-1)?.[0] !== year) settlement.religiousHistory.push([year, [...settlement.religiousTraditionIds]]);
         summarizeAnnual(settlement, year);
       } else {
         settlement.populationHistory.push(Math.round(settlement.population));
