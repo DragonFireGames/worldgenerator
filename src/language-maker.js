@@ -233,7 +233,7 @@ function updateInventoryFromLexicon(language) {
   }
 }
 function createProtoGrammar(random) {
-  const wordOrder = pick(["SOV", "SVO", "SOV", "SVO", "VSO", "flexible"], random);
+  const wordOrder = pick(["SOV","SOV","SVO","SVO","VSO","VOS","OVS","OSV","flexible"], random);
   const postpositions = wordOrder === "SOV" ? random() < 0.78 : random() < 0.32;
   const adjectiveOrder = random() < 0.52 ? "adjective-noun" : "noun-adjective";
   const genitiveOrder = random() < 0.62 ? "genitive-noun" : "noun-genitive";
@@ -554,7 +554,8 @@ function evolveSyntax(language, year, random, context) {
   const before = Object.fromEntries(tracked.map(key => [key, grammar[key]]));
   const oldOrder = grammar.wordOrder;
   if (oldOrder === "SOV" && random() < 0.18 + context.contact * 0.14 + context.urbanity * 0.08) grammar.wordOrder = "SVO";
-  else if (oldOrder === "SVO" && random() < 0.035 + context.contact * 0.05) grammar.wordOrder = pick(["VSO", "flexible"], random);
+  else if (oldOrder === "SVO" && random() < 0.035 + context.contact * 0.05) grammar.wordOrder = pick(["VSO", "VOS", "flexible"], random);
+  else if (["VSO","VOS","OVS","OSV"].includes(oldOrder) && random() < 0.025 + context.contact * 0.04) grammar.wordOrder = pick(["SOV","SVO","VSO","VOS","OVS","OSV"], random);
   else if (oldOrder === "flexible" && random() < 0.08 + context.urbanity * 0.12) grammar.wordOrder = pick(["SOV", "SVO"], random);
   if (grammar.wordOrder !== oldOrder) grammar.clauseOrder = grammar.wordOrder;
   if (grammar.adposition === "postposition" && random() < 0.04 + context.contact * 0.06) grammar.adposition = "preposition";
