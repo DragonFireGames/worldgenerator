@@ -6,6 +6,7 @@ import {
   CIVILIZATION_YEARS
 } from "./civilization-simulation.js";
 import { makeLanguageExample } from "./language-maker.js";
+import { makeNounPhraseExample } from "./language-systems.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const VIEWS = ["Settlements", "Politics", "Cultures", "Languages", "Economy", "Resources", "Trade", "Technology", "Religion", "People"];
@@ -443,6 +444,7 @@ export async function mountCivilizationPanels({
 
     const phonology = historicState?.phonology || language.phonology || {};
     const grammar = historicState?.grammar || language.grammar || {};
+    const writingSystem = historicState?.writingSystem || language.writingSystem || { status:"oral" };
     const lexicon = (historicState?.words || Object.values(language.lexicon || {})).slice().sort((a, b) =>
       String(a.category).localeCompare(String(b.category)) || a.concept.localeCompare(b.concept));
     const summary = new Map((data.settlements || []).map(item => [item.id, languageSharesAtYear(item)[language.id] || 0]));
@@ -461,7 +463,10 @@ export async function mountCivilizationPanels({
       createMeta("Vowels", String((phonology.vowels || []).length)),
       createMeta("Sound symbolism", Math.round((historicState?.soundSymbolism?.strength ?? language.soundSymbolism?.strength ?? 0) * 100) + "%"),
       createMeta("Word order", grammar.wordOrder || "—"),
-      createMeta("Morphology", grammar.morphologyType || "—")
+      createMeta("Alignment", grammar.alignment || "—"),
+      createMeta("Tense", grammar.tenseSystem || "—"),
+      createMeta("Morphology", grammar.morphologyType || "—"),
+      createMeta("Writing", writingSystem.status === "written" ? writingSystem.type : "oral")
     );
     bottomBody.append(overview);
 
@@ -482,21 +487,53 @@ export async function mountCivilizationPanels({
       "Vowels: " + (phonology.vowels || []).join("  "),
       "Tones: " + ((phonology.tones || []).join(" / ") || "No lexical tone recorded"),
       "Stress: " + (phonology.stress || "unfixed"),
-      "Syllable patterns: " + ((language.phonotactics?.syllablePatterns || []).join(", ") || "—")
+      "Diphthongs: " + ((phonology.diphthongs || []).join(" · ") || "None recorded"),
+      "Voicing contrast: " + (phonology.voicingContrast ? (phonology.voicingPairs || []).map(pair => pair.join(" ~ ")).join(", ") : "No paired voiced/voiceless contrast"),
+      "Vowel symmetry: " + (phonology.vowelSymmetry?.pattern || "not recorded"),
+      "Vowel length: " + (phonology.vowelLength || "not contrastive"),
+      "Phonation: " + (phonology.phonation || "none"),
+      "Syllable patterns: " + ((historicState?.phonotactics?.syllablePatterns || language.phonotactics?.syllablePatterns || []).join(", ") || "—")
     ]);
+    addSection("WRITING SYSTEM & ORTHOGRAPHY", [
+      writingSystem.status === "written" ? "Type: " + writingSystem.type : "No indigenous writing system yet; language is transmitted orally.",
+      writingSystem.status === "written" ? "Style: " + (writingSystem.style || "—") : "",
+      writingSystem.status === "written" ? "Direction: " + (writingSystem.direction || "—") : "",
+      writingSystem.status === "written" ? "Adopted/invented: " + civilizationYearLabel(writingSystem.adoptedYear) : "",
+      writingSystem.status === "written" ? "Vowel representation: " + (writingSystem.vowelRepresentation || "—") : "",
+      writingSystem.status === "written" ? "Voicing representation: " + (writingSystem.voicingRepresentation || "—") : "",
+      writingSystem.status === "written" ? "Orthographic depth: " + (writingSystem.orthographicDepth || "—") : "",
+      writingSystem.status === "written" ? "Diphthongs: " + (writingSystem.diphthongTreatment || "two-vowel sequences") : "",
+      writingSystem.status === "written" ? "Writing medium: " + (writingSystem.writingMedium || "—") : "",
+      writingSystem.borrowedFromLanguageId
+        ? "Borrowed from: " + ((data.languages || []).find(item => item.id === writingSystem.borrowedFromLanguageId)?.displayName || writingSystem.borrowedFromLanguageId)
+        : writingSystem.status === "written" ? "Origin: locally developed" : "",
+      "IPA is the pronunciation record. Romanization is the English-facing story spelling; native writing is a separate layer.",
+      ...(writingSystem.scriptHistory || []).slice(-5).map(item => civilizationYearLabel(item.year) + " · " + item.summary)
+    ].filter(Boolean));
     addSection("GRAMMAR & SYNTAX", [
       "Basic clause order: " + (grammar.wordOrder || "—"),
       "Adpositions: " + (grammar.adposition || "—"),
       "Adjective order: " + (grammar.adjectiveOrder || "—"),
       "Genitive order: " + (grammar.genitiveOrder || "—"),
+      "Demonstratives: " + (grammar.determinerOrder || "—"),
+      "Numerals: " + (grammar.numeralOrder || "—"),
+      "Relative clauses: " + (grammar.relativeClauseOrder || "—"),
       "Alignment: " + (grammar.alignment || "—"),
-      "Case system: " + (grammar.caseSystem || "—"),
-      "Number: " + (grammar.numberSystem || "—"),
+      "Argument marking: " + (grammar.argumentMarking || "—"),
+      "Case system: " + (grammar.caseSystem || "—") + " · strategy: " + (grammar.caseStrategy || "—"),
+      "Possession: " + (grammar.possessiveStrategy || "—"),
+      "Locatives: " + (grammar.locativeStrategy || "—"),
+      "Number: " + (grammar.numberSystem || "—") + " · classifiers: " + (grammar.classifierSystem || "none"),
       "Tense: " + (grammar.tenseSystem || "—"),
       "Aspect: " + (grammar.aspectSystem || "—"),
+      "Mood: " + (grammar.moodSystem || "—"),
+      "Evidentiality: " + (grammar.evidentialSystem || "none"),
       "Agreement: " + (grammar.agreement || "—"),
-      "Negation: " + (grammar.negation || "—"),
-      "Questions: " + (grammar.questionStrategy || "—"),
+      "Morphological locus: " + (grammar.morphologicalLocus || "—"),
+      "Affix preference: " + (grammar.affixPreference || "—"),
+      "Derivation: " + ((grammar.derivationalProcesses || []).join(", ") || "—"),
+      "Negation: " + (grammar.negationStrategy || grammar.negation || "—"),
+      "Questions: " + (grammar.questionStrategy || "—") + " · " + (grammar.whStrategy || "—"),
       "Clause linking: " + (grammar.clauseLinking || "—")
     ]);
     addSection("GRAMMATICAL MARKERS", (grammar.markers || []).map(item =>
@@ -509,13 +546,26 @@ export async function mountCivilizationPanels({
     } : language;
     const example = makeLanguageExample(exampleLanguage, ["person", "go", "place"]);
     addSection("EXAMPLE CLAUSE", [
-      example.spelling || "—",
-      "/" + (example.ipa || "") + "/",
+      "Romanized: " + (example.romanized || example.spelling || "—"),
+      "IPA: /" + (example.ipa || "") + "/",
+      example.nativeWritten ? "Native script: " + example.nativeWritten : "",
       example.gloss || "",
       "Word order: " + (example.wordOrder || "—")
     ].filter(Boolean));
+    const phraseExamples = makeNounPhraseExample(exampleLanguage);
+    const showPhrase = (label, value) => label + ": " + (value.romanized || "—") +
+      " · /" + (value.ipa || "") + "/" + (value.nativeWritten || "");
+    addSection("NAME GRAMMAR EXAMPLES", [
+      showPhrase("Big Mountain", phraseExamples.adjective),
+      showPhrase("Giant's Foot", phraseExamples.genitive),
+      showPhrase("Village at the Foot of the Giant", phraseExamples.locative),
+      "Adjective order: " + phraseExamples.descriptions.adjective +
+        " · Genitive order: " + phraseExamples.descriptions.genitive +
+        " · Adposition: " + phraseExamples.descriptions.adposition
+    ]);
     const wordRows = lexicon.map(word =>
-      word.spelling + "  /" + word.ipa + "/  ·  " + word.concept +
+      (word.romanized || word.spelling) + "  /" + word.ipa + "/  ·  " + word.concept +
+      (word.nativeWritten ? " · script: " + word.nativeWritten : "") +
       " · " + word.category + " · sound class: " + (word.semanticClass || "neutral") +
       (word.borrowedFrom ? " · loan" : "")
     );
