@@ -892,7 +892,7 @@ export function runEvolutionSimulation(options = {}) {
       severity: clamp(Number(item.severity) || 0.5, 0.05, 0.95)
     }))
     .sort((a, b) => b.ageMyr - a.ageMyr || a.id.localeCompare(b.id));
-  if (!occurrences.length) throw new Error("Add at least one dated map occurrence before reconstructing evolutionary history.");
+  if (!occurrences.length && !allSpecies.some(item => item.baselineSpecies)) throw new Error("Add at least one dated map occurrence or use a baseline organism before reconstructing evolutionary history.");
   for (const anchor of occurrences) {
     if (!Number.isFinite(Number(anchor.ageMyr)) || Number(anchor.ageMyr) < 0 || Number(anchor.ageMyr) > maxTime ||
         !Number.isFinite(Number(anchor.lon)) || !Number.isFinite(Number(anchor.lat)) ||

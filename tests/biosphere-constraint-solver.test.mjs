@@ -314,23 +314,18 @@ test("a user-created descendant branches from its ancestor population at the rec
   assert.ok(split.founderPopulation > 0);
 });
 
-test("a descendant cannot originate before its recorded ancestor exists", () => {
+test("a single dated ancestor occurrence does not impose a first-appearance date", () => {
   const mesh = makeMesh();
-  const parent = makeSpecies("late-ancestor");
-  const child = makeSpecies("too-early-descendant");
+  const parent = makeSpecies("older-ancestor");
+  const child = makeSpecies("descendant-from-older-population");
   child.parentSpeciesIds = [parent.id];
   child.ancestryMode = "explicit-descendant";
   child.originAgeMyr = 5;
-
-  assert.throws(
-    () => run(
-      [parent, child],
-      [occurrence(parent.id, 1, 0, 0), occurrence(child.id, 0, 0, 0)],
-      makeClimate(mesh),
-      mesh
-    ),
-    /not established in the reconstruction before/
-  );
+  const result = run([parent, child],
+    [occurrence(parent.id, 1, 0, 0), occurrence(child.id, 0, 0, 0)],
+    makeClimate(mesh), mesh);
+  assert.ok(result.lineages.some(item => item.speciesId === child.id && !item.generated));
+  assert.ok(result.events.some(item => item.type === "ancestry-split" && item.childSpeciesId === child.id));
 });
 
 test("a materialized naturally speciated ancestor can seed a later descendant on reconstruction", () => {
