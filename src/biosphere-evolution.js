@@ -358,7 +358,7 @@ function makeLineage(species,cells,frame,age,mode,seededRandom){
  if(populations.length){
   for(const population of populations){
    const {explicit,polygon}=recordsFor(population);
-   const indices=polygon?cells.filter(cell=>pointInPolygon(cell,polygon)).map(cell=>cell.i):explicit?[]:fallbackCells;
+   const indices=polygon?cells.filter(cell=>fallbackMask[cell.i]&&pointInPolygon(cell,polygon)).map(cell=>cell.i):explicit?[]:fallbackCells;
    if(!indices.length)continue;
    const ecology=population.ecology||{};
    const initial=Math.max(0,Number(ecology.initialSize)||defaults.initialSize);
