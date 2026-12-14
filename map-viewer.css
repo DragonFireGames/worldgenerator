@@ -1050,3 +1050,11 @@
 @media(max-width:680px){
  .atlas-magic-vector-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Planet-wide extinction events are horizontal barriers across the entire lineage timeline. */
+.atlas-bio-extinction-barrier{fill:none;stroke:#df514d;stroke-width:2.4;stroke-dasharray:7 3;stroke-linecap:round;opacity:.96;pointer-events:stroke}
+.atlas-bio-extinction-barrier-label{fill:#ef7770;font-size:9px;font-weight:800;letter-spacing:.055em;paint-order:stroke;stroke:#101a20;stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+.atlas-bio-extinction-events{gap:10px}
+.atlas-bio-event-selected-date{display:block;color:#ef7770;font-size:12px;font-weight:700}
+.atlas-bio-extinction-severity-value{display:block;color:var(--atlas-muted,#a7b5ba);font-size:11px}
+.atlas-bio-extinction-event-row{align-items:center}

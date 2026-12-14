@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=10;
+const BIOSPHERE_SCHEMA_VERSION=11;
 
 function makeId(){
  return crypto.randomUUID();
@@ -83,12 +83,13 @@ function normalizeDomestication(value){
   generation:Math.max(0,Math.min(100,Math.floor(Number(item.generation)||0)))
  };
 }
-function normalizeSpecies(species){
+function normalizeSpecies(species,preserveModelExtinction=true){
  const item=species&&typeof species==="object"?species:{};
  const id=String(item.id||makeId());
  const parents=Array.isArray(item.parentSpeciesIds)?item.parentSpeciesIds:
   (item.parentSpeciesId?[item.parentSpeciesId]:[]);
  const {populations:_obsoletePopulations, ...baseSpecies}=item;
+ if(!preserveModelExtinction)delete baseSpecies.extinctionAgeMyr;
  return Object.assign({},baseSpecies,{
   id,
   name:String(item.name||item.evolutionaryId||makeEvolutionaryIdentifier(id)),
@@ -110,6 +111,18 @@ function normalizeSpecies(species){
   originAgeMyr:parents.length&&item.originAgeMyr!=null?Math.max(0,Number(item.originAgeMyr)||0):null,
   extinctionAgeMyr:item.extinctionAgeMyr==null?null:Math.max(0,Number(item.extinctionAgeMyr)||0)
  });
+}
+function normalizeExtinctionEvent(event,maxTimeMyr=Infinity){
+ const item=event&&typeof event==="object"?event:{};
+ const age=Number(item.ageMyr),severity=Number(item.severity);
+ return{
+  id:String(item.id||makeId()),
+  name:String(item.name||"Mass extinction event").trim()||"Mass extinction event",
+  ageMyr:Number.isFinite(age)?Math.max(0,Math.min(maxTimeMyr,age)):0,
+  severity:Number.isFinite(severity)?Math.max(.05,Math.min(.95,severity)):.5,
+  description:String(item.description||""),
+  createdAt:String(item.createdAt||new Date().toISOString())
+ };
 }
 function normalizeEvolutionConstraint(constraint){
  const item=constraint&&typeof constraint==="object"?constraint:{};
@@ -144,6 +157,7 @@ export function createBiosphere(planetId){
   species:[],
   relationships:[] ,
   evolutionConstraints:[],
+  extinctionEvents:[],
   evolutionarySimulations:[]
  };
 }
@@ -151,10 +165,11 @@ export function normalizeBiosphere(saved,planetId){
  const base=createBiosphere(planetId);
  if(!saved||typeof saved!=="object")return base;
  const {ecosystems:_legacyEcosystems,evolutionaryEvents:_legacyEvents,...cleanSaved}=saved;
+ const preserveModelExtinction=Number(saved.schemaVersion)>=BIOSPHERE_SCHEMA_VERSION;
  return Object.assign(base,cleanSaved,{
   schemaVersion:BIOSPHERE_SCHEMA_VERSION,
   planetId,
-  species:(Array.isArray(saved.species)?saved.species:[]).map(normalizeSpecies),
+  species:(Array.isArray(saved.species)?saved.species:[]).map(item=>normalizeSpecies(item,preserveModelExtinction)),
   relationships:(Array.isArray(saved.relationships)?saved.relationships:[]).filter(Boolean).map(relationship=>({
    id:String(relationship.id||makeId()),
    sourceSpeciesId:String(relationship.sourceSpeciesId||""),
@@ -163,7 +178,8 @@ export function normalizeBiosphere(saved,planetId){
    description:String(relationship.description||"")
   })),
   evolutionConstraints:(Array.isArray(saved.evolutionConstraints)?saved.evolutionConstraints:[]).map(normalizeEvolutionConstraint),
-  evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object"&&item.modelVersion==="dated-pins-v1")
+  extinctionEvents:(Array.isArray(saved.extinctionEvents)?saved.extinctionEvents:[]).filter(Boolean).map(item=>normalizeExtinctionEvent(item)),
+  evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object"&&item.modelVersion==="dated-pins-extinctions-v2")
  });
 }
 export async function loadBiosphere(worldId,planetId){
@@ -175,6 +191,17 @@ export async function saveBiosphere(worldId,data){
  data.schemaVersion=BIOSPHERE_SCHEMA_VERSION;
  data.updatedAt=new Date().toISOString();
  return WorldStorage.savePlanetBiosphere(worldId,data.planetId,data);
+}
+export function createExtinctionEvent(fields){
+ const item=fields||{},severity=Number(item.severity);
+ return normalizeExtinctionEvent({
+  id:makeId(),
+  name:item.name,
+  ageMyr:item.ageMyr,
+  severity:Number.isFinite(severity)?severity:.5,
+  description:item.description,
+  createdAt:new Date().toISOString()
+ });
 }
 export function createSpeciesRecord(fields){
  const now=new Date().toISOString(),item=fields||{},id=makeId();

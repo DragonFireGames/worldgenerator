@@ -756,6 +756,106 @@ function normalizeParameters(source = {}) {
   };
 }
 
+function populationTotal(state) {
+  let total = 0;
+  for (const value of state.population) total += Math.max(0, Number(value) || 0);
+  return total;
+}
+
+function meanTraitValue(array, fallback = 0) {
+  if (!array?.length) return fallback;
+  let total = 0, count = 0;
+  const stride = Math.max(1, Math.floor(array.length / 256));
+  for (let i = 0; i < array.length; i += stride) {
+    const value = Number(array[i]);
+    if (Number.isFinite(value)) { total += value; count++; }
+  }
+  return count ? total / count : fallback;
+}
+
+function extinctionVulnerability(state, cellCount) {
+  const total = populationTotal(state);
+  let occupied = 0;
+  for (const value of state.population) if (value >= 1) occupied++;
+  const traits = state.traits || {};
+  const abundanceRisk = 1 - clamp(Math.log1p(total) / Math.log1p(Math.max(100, cellCount * 500)), 0, 1);
+  const rangeRisk = 1 - clamp(occupied / Math.max(1, cellCount * 0.2), 0, 1);
+  const dispersal = meanTraitValue(traits.dispersalKmPerMyr, 300);
+  const thermalBreadth = meanTraitValue(traits.temperatureBreadthC, 12);
+  const rainfallBreadth = meanTraitValue(traits.logPrecipitationBreadth, 0.55);
+  const logMass = meanTraitValue(traits.logBodyMassKg, 1);
+  const dispersalRisk = 1 - clamp(dispersal / 5000, 0, 1);
+  const nicheRisk = 1 - clamp((thermalBreadth / 40 + rainfallBreadth / 1.7) / 2, 0, 1);
+  const bodySizeRisk = clamp((logMass + 1) / 6, 0, 1);
+  return abundanceRisk * 0.30 + rangeRisk * 0.22 + dispersalRisk * 0.16 +
+    nicheRisk * 0.18 + bodySizeRisk * 0.14;
+}
+
+function applyMassExtinctionBarrier(event, ageMyr, frameIndex, states, speciesAnchors, events, constraintReport, cellCount) {
+  const active = states.filter(state => state.active && frameIndex >= state.startIndex);
+  const required = state => (speciesAnchors.get(state.speciesId) || []).some(anchor =>
+    Number(anchor.ageMyr) <= ageMyr + 1e-4
+  );
+  const protectedStates = active.filter(required);
+  const candidates = active.filter(state => !required(state)).map(state => ({
+    state, vulnerability: extinctionVulnerability(state, cellCount)
+  })).sort((a, b) => b.vulnerability - a.vulnerability || String(a.state.id).localeCompare(String(b.state.id)));
+
+  // Severity is the target share of unprotected lineages removed at the barrier.
+  // Keep at least one lineage globally; dated younger occurrences are hard survival constraints.
+  const targetLosses = Math.round(candidates.length * event.severity);
+  const killCount = Math.min(targetLosses, Math.max(0, active.length - 1), candidates.length);
+  const victims = candidates.slice(0, killCount);
+  const victimIds = new Set(victims.map(item => item.state.id));
+  const populationBefore = active.reduce((sum, state) => sum + populationTotal(state), 0);
+  for (const { state, vulnerability } of victims) {
+    const population = populationTotal(state);
+    state.extinctionAgeMyr = ageMyr;
+    state.extinctionEventId = event.id;
+    state.active = false;
+    state.population.fill(0);
+    events.push({
+      type: "extinction", ageMyr, lineageId: state.id, speciesId: state.speciesId,
+      population, vulnerability, source: "mass-extinction-event", eventId: event.id
+    });
+  }
+
+  const retention = clamp(1 - event.severity * 0.72, 0.12, 0.96);
+  let populationAfter = 0;
+  for (const state of active) {
+    if (victimIds.has(state.id)) continue;
+    for (let i = 0; i < state.population.length; i++) {
+      const remaining = state.population[i] * retention;
+      state.population[i] = remaining < 0.5 ? 0 : remaining;
+    }
+    populationAfter += populationTotal(state);
+  }
+  const summary = {
+    id: event.id,
+    type: "mass-extinction",
+    name: event.name,
+    ageMyr,
+    severity: event.severity,
+    candidateLineages: candidates.length,
+    protectedLineages: protectedStates.length,
+    lineagesPruned: victims.length,
+    populationBefore,
+    populationAfter,
+    survivorRetention: retention,
+    source: "user-constraint"
+  };
+  events.push(summary);
+  constraintReport.push({
+    eventId: event.id,
+    status: "applied",
+    message: event.name + " pruned " + victims.length + " of " + candidates.length +
+      " unprotected lineages and reduced surviving populations to " +
+      Math.round(retention * 100) + "% at " + ageMyr.toFixed(2) + " Ma. " +
+      protectedStates.length + " lineages were protected by younger dated occurrence pins."
+  });
+  return summary;
+}
+
 export function runEvolutionSimulation(options = {}) {
   const climate = options.climate, maxTime = Math.max(0, Number(options.maxTimeMyr) || 0);
   if (!Array.isArray(climate?.frames) || climate.frames.length < 2) throw new Error("At least two saved geological climate frames are required.");
@@ -767,6 +867,16 @@ export function runEvolutionSimulation(options = {}) {
   const occurrences = constraints.filter(item => item.type === "occurrence" && speciesById.has(item.speciesId));
   const relationshipConstraints = constraints.filter(item => item.type === "relatedness" &&
     speciesById.has(item.speciesAId) && speciesById.has(item.speciesBId) && item.speciesAId !== item.speciesBId);
+  const extinctionEvents = (Array.isArray(options.extinctionEvents) ? options.extinctionEvents : [])
+    .filter(item => item && Number.isFinite(Number(item.ageMyr)) && Number(item.ageMyr) >= 0 &&
+      Number(item.ageMyr) <= maxTime)
+    .map(item => ({
+      id: String(item.id || makeId()),
+      name: String(item.name || "Mass extinction event"),
+      ageMyr: clamp(Number(item.ageMyr), 0, maxTime),
+      severity: clamp(Number(item.severity) || 0.5, 0.05, 0.95)
+    }))
+    .sort((a, b) => b.ageMyr - a.ageMyr || a.id.localeCompare(b.id));
   if (!occurrences.length) throw new Error("Add at least one dated map occurrence before reconstructing evolutionary history.");
   for (const anchor of occurrences) {
     if (!Number.isFinite(Number(anchor.ageMyr)) || Number(anchor.ageMyr) < 0 || Number(anchor.ageMyr) > maxTime ||
@@ -776,14 +886,9 @@ export function runEvolutionSimulation(options = {}) {
     }
     const species = speciesById.get(anchor.speciesId);
     const origin = species?.originAgeMyr == null ? null : Number(species.originAgeMyr);
-    const extinction = species?.extinctionAgeMyr == null ? null : Number(species.extinctionAgeMyr);
     if (Number.isFinite(origin) && Number(anchor.ageMyr) > origin + 1e-4) {
       throw new Error("The pin for " + (species.localName || species.name || "this species") +
         " is older than its recorded origin. Move the pin to a younger date or revise its ancestry.");
-    }
-    if (Number.isFinite(extinction) && Number(anchor.ageMyr) < extinction - 1e-4) {
-      throw new Error("The pin for " + (species.localName || species.name || "this species") +
-        " occurs after its specified extinction. Move the pin to an older date or revise the extinction date.");
     }
   }
   for (const relation of relationshipConstraints) {
@@ -823,11 +928,9 @@ export function runEvolutionSimulation(options = {}) {
       explicit: hasExplicitAge
     };
   });
-  // Insert inferred divergence dates as real model steps, not just labels on the tree.
-  const extinctionDates = [...speciesById.values()]
-    .filter(species => species.extinctionAgeMyr != null && Number.isFinite(Number(species.extinctionAgeMyr)))
-    .map(species => ({ ageMyr: clamp(Number(species.extinctionAgeMyr), 0, maxTime) }));
-  const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates, ...extinctionDates]), n = cells.length;
+  // Extinction events are global hard barriers, so their exact dates are simulation steps.
+  const eventDates = extinctionEvents.map(event => ({ ageMyr: event.ageMyr }));
+  const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates, ...eventDates]), n = cells.length;
   const areaPerCellKm2 = 4 * Math.PI * radiusKm * radiusKm / n;
   const rng = randomFor(parameters.randomSeed), constraintReport = [], events = [], states = [], backcasts = new Map();
   const speciesAnchors = new Map();
@@ -975,22 +1078,22 @@ export function runEvolutionSimulation(options = {}) {
         if (state.active && frameIndex > state.startIndex && environment) demographicStep(state, environment, dt, graph, parameters, options.relationships || [], guildStates, state.seedSpeciesId);
       }
     }
+    for (const event of extinctionEvents) {
+      if (Math.abs(Number(event.ageMyr) - age) < 1e-4) {
+        applyMassExtinctionBarrier(event, age, frameIndex, states, speciesAnchors, events, constraintReport, n);
+      }
+    }
     for (const state of states) {
       if (!state.active || frameIndex < state.startIndex) continue;
       const anchors = speciesAnchors.get(state.speciesId) || [];
       applyOccurrenceAnchors(state, anchors, cells, constraintReport, age, prepared.get(state.id));
       const summary = populationSummary(state, age, frame, graph, cells);
       state.history.push(summary);
-      const specifiedExtinction=state.species?.extinctionAgeMyr==null?null:Number(state.species.extinctionAgeMyr);
-      if(Number.isFinite(specifiedExtinction)&&Math.abs(age-specifiedExtinction)<1e-4){
-        state.extinctionAgeMyr=specifiedExtinction;state.active=false;
-        events.push({type:"extinction",ageMyr:specifiedExtinction,lineageId:state.id,population:summary.population,source:"user-constraint"});
-        constraintReport.push({speciesId:state.speciesId,status:"satisfied",message:"The lineage ends at the specified extinction date."});
-      }else if (summary.population < 1) {
+      if (summary.population < 1) {
         const futureRequiredOccurrence=(speciesAnchors.get(state.speciesId)||[]).some(anchor=>Number(anchor.ageMyr)<age-1e-4);
         if (!futureRequiredOccurrence && state._everPopulated) {
           state.extinctionAgeMyr=age;state.active=false;
-          events.push({type:"extinction",ageMyr:age,lineageId:state.id,population:summary.population});
+          events.push({type:"extinction",ageMyr:age,lineageId:state.id,speciesId:state.speciesId,population:summary.population});
         }
       } else state._everPopulated=true;
     }
@@ -1077,9 +1180,10 @@ export function runEvolutionSimulation(options = {}) {
   }
   const eventCounts = events.reduce((counts, event) => { counts[event.type] = (counts[event.type] || 0) + 1; return counts; }, {});
   return {
-    id: makeId(), model: "spatial-metapopulation-v1", modelVersion: "dated-pins-v1", mode: "constraint-reconstruction",
+    id: makeId(), model: "spatial-metapopulation-v1", modelVersion: "dated-pins-extinctions-v2", mode: "constraint-reconstruction",
     createdAt: new Date().toISOString(), startAgeMyr: frames[0].ageMyr, endAgeMyr: frames.at(-1).ageMyr,
     seedSpeciesIds: [...speciesAnchors.keys()], constraints: constraints.map(item => ({ ...item })),
+    extinctionEvents: extinctionEvents.map(item => ({ ...item })),
     constraintReport, inferredAncestors, parameters, cellCount: n, frameCount: frames.length,
     snapshots, lineages, events, eventCounts,
     notes: [
@@ -1087,6 +1191,7 @@ export function runEvolutionSimulation(options = {}) {
       "Cell carrying capacity uses a body-mass abundance prior and a climate-derived productivity proxy. Marine productivity is especially uncertain because nutrients and ocean circulation are not archived.",
       "Trait adaptation is a quantitative-trait approximation with spatial variation, heritable variance and mutation; it does not simulate chromosomes, alleles, age structure or individual organisms.",
       "Older-than-observed distributions are retrodictive dispersal reconstructions, not reverse birth/death trajectories. Their confidence is lower and they should not be read as known fossil ranges.",
+      "Planet-wide extinction events are explicit time barriers. At each barrier, a severity-controlled share of vulnerable unprotected lineages is removed, and surviving populations undergo a demographic bottleneck. Younger dated occurrences protect their lineage from complete removal; this is a simplified scenario mechanism, not a calibrated extinction forecast.",
       "Geological maps are coupled through archived land/ocean state and plate rotations. A population is transported with its own plate; it is never snapped onto a neighbouring unrelated plate.",
       "The climate archive is a latitudinal energy-balance proxy, not a general-circulation climate model. The output is a scenario reconstruction, not a calibrated prediction."
     ]

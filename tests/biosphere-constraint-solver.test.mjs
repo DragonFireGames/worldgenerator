@@ -75,10 +75,11 @@ function occurrence(speciesId, ageMyr = 10, lon = 0, lat = 0) {
   };
 }
 
-function run(species, constraints, climate, mesh, parameters = {}) {
+function run(species, constraints, climate, mesh, parameters = {}, extinctionEvents = []) {
   return runEvolutionSimulation({
     species: Array.isArray(species) ? species : [species],
     constraints,
+    extinctionEvents,
     climate,
     mesh,
     maxTimeMyr: 10,
@@ -229,17 +230,56 @@ test("an explicit MRCA date younger than a dated descendant occurrence is reject
 });
 
 
-test("an explicit extinction constraint becomes a dated model event and terminates the lineage", () => {
+test("a global extinction event is an exact timeline barrier that prunes vulnerable lineages", () => {
   const mesh = makeMesh();
-  const species = makeSpecies("extinction-test");
-  species.extinctionAgeMyr = 5;
-  const result = run(species, [occurrence(species.id, 10)], makeClimate(mesh), mesh);
-  const event = result.events.find(item =>
-    item.type === "extinction" && item.source === "user-constraint" &&
-    item.lineageId === result.lineages.find(lineage => lineage.speciesId === species.id)?.id
-  );
+  const species = [
+    makeSpecies("event-a", { bodyMassKg: 1000, dispersalKmPerMyr: 50, temperatureBreadthC: 2 }),
+    makeSpecies("event-b", { bodyMassKg: 500, dispersalKmPerMyr: 80, temperatureBreadthC: 3 }),
+    makeSpecies("event-c", { bodyMassKg: 1, dispersalKmPerMyr: 4000, temperatureBreadthC: 30 })
+  ];
+  const constraints = species.map(item => occurrence(item.id, 10));
+  const extinction = { id: "mass-extinction-5", name: "Test mass extinction", ageMyr: 5, severity: 0.67 };
+  const result = run(species, constraints, makeClimate(mesh), mesh, {}, [extinction]);
+  const event = result.events.find(item => item.type === "mass-extinction" && item.id === extinction.id);
   assert.ok(event);
   assert.equal(event.ageMyr, 5);
-  const lineage = result.lineages.find(item => item.speciesId === species.id);
-  assert.equal(lineage.extinctionAgeMyr, 5);
+  assert.ok(result.snapshots.some(frame => Math.abs(frame.ageMyr - 5) < 1e-5));
+  assert.equal(event.lineagesPruned, 2);
+  assert.ok(event.populationAfter < event.populationBefore);
+  const pruned = result.lineages.filter(item => Math.abs(Number(item.extinctionAgeMyr) - 5) < 1e-5);
+  assert.equal(pruned.length, 2);
+  assert.ok(result.snapshots.some(frame =>
+    frame.ageMyr < 5 && frame.lineages.some(item => item.speciesId === "event-c")
+  ));
+});
+
+test("a younger required occurrence protects its lineage from global extinction pruning", () => {
+  const mesh = makeMesh();
+  const speciesA = makeSpecies("protected-a");
+  const speciesB = makeSpecies("protected-b");
+  const speciesC = makeSpecies("protected-c");
+  const constraints = [
+    occurrence(speciesA.id, 10),
+    occurrence(speciesB.id, 10, 20, 0),
+    occurrence(speciesC.id, 10, 40, 0),
+    occurrence(speciesC.id, 0, 60, 0)
+  ];
+  const extinction = { id: "protected-barrier", name: "Protected pin event", ageMyr: 5, severity: 0.95 };
+  const result = run([speciesA, speciesB, speciesC], constraints, makeClimate(mesh), mesh, {}, [extinction]);
+  const event = result.events.find(item => item.type === "mass-extinction" && item.id === extinction.id);
+  assert.ok(event);
+  assert.equal(event.protectedLineages, 1);
+  assert.equal(event.lineagesPruned, 2);
+  const protectedLineage = result.lineages.find(item => item.speciesId === speciesC.id);
+  assert.ok(protectedLineage);
+  assert.equal(protectedLineage.extinctionAgeMyr, null);
+});
+
+test("global extinction event severity is clamped and event dates are retained in reconstruction metadata", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies("event-metadata");
+  const event = { id: "clamped-event", name: "Clamped event", ageMyr: 5, severity: 5 };
+  const result = run(species, [occurrence(species.id, 10)], makeClimate(mesh), mesh, {}, [event]);
+  assert.ok(result.extinctionEvents.some(item => item.id === event.id && item.severity === 0.95));
+  assert.ok(result.events.some(item => item.type === "mass-extinction" && item.id === event.id));
 });
