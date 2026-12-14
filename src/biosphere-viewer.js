@@ -1797,9 +1797,18 @@ function renderEvolutionaryTraitsEditor(species){
        }
        const evolvedTraits=speciesTraitProfile(lineage.traitProfile,parent?.evolutionaryTraits||{});
        const climatePreferences=preferencesFromTraitProfile(lineage.traitProfile,parent?.environmentalPreferences?.surface||"any");
+       const reconstructedChildren=result.mode==="backward"?(lineage.children||[]).map(childId=>{
+        const childLineage=result.lineages.find(item=>item.id===childId);
+        return childLineage?speciesById(childLineage.seedSpeciesId)||created.get(childId):created.get(childId);
+       }).filter(Boolean):[];
+       const civilizationBuilder=Boolean(parent?.civilizationBuilder||reconstructedChildren.some(item=>item.civilizationBuilder));
+       const inheritedDomestication=result.mode==="forward"&&["domesticated","feral"].includes(parent?.domestication?.status)
+        ?Object.assign({},parent.domestication,{generation:Math.min(100,(Number(parent.domestication.generation)||0)+1)}):undefined;
        const child=createSpeciesRecord({
         parentSpecies:parent||null,parentSpeciesId:parent?.id||null,
         taxonomicGroup:parent?.taxonomicGroup||"animal",
+        civilizationBuilder,
+        domestication:inheritedDomestication,
         description:lineage.name==="Inferred common ancestor"||lineage.name==="Reconstructed ancestor"?
          (lineage.name==="Inferred common ancestor"?"Inferred ancestral species reconstructed from overlapping modern distributions.":"Ancestral lineage reconstructed backward from a modern species distribution."):
          "Descendant lineage produced by inherited variation, environmental selection and geographic isolation.",
