@@ -71,6 +71,7 @@ export async function mountBiospherePanels({
   let maxAgeMyr = Math.max(1, Number(graph.maxAgeMyr) || 300);
   let mapView = Object.assign({ projection: "equal-earth", centralMeridian: 0, flipPoles: false }, mapOptions || {});
   let selectedNodeIds = [];
+  let selectedInferredLineageId = null;
   let pinPlacementNodeId = null;
   let destroyed = false;
   let saveQueue = Promise.resolve();
@@ -340,7 +341,14 @@ export async function mountBiospherePanels({
       for (const node of inferred.nodes) {
         const x = Number(node.x) || GRAPH_WIDTH / 2;
         const y = ageToY(node.ageMyr);
-        const group = svgElement("g", { class: "atlas-evo-inferred-node", "aria-label": node.name || node.label || "Inferred lineage" });
+        const selected = selectedInferredLineageId === node.id;
+        const group = svgElement("g", {
+          class: "atlas-evo-inferred-node" + (selected ? " is-selected" : ""),
+          "data-inferred-node-id": node.id,
+          tabindex: "0",
+          role: "button",
+          "aria-label": "Inspect inferred lineage " + (node.name || node.label || node.id)
+        });
         group.append(svgElement("circle", {
           cx: x, cy: y, r: 6, fill: node.colour || "#b5c4a0",
           stroke: "#101a20", "stroke-width": 2
@@ -539,6 +547,7 @@ export async function mountBiospherePanels({
   }
 
   function selectNodes(ids, additive = false) {
+    selectedInferredLineageId = null;
     const valid = ids.filter(id => nodeById(id));
     selectedNodeIds = additive
       ? [...new Set([...selectedNodeIds, ...valid])]
@@ -724,6 +733,99 @@ export async function mountBiospherePanels({
       return;
     }
     const node = nodes[0];
+    if (!node && selectedInferredLineageId) {
+      const simulation = activeReconstruction();
+      const lineage = simulation?.species?.find(item => item.id === selectedInferredLineageId);
+      if (lineage) {
+        if (detailsTitle) detailsTitle.textContent = "INFERRED LINEAGE";
+        detailsBody.append(element("div", "atlas-evo-inspector-heading", lineage.name || lineage.id));
+        detailsBody.append(element("p", "atlas-evo-help",
+          String(lineage.taxonomicGroup || "other").toUpperCase() + " · " +
+          (lineage.kind || (lineage.constrained ? "constrained species" : "generated lineage"))));
+        const metadata = [
+          ["Emergence", formatAge(lineage.birthAgeMyr)],
+          ["Last observed", formatAge(lineage.lastRecordedAgeMyr)],
+          ["Extinction", lineage.extinctionAgeMyr == null ? "Not extinct in reconstruction" : formatAge(lineage.extinctionAgeMyr)],
+          ["Parent lineage", lineage.parentLineageId || "Inferred root"],
+          ["Maximum population", Number(lineage.maximumPopulation || 0).toLocaleString()],
+          ["Recorded variations", Number(lineage.totalVariations || 0).toLocaleString()]
+        ];
+        const metadataGrid = element("div", "atlas-evo-inferred-metadata");
+        for (const [label, value] of metadata) {
+          metadataGrid.append(
+            element("span", "atlas-evo-field-label", label.toUpperCase()),
+            element("span", "atlas-evo-inferred-metadata-value", value)
+          );
+        }
+        detailsBody.append(metadataGrid);
+        const go = button("Go to emergence", "atlas-evo-button");
+        go.addEventListener("click", () => onRequestAge?.(lineage.birthAgeMyr));
+        detailsBody.append(go);
+
+        const profileHeading = element("div", "atlas-evo-inspector-heading", "INFERRED PHENOTYPE");
+        detailsBody.append(profileHeading);
+        const fields = phenotypeFieldsForGroup(lineage.taxonomicGroup);
+        for (const field of fields) {
+          const value = lineage.phenotype?.[field.id];
+          if (!value) continue;
+          const match = field.options.find(([id]) => id === value);
+          if (!match) continue;
+          const row = element("div", "atlas-evo-inferred-trait");
+          row.append(element("span", "atlas-evo-field-label", field.label.toUpperCase()),
+            element("span", "atlas-evo-inferred-metadata-value", match[1]));
+          detailsBody.append(row);
+        }
+        if (lineage.phenotypeDescription) detailsBody.append(element("p", "atlas-evo-help", lineage.phenotypeDescription));
+
+        const quantitative = element("div", "atlas-evo-inferred-quantitative");
+        quantitative.append(element("div", "atlas-evo-inspector-heading", "QUANTITATIVE TRAITS"));
+        const unitByTrait = {
+          bodyMassKg: "kg", thermalOptimumC: "°C", thermalToleranceC: "°C",
+          moistureOptimumMmYr: "mm/year", moistureToleranceMmYr: "mm/year",
+          dispersalKmPerMyr: "km/Myr", generationTimeYears: "years",
+          reproductiveOutput: "relative"
+        };
+        for (const [key, value] of Object.entries(lineage.quantitativeTraits || {})) {
+          const row = element("div", "atlas-evo-inferred-trait");
+          row.append(element("span", "atlas-evo-field-label", key.replaceAll(/([A-Z])/g, " $1").toUpperCase()),
+            element("span", "atlas-evo-inferred-metadata-value",
+              Number(value).toPrecision(4) + " " + (unitByTrait[key] || "")));
+          quantitative.append(row);
+        }
+        detailsBody.append(quantitative);
+
+        const geneCatalog = geneCatalogForGroup(lineage.taxonomicGroup);
+        const geneHeading = element("div", "atlas-evo-inspector-heading", "CANDIDATE GENE MARKERS");
+        detailsBody.append(geneHeading);
+        if (lineage.genes?.length) {
+          for (const marker of lineage.genes) {
+            const gene = geneCatalog.find(item => item.id === marker.geneId);
+            const variant = gene?.variants.find(item => item.id === marker.variantId);
+            if (!gene || !variant) continue;
+            detailsBody.append(element("p", "atlas-evo-help",
+              gene.symbol + " · " + gene.name + " — " + variant.label + ". " + variant.description));
+          }
+        } else {
+          detailsBody.append(element("p", "atlas-evo-help", "No explicit candidate-locus markers were inferred for this lineage."));
+        }
+
+        const snapshot = snapshotForReconstruction(simulation, mapAge);
+        const population = snapshot?.lineages?.find(item => item.speciesId === lineage.id);
+        detailsBody.append(element("div", "atlas-evo-inspector-heading", "POPULATIONS AT " + formatAge(snapshot?.ageMyr ?? mapAge).toUpperCase()));
+        if (population?.populations?.length) {
+          for (const region of population.populations.slice(0, 20)) {
+            detailsBody.append(element("p", "atlas-evo-help",
+              region.name + " · " + Number(region.population).toLocaleString() + " relative abundance · " +
+              region.cellCount + " cells · " + region.centroid.lat.toFixed(1) + "° lat, " +
+              region.centroid.lon.toFixed(1) + "° lon"));
+          }
+        } else {
+          detailsBody.append(element("p", "atlas-evo-help", "No extant regional populations at the selected date."));
+        }
+        return;
+      }
+      selectedInferredLineageId = null;
+    }
     if (!node) {
       if (detailsTitle) detailsTitle.textContent = "NODE INSPECTOR";
       detailsBody.append(element("div", "atlas-evo-empty-title", "No node selected"));
@@ -1188,6 +1290,7 @@ export async function mountBiospherePanels({
       if (!packed || packed.length !== cellCount) continue;
       const scale = Number(lineage.cellPopulation.scale) || 1;
       const match = String(lineage.colour || "#9bb8c1").match(/^#([0-9a-f]{6})$/i);
+      const isSelected = selectedInferredLineageId === lineage.id;
       const hex = match ? match[1] : "9bb8c1";
       const red = parseInt(hex.slice(0, 2), 16), green = parseInt(hex.slice(2, 4), 16), blue = parseInt(hex.slice(4, 6), 16);
       context.save();
@@ -1202,7 +1305,7 @@ export async function mountBiospherePanels({
         context.moveTo(point.x + radius, point.y);
         context.arc(point.x, point.y, radius, 0, Math.PI * 2);
       }
-      context.fillStyle = "rgba(" + red + ", " + green + ", " + blue + ", 0.23)";
+      context.fillStyle = "rgba(" + red + ", " + green + ", " + blue + ", " + (isSelected ? "0.48" : "0.16") + ")";
       context.fill();
       context.restore();
     }
@@ -1318,15 +1421,34 @@ export async function mountBiospherePanels({
 
   svg.addEventListener("click", event => {
     if (event.target.closest("[data-handle]")) return;
+    const inferredElement = event.target.closest("[data-inferred-node-id]");
+    if (inferredElement) {
+      selectedNodeIds = [];
+      selectedInferredLineageId = inferredElement.getAttribute("data-inferred-node-id");
+      onSelection?.();
+      renderGraph();
+      renderDetails();
+      drawMapOverlay();
+      return;
+    }
     const nodeElement = event.target.closest("[data-node-id]");
     if (!nodeElement) {
       if (contextMenu && !event.target.closest(".atlas-evo-context-menu")) closeContextMenu();
+      if (!event.target.closest("[data-inferred-node-id]")) selectedInferredLineageId = null;
       return;
     }
     const id = nodeElement.getAttribute("data-node-id");
     selectNodes([id], event.ctrlKey || event.metaKey);
   });
   svg.addEventListener("dblclick", event => {
+    const inferredElement = event.target.closest("[data-inferred-node-id]");
+    if (inferredElement) {
+      const lineage = activeReconstruction()?.species?.find(item =>
+        item.id === inferredElement.getAttribute("data-inferred-node-id")
+      );
+      if (lineage) onRequestAge?.(lineage.birthAgeMyr);
+      return;
+    }
     const nodeElement = event.target.closest("[data-node-id]");
     if (nodeElement) {
       const node = nodeById(nodeElement.getAttribute("data-node-id"));
@@ -1340,6 +1462,8 @@ export async function mountBiospherePanels({
       startConnection(event, handle);
       return;
     }
+    const inferredElement = event.target.closest("[data-inferred-node-id]");
+    if (inferredElement && event.button === 0) return;
     const nodeElement = event.target.closest("[data-node-id]");
     if (nodeElement && event.button === 0) {
       const id = nodeElement.getAttribute("data-node-id");
