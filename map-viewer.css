@@ -73,7 +73,7 @@
 /* Shared map layout for the Biosphere and Civilization viewers. */
 .atlas-map-pane{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-width:0;min-height:0;overflow:hidden;background:#080e12;transition:grid-template-columns .22s ease,grid-template-rows .22s ease}
 .atlas-map-stage{position:relative;grid-column:1;grid-row:1;display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:#080e12}
-.atlas-map-pane.atlas-legend-open{grid-template-columns:minmax(0,1fr) clamp(300px,28vw,390px)}
+.atlas-map-pane.atlas-legend-open{grid-template-columns:minmax(0,1fr) clamp(270px,27vw,360px)}
 .atlas-map-pane.atlas-legend-open .atlas-legend-panel{grid-column:2;grid-row:1}
 .atlas-legend-panel{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-left:1px solid #45545d;background:#101a20;color:#d7e4e8}
 .atlas-legend-panel[hidden]{display:none}
