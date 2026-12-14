@@ -1,5 +1,5 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 9;
+export const LANGUAGE_SYSTEMS_VERSION = 10;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
