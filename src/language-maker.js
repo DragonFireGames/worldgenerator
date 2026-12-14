@@ -730,6 +730,7 @@ export function makeLanguageSnapshot(language, year) {
       stress: language.phonology?.stress || "unfixed",
       voicingContrast: Boolean(language.phonology?.voicingContrast),
       voicingPairs: [...(language.phonology?.voicingPairs || [])],
+      voicedAllophones: [...(language.phonology?.voicedAllophones || [])],
       vowelSymmetry: JSON.parse(JSON.stringify(language.phonology?.vowelSymmetry || {})),
       diphthongs: [...(language.phonology?.diphthongs || [])],
       vowelLength: language.phonology?.vowelLength || "non-contrastive",
