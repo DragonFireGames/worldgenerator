@@ -14,6 +14,7 @@
     "src/biosphere-evolution-worker.js",
     "src/biosphere-evolution.js",
     "src/biosphere-viewer.js",
+    "src/biosphere-templates.js",
     "src/black-hole.js",
     "src/cloud-worker.js",
     "src/map-viewer.js",
