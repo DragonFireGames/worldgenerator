@@ -118,7 +118,8 @@ export function initializeLanguageSystems(language, seed = "") {
     caseStrategy: pick(["none","suffixes","prefixes","particles","clitics"], random),
     possessiveStrategy: pick(["genitive-word-order","possessive-suffix","possessive-particle","head-marking"], random),
     locativeStrategy: pick(["adposition","locative-case","locative-particle","serial-noun"], random),
-    nounPhraseOrder: "head-initial",
+    nounPhraseOrder: pick(["head-initial","head-final","mixed"], random),
+    locativePhraseOrder: pick(["head-locative","locative-head"], random),
     determinerOrder: pick(["demonstrative-noun","noun-demonstrative"], random),
     numeralOrder: pick(["numeral-noun","noun-numeral"], random),
     classifierSystem: random() < 0.22 ? "classifiers" : "none",
@@ -317,11 +318,19 @@ function grapheme(language, symbol) {
 function syllableChunks(ipa, phonology) {
   const symbols = tokenizeIPA(ipa);
   const vowels = new Set(phonology?.vowels || []);
+  const diphthongs = new Set(phonology?.diphthongs || []);
   const chunks = [];
   let current = "";
-  for (const symbol of symbols) {
-    current += symbol;
-    if (vowels.has(symbol)) { chunks.push(current); current = ""; }
+  for (let i = 0; i < symbols.length; i++) {
+    current += symbols[i];
+    if (vowels.has(symbols[i])) {
+      if (i + 1 < symbols.length && vowels.has(symbols[i + 1]) &&
+          diphthongs.has(symbols[i] + symbols[i + 1])) {
+        current += symbols[++i];
+      }
+      chunks.push(current);
+      current = "";
+    }
   }
   if (current) {
     if (chunks.length) chunks[chunks.length - 1] += current;
@@ -338,6 +347,12 @@ export function nativeWrittenForm(language, ipa, concept = null, word = null) {
     return word.foreignSpelling;
   }
   const type = script.type;
+  if (type === "mixed" && concept && hash(script.id + ":mixed:" + concept) % 3 === 0) {
+    script.logograms ||= {};
+    const semantic = script.logograms[concept] ||= glyphFor(script.id, "logogram:" + concept);
+    const complement = syllableChunks(ipa, language.phonology)[0] || "";
+    return semantic + (complement ? "·" + Array.from(complement).map(symbol => grapheme(language, symbol)).join("") : "");
+  }
   if (type === "logographic") {
     script.logograms ||= {};
     if (concept && !script.logograms[concept]) script.logograms[concept] = glyphFor(script.id, "logogram:" + concept);
@@ -489,9 +504,17 @@ export function realizeNamePhrase(language, concepts = [], specification = {}) {
     let possessor = wordPiece(language, structure.possessor || "giant");
     possessor = inflectForRole(language, possessor, "possessor");
     const genitiveOrder = language.grammar?.genitiveOrder || "genitive-noun";
-    const genitive = genitiveOrder === "noun-genitive" ? [foot, possessor] : [possessor, foot];
+    let genitive = genitiveOrder === "noun-genitive" ? [foot, possessor] : [possessor, foot];
+    if (language.grammar?.possessiveStrategy === "possessive-particle" &&
+        !markerFor(language, ["genitive","possessive"])) {
+      const of = wordPiece(language, "of");
+      genitive = genitiveOrder === "noun-genitive" ? [foot, of, possessor] : [possessor, of, foot];
+    }
     const locative = inflectForRole(language, phraseResult(genitive, language), "locative");
-    const rel = joinWithAdposition(language, locative, structure.adposition || "at");
+    const rel = language.grammar?.locativeStrategy === "locative-case" &&
+      !markerFor(language, ["locative","allative"])
+        ? [locative]
+        : joinWithAdposition(language, locative, structure.adposition || "at");
     const ordered = language.grammar?.locativePhraseOrder === "locative-head" ? [...rel, head] : [head, ...rel];
     return phraseResult(ordered, language, "phrase");
   }
@@ -499,7 +522,13 @@ export function realizeNamePhrase(language, concepts = [], specification = {}) {
     const possessor = inflectForRole(language, wordPiece(language, structure.possessor || concepts[0]), "possessor");
     const possessed = wordPiece(language, structure.head || concepts[1]);
     const order = language.grammar?.genitiveOrder || "genitive-noun";
-    return phraseResult(order === "noun-genitive" ? [possessed, possessor] : [possessor, possessed], language);
+    let sequence = order === "noun-genitive" ? [possessed, possessor] : [possessor, possessed];
+    if (language.grammar?.possessiveStrategy === "possessive-particle" &&
+        !markerFor(language, ["genitive","possessive"])) {
+      const of = wordPiece(language, "of");
+      sequence = order === "noun-genitive" ? [possessed, of, possessor] : [possessor, of, possessed];
+    }
+    return phraseResult(sequence, language);
   }
   if (structure?.type === "adjective" || structure?.kind === "adjective") {
     const modifier = wordPiece(language, structure.modifier || concepts[0]);
