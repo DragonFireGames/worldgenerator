@@ -198,7 +198,7 @@ function seedTraits(species){
   temperatureBreadthC:clamp(Number(tempBreadth),1,35),
   logPrecipitationBreadth:clamp(Number(rainBreadth),.08,1.5),
   logBodyMassKg:clamp(Math.log10(Number.isFinite(bodyMass)&&bodyMass>0?bodyMass:10),-4,5),
-  dispersalKmPerMyr:clamp(Number.isFinite(dispersal)&&dispersal>=0?dispersal:12,0,5000),
+  dispersalKmPerMyr:clamp(Number.isFinite(dispersal)&&dispersal>=0?dispersal:300,0,5000),
   growthRatePerMyr:clamp(Number.isFinite(growth)&&growth>0?growth:.35,.005,2),
   predatorResistance:clamp(Number.isFinite(resistance)?resistance:.25,0,1),
   foragingEfficiency:clamp(Number.isFinite(foraging)&&foraging>0?foraging:1,.3,2),
@@ -797,6 +797,7 @@ export function runEvolutionSimulation(options={}){
  for(let step=0;step<ordered.length;step++){
   const frame=ordered[step],age=frameAge(frame,maxTime),dt=step?Math.abs(previousAge-age):0;
   previousAge=age;
+  if(step>0)transportOnMovingPlates(states,ordered[step-1],frame,cells,graph);
   for(const state of states){
    if(!state.active)continue;
    if(mode==="forward"&&state.species.extinctionAgeMyr!=null&&age<Number(state.species.extinctionAgeMyr)-1e-6){
