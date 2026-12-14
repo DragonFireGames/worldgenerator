@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import {
     createDefaultMagicalConfiguration,
     getMagicalFieldPalette,
+    MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,
     normalizeMagicalConfiguration
 } from "../src/magical-resources/model.js";
 import {
+    deriveScalarGradient,
     magicalFieldFalloff,
     makeEmptyGrid
 } from "../src/magical-resources/engine.js";
@@ -14,7 +16,7 @@ import {
 test("magical configuration starts with no sources and a versioned source schema", () => {
     const configuration = createDefaultMagicalConfiguration();
 
-    assert.equal(configuration.schemaVersion, 5);
+    assert.equal(configuration.schemaVersion, 6);
     assert.deepEqual(configuration.sources, []);
     assert.deepEqual(configuration.materials, []);
     assert.equal(configuration.selectedView, "field:combined");
@@ -61,6 +63,8 @@ test("legacy named fields migrate into independent sources and material affiniti
     assert.deepEqual(configuration.sources[0].palette, [[20, 90, 50], [90, 210, 120]]);
     assert.deepEqual(configuration.sources[1].palette, [[20, 80, 150]]);
     assert.equal(configuration.materials[0].sourceIds[0], "forest-aura");
+    assert.equal(configuration.sources[1].outputKind, "vector");
+    assert.equal(configuration.sources[0].outputKind, "scalar");
     assert.equal(configuration.selectedView, "vector:tidal-flow");
 });
 
@@ -98,6 +102,7 @@ test("current source schema preserves names, parameters, palettes, and source ID
         selectedView: "vector:north-pole"
     });
 
+    assert.equal(configuration.sources[0].outputKind, "vector");
     assert.equal(configuration.sources[0].parameters.count, 2400);
     assert.deepEqual(configuration.sources[0].palette, [[245, 190, 70]]);
     assert.deepEqual(configuration.materials[0].sourceIds, ["north-pole", "south-pole"]);
@@ -149,4 +154,58 @@ test("magical field palettes fall back to their generator's own colors", () => {
         getMagicalFieldPalette({ type: "biological" }),
         [[32, 109, 67], [103, 205, 130]]
     );
+});
+
+
+test("magical source model choices are specific to scalar and vector output", () => {
+    assert.deepEqual(
+        MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND.scalar.map(([id]) => id),
+        ["ambient", "biological", "magnetic", "nodes", "circulation"]
+    );
+    assert.deepEqual(
+        MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND.vector.map(([id]) => id),
+        ["ambient", "biological", "magnetic", "nodes", "circulation"]
+    );
+    assert.equal(MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND.scalar.find(([id]) => id === "magnetic")[1], "Magnetic field strength");
+    assert.equal(MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND.vector.find(([id]) => id === "magnetic")[1], "Planetary magnetic field");
+});
+
+test("explicit source output kinds persist and determine the initial map view", () => {
+    const configuration = normalizeMagicalConfiguration({
+        schemaVersion: 6,
+        sources: [
+            { id: "ambient-gradient", name: "Ambient gradient", type: "ambient", outputKind: "vector" },
+            { id: "forest-density", name: "Forest density", type: "biological", outputKind: "scalar" }
+        ],
+        selectedView: "field:combined"
+    });
+
+    assert.deepEqual(configuration.sources.map(field => field.outputKind), ["vector", "scalar"]);
+    assert.equal(configuration.selectedView, "vector:ambient-gradient");
+});
+
+test("scalar surface gradients become tangent vector fields", async () => {
+    const grid = {
+        w: 8,
+        h: 4,
+        step: 45,
+        values: new Float32Array(8 * 4)
+    };
+    for (let y = 0; y < grid.h; y++) {
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = (-180 + (x + 0.5) * grid.step) * Math.PI / 180;
+            grid.values[y * grid.w + x] = Math.sin(longitude);
+        }
+    }
+
+    const vectors = await deriveScalarGradient(grid);
+    const x = 3, y = 1;
+    const longitude = (-180 + (x + 0.5) * grid.step) * Math.PI / 180;
+    const offset = (y * grid.w + x) * 3;
+    const eastward = -Math.sin(longitude) * vectors.vectors[offset] +
+        Math.cos(longitude) * vectors.vectors[offset + 1];
+
+    assert.equal(vectors.w, grid.w);
+    assert.equal(vectors.h, grid.h);
+    assert.ok(eastward > 0, "gradient should point toward increasing scalar values");
 });
