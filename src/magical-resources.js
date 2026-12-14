@@ -373,8 +373,8 @@ function generateMagnetic(seed, settings, planet) {
 function vectorFromLatLon(latitude, longitude) {
     return directionAt(latitude, longitude);
 }
-function sphericalDistance(a, b) {
-    return Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
+function sphericalDistanceSquared(a, b) {
+    return Math.max(0, 2 - 2 * clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
 }
 function generateAuraNodes(seed, settings) {
     const grid = makeEmptyGrid();
@@ -431,8 +431,8 @@ function generateAuraNodes(seed, settings) {
             const direction = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
             let total = 0;
             for (const node of nodes) {
-                const distance = sphericalDistance(direction, node.direction);
-                total += node.strength * Math.exp(-distance * distance * inverseScale);
+                const distanceSquared = sphericalDistanceSquared(direction, node.direction);
+                total += node.strength * Math.exp(-distanceSquared * inverseScale);
             }
             grid.values[gridCellIndex(x, y)] = clamp(total, 0, 1);
         }
@@ -630,7 +630,17 @@ function fieldNote(id, config, stats) {
     return "Combined from enabled magical field generators using the " + config.combineMode + " rule.";
 }
 export async function paintMagicalResource(result, biosphere, config, planet, viewId) {
+    if (!FIELD_IDS.some(id => config.fields[id]?.enabled)) {
+        throw new Error("Enable at least one magical field generator before displaying magical geography.");
+    }
     const fields = await buildMagicalFields(result, biosphere, config, planet);
+    if (viewId.startsWith("field:")) {
+        const fieldId = viewId.slice(6);
+        if (fieldId !== "combined" && fieldId !== "ambient" && fieldId !== "magnetic" && fieldId !== "nodes" &&
+            (fieldId !== "biological" && fieldId !== "living" && fieldId !== "fossil" || !config.fields.biological.enabled)) {
+            throw new Error("Enable the selected magical field generator before displaying this map.");
+        }
+    }
     if (viewId.startsWith("material:")) {
         const material = config.materials.find(item => "material:" + item.id === viewId);
         if (!material) throw new Error("The selected magical material definition no longer exists.");
