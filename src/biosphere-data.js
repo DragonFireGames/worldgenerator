@@ -116,6 +116,7 @@ function normalizeSpecies(species){
   diet:String(item.diet||""),
   habitat:String(item.habitat||""),
   environmentalPreferences:normalizeEnvironmentalPreferences(item.environmentalPreferences),
+  evolutionaryTraits:normalizeEvolutionaryTraits(item.evolutionaryTraits,normalizeEnvironmentalPreferences(item.environmentalPreferences)),
   parentSpeciesIds:parents.map(String).filter(Boolean),
   originAgeMyr:item.originAgeMyr==null?null:Math.max(0,Number(item.originAgeMyr)||0),
   extinctionAgeMyr:item.extinctionAgeMyr==null?null:Math.max(0,Number(item.extinctionAgeMyr)||0),
@@ -184,6 +185,7 @@ export async function saveBiosphere(worldId,data){
 export function createSpeciesRecord(fields){
  const now=new Date().toISOString(),item=fields||{},id=makeId();
  const evolutionaryId=makeEvolutionaryIdentifier(id,item.parentSpecies||null);
+ const environmentalPreferences=normalizeEnvironmentalPreferences(item.environmentalPreferences);
  return{
   id,
   name:evolutionaryId,
@@ -196,7 +198,8 @@ export function createSpeciesRecord(fields){
   locomotion:String(item.locomotion||"").trim(),
   diet:String(item.diet||"").trim(),
   habitat:String(item.habitat||"").trim(),
-  environmentalPreferences:normalizeEnvironmentalPreferences(item.environmentalPreferences),
+  environmentalPreferences,
+  evolutionaryTraits:normalizeEvolutionaryTraits(item.evolutionaryTraits,environmentalPreferences),
   parentSpeciesIds:item.parentSpeciesId?[String(item.parentSpeciesId)]:[],
   originAgeMyr:item.originAgeMyr==null?null:Math.max(0,Number(item.originAgeMyr)||0),
   extinctionAgeMyr:null,
