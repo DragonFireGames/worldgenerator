@@ -1349,6 +1349,7 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
   const magicalLayer=layer==="Magic";
   magicWorkspace.hidden=!magicalLayer;
   legendPanelTitle.textContent=magicalLayer?"MAGICAL GEOGRAPHY":"MAP LEGEND";
+  legendPanel.classList.toggle("atlas-magic-panel",magicalLayer);
   if(magicalLayer){legendToggle.hidden=false;setLegendOpen(true);}
   showLayerOptions(layer);
   if(isCivilization&&civilizationController&&frames.length){
@@ -1413,7 +1414,7 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
       });
     }else if(layer==="Magic"){
      surface=await paintOrogenView(orogenResult,"satellite",{season:"year",clouds:false});
-     surface.legend='<div class="evo-legend-head">No enabled magical fields</div><div class="evo-legend-note">Create or enable a field in the Magic menu to generate magical geography.</div>';
+     surface.legend='<div class="evo-legend-head">No enabled magical fields</div><div class="evo-legend-note">Create a source in the Fields tab to generate magical geography.</div>';
     }else if(layer==="Geology"&&geologyLayer.value==="geoDeposits"&&selectedResourceId.startsWith("custom:")){
      const definition=customResources.find(item=>"custom:"+item.id===selectedResourceId);
      if(!definition)throw new Error("The selected custom resource definition could not be found.");
