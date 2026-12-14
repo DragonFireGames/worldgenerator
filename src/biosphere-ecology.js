@@ -84,8 +84,12 @@ export function simulatePopulationHistory(species, population, climate, mesh, ma
     }
 
     const suitability = point.status === "measured" ? clamp(Number(point.percent) / 100, 0, 1) : 0;
+    const planetCells = Math.max(1, Number(mesh?.numCells) || 1);
+    const habitatAreaFraction = point.status === "measured"
+      ? clamp((Number(point.suitableCells) || 0) / planetCells, 0, 1)
+      : 0;
     const capacity = rangeRecord.range?.length >= 3
-      ? baseCapacity * suitability * interaction
+      ? baseCapacity * habitatAreaFraction * interaction
       : 0;
 
     if (size === null) {
@@ -110,6 +114,7 @@ export function simulatePopulationHistory(species, population, climate, mesh, ma
       population: Math.round(size),
       carryingCapacity: Math.round(capacity),
       suitabilityFraction: suitability,
+      habitatAreaFraction,
       status: locallyExtinct ? "locally-extinct" : capacity > 0 ? "viable" : "unsuitable",
       interactionModifier: interaction
     };
