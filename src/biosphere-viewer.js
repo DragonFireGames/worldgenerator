@@ -589,7 +589,7 @@ export async function mountBiospherePanels({
   if(model.peakPopulation!==null){
    section.append(element("p","atlas-bio-muted","Peak estimate: "+model.peakPopulation.toLocaleString()+" at "+formatBioAge(model.peakAgeMyr)+". Values use a logarithmic chart scale."));
   }
-  const interactions=history.find(point=>Number.isFinite(point.interactionModifier))?.interactionModifier??1;
+  const interactions=Number.isFinite(current?.interactionModifier)?current.interactionModifier:1;
   section.append(element("p","atlas-bio-muted","Ecological relationship modifier: ×"+interactions.toFixed(2)+". Interaction effects are simplified scenario adjustments, not a solved food web."));
   section.append(element("p","atlas-bio-muted","The estimate uses logistic growth toward a climate-limited carrying capacity and exponential decline without suitable habitat. A local extinction does not automatically reverse."));
   return section;
