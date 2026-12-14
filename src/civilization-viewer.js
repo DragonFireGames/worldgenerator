@@ -397,7 +397,7 @@ export async function mountCivilizationPanels({
           if (related) setSelection(related.id);
         }
       });
-      if (item.id === selectedSettlementId) row.classList.add("selected");
+      if ((currentView === "Languages" ? item.id === selectedLanguageId : item.id === selectedSettlementId)) row.classList.add("selected");
       rightBody.append(row);
     }
     if (currentView === "Settlements" && data.nomadicGroups?.length) {
@@ -438,7 +438,7 @@ export async function mountCivilizationPanels({
       sum + (civilizationSnapshot(item, currentYear)?.population || 0) * (summary.get(item.id) || 0), 0);
     const overview = element("div", "atlas-civ-detail-grid");
     overview.append(
-      createMeta("Speakers", formatNumber(language.speakerPopulation || speakers)),
+      createMeta("Speakers", formatNumber(speakers || language.speakerPopulation)),
       createMeta("Language family", language.familyId || language.id),
       createMeta("Generation", String(language.generation || 0)),
       createMeta("Lexicon", formatNumber(lexicon.length) + " roots"),
@@ -505,9 +505,9 @@ export async function mountCivilizationPanels({
     addSection("LANGUAGE FAMILY", [
       parent ? "Descended from: " + entityName(parent) : "Root language",
       "Descendants: " + (language.dialectIds || []).map(id =>
-        entityName((data.languages || []).find(item => item.id === id)).join(", "),
+        entityName((data.languages || []).find(item => item.id === id))).join(", "),
       "Ancestors: " + (language.ancestorIds || []).map(id =>
-        entityName((data.languages || []).find(item => item.id === id)).join(", ")
+        entityName((data.languages || []).find(item => item.id === id))).join(", ")
     ].filter(Boolean));
     addSection("HISTORICAL DEVELOPMENT", (language.history || []).slice(-14).reverse().map(item =>
       civilizationYearLabel(item.year) + " · " + (item.summary || item.type || "Language change")
