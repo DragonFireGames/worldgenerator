@@ -355,6 +355,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   ["additive","Reinforcing / additive"],["maximum","Strongest field"],["intersection","Intersection only"]
  ]);
  magicCombineSelect.value=magicalConfiguration.combineMode;
+ const magicResolutionField=createElement("div","atlas-resource-editor-field");
+ const magicResolutionSelect=createSelectControl(magicResolutionField,"Field resolution",[
+  ["preview","Preview · 512 × 256"],["standard","Standard · 1024 × 512"],["high","High quality · 2048 × 1024"]
+ ]);
+ magicResolutionSelect.value=magicalConfiguration.resolution;
+ const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution preserves smaller features but increases calculation time and memory use.");
  const magicFieldList=createElement("div","atlas-magic-fields");
  const magicMaterialSection=createElement("section","atlas-magic-material-section");
  magicMaterialSection.append(createElement("strong","atlas-resource-editor-title","MAGICAL MATERIALS"));
@@ -419,7 +425,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  );
  magicMaterialSection.append(magicMaterialSelect,magicMaterialDescription,magicMaterialActions,magicMaterialEditor);
  const showMagicButton=makeButton("Show selected map","atlas-toolbar-button");
- magicPopover.append(magicCombineField,magicFieldList,magicMaterialSection,showMagicButton);
+ magicPopover.append(magicCombineField,magicResolutionField,magicResolutionNote,magicFieldList,magicMaterialSection,showMagicButton);
 
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
  const foodLayer=createSelectControl(foodOptions,"Food layer",[
@@ -722,7 +728,16 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   nodes:[
    ["intensity","Overall intensity",0,2,.05],["count","Node count",1,120,1],
    ["radiusDeg","Influence radius (degrees)",1,45,1],["clustering","Clustering",0,1,.05],
-   ["clusterCount","Cluster centers",1,20,1],["strengthVariation","Node strength variation",0,.9,.05]
+   ["clusterCount","Cluster centers",1,20,1],["strengthVariation","Node strength variation",0,.9,.05],
+   ["negativeRatio","Negative monopole share",0,1,.05],["dipoleRatio","Dipole share",0,1,.05],
+   ["dipoleSeparationDeg","Dipole separation (degrees)",1,35,1]
+  ],
+  circulation:[
+   ["intensity","Flow intensity",0,2,.05],["scale","Flow pattern scale",.25,10,.05],
+   ["octaves","Fractal octaves",1,8,1],["persistence","Octave persistence",.1,.95,.01],
+   ["potentialStrength","Convergent / divergent flow",0,2,.05],["rotationalStrength","Rotational flow",0,2,.05],
+   ["prevailingBearingDeg","Prevailing bearing (degrees)",-180,180,1],["prevailingStrength","Prevailing flow strength",0,2,.05],
+   ["turbulence","Turbulence",0,1,.05]
   ]
  };
  function updateMagicalViewOptions(){
@@ -735,13 +750,31 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    ["field:biological","Biological field (living + fossil)",magicalConfiguration.fields.biological.enabled],
    ["field:living","Living biological field",magicalConfiguration.fields.biological.enabled],
    ["field:fossil","Paleobiological residue",magicalConfiguration.fields.biological.enabled],
-   ["field:magnetic","Magnetic field",magicalConfiguration.fields.magnetic.enabled],
-   ["field:nodes","Aura nodes",magicalConfiguration.fields.nodes.enabled]
+   ["field:magnetic","Magnetic field magnitude",magicalConfiguration.fields.magnetic.enabled],
+   ["field:nodes","Aura-node intensity",magicalConfiguration.fields.nodes.enabled],
+   ["field:circulation","Circulation speed",magicalConfiguration.fields.circulation.enabled]
   ];
   for(const [value,label,enabled] of fieldOptions){
    const option=createElement("option","",label);option.value=value;option.disabled=!enabled;fieldGroup.append(option);
   }
   magicLayerViewSelect.append(fieldGroup);
+  const vectorGroup=document.createElement("optgroup");vectorGroup.label="Vector fields";
+  const anyVector=magicalConfiguration.fields.magnetic.enabled||magicalConfiguration.fields.nodes.enabled||magicalConfiguration.fields.circulation.enabled;
+  const vectorOptions=[
+   ["vector:combined","Combined vector field",anyVector],
+   ["vector:magnetic","Planetary magnetic vectors",magicalConfiguration.fields.magnetic.enabled],
+   ["vector:nodes","Aura-node source vectors",magicalConfiguration.fields.nodes.enabled],
+   ["vector:circulation","Magical circulation vectors",magicalConfiguration.fields.circulation.enabled]
+  ];
+  for(const [value,label,enabled] of vectorOptions){
+   const option=createElement("option","",label);option.value=value;option.disabled=!enabled;vectorGroup.append(option);
+  }
+  magicLayerViewSelect.append(vectorGroup);
+  const diagnosticGroup=document.createElement("optgroup");diagnosticGroup.label="Transport diagnostics";
+  for(const [value,label] of [["derived:flux","Magical flux density"],["derived:divergence","Flux divergence / convergence"],["derived:vorticity","Flux vorticity"]]){
+   const option=createElement("option","",label);option.value=value;option.disabled=!magicalConfiguration.fields.circulation.enabled;diagnosticGroup.append(option);
+  }
+  magicLayerViewSelect.append(diagnosticGroup);
   if(magicalConfiguration.materials.length){
    const materialGroup=document.createElement("optgroup");materialGroup.label="Magical materials";
    for(const material of magicalConfiguration.materials){
@@ -788,7 +821,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    ambient:"A seam-free, planet-wide 3D fractal field. More octaves add finer spatial detail.",
    biological:"Uses saved population ranges. Extinct populations contribute residual traces that decay with their configured half-life.",
    magnetic:"Uses an axial-dipole approximation aligned to the configured pole, plus crustal magnetic anomalies.",
-   nodes:"Places discrete aura sources on the sphere. Clustering controls whether nodes gather around shared centers."
+   nodes:"Places signed positive and negative monopoles alongside oriented dipole sources. Clustering controls where nodes gather.",
+   circulation:"Builds a planetary flow pattern from potential flow, rotational flow, prevailing direction, and turbulent detail."
   };
   for(const fieldId of MAGICAL_FIELD_IDS){
    const info=MAGICAL_FIELD_DEFINITIONS[fieldId],settings=magicalConfiguration.fields[fieldId];
@@ -869,6 +903,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  });
  magicCombineSelect.addEventListener("change",()=>{
   magicalConfiguration.combineMode=magicCombineSelect.value;scheduleResourceSave();
+  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
+ });
+ magicResolutionSelect.addEventListener("change",()=>{
+  magicalConfiguration.resolution=magicResolutionSelect.value;scheduleResourceSave();
   if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
  magicMaterialSelect.addEventListener("change",updateMagicalMaterialDetails);
