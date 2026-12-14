@@ -61,7 +61,100 @@ function buildCellGraph(cells){
   }
   neighbors[cell.i]=Int32Array.from(ids);distances[cell.i]=Float32Array.from(dists);
  }
- return{neighbors,distances,spacingRad:spacing,meanCellKm:spacing*EARTH_RADIUS_KM};
+ return{neighbors,distances,spacingRad:spacing,meanCellKm:spacing*EARTH_RADIUS_KM,bins,binOf,nx,ny,binDeg};
+}
+function rotateByQuaternion(quaternion,vector,inverse=false){
+ if(!quaternion||quaternion.length<4)return vector.slice();
+ let [w,x,y,z]=quaternion;
+ if(inverse){x=-x;y=-y;z=-z;}
+ const [vx,vy,vz]=vector;
+ const tx=2*(y*vz-z*vy),ty=2*(z*vx-x*vz),tz=2*(x*vy-y*vx);
+ return[
+  vx+w*tx+(y*tz-z*ty),
+  vy+w*ty+(z*tx-x*tz),
+  vz+w*tz+(x*ty-y*tx)
+ ];
+}
+function plateRotationAt(frame,plateId){
+ const plates=frame?.plateRotations;
+ if(!Array.isArray(plates))return null;
+ const direct=plates[plateId];
+ if(direct&&Number(direct.id)===Number(plateId)&&direct.quat?.length>=4)return direct.quat;
+ const found=plates.find(plate=>plate&&Number(plate.id)===Number(plateId));
+ return found?.quat?.length>=4?found.quat:null;
+}
+function findNearestCell(vector,cells,graph,predicate=()=>true){
+ const length=Math.hypot(vector[0],vector[1],vector[2])||1;
+ const x=vector[0]/length,y=vector[1]/length,z=vector[2]/length;
+ const lon=Math.atan2(y,x)*DEG,lat=Math.asin(clamp(z,-1,1))*DEG;
+ const bx=clamp(Math.floor((lon+180)/360*graph.nx),0,graph.nx-1);
+ const by=clamp(Math.floor((lat+90)/180*graph.ny),0,graph.ny-1);
+ const cosLat=Math.max(.12,Math.cos(lat*RAD));
+ const reachX=Math.min(graph.nx,Math.max(1,Math.ceil(graph.spacingRad*DEG*2.2/(360/graph.nx)/cosLat)+1));
+ const reachY=Math.min(graph.ny,Math.max(1,Math.ceil(graph.spacingRad*DEG*2.2/(180/graph.ny))+1));
+ const seen=new Set();let best=-1,bestDot=-Infinity;
+ for(let dy=-reachY;dy<=reachY;dy++){
+  const row=by+dy;if(row<0||row>=graph.ny)continue;
+  for(let dx=-reachX;dx<=reachX;dx++){
+   const column=(bx+dx+graph.nx)%graph.nx,key=row*graph.nx+column;
+   if(seen.has(key))continue;seen.add(key);
+   for(const id of graph.bins.get(key)||[]){
+    if(!predicate(id))continue;
+    const cell=cells[id],dot=cell.x*x+cell.y*y+cell.z*z;
+    if(dot>bestDot){bestDot=dot;best=id;}
+   }
+  }
+ }
+ return best;
+}
+function transportOnMovingPlates(states,previousFrame,currentFrame,cells,graph){
+ const previousOwner=previousFrame?.tectonicOwner,currentOwner=currentFrame?.tectonicOwner;
+ const previousSurface=previousFrame?.surfaceType,currentSurface=currentFrame?.surfaceType;
+ if(!previousOwner||!currentOwner||previousOwner.length<cells.length||currentOwner.length<cells.length||
+    !Array.isArray(previousFrame.plateRotations)||!Array.isArray(currentFrame.plateRotations))return;
+ for(const state of states){
+  if(!state.active||state.pendingInitial)continue;
+  const count=state.population.length;
+  const nextPopulation=new Float32Array(count),incoming=new Float64Array(count);
+  const traitSums=Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float64Array(count)]));
+  const traitMoments=Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float64Array(count)]));
+  for(let source=0;source<count;source++){
+   const abundance=state.population[source];if(abundance<.0001)continue;
+   let target=source;
+   const wasLand=previousSurface?.[source]===1;
+   const plateId=Number(previousOwner[source]);
+   if(wasLand&&plateId>=0&&state.surfacePreference!=="ocean"){
+    const oldQuat=plateRotationAt(previousFrame,plateId),newQuat=plateRotationAt(currentFrame,plateId);
+    if(oldQuat&&newQuat){
+     const local=rotateByQuaternion(oldQuat,[cells[source].x,cells[source].y,cells[source].z],true);
+     const world=rotateByQuaternion(newQuat,local);
+     const candidate=findNearestCell(world,cells,graph,id=>
+      state.surfacePreference==="any"||currentSurface?.[id]===1
+     );
+     if(candidate>=0)target=candidate;
+     else continue;
+    }
+   }
+   nextPopulation[target]+=abundance;incoming[target]+=abundance;
+   for(const key of TRAIT_KEYS){
+    const mean=state.traits[key][source];
+    traitSums[key][target]+=abundance*mean;
+    traitMoments[key][target]+=abundance*(state.geneticVariance[key][source]+mean*mean);
+   }
+  }
+  for(let target=0;target<count;target++){
+   const abundance=nextPopulation[target];if(abundance<=0)continue;
+   for(const key of TRAIT_KEYS){
+    const mean=traitSums[key][target]/abundance;
+    state.traits[key][target]=mean;
+    state.geneticVariance[key][target]=clamp(
+     traitMoments[key][target]/abundance-mean*mean,
+     INITIAL_VARIANCE[key]*.03,INITIAL_VARIANCE[key]*16
+    );
+   }
+  }
+  state.population=nextPopulation;
+ }
 }
 function prepareFrame(frame,count,surfacePreference){
  const temperature=frame?.temperatureDeciK,precipitation=frame?.precipitationMmYr,surface=frame?.surfaceType;
