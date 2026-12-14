@@ -23,7 +23,7 @@ export const FIELD_TYPE_INFO = Object.freeze({
     },
     circulation: {
         name: "Magical circulation",
-        description: "A spherical flow field composed from potential flow, vortices, prevailing currents, and turbulence.",
+        description: "Planetary zonal jets, regional convective cells and vortices, and local turbulence independent of terrain.",
         color: [65, 190, 181]
     },
     derived: {
