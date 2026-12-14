@@ -762,8 +762,10 @@ export function runEvolutionSimulation(options = {}) {
   const occurrences = constraints.filter(item => item.type === "occurrence" && speciesById.has(item.speciesId));
   if (!occurrences.length) throw new Error("Add at least one dated map occurrence before reconstructing evolutionary history.");
   for (const anchor of occurrences) {
-    if (!Number.isFinite(Number(anchor.ageMyr)) || !Number.isFinite(Number(anchor.lon)) || !Number.isFinite(Number(anchor.lat))) {
-      throw new Error("Every occurrence constraint needs a valid date and geographic pin.");
+    if (!Number.isFinite(Number(anchor.ageMyr)) || Number(anchor.ageMyr) < 0 || Number(anchor.ageMyr) > maxTime ||
+        !Number.isFinite(Number(anchor.lon)) || !Number.isFinite(Number(anchor.lat)) ||
+        Math.abs(Number(anchor.lat)) > 90) {
+      throw new Error("Every occurrence needs a date inside the geological archive and a valid longitude/latitude pin.");
     }
   }
   const frames = buildTimeline(climate, maxTime, occurrences), n = cells.length;
@@ -805,6 +807,14 @@ export function runEvolutionSimulation(options = {}) {
     const oldestAnchor = anchors[0];
     const anchorIndex = frames.reduce((best, frame, index) =>
       Math.abs(frame.ageMyr - Number(oldestAnchor.ageMyr)) < Math.abs(frames[best].ageMyr - Number(oldestAnchor.ageMyr)) ? index : best, 0);
+    const recordedOriginAge = species.originAgeMyr == null
+      ? Number(oldestAnchor.ageMyr)
+      : Math.max(Number(species.originAgeMyr), Number(oldestAnchor.ageMyr));
+    const recordedOriginIndex = frames.reduce((best, frame, index) =>
+      Math.abs(frame.ageMyr - recordedOriginAge) < Math.abs(frames[best].ageMyr - recordedOriginAge) ? index : best, 0);
+    // With a specified first appearance, never reconstruct that same species before it.
+    // An unspecified origin can be backcast farther, but those cells are labelled low confidence.
+    const backcastFloorIndex = species.originAgeMyr == null ? 0 : recordedOriginIndex;
     const backcast = new Map();
     for (const anchor of anchors.filter(item => Math.abs(Number(item.ageMyr) - frames[anchorIndex].ageMyr) < 1e-4)) {
       const abundance = Math.max(1, Number(anchor.abundance) || initialAnchorPopulation / Math.max(1, anchors.length));
@@ -816,7 +826,7 @@ export function runEvolutionSimulation(options = {}) {
     };
     backcast.set(anchorIndex, backcastState.population.slice());
     // Retrodictive range reconstruction: spread only through habitat reachable on the older plate configuration.
-    for (let index = anchorIndex; index > 0; index--) {
+    for (let index = anchorIndex; index > backcastFloorIndex; index--) {
       const from = frames[index], to = frames[index - 1], dt = Math.max(0, to.ageMyr - from.ageMyr);
       transportPopulation(backcastState, from, to, cells, spatial);
       const environment = prepareEnvironment(to, cells, backcastState);
@@ -825,12 +835,11 @@ export function runEvolutionSimulation(options = {}) {
     }
     backcasts.set(speciesId, backcast);
     // The known occurrence is the starting demographic condition. Older backcast states are retained separately as reconstructions.
-    const originAge = species.originAgeMyr == null ? Number(oldestAnchor.ageMyr) : Math.max(Number(species.originAgeMyr), Number(oldestAnchor.ageMyr));
+    const originAge = recordedOriginAge;
     if (species.originAgeMyr != null && Number(oldestAnchor.ageMyr) > Number(species.originAgeMyr) + 1e-4) {
       constraintReport.push({ speciesId, status: "conflict", message: "A dated occurrence predates the species' recorded first-appearance age. The simulation prioritizes the observed occurrence and shifts the working origin older." });
     }
-    const originIndex = frames.reduce((best, frame, index) =>
-      Math.abs(frame.ageMyr - originAge) < Math.abs(frames[best].ageMyr - originAge) ? index : best, 0);
+    const originIndex = recordedOriginIndex;
     state.startIndex = originIndex;
     state.startAgeMyr = frames[originIndex].ageMyr;
     state.population = (backcast.get(originIndex) || backcast.get(anchorIndex) || new Float32Array(n)).slice();
