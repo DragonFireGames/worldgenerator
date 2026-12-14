@@ -599,7 +599,8 @@ export async function mountCivilizationPanels({
       bottomBody.append(section);
     };
     const valueLabels = {
-      hierarchy:"Social hierarchy", honor:"Honour and reputation",
+      hierarchy:"Social hierarchy", socialStratification:"Class stratification",
+      honor:"Honour and reputation",
       egalitarianism:"Egalitarian values", collectivism:"Collective obligation",
       kinshipOrientation:"Kinship orientation", faceSensitivity:"Face and social embarrassment",
       hospitality:"Hospitality", ancestorReverence:"Ancestor reverence",
@@ -617,6 +618,7 @@ export async function mountCivilizationPanels({
       "Address convention: " + (conventions.addressMode || "context-dependent"),
       "Formal address: " + (conventions.formalAddress || "not recorded"),
       "Informal address: " + (conventions.informalAddress || "not recorded"),
+      "Formal name structure: " + (conventions.formalNameStructure || "not recorded"),
       "Honorific pronouns: " + (conventions.honorificPronouns ? "yes" : "no"),
       "Honorific verb forms: " + (conventions.honorificVerbForms ? "yes" : "no"),
       "Humble self-reference: " + (conventions.humbleSelfReference ? "expected in some formal contexts" : "not strongly differentiated"),
@@ -738,7 +740,8 @@ export async function mountCivilizationPanels({
           (practices.publicGivenNameUse || "given-name use not recorded") + " · " +
           (practices.publicFamilyNameUse || "family-name use not recorded") +
           " · honour " + Math.round((values.honor || 0) * 100) + "%" +
-          " · hierarchy " + Math.round((values.hierarchy || 0) * 100) + "%";
+          " · hierarchy " + Math.round((values.hierarchy || 0) * 100) + "%" +
+          " · class " + Math.round((values.socialStratification || 0) * 100) + "%";
       });
     addSection("CULTURAL PRAGMATICS", [
       "A language does not impose one universal etiquette. Each society can develop its own address rules and taboos while sharing the same vocabulary and grammar.",
@@ -974,6 +977,12 @@ export async function mountCivilizationPanels({
         : "",
       founder.nameRecord?.culturalNameEtiquette?.formalAddress
         ? "Formal address: " + founder.nameRecord.culturalNameEtiquette.formalAddress
+        : "",
+      founder.nameRecord?.culturalNameEtiquette?.formalNameStructure
+        ? "Name structure: " + founder.nameRecord.culturalNameEtiquette.formalNameStructure
+        : "",
+      founder.nameRecord?.culturalNameEtiquette?.familyNameUse
+        ? "Family-name use: " + founder.nameRecord.culturalNameEtiquette.familyNameUse
         : "",
       civilizationYearLabel(founder.birthYear) + " – " + civilizationYearLabel(founder.deathYear)
     ].filter(Boolean) : []);
