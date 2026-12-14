@@ -317,8 +317,13 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     };
   }
   const localAnimals = site.localBiology.animals.map(item => ({ ...item }));
+  const localPlants = site.localBiology.plants.map(item => ({ ...item }));
   const domesticatedAnimals = localAnimals.filter(item => item.domesticationStatus === "domesticated");
-  const husbandryPotential = localAnimals.filter(item => item.domesticationStatus === "wild" && item.uses.length);
+  const domesticatedPlants = localPlants.filter(item => item.domesticationStatus === "domesticated");
+  const husbandryPotential = localAnimals.filter(item =>
+    item.domesticationStatus === "wild" && (item.uses.length || item.selectionGoals.length));
+  const agriculturalPlantPotential = localPlants.filter(item =>
+    item.domesticationStatus === "wild" && (item.uses.includes("food") || item.selectionGoals.includes("food")));
   const cultureIds = [...settlementCultureIds];
   const polityNaming = nameRecord("polity", polities.length,
     nameSpecification("descriptive", ["community", "council", concepts[0] || "settlement"], firstCultureId, id),
@@ -392,7 +397,9 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     wildSpeciesIds: [...site.localBiology.wild.map(item => item.speciesId)],
     plantSpeciesIds: [...site.localBiology.plants.map(item => item.speciesId)],
     domesticatedAnimalIds: [...domesticatedAnimals.map(item => item.speciesId)],
+    domesticatedPlantIds: [...domesticatedPlants.map(item => item.speciesId)],
     domesticationCandidates: [...husbandryPotential.map(item => item.speciesId)],
+    agriculturalPlantCandidates: [...agriculturalPlantPotential.map(item => item.speciesId)],
     magicalMaterials: site.magicalMaterials || [],
     migrationPressure: 0, instability: 0, prestige: 0
   };
@@ -633,8 +640,9 @@ function applyFoodAndPopulation(settlement, year, rng) {
   const droughtCycle = 0.96 + 0.06 * Math.sin((year + settlement.lat * 17) / (13 + settlement.catchment.growingSeason));
   const cropMultiplier = 0.46 + agriculturalTech / 100 * 1.22;
   const domesticationBonus = settlement.domesticatedAnimalIds.length ? Math.min(0.18, settlement.domesticatedAnimalIds.length * 0.025) : 0;
+  const cropDiversityBonus = Math.min(0.24, settlement.domesticatedPlantIds.length * 0.035);
   const irrigationBonus = settlement.infrastructure.irrigation * (technology.waterManagement / 100 + 0.25) * 0.55;
-  const productivity = clamp(cropMultiplier * droughtCycle * (1 - seasonalStress * 0.25) * (1 + domesticationBonus + irrigationBonus), 0.12, 2.2);
+  const productivity = clamp(cropMultiplier * droughtCycle * (1 - seasonalStress * 0.25) * (1 + domesticationBonus + cropDiversityBonus + irrigationBonus), 0.12, 2.2);
   const produced = settlement.food.carryingCapacity * productivity;
   const bodyDemand = settlement.cohorts.reduce((sum, cohort) =>
     sum + cohort.count * clamp(Math.sqrt(Math.max(1, cohort.bodyMassKg) / 65), 0.55, 3.2), 0);
@@ -719,6 +727,9 @@ function extractResources(settlement, year) {
     settlement.economy.resourceOutput[resourceId] = extracted;
     settlement.economy.resourceInventory[resourceId] = resource.stock;
     settlement.economy.resourceDemand[resourceId] = demand;
+  }
+  for (const id of settlement.domesticatedPlantIds || []) {
+    settlement.economy.resourceOutput["cultivated-plant:" + id] = population * 0.00011;
   }
   for (const id of settlement.domesticatedAnimalIds) {
     const animal = settlement.geography.localBiology.animals.find(item => item.speciesId === id);
@@ -857,7 +868,7 @@ function diffuseTechnology(settlements, routes, settlementById, year) {
     const wealthFactor = clamp(Math.log1p(settlement.economy.wealth) / 14, 0.08, 1.35);
     const populationFactor = clamp(Math.log1p(population) / 10, 0.2, 1.25);
     const specialization = clamp((settlement.occupations.craftspeople + settlement.occupations.scholars) / Math.max(1, population) * 8, 0.1, 1.1);
-    const innovationCapacity = 0.0011 + populationFactor * wealthFactor * specialization * 0.0068;
+    const innovationCapacity = 0.00004 + populationFactor * wealthFactor * specialization * 0.0008;
     const localFactors = {
       agriculture: 1.16, animalHusbandry: settlement.domesticatedAnimalIds.length ? 1.25 : 0.72,
       metallurgy: Object.keys(settlement.resources).some(id => ["porphyry", "nativeCopper", "ironstone", "bogIron", "greenstoneGold"].includes(id)) ? 1.35 : 0.55,
