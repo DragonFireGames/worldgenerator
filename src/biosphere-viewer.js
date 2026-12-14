@@ -434,6 +434,7 @@ export async function mountBiospherePanels({
  }
  function renderPopulation(species,population){
   const card=element("section","atlas-bio-population");
+  card.dataset.populationId=population.id;
   const heading=element("div","atlas-bio-population-heading");
   const name=input(population.name);name.setAttribute("aria-label","Population name");
   name.addEventListener("change",()=>{population.name=name.value.trim()||"Unnamed population";save();renderTree();});
@@ -466,7 +467,9 @@ export async function mountBiospherePanels({
    :rangeCount>=3?rangeCount+" range points · "+rangeHistoryCount+" dated ranges"
    :activeRangeRecord?"No mapped range at "+formatBioAge(mapAge)
    :"No range recorded at "+formatBioAge(mapAge));
+  rangeLabel.dataset.rangeSummary="true";
   const rangeButton=action(drawing?"Finish range":"Draw range","atlas-bio-button atlas-bio-secondary");
+  rangeButton.dataset.rangeAction="true";
   rangeButton.disabled=!speciesExistsAtAge(species,mapAge);
   rangeButton.title=rangeButton.disabled?"This species did not exist during the selected geological era.":"Record this population's range at the selected geological age.";
   rangeButton.addEventListener("click",()=>{
@@ -481,6 +484,7 @@ export async function mountBiospherePanels({
    cancel.addEventListener("click",clearRangeDrawing);rangeRow.append(cancel);
   }else if(activeRangeRecord){
    const clear=action("Clear at this age","atlas-bio-button atlas-bio-subtle");
+   clear.dataset.rangeClear="true";
    clear.addEventListener("click",()=>{
     setPopulationRangeAtAge(population,mapAge,[]);
     selectedPopulationId=population.id;save();climateTimelineCache.clear();renderDetails();drawRangeOverlay();
@@ -954,6 +958,38 @@ export async function mountBiospherePanels({
   });
   detailsBody.append(form);
  }
+ function updatePopulationRangeDisplays(species){
+  for(const population of species.populations||[]){
+   const card=Array.from(detailsBody.querySelectorAll(".atlas-bio-population")).find(item=>item.dataset.populationId===population.id);
+   if(!card)continue;
+   const record=populationRangeAtAge(population,mapAge),count=record?.range?.length||0;
+   const drawing=rangeDrawing?.populationId===population.id;
+   const label=card.querySelector("[data-range-summary]");
+   if(label)label.textContent=drawing
+    ?"Click the map to add points ("+rangeDrawing.points.length+")"
+    :count>=3?count+" range points · "+(population.rangeHistory||[]).length+" dated ranges"
+    :record?"No mapped range at "+formatBioAge(mapAge)
+    :"No range recorded at "+formatBioAge(mapAge);
+   const draw=card.querySelector("[data-range-action]");
+   if(draw){
+    draw.textContent=drawing?"Finish range":"Draw range";
+    draw.disabled=!speciesExistsAtAge(species,mapAge);
+    draw.title=draw.disabled?"This species did not exist during the selected geological era.":"Record this population's range at the selected geological age.";
+   }
+   const row=card.querySelector(".atlas-bio-range-row");
+   let clear=card.querySelector("[data-range-clear]");
+   if(record&&!clear){
+    clear=action("Clear at this age","atlas-bio-button atlas-bio-subtle");
+    clear.dataset.rangeClear="true";
+    clear.addEventListener("click",()=>{
+     setPopulationRangeAtAge(population,mapAge,[]);
+     selectedPopulationId=population.id;save();climateTimelineCache.clear();
+     renderDetails();drawRangeOverlay();
+    });
+    row?.append(clear);
+   }else if(!record&&clear)clear.remove();
+  }
+ }
  function renderDetails(){
   detailsBody.replaceChildren();
   if(editorMode==="species"){renderSpeciesCreateForm();detailsBody.append(saveStatus);return;}
@@ -1033,7 +1069,12 @@ export async function mountBiospherePanels({
   mapAge=nextAge;
   drawRangeOverlay();
   renderTree();
-  if(!editorMode&&!relationEditorOpen&&!eventEditorOpen&&!editingPhenotypePopulationId)renderDetails();
+  const species=activeSpecies();
+  if(species){
+   updatePopulationRangeDisplays(species);
+   const climateSection=detailsBody.querySelector(".atlas-bio-climate-section");
+   if(climateSection)climateSection.replaceWith(renderClimateNiche(species));
+  }else if(!editorMode&&!relationEditorOpen&&!eventEditorOpen&&!editingPhenotypePopulationId)renderDetails();
  }
  renderAll();drawRangeOverlay();
  return{
