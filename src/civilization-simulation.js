@@ -400,7 +400,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     resources, resourceKnowledge: Object.keys(resources),
     resourceHistory: [[CIVILIZATION_START_YEAR, Object.entries(resources).map(([id, item]) =>
       [id, Math.round(item.reserve), 0, 0])]],
-    occupationHistory: [[CIVILIZATION_START_YEAR, Object.entries(occupations)]],
+    occupationHistory: [[CIVILIZATION_START_YEAR, []]],
     infrastructureHistory: [[CIVILIZATION_START_YEAR, Object.entries({
       farmlandKm2: Math.round(catchmentAreaKm2 * 0.08),
       irrigation: site.waterAccess > 0.55 ? 0.08 : 0,
