@@ -16,7 +16,7 @@ export function makeEmptyGrid(spec = getGridSpec("standard")) {
     return { w: spec.w, h: spec.h, step: spec.step, values: new Float32Array(spec.w * spec.h) };
 }
 function getAuraCalculationSpec(spec, sourceCount) {
-    const maximumWidth = sourceCount >= 5000 ? 256 : sourceCount >= 2500 ? 384 : sourceCount >= 1200 ? 512 : spec.w;
+    const maximumWidth = sourceCount >= 5000 ? 256 : sourceCount >= 2500 ? 384 : sourceCount >= 1000 ? 512 : sourceCount >= 500 ? 768 : spec.w;
     const width = Math.min(spec.w, maximumWidth);
     if (width === spec.w) return spec;
     return { w: width, h: Math.floor(width / 2), step: 360 / width };
@@ -384,8 +384,9 @@ function sampleAuraFalloff(alignment, table) {
 }
 function prepareAuraTree(node, coreRadius) {
     if (!node) return;
-    const openingAngle = Math.min(Math.PI, Math.max(coreRadius, node.radius / AURA_TREE_OPENING_RATIO));
+    const openingAngle = Math.min(Math.PI, node.radius / AURA_TREE_OPENING_RATIO);
     node.openCos = Math.cos(openingAngle);
+    node.alwaysOpen = node.radius <= AURA_TREE_OPENING_RATIO * coreRadius;
     prepareAuraTree(node.left, coreRadius);
     prepareAuraTree(node.right, coreRadius);
 }
@@ -400,7 +401,7 @@ function accumulateAuraTree(root, point, coreRadius, result, stack, falloffTable
             -1, 1
         );
         const sineSquared = Math.max(0, 1 - alignment * alignment);
-        if (node.left && alignment <= node.openCos && sineSquared > 0.0025 && alignment < 0.9999995) {
+        if (node.left && (node.alwaysOpen || alignment <= node.openCos) && sineSquared > 0.0025 && alignment < 0.9999995) {
             addAuraAggregate(node, point, alignment, Math.acos(alignment), coreRadius, result);
             continue;
         }
