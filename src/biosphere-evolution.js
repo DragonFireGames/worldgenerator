@@ -162,6 +162,17 @@ function rangeAtAge(population,ageMyr,mode){
  const candidate=records.filter(item=>Number(item.ageMyr)>=ageMyr-1e-6).sort((a,b)=>Number(a.ageMyr)-Number(b.ageMyr))[0];
  return candidate?.range||ordered[0]?.range||[];
 }
+function preparePolygon(points){
+ if(!Array.isArray(points)||points.length<3)return null;
+ const result=[];let previous=Number(points[0]?.lon)||0;
+ for(let i=0;i<points.length;i++){
+  const point=points[i]||{};let lon=Number(point.lon),lat=Number(point.lat);
+  if(!Number.isFinite(lon)||!Number.isFinite(lat))return null;
+  if(i){while(lon-previous>180)lon-=360;while(lon-previous< -180)lon+=360;}
+  result.push({lon,lat});previous=lon;
+ }
+ return result;
+}
 function pointInPolygon(cell,polygon){
  if(!polygon||polygon.length<3)return true;
  const reference=polygon[0].lon,x=reference+((cell.lon-reference+540)%360)-180;
@@ -176,8 +187,8 @@ function initialMask(species,cells,frame,age,mode){
  const populationRecords=(species.populations||[]).filter(Boolean),mask=new Uint8Array(cells.length);
  let hasRange=false;
  for(const population of populationRecords){
-  const polygon=rangeAtAge(population,age,mode);
-  if(polygon.length>=3){hasRange=true;for(const cell of cells)if(pointInPolygon(cell,polygon))mask[cell.i]=1;}
+  const polygon=preparePolygon(rangeAtAge(population,age,mode));
+  if(polygon){hasRange=true;for(const cell of cells)if(pointInPolygon(cell,polygon))mask[cell.i]=1;}
  }
  if(!hasRange){
   const traits=seedTraits(species),env=prepareFrame(frame,cells.length,traits.surfacePreference);
@@ -233,8 +244,11 @@ function getFitness(state,frame,cells,baseFitness){
   const mass=state.traits.logBodyMassKg[i];
   const massLimit=Math.log10(Math.max(.1,resource*80));
   const massCost=Math.exp(-.018*Math.pow(Math.max(0,mass-massLimit),2));
+  const breadthCost=1/(1+.012*tBreadth+.1*rBreadth);
+  const targetMass=clamp(Math.log10(Math.max(.05,resource*40))+.006*clamp(15-t,-30,30),-2,3);
+  const massFit=Math.exp(-.5*Math.pow((mass-targetMass)/1.8,2));
   productivity[i]=resource;
-  fitness[i]=clamp(tempFit*rainFit*massCost,0,1);
+  fitness[i]=clamp(tempFit*rainFit*massCost*breadthCost*massFit,0,1);
  }
  return{fitness,temperature,logRain,productivity,environment:env};
 }
