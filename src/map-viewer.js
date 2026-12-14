@@ -204,7 +204,7 @@ async function buildAtlasFrames(world,planet,history,assets,layer,status){
  }
  return times.map(time=>({time,blob:cache.get(time)}));
 }
-export async function mountMapViewer({root,world,planet,parent,orogenResult,mode="resources",onFarmingTechniquesChange,onPrevious,onNext}){
+export async function mountMapViewer({root,world,planet,parent,orogenResult,mode="resources",onFarmingTechniquesChange,onIntellectualSpeciesChange,onPrevious,onNext}){
  if(!root||root.id!=="map-viewer")throw new Error("The shared map viewer element is missing.");
  if(!["resources","biosphere","civilization"].includes(mode))throw new Error("Unknown map viewer mode: "+mode);
  const isCivilization=mode==="civilization";
