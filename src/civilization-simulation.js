@@ -1363,7 +1363,7 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
   return changed;
 }
 
-function synchronizeProperNameWriting(language, namedEntities) {
+function synchronizeProperNameWriting(language, namedEntities, year) {
   if (language?.writingSystem?.status !== "written") return 0;
   let changed = 0;
   for (const entity of namedEntities || []) {
@@ -1373,6 +1373,8 @@ function synchronizeProperNameWriting(language, namedEntities) {
     const nativeWritten = nativeWrittenForm(language, record.ipa,
       (record.specification?.semanticConcepts || []).join("-"));
     if (!nativeWritten || nativeWritten === record.nativeWritten) continue;
+    record.orthographyHistory ||= [];
+    record.orthographyHistory.push({ year, from:record.nativeWritten || null, to:nativeWritten, scriptId:language.writingSystem.id });
     record.nativeWritten = nativeWritten;
     record.specification ||= {};
     record.specification.forms ||= [];
@@ -1493,7 +1495,7 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
     perhapsForkIsolatedLanguage(language, languages, settlements, routes, year, seed, events);
   }
   // When a script is invented or borrowed, it is also used to write existing place and personal names.
-  for (const language of languages) synchronizeProperNameWriting(language, namedEntities);
+  for (const language of languages) synchronizeProperNameWriting(language, namedEntities, year);
   recalculateLanguageComposition(settlements, cultures, year);
   for (const language of languages) {
     language.settlementIds = settlements.filter(item =>
