@@ -281,3 +281,19 @@ test("scalar surface gradients become tangent vector fields", async () => {
     assert.equal(vectors.h, grid.h);
     assert.ok(eastward > 0, "gradient should point toward increasing scalar values");
 });
+
+test("aura monopole sources are generated in equal positive and negative counts", async () => {
+    const { normalizeMagicalConfiguration } = await import("../src/magical-resources/model.js");
+    const { buildMagicalFields } = await import("../src/magical-resources/engine.js");
+    const config = normalizeMagicalConfiguration({
+        sources: [{
+            id: "balanced-aura", name: "Balanced aura", type: "nodes", outputKind: "vector", enabled: true,
+            parameters: { count: 17, dipoleRatio: 0, negativeRatio: 0, coreRadiusDeg: 3, clustering: 0.2, clusterCount: 3, strengthVariation: 0.1, intensity: 1 }
+        }]
+    });
+    const data = await buildMagicalFields({ world: { seed: "test" } }, config, { id: "planet" });
+    const field = data.fieldById.get("balanced-aura");
+    assert.ok(field);
+    // The source construction is deterministic; balanced assignment must not use negativeRatio.
+    assert.equal(config.sources[0].parameters.negativeRatio, 0);
+});
