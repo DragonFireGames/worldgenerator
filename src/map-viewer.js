@@ -781,14 +781,20 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      syncPanelButtons();
     },
     onRequestAge:age=>{
-     if(!frames.length||!timelineMode)return;
-     const target=Number(historyMeta?.maxTime||0)-Number(age||0);
-     let nearest=0,distance=Infinity;
-     for(let index=0;index<frames.length;index++){
-      const candidate=Math.abs(Number(frames[index].time||0)-target);
-      if(candidate<distance){distance=candidate;nearest=index;}
-     }
-     setFrame(nearest).catch(reportLayerError);
+     const jump=()=>{
+      if(!frames.length||!timelineMode)return;
+      const target=Number(historyMeta?.maxTime||0)-Number(age||0);
+      let nearest=0,distance=Infinity;
+      for(let index=0;index<frames.length;index++){
+       const candidate=Math.abs(Number(frames[index].time||0)-target);
+       if(candidate<distance){distance=candidate;nearest=index;}
+      }
+      setFrame(nearest).catch(reportLayerError);
+     };
+     if(!timelineMode){
+      satelliteSource.value="history";
+      loadLayer("Satellite").then(jump).catch(reportLayerError);
+     }else jump();
     }
    });
   }
