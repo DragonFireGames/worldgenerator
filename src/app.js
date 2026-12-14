@@ -2,7 +2,8 @@ import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimat
 import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js";
 import { mountMapViewer } from "./map-viewer.js";
 import * as SystemEditor from "./system-editor.js";
-import { loadBiosphere,speciesExistsAtAge } from "./biosphere-data.js";
+import { loadBiosphere } from "./biosphere-data.js";
+import { hasPresentCivilizationSpecies } from "./biosphere-populations.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -925,12 +926,12 @@ async function openMapViewer(mode){
  if(!selected)throw new Error("The developed planet could not be found in this system.");
  if(mode==="civilization"){
   const biosphere=await loadBiosphere(state.world.id,selected.body.id);
-  const hasIntellectualSpecies=biosphere.species.some(item=>item.civilizationBuilder&&speciesExistsAtAge(item,0));
+  const hasIntellectualSpecies=hasPresentCivilizationSpecies(biosphere);
   development.civilizationSpeciesReady=hasIntellectualSpecies;
   if(!hasIntellectualSpecies){
    const stageStates=Object.assign({},state.world.stageStates||{},{civilization:"locked"});
    state.world=await WorldStorage.updateWorld(state.world.id,{stageStates});
-   render();toast("Create at least one living intellectual species in the Biosphere before entering Civilization.");
+   render();toast("Run an evolutionary reconstruction that leaves at least one intellectual species alive at the present day before entering Civilization.");
    return openMapViewer("biosphere");
   }
  }
@@ -973,7 +974,7 @@ async function enterBiosphereViewer(){
  const development=state.development;
  if(state.world&&development?.planetId){
   const biosphere=await loadBiosphere(state.world.id,development.planetId);
-  development.civilizationSpeciesReady=biosphere.species.some(item=>item.civilizationBuilder&&speciesExistsAtAge(item,0));
+  development.civilizationSpeciesReady=hasPresentCivilizationSpecies(biosphere);
  }
  return openMapViewer("biosphere");
 }
