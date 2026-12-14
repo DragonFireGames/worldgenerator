@@ -195,6 +195,12 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
 }
 function fieldNote(field, biologicalStats = null) {
     const settings = field.parameters;
+    if (field.outputKind === "vector" && field.type === "ambient") {
+        return "Surface gradient of the ambient fractal field. Arrows point toward increasing scalar values; their length indicates gradient strength.";
+    }
+    if (field.outputKind === "vector" && field.type === "biological") {
+        return "Surface gradient of ecosystem biomass. Arrows point toward increasing forest and marine ecosystem concentration.";
+    }
     if (field.type === "ambient") {
         return "Spherical fractal noise · " + settings.octaves + " octaves · scale " + settings.scale.toFixed(2) +
             " · persistence " + settings.persistence.toFixed(2) + " · distortion " + settings.distortion.toFixed(2) + ".";
@@ -226,13 +232,17 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
     if (viewId.startsWith("vector:")) {
         const id = viewId.slice(7);
         const definition = id === "combined" ? null : data.fieldById.get(id);
+        if (id !== "combined" && (!definition || definition.outputKind !== "vector")) {
+            throw new Error("The selected source is not configured to produce a vector field.");
+        }
         const vector = definition ? data.fieldVectors[id] : data.vectorCombined;
         if (!vector) throw new Error("The selected field does not produce a vector map.");
         const grid = definition ? data.fieldGrids[id] : vectorMagnitudeGrid(vector);
         const palette = definition ? getMagicalFieldPalette(definition) : COMBINED_PALETTE;
-        const title = definition ? definition.name + " · direction" : "Combined magical vector field";
-        return paintGrid(result, grid, palette, title,
-            "Arrows show the projected vector direction. Arrow length indicates relative strength.", 0.005, vector, false, config.vectorDisplay);
+        const title = definition ? definition.name + " · vector" : "Combined magical vector field";
+        const note = (definition ? fieldNote(definition, data.fieldComponents[id]) + " " : "") +
+            "Arrows show the projected vector direction. Arrow length indicates relative strength.";
+        return paintGrid(result, grid, palette, title, note, 0.005, vector, false, config.vectorDisplay);
     }
     if (viewId.startsWith("derived:")) {
         if (!data.diagnostics) throw new Error("Enable a Magical circulation field before calculating transport diagnostics.");
@@ -288,7 +298,9 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
     }
     const definition = data.fieldById.get(id);
     const grid = data.fieldGrids[id];
-    if (!definition || !grid) throw new Error("The selected named magical field is missing or disabled.");
+    if (!definition || !grid || definition.outputKind !== "scalar") {
+        throw new Error("The selected named source is not configured to produce a scalar field.");
+    }
     const note = fieldNote(definition, data.fieldComponents[id]);
     return paintGrid(result, grid, getMagicalFieldPalette(definition), definition.name, note);
 }
