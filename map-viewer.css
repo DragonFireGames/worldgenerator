@@ -823,3 +823,37 @@
  .atlas-magic-field-meta{order:3}
  .atlas-magic-field-swatches{margin-left:auto}
 }
+
+
+/* Species templates, AI drafting, sapient flags and domestication records. */
+.atlas-bio-create-tools{
+ display:flex;flex-direction:column;gap:7px;padding:9px;
+ border:1px solid #354a53;border-radius:4px;background:#142129;
+}
+.atlas-bio-create-tools .atlas-bio-section-heading{margin-bottom:1px}
+.atlas-bio-field:has(input[type="checkbox"]){flex-direction:row;align-items:center;gap:8px;min-height:27px}
+.atlas-bio-field:has(input[type="checkbox"]) .atlas-bio-field-label{flex:1}
+.atlas-bio-field input[type="checkbox"].atlas-bio-input{
+ width:16px;min-width:16px;min-height:16px;height:16px;margin:0;padding:0;
+ accent-color:#93b8c5;cursor:pointer;
+}
+.atlas-bio-domestication-uses{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px;
+ padding:7px 0;
+}
+.atlas-bio-domestication-use{
+ display:flex;align-items:center;gap:6px;min-width:0;color:#b5c6cc;font-size:9px;
+}
+.atlas-bio-domestication-use input{width:14px;height:14px;flex:0 0 14px;margin:0;accent-color:#96bac7}
+.atlas-bio-domestication-use span{min-width:0}
+.atlas-bio-domestication-summary{margin:0;color:#c2d3d8;font-size:10px;line-height:1.5}
+.atlas-bio-domestication-descendant{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;
+ border-top:1px solid #293a42;color:#c1d0d5;font-size:9px;
+}
+.atlas-bio-domestication-descendant>span{min-width:0;overflow-wrap:anywhere}
+.atlas-bio-domestication-form{display:flex;flex-direction:column!important;padding:9px;border:1px solid #344a53;border-radius:4px;background:#142129}
+.atlas-bio-domestication-form .atlas-bio-field{width:100%}
+@media(max-width:420px){
+ .atlas-bio-domestication-uses{grid-template-columns:minmax(0,1fr)}
+}
