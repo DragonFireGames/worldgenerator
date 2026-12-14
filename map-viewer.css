@@ -979,3 +979,34 @@
 .atlas-bio-tree-branch-point,.atlas-bio-tree-origin-point{
  fill:#d8b36b;stroke:#17252b;stroke-width:1;
 }
+
+
+/* Vertical evolutionary chronology: oldest at the top, present at the bottom. */
+.atlas-bio-tree-body{
+ align-items:flex-start;
+ justify-content:flex-start;
+ overflow:auto;
+ overscroll-behavior:contain;
+}
+.atlas-bio-tree-svg{
+ flex:0 0 auto;
+ max-width:none;
+}
+.atlas-bio-life-line{
+ fill:none;
+ stroke:#69838d;
+ stroke-width:2.4;
+ stroke-linecap:round;
+}
+.atlas-bio-tree-current-age{
+ fill:none;
+ stroke:#d8b36b;
+ stroke-width:1;
+ stroke-dasharray:5 4;
+ opacity:.78;
+ pointer-events:none;
+}
+.atlas-bio-tree-axis-label{
+ fill:#a7bbc3;
+ font:9px var(--mono);
+}
