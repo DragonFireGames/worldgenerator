@@ -1286,7 +1286,7 @@ export async function mountBiospherePanels({
    for(const result of previous.slice(0,8)){
     const row=element("div","atlas-bio-evolution-event");
     const copy=element("div","atlas-bio-evolution-copy");
-    const descendants=result.lineages.filter(item=>item.parentLineageId||!item.seedSpeciesId);
+    const descendants=result.lineages.filter(item=>item.parentLineageId||!item.seedSpeciesId).sort((a,b)=>Number(Boolean(a.parentLineageId))-Number(Boolean(b.parentLineageId)));
     copy.append(element("strong","",result.mode==="backward"?"Backward reconstruction":"Forward evolution"));
     copy.append(element("span","",descendants.length+" descendant lineages · "+result.events.length+" dispersal/speciation/extinction events"));
     copy.append(element("small","",formatBioAge(result.startAgeMyr)+" → "+formatBioAge(result.endAgeMyr)));
