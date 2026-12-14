@@ -192,10 +192,12 @@ export async function mountBiospherePanels({
    }
   }
  }
- function projectedPoint(longitude,latitude,width,height){
+ function projectedPoint(longitude,latitude,width,height,wrapLongitude=true){
   let lon=(longitude-mapView.centralMeridian)*Math.PI/180;
-  while(lon>Math.PI)lon-=Math.PI*2;
-  while(lon< -Math.PI)lon+=Math.PI*2;
+  if(wrapLongitude){
+   while(lon>Math.PI)lon-=Math.PI*2;
+   while(lon< -Math.PI)lon+=Math.PI*2;
+  }
   let lat=(mapView.flipPoles?-latitude:latitude)*Math.PI/180;
   const aspect=width/height,mapAspect=mapView.projection==="equal-earth"?2.055:2;
   let px,py;
@@ -230,7 +232,7 @@ export async function mountBiospherePanels({
    points.push({lon:longitude+mapView.centralMeridian,lat:point.lat});previous=longitude;
   }
   for(const offset of [-360,0,360]){
-   const projected=points.map(point=>projectGeographic(point.lon+offset,point.lat,width,height));
+   const projected=points.map(point=>projectedPoint(point.lon+offset,point.lat,width,height,false));
    context.beginPath();
    projected.forEach((point,index)=>index?context.lineTo(point.x,point.y):context.moveTo(point.x,point.y));
    context.closePath();
