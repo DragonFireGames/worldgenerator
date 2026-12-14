@@ -3,7 +3,7 @@ import { hasClimatePreferences, potentialClimateHabitat } from "./biosphere-clim
 import {
   createEvolutionNode, connectEvolutionLineage, disconnectEvolutionLineage,
   insertEvolutionNodeOnEdge, addEvolutionLocationPin, removeEvolutionNode,
-  moveEvolutionNodeInTime, validateEvolutionGraph, EVOLUTION_GRAPH_ORIGIN,
+  moveEvolutionNodeInTime, moveEvolutionSpeciesInTime, validateEvolutionGraph, EVOLUTION_GRAPH_ORIGIN,
   EVOLUTION_GRAPH_PRESENT, EVOLUTION_DOMESTICATION_RESOURCES
 } from "./evolution-graph.js";
 
@@ -612,7 +612,8 @@ export async function mountBiospherePanels({
     timeRow.append(ageField, go);
     detailsBody.append(timeRow);
     ageInput.addEventListener("change", () => commitEdit(() => {
-      moveEvolutionNodeInTime(graph, node.id, Number(ageInput.value));
+      if (node.type === "species") moveEvolutionSpeciesInTime(graph, node.id, Number(ageInput.value));
+      else moveEvolutionNodeInTime(graph, node.id, Number(ageInput.value));
     }, "Node time updated."));
 
     if (node.type === "species") {
@@ -770,7 +771,7 @@ export async function mountBiospherePanels({
       detailsBody.append(surfaceField);
       const pinCount = graph.locationPins.filter(pin => pin.speciesNodeId === node.id).length;
       const pinNote = element("p", "atlas-evo-help",
-        pinCount + " dated location pins. Placing a pin highlights and enforces these climate preferences at that geological date. The simulator will infer ranges between pins. Dragging this species vertically moves the map to its new geological date; existing pins keep their original dates.");
+        pinCount + " dated location pins. Placing a pin highlights and enforces these climate preferences at that geological date. The simulator will infer ranges between pins. Moving this species to a different geological date clears all of its pins; place them again for the new time.");
       detailsBody.append(pinNote);
       const deleteButton = button("Delete species node", "atlas-evo-button atlas-evo-button-danger");
       deleteButton.addEventListener("click", removeSelectedSpecies);
@@ -1121,6 +1122,9 @@ export async function mountBiospherePanels({
       const movedNode = nodeById(dragState.id);
       const speciesAgeChanged = movedNode?.type === "species" &&
         Math.abs(Number(movedNode.ageMyr) - Number(dragState.startAgeMyr)) > 1e-6;
+      if (speciesAgeChanged) {
+        moveEvolutionSpeciesInTime(graph, movedNode.id, movedNode.ageMyr);
+      }
       dragState = null;
       if (before !== JSON.stringify(graph)) {
         undoStack.push(before);
@@ -1129,9 +1133,8 @@ export async function mountBiospherePanels({
         save();
       }
       if (speciesAgeChanged) {
-        // A species node's vertical position is its geological reference date.
-        // Follow that date on the map; previously recorded pins remain at their
-        // own dates and will reappear when the timeline returns to them.
+        // A changed species date invalidates all of its old geographic observations.
+        // The map follows the new date and the user must place fresh pins.
         mapAge = clamp(Number(movedNode.ageMyr) || 0, 0, maxAgeMyr);
         potentialHabitatCache.clear();
         onRequestAge?.(mapAge);

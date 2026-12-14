@@ -5,7 +5,7 @@ import {
   EVOLUTION_GRAPH_ORIGIN, EVOLUTION_GRAPH_PRESENT,
   createEvolutionGraph, createEvolutionNode, connectEvolutionLineage,
   disconnectEvolutionLineage, insertEvolutionNodeOnEdge, addEvolutionLocationPin,
-  removeEvolutionNode, moveEvolutionNodeInTime, validateEvolutionGraph,
+  removeEvolutionNode, moveEvolutionNodeInTime, moveEvolutionSpeciesInTime, validateEvolutionGraph,
   normalizeEvolutionGraph, EVOLUTION_DOMESTICATION_RESOURCES
 } from "../src/evolution-graph.js";
 
@@ -259,19 +259,29 @@ test("domestication normalization accepts the previous implementation's use fiel
 });
 
 
-test("moving a species node changes its reference age without moving or deleting its dated pins", () => {
+test("moving a species node through time clears its old geographic pins", () => {
   const data = graph();
   const species = node(data, "species", 100, 230, { name: "Migratory grazer" });
-  const firstPin = addEvolutionLocationPin(data, {
-    speciesNodeId: species.id, ageMyr: 80, lon: 12, lat: 35
-  });
-  const secondPin = addEvolutionLocationPin(data, {
-    speciesNodeId: species.id, ageMyr: 20, lon: 18, lat: 39
-  });
+  addEvolutionLocationPin(data, { speciesNodeId: species.id, ageMyr: 80, lon: 12, lat: 35 });
+  addEvolutionLocationPin(data, { speciesNodeId: species.id, ageMyr: 20, lon: 18, lat: 39 });
+  const unrelated = node(data, "species", 200, 340, { name: "Other species" });
+  addEvolutionLocationPin(data, { speciesNodeId: unrelated.id, ageMyr: 180, lon: 2, lat: 3 });
 
-  moveEvolutionNodeInTime(data, species.id, 160);
+  moveEvolutionSpeciesInTime(data, species.id, 160);
 
   assert.equal(species.ageMyr, 160);
-  assert.deepEqual(data.locationPins, [firstPin, secondPin]);
-  assert.deepEqual(data.locationPins.map(pin => pin.ageMyr), [80, 20]);
+  assert.deepEqual(data.locationPins.map(pin => pin.speciesNodeId), [unrelated.id]);
+  assert.equal(data.locationPins[0].ageMyr, 180);
+});
+
+test("moving a species to the same date preserves its existing pins", () => {
+  const data = graph();
+  const species = node(data, "species", 100, 230, { name: "Migratory grazer" });
+  const pin = addEvolutionLocationPin(data, {
+    speciesNodeId: species.id, ageMyr: 80, lon: 12, lat: 35
+  });
+
+  moveEvolutionSpeciesInTime(data, species.id, 100);
+
+  assert.deepEqual(data.locationPins, [pin]);
 });
