@@ -622,7 +622,11 @@ export async function mountBiospherePanels({
   }else if(current.status==="no-preferences"){
    summary.textContent="No climate preferences have been set.";
   }else if(current.status==="surface-unavailable"){
-   summary.textContent="This saved climate archive has no land/ocean mask. Temperature and rainfall can still be used after a new history is generated.";
+   summary.textContent="This archive has no land/ocean mask. Set Surface to Land or ocean, or rebuild geological history to save that classification.";
+  }else if(current.status==="climate-unavailable"){
+   summary.textContent="The selected climate frame is incomplete and cannot be compared.";
+  }else if(current.status==="range-off-grid"){
+   summary.textContent="The recorded range is smaller than the climate grid cells at this resolution.";
   }else if(current.status==="measured"){
    summary.append(
     element("strong","",current.percent.toFixed(0)+"% suitable"),
@@ -644,8 +648,12 @@ export async function mountBiospherePanels({
    bar.append(fill);
    bar.title=point.status==="measured"
     ?formatBioAge(point.ageMyr)+" · "+point.percent.toFixed(0)+"% suitable"
-    :formatBioAge(point.ageMyr)+" · "+(point.status==="absent"?"species absent":point.status==="no-range"?"no range recorded":"no climate match");
-   bar.disabled=point.status!=="measured"||typeof onRequestAge!=="function";
+    :formatBioAge(point.ageMyr)+" · "+({
+      absent:"species absent", "no-range":"no range recorded",
+      "no-preferences":"no climate preferences", "surface-unavailable":"no surface classification",
+      "climate-unavailable":"climate data unavailable", "range-off-grid":"range below grid resolution"
+     }[point.status]||"no climate match");
+   bar.disabled=typeof onRequestAge!=="function";
    bar.addEventListener("click",()=>onRequestAge?.(point.ageMyr));
    bars.append(bar);
    if(point.status==="measured")measured++;
