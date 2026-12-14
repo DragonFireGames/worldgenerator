@@ -473,6 +473,14 @@ export async function mountBiospherePanels({
   }
   const span=Math.max(1,Number(climateMaxTimeMyr)||300),left=34,right=686,width=720;
   const xForAge=age=>left+(span-clamp(Number(age)||0,0,span))/span*(right-left);
+  const firstEvidenceAge=species=>{
+   const observed=(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id)
+    .map(item=>Number(item.ageMyr)).filter(Number.isFinite);
+   for(const population of species.populations||[])for(const record of population.rangeHistory||[]){
+    if(Number.isFinite(Number(record.ageMyr)))observed.push(Number(record.ageMyr));
+   }
+   return observed.length?Math.max(...observed):span;
+  };
   const positions=new Map(),visiting=new Set();let leaf=0;
   function place(id){
    if(positions.has(id))return positions.get(id).y;
@@ -482,7 +490,7 @@ export async function mountBiospherePanels({
     Number(byId.get(a)?.originAgeMyr??0)-Number(byId.get(b)?.originAgeMyr??0));
    const childYs=childIds.map(place);
    const y=childYs.length?childYs.reduce((sum,value)=>sum+value,0)/childYs.length:48+leaf++*76;
-   const species=byId.get(id),birth=species?.originAgeMyr==null?span:Number(species.originAgeMyr);
+   const species=byId.get(id),birth=species?.originAgeMyr==null?firstEvidenceAge(species):Number(species.originAgeMyr);
    const death=species?.extinctionAgeMyr==null?0:Number(species.extinctionAgeMyr);
    const startX=xForAge(birth),endX=Math.max(startX+10,xForAge(death));
    positions.set(id,{startX,endX,y,birth,death});
@@ -503,17 +511,19 @@ export async function mountBiospherePanels({
    const text=svgElement("text",{x,y:axisY+17,class:"atlas-bio-tree-axis-label","text-anchor":fraction===0?"start":fraction===1?"end":"middle"});
    text.textContent=fraction===1?"Present":label;group.append(text);
   }
-  // Branches connect the end of an ancestral interval to the beginning of its descendant.
+  // A descendant branches from the ancestral interval at the descendant's first-appearance date.
   for(const species of data.species){
    const child=positions.get(species.id);if(!child)continue;
    for(const parentId of species.parentSpeciesIds||[]){
     const parent=positions.get(parentId);if(!parent)continue;
-    const startX=parent.endX,endX=child.startX,mid=(startX+endX)/2;
-    const invalid=endX<startX-1;
+    const branchAge=child.birth,branchX=xForAge(branchAge);
+    const invalid=branchAge>parent.birth+1e-4||branchAge<parent.death-1e-4;
+    const endX=child.startX+7,mid=(branchX+endX)/2;
     group.append(svgElement("path",{
-     d:"M "+startX+" "+parent.y+" C "+mid+" "+parent.y+", "+mid+" "+child.y+", "+endX+" "+child.y,
+     d:"M "+branchX+" "+parent.y+" C "+mid+" "+parent.y+", "+mid+" "+child.y+", "+endX+" "+child.y,
      class:"atlas-bio-tree-link"+(invalid?" inconsistent":"")
     }));
+    group.append(svgElement("circle",{cx:branchX,cy:parent.y,r:2.6,class:"atlas-bio-tree-branch-point"}));
    }
   }
   for(const species of data.species){
@@ -526,11 +536,12 @@ export async function mountBiospherePanels({
    });
    const lifeWidth=Math.max(8,pos.endX-pos.startX);
    node.append(svgElement("rect",{x:pos.startX,y:-15,width:lifeWidth,height:30,rx:3,class:"atlas-bio-life-line"}));
-   const labelWidth=Math.min(158,Math.max(94,lifeWidth));
-   node.append(svgElement("rect",{x:pos.startX,y:-18,width:labelWidth,height:36,rx:3,class:"atlas-bio-node-shape"}));
-   const name=svgElement("text",{x:pos.startX+6,y:-3,class:"atlas-bio-node-name"});
+   node.append(svgElement("circle",{cx:pos.startX,cy:0,r:3.2,class:"atlas-bio-tree-origin-point"}));
+   const labelWidth=Math.max(54,Math.min(158,lifeWidth-7,right-pos.startX-4));
+   node.append(svgElement("rect",{x:pos.startX+7,y:-18,width:labelWidth,height:36,rx:3,class:"atlas-bio-node-shape"}));
+   const name=svgElement("text",{x:pos.startX+13,y:-3,class:"atlas-bio-node-name"});
    name.textContent=displaySpeciesName(species);node.append(name);
-   const meta=svgElement("text",{x:pos.startX+6,y:10,class:"atlas-bio-node-meta"});
+   const meta=svgElement("text",{x:pos.startX+13,y:10,class:"atlas-bio-node-meta"});
    const temporal=!exists?(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT"):
     String(species.taxonomicGroup||"organism").toUpperCase()+(species.civilizationBuilder?" · SAPIENT":"");
    meta.textContent=temporal;node.append(meta);
