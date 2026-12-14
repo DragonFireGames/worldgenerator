@@ -607,8 +607,8 @@ function sampleLongRangeDestination(sourceIndex,maxDistance,fitness,cells,graph,
  const east=[-Math.sin(lon),Math.cos(lon),0];
  const north=[-Math.sin(lat)*Math.cos(lon),-Math.sin(lat)*Math.sin(lon),Math.cos(lat)];
  const maxAngle=Math.min(Math.PI,maxDistance/EARTH_RADIUS_KM);
- for(let attempt=0;attempt<8;attempt++){
-  const angle=Math.sqrt(rng.uniform())*maxAngle,bearing=rng.uniform()*Math.PI*2;
+ for(let attempt=0;attempt<4;attempt++){
+  const angle=Math.acos(clamp(1-rng.uniform()*(1-Math.cos(maxAngle)),-1,1)),bearing=rng.uniform()*Math.PI*2;
   const tx=east[0]*Math.cos(bearing)+north[0]*Math.sin(bearing);
   const ty=east[1]*Math.cos(bearing)+north[1]*Math.sin(bearing);
   const tz=east[2]*Math.cos(bearing)+north[2]*Math.sin(bearing);
@@ -637,12 +637,12 @@ function disperse(state,fitness,graph,dt,migrationRate,dispersalScale,rng,cells)
    const w=fitness[id]*Math.max(.05,1-distance/Math.max(1,dispersal+graph.meanCellKm*.15));
    if(w>0){targets.push([id,w]);weight+=w;}
   }
-  const jump=dispersal>graph.meanCellKm*2&&rng.uniform()<.2?sampleLongRangeDestination(i,dispersal,fitness,cells,graph,rng):null;
+  const jump=dispersal>graph.meanCellKm*2?sampleLongRangeDestination(i,dispersal,fitness,cells,graph,rng):null;
   if(!weight&&!jump)continue;
   const migration=clamp(1-Math.exp(-migrationRate*dt),0,.65)*
    clamp(dispersal/Math.max(1,graph.meanCellKm),0,1);
   const moved=amount*migration;if(moved<=0)continue;
-  const jumpAmount=jump?moved*.15:0,localAmount=moved-jumpAmount;
+  const jumpAmount=jump?moved*.02:0,localAmount=moved-jumpAmount;
   if(weight){
    changes[i]-=localAmount;
    for(const [id,w] of targets){
