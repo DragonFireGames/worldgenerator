@@ -177,7 +177,7 @@ export function normalizeMagicalConfiguration(saved, planet) {
     }
     if (selectedView.startsWith("field:")) {
         const fieldId = selectedView.slice(6);
-        if (fieldId !== "combined" && !["ambient", "biological", "fossil", "magnetic", "nodes"].includes(fieldId)) selectedView = base.selectedView;
+        if (fieldId !== "combined" && !["ambient", "biological", "living", "fossil", "magnetic", "nodes"].includes(fieldId)) selectedView = base.selectedView;
     } else if (!selectedView.startsWith("material:")) selectedView = base.selectedView;
     return {
         schemaVersion: 1,
@@ -591,8 +591,10 @@ function paintGrid(result, grid, rgb, title, note, threshold = 0.025) {
         lakes: true, shaded: true, exaggeration: 20, colorAt, keep: false
     });
     context.putImageData(image, 0, 0);
+    const gradient = "linear-gradient(90deg,rgba(115,132,142,.12),rgb(" + color.join(",") + "))";
     const legend = '<div class="evo-legend-head">' + escapeHtml(title) + '</div>' +
-        '<div class="evo-legend-note">' + escapeHtml(note) + '</div>';
+        '<div class="evo-legend-note">' + escapeHtml(note) + '</div>' +
+        '<div class="evo-magical-scale"><span>LOW</span><span class="evo-magical-gradient" style="background:' + gradient + '"></span><span>HIGH</span></div>';
     return { pixels: new Uint8Array(image.data), width: MAP_WIDTH, height: MAP_HEIGHT, legend, layer: "magical-resource" };
 }
 function fieldNote(id, config, stats) {
@@ -604,6 +606,10 @@ function fieldNote(id, config, stats) {
     if (id === "biological") {
         return "Living population ranges: " + (stats?.livingRanges || 0) + " · extinct populations with retained ranges: " +
             (stats?.fossilRanges || 0) + ". Fossil residue decays over a configurable half-life.";
+    }
+    if (id === "living") {
+        return "Current living population ranges: " + (stats?.livingRanges || 0) +
+            ". Intensity scales with population carrying capacity and the configured living-biomass strength.";
     }
     if (id === "fossil") {
         return "Residual magical field from extinct populations and their last recorded ranges. Fossil half-life: " +
@@ -633,14 +639,15 @@ export async function paintMagicalResource(result, biosphere, config, planet, vi
         const grid = buildMaterialGrid(result.finished, fields, material);
         const hosts = material.hostDeposits.map(id => DEPOSITS[DEPOSIT_INDEX[id]]?.name).filter(Boolean);
         const sources = material.fieldInputs.map(id => FIELD_INFO[id]?.name || id);
+        const category = MATERIAL_CATEGORIES.find(([id]) => id === material.category)?.[1] || "Magical material";
         const formation = material.formation === "geological"
             ? "Geological host: " + hosts.join(", ")
             : material.formation === "biological"
                 ? "Biological accumulation · " + material.biologicalSource + " organisms"
                 : "Direct magical-field crystallization";
         return paintGrid(result, grid, material.rgb, material.name,
-            formation + " · Field affinity: " + sources.join(", ") + " · Threshold " +
-            material.threshold.toFixed(2) + " · Enrichment " + material.enrichment.toFixed(2) + ".");
+            category + " · " + formation + " · Field affinity: " + sources.join(", ") +
+            " · Threshold " + material.threshold.toFixed(2) + " · Enrichment " + material.enrichment.toFixed(2) + ".");
     }
     const fieldId = viewId.startsWith("field:") ? viewId.slice(6) : "combined";
     const selectedGrid = fieldId === "combined" ? fields.combined :
@@ -648,9 +655,11 @@ export async function paintMagicalResource(result, biosphere, config, planet, vi
         fields[fieldId] || makeEmptyGrid();
     const selectedInfo = fieldId === "combined"
         ? ["Combined magical field", fieldNote("combined", config)]
-        : [fieldId === "fossil" ? "Paleobiological residue" : (FIELD_INFO[fieldId]?.name || "Magical field"),
+        : [fieldId === "fossil" ? "Paleobiological residue" :
+            fieldId === "living" ? "Living biological field" : (FIELD_INFO[fieldId]?.name || "Magical field"),
             fieldNote(fieldId, config, fields.biologicalStats)];
-    const color = fieldId === "combined" ? [205, 125, 246] : (FIELD_INFO[fieldId]?.color || [205, 125, 246]);
+    const color = fieldId === "combined" ? [205, 125, 246] :
+        fieldId === "living" ? [104, 213, 137] : (FIELD_INFO[fieldId]?.color || [205, 125, 246]);
     return paintGrid(result, selectedGrid, color, selectedInfo[0], selectedInfo[1], 0.015);
 }
 export const MAGICAL_FIELD_DEFINITIONS = FIELD_INFO;
