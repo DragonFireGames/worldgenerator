@@ -1,0 +1,471 @@
+import { loadBiosphere } from "./biosphere-data.js";
+import {
+  generateCivilization, civilizationYearLabel, civilizationSnapshot,
+  civilizationSummaryAtYear, CIVILIZATION_START_YEAR, CIVILIZATION_END_YEAR,
+  CIVILIZATION_YEARS
+} from "./civilization-simulation.js";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const VIEWS = ["Settlements", "Politics", "Cultures", "Trade", "Technology", "Religion"];
+const COLOURS = ["#8bc4a8", "#d2a65e", "#8fb6d8", "#bb9ad7", "#d8897c", "#9bc6c8", "#c3bb82", "#a6a0d7", "#d49ab7"];
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function button(label, className = "atlas-civ-button") {
+  const node = element("button", className, label);
+  node.type = "button";
+  return node;
+}
+function formatNumber(value) {
+  return Math.round(Number(value) || 0).toLocaleString();
+}
+function formatCompact(value) {
+  const n = Math.max(0, Number(value) || 0);
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(n >= 10000 ? 0 : 1) + "K";
+  return formatNumber(n);
+}
+function labelFor(type) {
+  return ({
+    settlement: "Settlement", polity: "Political entity", religion: "Religious tradition",
+    culture: "Cultural group", route: "Trade route", nomadic: "Nomadic population"
+  })[type] || "Entity";
+}
+function safeYear(year) {
+  return Math.max(CIVILIZATION_START_YEAR, Math.min(CIVILIZATION_END_YEAR, Math.round(Number(year) || CIVILIZATION_START_YEAR)));
+}
+function getSettlementName(settlement) {
+  return settlement?.nameRecord?.displayName || settlement?.displayName || "Unnamed settlement";
+}
+function getColour(index) {
+  return COLOURS[((index % COLOURS.length) + COLOURS.length) % COLOURS.length];
+}
+function hash(value) {
+  let h = 2166136261;
+  for (const char of String(value || "")) {
+    h ^= char.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function colourForId(id) {
+  const h = hash(id);
+  const hue = h % 360;
+  const saturation = 42 + (h >>> 9) % 26;
+  const lightness = 54 + (h >>> 17) % 13;
+  return "hsl(" + hue + " " + saturation + "% " + lightness + "%)";
+}
+function projectPoint(longitude, latitude, width, height, mapOptions) {
+  let lon = (longitude - mapOptions.centralMeridian) * Math.PI / 180;
+  while (lon > Math.PI) lon -= Math.PI * 2;
+  while (lon < -Math.PI) lon += Math.PI * 2;
+  const lat = (mapOptions.flipPoles ? -latitude : latitude) * Math.PI / 180;
+  const aspect = width / height, mapAspect = mapOptions.projection === "equal-earth" ? 2.055 : 2;
+  let px, py;
+  if (mapOptions.projection === "equal-earth") {
+    const theta = Math.asin(Math.sqrt(3) / 2 * Math.sin(lat));
+    const t2 = theta * theta, t6 = t2 * t2 * t2, t8 = t6 * t2;
+    const a1 = 1.340264, a2 = -0.081106, a3 = 0.000893, a4 = 0.003796;
+    const denominator = 3 * (a1 + 3 * a2 * t2 + 7 * a3 * t6 + 9 * a4 * t8);
+    px = (2 * Math.sqrt(3) * Math.cos(theta) * lon / denominator) / 2.70663;
+    py = (theta * (a1 + a2 * t2 + a3 * t6 + a4 * t8)) / 1.31736;
+  } else {
+    px = lon / Math.PI;
+    py = lat / (Math.PI / 2);
+  }
+  const qx = aspect > mapAspect ? px * mapAspect / aspect : px;
+  const qy = aspect > mapAspect ? py : py * aspect / mapAspect;
+  return {
+    x: (qx + 1) * width / 2, y: (1 - qy) * height / 2,
+    inside: Math.abs(px) <= 1.001 && Math.abs(py) <= 1.001
+  };
+}
+function entityForView(data, view) {
+  if (view === "Politics") return data.polities || [];
+  if (view === "Cultures") return data.cultures || [];
+  if (view === "Religion") return data.religions || [];
+  if (view === "Trade") return data.tradeRoutes || [];
+  if (view === "Technology") return data.settlements || [];
+  return data.settlements || [];
+}
+function latestCheckpoint(checkpoints, planetId) {
+  return (checkpoints || []).filter(item =>
+    item.stage === "civilization" && item.data?.planetId === planetId
+  ).sort((a, b) => (b.version || 0) - (a.version || 0))[0]?.data || null;
+}
+
+export async function mountCivilizationPanels({
+  rightPanel, bottomPanel, mapPane, mapCanvas, world, planet, orogenResult,
+  historyData, mapOptions, statusElement
+}) {
+  if (!rightPanel || !bottomPanel || !mapPane || !mapCanvas) {
+    throw new Error("The Civilization viewer panels or shared map are missing.");
+  }
+  const rightBody = rightPanel.querySelector(".atlas-side-panel-body");
+  const bottomBody = bottomPanel.querySelector(".atlas-side-panel-body");
+  const rightTitle = rightPanel.querySelector(".atlas-side-panel-title");
+  const bottomTitle = bottomPanel.querySelector(".atlas-side-panel-title");
+  if (!rightBody || !bottomBody) throw new Error("The Civilization viewer panels could not be initialized.");
+
+  let destroyed = false, selectedSettlementId = null, currentView = "Settlements";
+  let currentYear = CIVILIZATION_END_YEAR, data = null, renderFrame = 0;
+  const mapView = Object.assign({ projection: "equal-earth", centralMeridian: 0, flipPoles: false }, mapOptions || {});
+  const overlay = element("canvas", "atlas-civilization-overlay");
+  overlay.setAttribute("aria-label", "Civilization map overlay");
+  mapPane.insertBefore(overlay, mapCanvas.nextSibling);
+  let resizeObserver = null;
+
+  const setStatus = message => {
+    if (statusElement) statusElement.textContent = String(message || "").toUpperCase();
+  };
+  function visibleSettlements() {
+    return (data?.settlements || []).filter(item =>
+      item.foundingYear <= currentYear && (!item.abandonedYear || item.abandonedYear > currentYear)
+    );
+  }
+  function selectedSettlement() {
+    return (data?.settlements || []).find(item => item.id === selectedSettlementId) || null;
+  }
+  function entityName(item) {
+    return item?.nameRecord?.displayName || item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase();
+  }
+  function setSelection(id) {
+    selectedSettlementId = id;
+    renderMap();
+    renderStructure();
+    renderDetails();
+  }
+  function drawCircle(context, point, radius, fill, stroke = "rgba(8,15,19,.92)", selected = false) {
+    context.beginPath();
+    context.arc(point.x, point.y, radius + (selected ? 2 : 0), 0, Math.PI * 2);
+    context.fillStyle = fill;
+    context.fill();
+    context.lineWidth = selected ? 2.2 : 1.1;
+    context.strokeStyle = selected ? "#f3e5b8" : stroke;
+    context.stroke();
+  }
+  function markerRadius(population) {
+    return Math.max(3.5, Math.min(15, 3 + Math.log1p(Math.max(0, population)) * 0.83));
+  }
+  function polityColour(id) {
+    const index = Math.max(0, (data.polities || []).findIndex(item => item.id === id));
+    return getColour(index);
+  }
+  function cultureColour(id) {
+    const index = Math.max(0, (data.cultures || []).findIndex(item => item.id === id));
+    return getColour(index);
+  }
+  function religionColour(id) {
+    const index = Math.max(0, (data.religions || []).findIndex(item => item.id === id));
+    return getColour(index);
+  }
+  function drawTradeRoutes(context, width, height) {
+    const settlements = new Map((data.settlements || []).map(item => [item.id, item]));
+    for (const route of data.tradeRoutes || []) {
+      if (!route.active || route.foundedYear > currentYear) continue;
+      const a = settlements.get(route.fromId), b = settlements.get(route.toId);
+      if (!a || !b || a.foundingYear > currentYear || b.foundingYear > currentYear) continue;
+      const pa = projectPoint(a.lon, a.lat, width, height, mapView);
+      const pb = projectPoint(b.lon, b.lat, width, height, mapView);
+      if (!pa.inside || !pb.inside) continue;
+      context.beginPath();
+      context.moveTo(pa.x, pa.y);
+      context.lineTo(pb.x, pb.y);
+      context.lineWidth = Math.max(0.8, Math.min(4.5, 0.8 + Math.log1p(route.volume || 0) * 0.23));
+      context.strokeStyle = route.mode === "maritime" ? "rgba(93,190,214,.75)" :
+        route.mode === "river-and-land" ? "rgba(194,177,111,.76)" : "rgba(226,198,146,.64)";
+      context.setLineDash(route.mode === "maritime" ? [7, 5] : []);
+      context.stroke();
+    }
+    context.setLineDash([]);
+  }
+  function renderMap() {
+    if (destroyed || !data) return;
+    const bounds = mapCanvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.max(1, Math.round(bounds.width * ratio));
+    const height = Math.max(1, Math.round(bounds.height * ratio));
+    if (overlay.width !== width || overlay.height !== height) {
+      overlay.width = width;
+      overlay.height = height;
+    }
+    overlay.style.width = bounds.width + "px";
+    overlay.style.height = bounds.height + "px";
+    const context = overlay.getContext("2d");
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, bounds.width, bounds.height);
+    const settlements = visibleSettlements();
+    if (currentView === "Trade") drawTradeRoutes(context, bounds.width, bounds.height);
+
+    for (const settlement of settlements) {
+      const point = projectPoint(settlement.lon, settlement.lat, bounds.width, bounds.height, mapView);
+      if (!point.inside) continue;
+      const population = currentView === "Settlements" ? settlement.population :
+        (civilizationSnapshot(settlement, currentYear)?.population ?? settlement.population);
+      let fill = "#9cc7a7";
+      if (currentView === "Politics") fill = polityColour(settlement.polityId);
+      else if (currentView === "Cultures") fill = cultureColour(settlement.dominantCultureId);
+      else if (currentView === "Religion") fill = religionColour(settlement.dominantReligionId);
+      else if (currentView === "Technology") {
+        const tech = civilizationSnapshot(settlement, currentYear)?.technologyAverage ?? 0;
+        const hue = 32 + Math.max(0, Math.min(1, tech / 75)) * 150;
+        fill = "hsl(" + hue + " 53% 55%)";
+      } else if (currentView === "Trade") fill = "#d9bb83";
+      drawCircle(context, point, markerRadius(population), fill, undefined, settlement.id === selectedSettlementId);
+    }
+    if (currentView === "Trade") {
+      for (const settlement of settlements) {
+        const point = projectPoint(settlement.lon, settlement.lat, bounds.width, bounds.height, mapView);
+        if (point.inside) drawCircle(context, point, markerRadius(settlement.population), "#d9bb83", undefined, settlement.id === selectedSettlementId);
+      }
+    }
+  }
+  function createMeta(label, value) {
+    const row = element("div", "atlas-civ-meta-row");
+    row.append(element("span", "atlas-civ-meta-label", label), element("strong", "atlas-civ-meta-value", value));
+    return row;
+  }
+  function renderStructure() {
+    if (!data || destroyed) return;
+    rightBody.replaceChildren();
+    let items = [];
+    if (currentView === "Politics") items = (data.polities || []).filter(item => !item.endedYear || item.endedYear > currentYear);
+    else if (currentView === "Cultures") items = data.cultures || [];
+    else if (currentView === "Religion") items = data.religions || [];
+    else if (currentView === "Trade") items = (data.tradeRoutes || []).filter(item => item.active && item.foundedYear <= currentYear);
+    else if (currentView === "Technology") items = visibleSettlements().slice().sort((a, b) => b.prestige - a.prestige);
+    else items = visibleSettlements().slice().sort((a, b) => b.population - a.population);
+
+    const heading = element("div", "atlas-civ-list-heading");
+    const count = currentView === "Trade" ? items.length : items.length;
+    heading.append(element("strong", "", currentView === "Settlements" ? "SETTLEMENTS" : currentView.toUpperCase()));
+    heading.append(element("span", "", formatNumber(count)));
+    rightBody.append(heading);
+
+    if (!items.length) {
+      rightBody.append(element("p", "atlas-civ-empty", "No entities of this kind exist at this point in the timeline."));
+      return;
+    }
+    for (const item of items) {
+      const row = button("", "atlas-civ-entity");
+      const isRoute = currentView === "Trade";
+      const settlement = isRoute ? null : (currentView === "Politics" ? visibleSettlements().find(s => s.polityId === item.id) :
+        currentView === "Cultures" ? visibleSettlements().find(s => (s.populationByCulture[item.id] || 0) > 0.05) :
+        currentView === "Religion" ? visibleSettlements().find(s => s.dominantReligionId === item.id) : item);
+      const label = isRoute ? (settlementName(item.fromId) + " ↔ " + settlementName(item.toId)) : entityName(item);
+      const sub = isRoute ? item.mode + " · " + formatNumber(item.distanceKm) + " km" :
+        currentView === "Settlements" || currentView === "Technology" ?
+          (settlement?.development || "settlement") + " · " + formatCompact(settlement?.population || 0) + " inhabitants" :
+          labelFor(item.type);
+      row.append(element("strong", "", label), element("span", "atlas-civ-entity-meta", sub));
+      row.addEventListener("click", () => {
+        const target = settlement || (isRoute ? (data.settlements || []).find(s => s.id === item.fromId) : null);
+        if (target) setSelection(target.id);
+        else {
+          const related = visibleSettlements().find(s => currentView === "Politics" ? s.polityId === item.id :
+            currentView === "Cultures" ? (s.populationByCulture[item.id] || 0) > 0.05 :
+            s.dominantReligionId === item.id);
+          if (related) setSelection(related.id);
+        }
+      });
+      if (item.id === selectedSettlementId) row.classList.add("selected");
+      rightBody.append(row);
+    }
+  }
+  function settlementName(id) {
+    return getSettlementName((data.settlements || []).find(item => item.id === id));
+  }
+  function renderDetails() {
+    if (!data || destroyed) return;
+    bottomBody.replaceChildren();
+    const settlement = selectedSettlement();
+    if (!settlement) {
+      bottomBody.append(element("p", "atlas-civ-empty", "Select a settlement on the map or in the structure panel."));
+      return;
+    }
+    const snapshot = civilizationSnapshot(settlement, currentYear) || {};
+    const header = element("div", "atlas-civ-detail-header");
+    header.append(element("div", "atlas-civ-detail-name", getSettlementName(settlement)));
+    header.append(element("span", "atlas-civ-tag", settlement.development || settlement.type));
+    bottomBody.append(header);
+
+    const overview = element("div", "atlas-civ-detail-grid");
+    overview.append(
+      createMeta("Year", civilizationYearLabel(currentYear)),
+      createMeta("Population", formatNumber(snapshot.population ?? settlement.population)),
+      createMeta("Food produced", formatCompact(snapshot.foodProduction ?? settlement.food.production)),
+      createMeta("Food demand", formatCompact(snapshot.foodDemand ?? settlement.food.demand)),
+      createMeta("Food stores", formatCompact(snapshot.foodStores ?? settlement.food.stores)),
+      createMeta("Wealth", formatCompact(snapshot.wealth ?? settlement.economy.wealth)),
+      createMeta("Trade volume", formatCompact(snapshot.tradeVolume ?? settlement.economy.tradeVolume)),
+      createMeta("Avg. technology", (snapshot.technologyAverage ?? 0).toFixed(1) + " / 100")
+    );
+    bottomBody.append(overview);
+
+    const addSection = (title, lines) => {
+      const section = element("section", "atlas-civ-detail-section");
+      section.append(element("strong", "atlas-civ-section-title", title));
+      if (!lines.length) section.append(element("span", "atlas-civ-muted", "None recorded."));
+      else for (const line of lines) section.append(element("span", "atlas-civ-detail-line", line));
+      bottomBody.append(section);
+    };
+    const cultures = (data.cultures || []).filter(item => (settlement.populationByCulture[item.id] || 0) > 0.02)
+      .sort((a, b) => (settlement.populationByCulture[b.id] || 0) - (settlement.populationByCulture[a.id] || 0))
+      .map(item => entityName(item) + " · " + Math.round(settlement.populationByCulture[item.id] * 100) + "%");
+    const polity = (data.polities || []).find(item => item.id === settlement.polityId);
+    const religions = (data.religions || []).filter(item => settlement.religiousTraditionIds.includes(item.id))
+      .map(item => entityName(item));
+    addSection("CULTURAL COMPOSITION", cultures);
+    addSection("POLITICAL AFFILIATION", polity ? [entityName(polity) + " · " + polity.authority] : []);
+    addSection("RELIGIOUS TRADITIONS", religions);
+    addSection("SPECIES POPULATIONS", settlement.cohorts.map(item =>
+      item.speciesName + " · " + formatNumber(item.count) + " · " + Math.round(item.count / Math.max(1, settlement.population) * 100) + "%"
+    ));
+    addSection("LOCAL BIOLOGY", [
+      ...(settlement.plantSpeciesIds || []).map(id => speciesName(id)),
+      ...(settlement.domesticatedAnimalIds || []).map(id => "Domesticated: " + speciesName(id)),
+      ...(settlement.domesticationCandidates || []).map(id => "Potential domestication: " + speciesName(id))
+    ]);
+    addSection("LOCAL RESOURCES", Object.entries(settlement.resources || {}).map(([id, item]) =>
+      item.name + " · " + item.group + " · " + Math.round(item.strength * 100) + "% occurrence"
+    ));
+    addSection("MAGICAL MATERIALS", (settlement.magicalMaterials || []).map(item =>
+      item.name + " · " + Math.round(item.strength * 100) + "% modeled concentration"
+    ));
+    addSection("TECHNOLOGY", Object.entries(settlement.technology || {}).sort((a, b) => b[1] - a[1]).map(([domain, value]) =>
+      domain.replace(/[A-Z]/g, letter => " " + letter.toLowerCase()) + " · " + value.toFixed(1)
+    ));
+    addSection("OCCUPATIONS", Object.entries(settlement.occupations || {}).map(([name, count]) =>
+      name.replace(/[A-Z]/g, letter => " " + letter.toLowerCase()) + " · " + formatNumber(count)
+    ));
+    addSection("TRADE CONNECTIONS", (settlement.tradePartners || []).map(id => settlementName(id)));
+    addSection("INFRASTRUCTURE & INSTITUTIONS", [
+      "Farmland catchment: " + formatNumber(settlement.catchment.areaKm2) + " km²",
+      "Irrigation development: " + Math.round(settlement.infrastructure.irrigation * 100) + "%",
+      "Road development: " + Math.round(settlement.infrastructure.roads * 100) + "%",
+      ...(settlement.institutions || [])
+    ]);
+    if (settlement.innovations?.length) {
+      addSection("RECORDED INNOVATIONS", settlement.innovations.slice(-8).reverse().map(item =>
+        civilizationYearLabel(item.year) + " · " + item.domain + " · level " + item.level
+      ));
+    }
+  }
+  function speciesName(id) {
+    const item = (data?.environmentalInputs?.speciesCatalog || []).find(species => species.id === id);
+    return item?.name || id;
+  }
+  function viewDescription() {
+    return ({
+      Settlements: "Permanent communities, their population and local economic conditions.",
+      Politics: "Political organizations and the settlements within their spheres of authority.",
+      Cultures: "Cultural groups and their distribution through settlement populations.",
+      Trade: "Modeled exchange routes between settlements.",
+      Technology: "Local technological capabilities and centers of innovation.",
+      Religion: "Religious traditions, their institutions and associated settlements."
+    })[currentView] || "";
+  }
+  function setView(view) {
+    if (!VIEWS.includes(view)) return;
+    currentView = view;
+    if (rightTitle) rightTitle.textContent = view.toUpperCase();
+    if (bottomTitle) bottomTitle.textContent = "SETTLEMENT DETAILS";
+    renderMap();
+    renderStructure();
+    renderDetails();
+  }
+
+  function drawInitialPanels(message) {
+    if (rightTitle) rightTitle.textContent = "CIVILIZATION";
+    if (bottomTitle) bottomTitle.textContent = "SETTLEMENT DETAILS";
+    rightBody.replaceChildren(element("p", "atlas-civ-loading", message));
+    bottomBody.replaceChildren(element("p", "atlas-civ-empty", "Annual population, food, resource, trade and technology records will appear here."));
+  }
+
+  drawInitialPanels("Reading planetary resources, species ranges and civilization records…");
+  const [biosphere, resourceData, loaded] = await Promise.all([
+    loadBiosphere(world.id, planet.id),
+    WorldStorage.getPlanetResources(world.id, planet.id),
+    WorldStorage.loadWorld(world.id)
+  ]);
+  data = latestCheckpoint(loaded.checkpoints, planet.id);
+  if (!data?.completed || !Array.isArray(data.settlements) || !data.settlements.length) {
+    drawInitialPanels("Generating settlement geography and simulating 5,200 annual steps…");
+    data = await generateCivilization({
+      world, planet, orogenResult, historyData, biosphere, resourceData,
+      onProgress: progress => {
+        const message = progress.message || "Simulating civilization…";
+        setStatus(message);
+        const label = element("p", "atlas-civ-loading", message);
+        const previous = rightBody.querySelector(".atlas-civ-loading");
+        if (previous) previous.replaceWith(label);
+        else rightBody.prepend(label);
+      }
+    });
+    await WorldStorage.saveCheckpoint(world.id, "civilization", data);
+  }
+  data.environmentalInputs.speciesCatalog = (biosphere.species || []).map(item => ({
+    id: item.id, name: item.localName || item.name || item.evolutionaryId || item.id,
+    taxonomicGroup: item.taxonomicGroup, domestication: item.domestication
+  }));
+  if (data.settlements.length) selectedSettlementId = data.settlements
+    .filter(item => item.status === "inhabited")
+    .sort((a, b) => b.population - a.population)[0]?.id || data.settlements[0].id;
+
+  overlay.addEventListener("click", event => {
+    if (!data || destroyed) return;
+    const bounds = overlay.getBoundingClientRect();
+    const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
+    let nearest = null, best = 20;
+    for (const settlement of visibleSettlements()) {
+      const point = projectPoint(settlement.lon, settlement.lat, bounds.width, bounds.height, mapView);
+      if (!point.inside) continue;
+      const distance = Math.hypot(point.x - x, point.y - y);
+      if (distance < best) { best = distance; nearest = settlement; }
+    }
+    if (nearest) setSelection(nearest.id);
+  });
+  function renderAll() {
+    renderMap();
+    renderStructure();
+    renderDetails();
+  }
+  function resize() {
+    if (destroyed) return;
+    renderMap();
+  }
+  resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(mapCanvas);
+  window.addEventListener("resize", resize);
+  setView("Settlements");
+  renderAll();
+  setStatus("CIVILIZATION · " + civilizationYearLabel(currentYear) + " · " +
+    formatNumber(data.summary?.population || 0) + " PEOPLE");
+
+  return {
+    data,
+    setView,
+    setYear(year) {
+      currentYear = safeYear(year);
+      renderAll();
+      const summary = civilizationSummaryAtYear(data, currentYear);
+      setStatus(civilizationYearLabel(currentYear) + " · " +
+        formatNumber(summary.population) + " PEOPLE · " +
+        summary.inhabitedSettlements + " SETTLEMENTS");
+    },
+    flush: async () => {},
+    cleanup: async () => {
+      if (destroyed) return;
+      destroyed = true;
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", resize);
+      overlay.remove();
+    }
+  };
+}
