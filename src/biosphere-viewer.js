@@ -962,7 +962,7 @@ export async function mountBiospherePanels({
   const temporalGrid=element("div","atlas-bio-preference-grid");
   temporalGrid.append(field("FIRST APPEARANCE · MYR AGO",originAge),field("EXTINCTION · MYR AGO",extinctionAge));
   const preferences=climatePreferenceEditor(species.environmentalPreferences);
-  const parents=[["","No known ancestor"],...data.species.filter(item=>item.id!==species.id&&isValidParent(data,species.id,item.id)).map(item=>[item.id,item.name])];
+  const parents=[["","No known ancestor"],...data.species.filter(item=>item.id!==species.id&&isValidParent(data,species.id,item.id)).map(item=>[item.id,displaySpeciesName(item)])];
   const parent=field("ANCESTOR",select(species.parentSpeciesIds?.[0]||"",parents));
   form.append(
    name.wrapper,scientific.wrapper,group,description.wrapper,
