@@ -362,7 +362,10 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     },
     resources, resourceKnowledge: Object.keys(resources),
     technology: getInitialTech(site.deposits, site.localBiology),
-    technologyHistory: [], culturalIds: cultureIds, dominantCultureId: firstCultureId,
+    technologyHistory: [], culturalHistory: [[CIVILIZATION_START_YEAR, Object.entries(cultureShares)]],
+    politicalHistory: [[CIVILIZATION_START_YEAR, polityId]],
+    religiousHistory: [[CIVILIZATION_START_YEAR, religionId]],
+    culturalIds: cultureIds, dominantCultureId: firstCultureId,
     polityId, religiousTraditionIds: [religionId], dominantReligionId: religionId,
     tradeRouteIds: [], tradePartners: [], events: [],
     annualHistory: [],
@@ -763,6 +766,7 @@ function runTrade(routes, settlementById, year, cultureById, rng) {
     }
     const resourceFlow = tradeResources(a, b, capacity, rng);
     route.volume = foodFlow + resourceFlow;
+    route.history.push([year, Math.round(route.volume), Math.round(route.security * 1000) / 1000]);
     route.security = clamp(route.security + (a.polityId === b.polityId ? 0.0007 : -0.00015), 0.18, 1);
     flows.set(route.id, route.volume);
     a.economy.tradeVolume += route.volume;
@@ -791,6 +795,7 @@ function runTrade(routes, settlementById, year, cultureById, rng) {
     settlement.economy.tradeVolume *= 0.18;
     const total = Object.values(settlement.populationByCulture).reduce((sum, value) => sum + value, 0);
     if (total > 0) for (const id of Object.keys(settlement.populationByCulture)) settlement.populationByCulture[id] /= total;
+    settlement.culturalIds = Object.keys(settlement.populationByCulture).filter(id => settlement.populationByCulture[id] > 0.01);
     const dominant = Object.entries(settlement.populationByCulture).sort((a, b) => b[1] - a[1])[0];
     settlement.dominantCultureId = dominant?.[0] || settlement.dominantCultureId;
   }
@@ -870,6 +875,7 @@ function updatePolitics(settlements, polities, routes, year, rng, events) {
       const newPolity = polities.find(item => item.id === larger.polityId);
       if (!oldPolity || !newPolity || oldPolity.id === newPolity.id) continue;
       smaller.polityId = newPolity.id;
+      smaller.politicalHistory.push([year, newPolity.id]);
       smaller.politicalStatus = "incorporated";
       newPolity.memberSettlementIds = [...new Set([...newPolity.memberSettlementIds, smaller.id])];
       newPolity.history.push({ year, type: "incorporation", settlementId: smaller.id, fromPolityId: oldPolity.id });
@@ -911,6 +917,7 @@ function updateReligionAndInstitutions(settlements, religions, routes, year, rng
         target.settlementIds.push(b.id);
         b.religiousTraditionIds.push(target.id);
         target.history.push({ year, type: "tradition-spread", settlementId: b.id, sourceSettlementId: a.id });
+        b.religiousHistory.push([year, target.id]);
       }
     }
   }
@@ -1127,7 +1134,11 @@ export async function generateCivilization({
       geologicalDepositKinds: DEPOSITS.map(item => item.id),
       wildSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup !== "plant" && item.domestication?.status === "wild").length,
       domesticatedSpeciesCount: biosphere.species.filter(item => item.domestication?.status === "domesticated").length,
-      plantSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup === "plant").length
+      plantSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup === "plant").length,
+      speciesCatalog: biosphere.species.map(item => ({
+        id: item.id, name: currentSpeciesName(item), taxonomicGroup: item.taxonomicGroup,
+        domestication: item.domestication || {}
+      }))
     },
     settlements, cultures, polities, religions, tradeRoutes, nomadicGroups,
     historicalEvents: events, technologyDomains: [
@@ -1165,6 +1176,9 @@ export async function generateCivilization({
     for (const settlement of settlements) {
       if (settlement.status !== "inhabited") continue;
       if (elapsed % 10 === 0) {
+        settlement.culturalHistory.push([year, Object.entries(settlement.populationByCulture)]);
+        if (settlement.politicalHistory.at(-1)?.[0] !== year) settlement.politicalHistory.push([year, settlement.polityId]);
+        if (settlement.religiousHistory.at(-1)?.[0] !== year) settlement.religiousHistory.push([year, settlement.dominantReligionId]);
         summarizeAnnual(settlement, year);
         if (settlement.populationHistory.length === 1) {
           settlement.populationHistory[0] = Math.round(settlement.population);
