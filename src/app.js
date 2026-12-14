@@ -2,6 +2,7 @@ import { generatePlanet, reapplyTerrain as reapplyOrogenTerrain, recomputeClimat
 import { paintOrogenView, setFarmingTechniques } from "./orogen-display.js";
 import { mountMapViewer } from "./map-viewer.js";
 import * as SystemEditor from "./system-editor.js";
+import { loadBiosphere,speciesExistsAtAge } from "./biosphere-data.js";
 /* Application orchestration. Rendering, simulation, and persistence remain separate. */
 (function(){
 "use strict";
@@ -860,10 +861,14 @@ function updatePipelineStages(){
   const stage=document.querySelector('[data-stage="'+stageName+'"]');
   if(!stage)continue;
   const stageStatus=state.world?.stageStates?.[stageName];
+  const civilizationReady=Boolean(state.development?.civilizationSpeciesReady);
+  const locked=!completed||(stageName==="civilization"&&!civilizationReady);
   stage.classList.toggle("active",inMapViewer&&state.activeViewer===stageName);
   stage.classList.toggle("complete",stageStatus==="complete");
-  stage.classList.toggle("locked",!completed);
-  stage.querySelector("small").textContent=inMapViewer&&state.activeViewer===stageName?"IN PROGRESS":stageStatus==="complete"?"COMPLETE":completed?"READY":"NOT STARTED";
+  stage.classList.toggle("locked",locked);
+  stage.querySelector("small").textContent=inMapViewer&&state.activeViewer===stageName?"IN PROGRESS":
+   stageName==="civilization"&&!civilizationReady&&completed?"ADD INTELLECTUAL SPECIES":
+   stageStatus==="complete"?"COMPLETE":completed?"READY":"NOT STARTED";
  }
  const historyStage=document.querySelector('[data-stage="history"]');
  if(historyStage){
@@ -918,6 +923,15 @@ async function openMapViewer(mode){
  if(!state.world||!hasCachedWorldForResources(development))throw new Error("The saved geological history and finished planet surface must be restored before opening this viewer.");
  const selected=findSystemBody(development.planetId);
  if(!selected)throw new Error("The developed planet could not be found in this system.");
+ if(mode==="civilization"){
+  const biosphere=await loadBiosphere(state.world.id,selected.body.id);
+  const hasIntellectualSpecies=biosphere.species.some(item=>item.civilizationBuilder&&speciesExistsAtAge(item,0));
+  development.civilizationSpeciesReady=hasIntellectualSpecies;
+  if(!hasIntellectualSpecies){
+   render();toast("Create at least one living intellectual species in the Biosphere before entering Civilization.");
+   throw new Error("The Civilization viewer requires at least one present-day civilization-building species.");
+  }
+ }
  if(state.mapViewerActive&&state.activeViewer===mode)return;
  const sceneWorkspace=$("scene-workspace"),mapViewer=$("map-viewer");
  const previousMode=state.activeViewer;
@@ -932,7 +946,9 @@ async function openMapViewer(mode){
  try{
   state.world=await WorldStorage.updateWorld(state.world.id,{currentStage:mode,stageStates});
   render();
-  await mountMapViewer({root:mapViewer,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,mode,onPrevious:()=>previousViewer(mode),onNext:()=>nextViewer(mode),onFarmingTechniquesChange:async options=>{
+  await mountMapViewer({root:mapViewer,world:state.world,planet:selected.body,parent:selected.parent,orogenResult:development.orogenResult,mode,onPrevious:()=>previousViewer(mode),onNext:()=>nextViewer(mode),onIntellectualSpeciesChange:ready=>{
+   development.civilizationSpeciesReady=Boolean(ready);render();
+  },onFarmingTechniquesChange:async options=>{
    development.settings.farmingTechniques=options;
    const latestWorld=await WorldStorage.getWorld(state.world.id);
    if(!latestWorld)throw new Error("The project could not be found while saving food-map settings.");
@@ -951,7 +967,14 @@ async function openMapViewer(mode){
  }
 }
 async function enterResourcesViewer(){return openMapViewer("resources");}
-async function enterBiosphereViewer(){return openMapViewer("biosphere");}
+async function enterBiosphereViewer(){
+ const development=state.development;
+ if(state.world&&development?.planetId){
+  const biosphere=await loadBiosphere(state.world.id,development.planetId);
+  development.civilizationSpeciesReady=biosphere.species.some(item=>item.civilizationBuilder&&speciesExistsAtAge(item,0));
+ }
+ return openMapViewer("biosphere");
+}
 async function enterCivilizationViewer(){return openMapViewer("civilization");}
 async function previousViewer(mode){
  if(mode==="resources")return leaveResourcesViewer();
