@@ -6,13 +6,13 @@ import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from ".
 import {
   createProtoLanguage, generateLanguageName, evolveLanguage, forkLanguage,
   borrowLexicalItem, addLanguageConcept, makeLanguageSnapshot,
-  LANGUAGE_SCHEMA_VERSION
+  applySoundChangeToForm, LANGUAGE_SCHEMA_VERSION
 } from "./language-maker.js";
 
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 6;
+export const CIVILIZATION_SCHEMA_VERSION = 7;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1317,7 +1317,40 @@ function perhapsForkIsolatedLanguage(language, languages, settlements, routes, y
   }
   return null;
 }
-function advanceLanguageSystems(languages, cultures, settlements, routes, polities, nomadicGroups, year, seed, events) {
+function applySoundChangeToProperNames(language, namedEntities, changeId, year, seed) {
+  let changed = 0;
+  for (const entity of namedEntities || []) {
+    const record = entity?.nameRecord;
+    if (!record || record.languageId !== language.id || !record.ipa) continue;
+    const before = record.ipa;
+    const form = applySoundChangeToForm(before, changeId, language, seed + ":" + entity.id + ":" + year);
+    if (!form?.ipa || form.ipa === before) continue;
+    record.history ||= [];
+    record.history.push({ year, ipa: before, spelling: record.displayName || entity.displayName || before });
+    record.ipa = form.ipa;
+    record.generatedName = form.spelling;
+    record.displayName = form.spelling;
+    record.provisional = false;
+    if (record.specification) {
+      record.specification.status = "realised";
+      record.specification.forms ||= [];
+      const prior = record.specification.forms.find(item => item.languageId === language.id);
+      const next = {
+        languageId: language.id, ipa: form.ipa, spelling: form.spelling,
+        romanized: form.spelling, kind: record.specification.kind, formedYear: year
+      };
+      if (prior) Object.assign(prior, next);
+      else record.specification.forms.push(next);
+    }
+    if (typeof entity.displayName === "string") entity.displayName = form.spelling;
+    entity.nameHistory ||= [];
+    entity.nameHistory.push({ year, languageId: language.id, from: before, to: form.ipa, spelling: form.spelling });
+    changed++;
+  }
+  return changed;
+}
+
+function advanceLanguageSystems(languages, cultures, settlements, routes, polities, nomadicGroups, namedEntities, year, seed, events) {
   recalculateLanguageComposition(settlements, cultures);
   const languageById = new Map(languages.map(item => [item.id, item]));
   const settlementById = new Map(settlements.map(item => [item.id, item]));
@@ -1347,12 +1380,15 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
     const changes = evolveLanguage(language, year, context, seed + ":" + (language.seedKey || language.id));
     for (const change of changes) {
       if (change.type === "sound-change" || change.type === "grammaticalisation") {
+        const namesChanged = change.type === "sound-change"
+          ? applySoundChangeToProperNames(language, namedEntities, change.changeId, year, seed)
+          : 0;
         events.push({
           id: makeId("event"), year, type: "linguistic-change",
           settlementIds: [...language.settlementIds], entityIds: [language.id],
-          summary: change.type === "sound-change" ? "A regular sound change spread through the language." :
+          summary: change.type === "sound-change" ? "A regular sound change spread through the language and its place and personal names." :
             "A frequently used expression developed a grammatical function.",
-          details: change
+          details: { ...change, namesChanged }
         });
       }
     }
@@ -1645,7 +1681,7 @@ export async function generateCivilization({
     item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
   );
   if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v6");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v7");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
@@ -1689,7 +1725,7 @@ export async function generateCivilization({
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v6",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v7",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
@@ -1736,6 +1772,10 @@ export async function generateCivilization({
       note: "Names preserve their source language, meaning, and naming mechanism. No invented phonetic forms are substituted."
     }
   };
+  const namedEntities = [
+    ...settlements, ...cultures, ...languages, ...people, ...polities,
+    ...religions, ...tradeRoutes, ...nomadicGroups
+  ];
   onProgress?.({ phase: "simulation", progress: 0.12, message: "Simulating annual settlement economies, demographics, networks and technology…" });
   const totalYears = CIVILIZATION_YEARS;
   const timeChunk = 40;
@@ -1759,7 +1799,7 @@ export async function generateCivilization({
     }
     if (elapsed % 25 === 0 && elapsed > 0) {
       advanceLanguageSystems(
-        languages, cultures, settlements, tradeRoutes, polities, nomadicGroups,
+        languages, cultures, settlements, tradeRoutes, polities, nomadicGroups, namedEntities,
         year, String(world.seed || "world") + ":" + planet.id, events
       );
     }
