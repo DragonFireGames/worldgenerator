@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=4;
+const BIOSPHERE_SCHEMA_VERSION=5;
 
 function makeId(){
  return crypto.randomUUID();
@@ -75,6 +75,27 @@ function normalizeEnvironmentalPreferences(value){
   temperatureC:{min:optionalNumber(temperature.min),max:optionalNumber(temperature.max)},
   precipitationMmYr:{min:optionalNumber(precipitation.min),max:optionalNumber(precipitation.max)},
   surface:["land","ocean"].includes(item.surface)?item.surface:"any"
+ };
+}
+function normalizeEvolutionaryTraits(value,preferences={}){
+ const item=value&&typeof value==="object"?value:{};
+ const temperature=preferences.temperatureC||{},precipitation=preferences.precipitationMmYr||{};
+ const tmin=temperature.min==null?null:Number(temperature.min),tmax=temperature.max==null?null:Number(temperature.max);
+ const rmin=precipitation.min==null?null:Number(precipitation.min),rmax=precipitation.max==null?null:Number(precipitation.max);
+ const finite=(candidate,fallback,min,max)=>{
+  const number=Number(candidate);
+  return Number.isFinite(number)?Math.max(min,Math.min(max,number)):fallback;
+ };
+ const temperatureOptimum=tmin!==null&&tmax!==null?(tmin+tmax)/2:tmin!==null?tmin+8:tmax!==null?tmax-8:15;
+ const precipitationOptimum=rmin!==null&&rmax!==null?Math.sqrt(Math.max(1,rmin)*Math.max(1,rmax)):rmin!==null?rmin*2:rmax!==null?rmax/2:1000;
+ return{
+  temperatureOptimumC:finite(item.temperatureOptimumC,temperatureOptimum,-80,65),
+  temperatureBreadthC:finite(item.temperatureBreadthC,tmin!==null&&tmax!==null?Math.max(2,(tmax-tmin)/2):12,1,40),
+  precipitationOptimumMmYr:finite(item.precipitationOptimumMmYr,precipitationOptimum,1,10000),
+  precipitationBreadthLog10:finite(item.precipitationBreadthLog10,rmin!==null&&rmax!==null?Math.max(.12,Math.log10(Math.max(1,rmax)/Math.max(1,rmin))/2):.55,.08,1.7),
+  bodyMassKg:finite(item.bodyMassKg,10,.0001,1e6),
+  dispersalKmPerMyr:finite(item.dispersalKmPerMyr,12,0,5000),
+  adaptationRatePerMyr:finite(item.adaptationRatePerMyr,.035,.001,.5)
  };
 }
 function normalizeSpecies(species){
