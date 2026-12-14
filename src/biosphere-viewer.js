@@ -531,7 +531,7 @@ export async function mountBiospherePanels({
  function renderPopulationEcology(species,population){
   const section=element("section","atlas-bio-detail-section atlas-bio-population-history");
   section.dataset.populationId=population.id;
-  section.append(labeledHeading("POPULATION HISTORY","Estimated population response to the climate inside its dated range."));
+  section.append(labeledHeading("POPULATION ESTIMATE","Quick logistic scenario estimate; the Evolution simulator models dispersal and heritable change."));
   if(!climateArchive?.frames?.length||!climateMesh?.xyz){
    section.append(element("p","atlas-bio-muted","Population estimates require the saved geological climate archive."));
    return section;
