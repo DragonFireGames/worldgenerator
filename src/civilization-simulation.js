@@ -468,6 +468,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     languageByCulture, languageComposition,
     dominantLanguageId: Object.entries(languageComposition).sort((a, b) => b[1] - a[1])[0]?.[0] || localLanguageId,
     languageHistory: [[CIVILIZATION_START_YEAR, Object.entries(languageComposition)]],
+    languageUse: {}, languageUseHistory: [[CIVILIZATION_START_YEAR, []]],
     cohorts, occupations: {}, food: {
       production: 0, demand: 0, imports: 0, exports: 0, stores: foundingPopulation * 0.45,
       deficitYears: 0, surplusYears: 0, carryingCapacity
@@ -1276,9 +1277,9 @@ function strongestLanguageAtSettlement(settlement, languages) {
   for (const language of languages) {
     const native = clamp(settlement.languageComposition?.[language.id] || 0);
     const use = settlement.languageUse?.[language.id] || {};
-    const support = native * 0.78 + clamp(use.trade) * 0.72 +
-      clamp(use.administrative) * 0.78 + clamp(use.imperial) * 0.62 +
-      clamp(use.scholarly) * 0.88;
+    const support = native * 0.62 + clamp(use.trade) * 1.12 +
+      clamp(use.administrative) * 1.18 + clamp(use.imperial) * 0.98 +
+      clamp(use.scholarly) * 1.2;
     if (support < 0.035) continue;
     const prestige = clamp(language.prestige);
     const score = support * (0.82 + prestige * 0.34) *
@@ -1430,7 +1431,6 @@ function updateLanguageFunctionalReach(languages, settlements, routes, polities,
     }
   }
 
-  const totalSecondaryByLanguage = new Map();
   for (const language of languages) {
     const roleStats = Object.fromEntries(FUNCTIONAL_LANGUAGE_ROLES.map(role => [role, {
       population:0, settlementIds:[]
@@ -1497,8 +1497,6 @@ function updateLanguageFunctionalReach(languages, settlements, routes, polities,
     language.functionalSettlementIds = [...new Set(FUNCTIONAL_LANGUAGE_ROLES.flatMap(role =>
       roleStats[role].settlementIds))];
     language.secondarySpeakerPopulation = Math.round(secondaryPopulation);
-    totalSecondaryByLanguage.set(language.id, secondaryPopulation);
-    language.functionalRoles = language.functionalRoles;
   }
 
   // Keep point-in-time records so selecting an old date shows second-language use as well
