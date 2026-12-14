@@ -835,7 +835,7 @@ export async function mountBiospherePanels({
    const parentId=parent.querySelector("select").value;
    species.parentSpeciesIds=parentId&&isValidParent(data,species.id,parentId)?[parentId]:[];
    species.updatedAt=new Date().toISOString();
-   climateTimelineCache.clear();save();renderTree();renderDetails();
+   climateTimelineCache.clear();save();renderTree();renderDetails();drawRangeOverlay();
   });
   detailsBody.append(form);
 
@@ -1085,7 +1085,7 @@ export async function mountBiospherePanels({
   );
   detailsBody.append(counts,saveStatus);
  }
- function openEditor(type){onSelection?.();editorMode=type;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;relationEditorOpen=false;eventEditorOpen=false;editingPhenotypePopulationId=null;rangeDrawing=null;renderTree();renderDetails();drawRangeOverlay();}
+ function openEditor(type){onSelection?.();editorMode=type;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;showPotentialHabitat=false;relationEditorOpen=false;eventEditorOpen=false;editingPhenotypePopulationId=null;rangeDrawing=null;renderTree();renderDetails();drawRangeOverlay();}
  function renderAll(){
   addButton.textContent=treeMode==="species"?"＋ Species":"＋ Ecosystem";
   viewButton.textContent=treeMode==="species"?"Ecosystems":"Species tree";
