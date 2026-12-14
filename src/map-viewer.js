@@ -221,7 +221,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  Object.assign(world,await WorldStorage.updateWorld(world.id,{currentStage:mode,stageStates}));
  root.replaceChildren();
 
- const workspace=createElement("div","atlas-workspace"),mapPane=createElement("section","atlas-map-pane"),canvas=createElement("canvas","atlas-globe");
+ const workspace=createElement("div","atlas-workspace"),mapPane=createElement("section","atlas-map-pane"),mapStage=createElement("div","atlas-map-stage"),canvas=createElement("canvas","atlas-globe");
  canvas.setAttribute("aria-label","Projected planetary surface map");
  const toolbar=createElement("nav","atlas-toolbar");
  const planetButton=makeButton(planet.name||"Planet","atlas-toolbar-button","Planet details");
@@ -377,6 +377,24 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  );
  const status=createElement("div","atlas-status",isCivilization?"LOADING PRESENT-DAY MAP":"LOADING GEOLOGICAL HISTORY");
  const legend=createElement("div","atlas-legend");legend.hidden=true;
+ const legendToggle=makeButton("Legend ▾","atlas-legend-toggle","Show map legend");
+ legendToggle.hidden=true;legendToggle.setAttribute("aria-expanded","false");
+ const legendPanel=createElement("aside","atlas-legend-panel");legendPanel.hidden=true;
+ const legendHeading=createElement("div","atlas-legend-heading");
+ const legendCloseButton=makeButton("×","atlas-legend-close","Close map legend");
+ legendCloseButton.setAttribute("aria-label","Close map legend");
+ legendHeading.append(createElement("strong","","MAP LEGEND"),legendCloseButton);
+ legendPanel.append(legendHeading,legend);
+ let legendOpen=false;
+ const setLegendOpen=open=>{
+  legendOpen=Boolean(open)&&!legendToggle.hidden;
+  mapPane.classList.toggle("atlas-legend-open",legendOpen);
+  legendPanel.hidden=!legendOpen;
+  legendToggle.setAttribute("aria-expanded",String(legendOpen));
+  legendToggle.textContent=legendOpen?"Legend ×":"Legend ▾";
+ };
+ legendToggle.addEventListener("click",()=>setLegendOpen(!legendOpen));
+ legendCloseButton.addEventListener("click",()=>setLegendOpen(false));
  legend.addEventListener("click",event=>{
   const resourceChoice=event.target.closest("[data-geology-pick]");
   if(resourceChoice&&legend.contains(resourceChoice)){
@@ -404,7 +422,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
  const playButton=makeButton("▶","atlas-play-button","Play geological history");playButton.disabled=true;
  timeline.append(createElement("span","atlas-timeline-label",isCivilization?"CIVILIZATION TIME":"GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
- mapPane.append(canvas,toolbar,layerPopover,resourcePopover,mapPopover,infoPopover,status,legend,timeline);
+ mapStage.append(canvas,toolbar,layerPopover,resourcePopover,mapPopover,infoPopover,status,legendToggle,timeline);
+ mapPane.append(mapStage,legendPanel);
  workspace.append(mapPane);
  let rightPanel=null,bottomPanel=null,syncPanelButtons=()=>{};
  if(hasSidePanels){
@@ -659,7 +678,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
   showLayerOptions(layer);
   const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAP";
-  exportButton.disabled=true;layerSelect.disabled=true;legend.hidden=true;legend.replaceChildren();
+  exportButton.disabled=true;layerSelect.disabled=true;setLegendOpen(false);legendToggle.hidden=true;mapStage.classList.remove("atlas-has-legend");legend.hidden=true;legend.replaceChildren();
 
   try{
    const historicalSatellite=!isCivilization&&layer==="Satellite"&&satelliteSource.value==="history";
@@ -723,7 +742,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      timeline.hidden=true;slider.disabled=true;playButton.disabled=true;
     }
     legend.innerHTML=surface.legend||"";
-    legend.hidden=!surface.legend;
+    const hasLegend=Boolean(surface.legend);
+    legend.hidden=!hasLegend;legendToggle.hidden=!hasLegend;
+    mapStage.classList.toggle("atlas-has-legend",hasLegend);
     slider.max=isCivilization?"5000":"0";
     await setFrame(0,token);
     if(isCivilization){
@@ -744,7 +765,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   renderer=createEqualEarthRenderer(canvas);
   if(mode==="biosphere"){
    biosphereController=await mountBiospherePanels({
-    rightPanel,bottomPanel,mapPane,mapCanvas:canvas,world,planet,
+    rightPanel,bottomPanel,mapPane:mapStage,mapCanvas:canvas,world,planet,
     mapOptions:{
      projection:projectionSelect.value,
      centralMeridian:Number(meridianInput.value),
