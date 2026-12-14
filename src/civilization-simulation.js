@@ -1541,8 +1541,11 @@ function summarizeAnnual(settlement, year) {
   delete settlement._annual;
 }
 function finalizeCivilization(data) {
-  const totalPopulation = data.settlements.filter(item => item.status === "inhabited")
+  const settledPopulation = data.settlements.filter(item => item.status === "inhabited")
     .reduce((sum, item) => sum + item.population, 0);
+  const nomadicPopulation = (data.nomadicGroups || []).reduce((sum, item) =>
+    sum + Math.max(0, Number(item.population) || 0), 0);
+  const totalPopulation = settledPopulation + nomadicPopulation;
   data.summary = {
     settlements: data.settlements.length,
     inhabitedSettlements: data.settlements.filter(item => item.status === "inhabited").length,
@@ -1586,8 +1589,12 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
     civilizationBuilder: item.civilizationBuilder === true,
     domestication: item.domestication || {},
     ecology: item.ecology || {},
+    name: item.name || null, localName: item.localName || null,
+    evolutionaryId: item.evolutionaryId || null,
+    evolutionaryTraits: item.evolutionaryTraits || {},
     populations: (item.populations || []).map(population => ({
-      id: population.id, ecology: population.ecology || {},
+      id: population.id, name: population.name || null,
+      ecology: population.ecology || {},
       currentRange: currentPopulationRange(population)
     }))
   }));
@@ -1895,9 +1902,12 @@ export function civilizationSummaryAtYear(data, year) {
     (!item.settlement.abandonedYear || item.settlement.abandonedYear > year) &&
     item.snapshot.population > 0
   );
+  const nomadicPopulation = (data?.nomadicGroups || [])
+    .filter(group => (group.formedYear ?? CIVILIZATION_START_YEAR) <= year)
+    .reduce((sum, group) => sum + Math.max(0, Number(group.population) || 0), 0);
   return {
     year,
-    population: Math.round(activeSettlements.reduce((sum, item) => sum + item.snapshot.population, 0)),
+    population: Math.round(activeSettlements.reduce((sum, item) => sum + item.snapshot.population, 0) + nomadicPopulation),
     inhabitedSettlements: activeSettlements.length,
     averageTechnology: activeSettlements.length
       ? activeSettlements.reduce((sum, item) => sum + item.snapshot.technologyAverage, 0) / activeSettlements.length : 0,
