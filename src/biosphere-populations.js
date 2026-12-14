@@ -8,10 +8,7 @@ function activeSimulationFor(biosphere) {
     Array.isArray(item.snapshots) && item.snapshots.length
   );
   const activeId = biosphere.activeEvolutionSimulationId;
-  if (activeId) {
-    const selected = simulations.find(item => item.id === activeId);
-    if (selected) return selected;
-  }
+  if (activeId) return simulations.find(item => item.id === activeId) || null;
   return simulations.at(-1) || null;
 }
 
@@ -50,11 +47,8 @@ export function hasPresentCivilizationSpecies(biosphere) {
   if (!simulation) return false;
   const snapshot = snapshotFor(simulation, 0);
   if (!snapshot) return false;
-  const cellCount = Math.max(
-    Number(simulation.cellCount) || 0,
-    ...((snapshot.lineages || []).map(item => Number(item.cellPopulation?.values?.length) || 0))
-  );
-  if (!cellCount) return false;
+  const cellCount = Number(simulation.cellCount);
+  if (!Number.isInteger(cellCount) || cellCount < 1) return false;
   const abundance = aggregateSnapshot(snapshot, cellCount);
   return (biosphere.species || []).some(species => {
     if (species.civilizationBuilder !== true) return false;
@@ -131,7 +125,7 @@ function createCellSpatialIndex(mesh, cellCount) {
   return { cells, nearestCell };
 }
 
-function deriveRegionalPopulations(species, abundance, mesh, offsets, adjacent, cells, simulationId) {
+function deriveRegionalPopulations(species, abundance, offsets, adjacent, cells, simulationId) {
   const count = abundance.length;
   const visited = new Uint8Array(count);
   const regionByCell = new Int32Array(count);
@@ -209,7 +203,7 @@ export function createCurrentPopulationState(biosphere, mesh, ageMyr = 0) {
   const bySpeciesId = new Map();
   for (const record of biosphere.species || []) {
     const abundance = abundanceBySpecies.get(record.id) || new Float32Array(count);
-    const regions = deriveRegionalPopulations(record, abundance, mesh, offsets, adjacent, spatial.cells, simulation.id);
+    const regions = deriveRegionalPopulations(record, abundance, offsets, adjacent, spatial.cells, simulation.id);
     const enriched = { ...record, populations: regions.populations };
     species.push(enriched);
     bySpeciesId.set(record.id, { species: enriched, abundance, regionByCell: regions.regionByCell });
