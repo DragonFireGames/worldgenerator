@@ -13,7 +13,7 @@ import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.j
 export const CIVILIZATION_START_YEAR = -5200; // Years relative to the present; negative values are years before present.
 export const CIVILIZATION_END_YEAR = 0;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 23;
+export const CIVILIZATION_SCHEMA_VERSION = 24;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1461,8 +1461,11 @@ function updateLanguageFunctionalReach(languages, settlements, routes, polities,
       secondaryPopulation += settlement.population * strongestUse * (1 - nativeShare);
       for (const role of FUNCTIONAL_LANGUAGE_ROLES) {
         const strength = clamp(use[role]);
-        if (strength < 0.08 || nativeShare > 0.98) continue;
-        roleStats[role].population += settlement.population * strength * (1 - nativeShare);
+        const isScholarlyCentre = role === "scholarly" &&
+          settlement.institutions?.includes("scholarly-centre");
+        if (strength < 0.08 || (nativeShare > 0.98 && !isScholarlyCentre)) continue;
+        const userShare = role === "scholarly" ? strength : strength * (1 - nativeShare);
+        roleStats[role].population += settlement.population * userShare;
         roleStats[role].settlementIds.push(settlement.id);
       }
     }
@@ -2306,7 +2309,7 @@ export async function generateCivilization({
     throw new Error("The selected Biosphere reconstruction has no living intellectual population at the present day. Add a present-day occurrence constraint and reconstruct evolutionary history.");
   }
   const inputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v23");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v24");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, populationState, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
