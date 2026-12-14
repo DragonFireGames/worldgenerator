@@ -135,6 +135,23 @@ function chooseInventory(random, source, minimum, maximum) {
   const count = minimum + Math.floor(random() * (maximum - minimum + 1));
   return shuffle(source, random).slice(0, count);
 }
+function chooseConsonantInventory(random) {
+  const pairedSeries = shuffle([["p","b"],["t","d"],["k","g"],["s","z"],["f","v"]], random)
+    .slice(0, 2 + Math.floor(random() * 3));
+  const selected = [];
+  for (const pair of pairedSeries) {
+    if (random() < 0.68) selected.push(...pair);
+    else selected.push(pair[Math.floor(random() * pair.length)]);
+  }
+  const sonorants = shuffle(["m","n","ŋ","l","r","w","j","h","x","ʔ"], random)
+    .slice(0, 4 + Math.floor(random() * 3));
+  const inventory = [...new Set([...selected, ...sonorants])];
+  for (const item of shuffle(CONSONANTS, random)) {
+    if (inventory.length >= 8 && random() < 0.55) break;
+    if (!inventory.includes(item)) inventory.push(item);
+  }
+  return shuffle(inventory, random).slice(0, 13);
+}
 function normaliseWordConcept(value) {
   return String(value || "").toLowerCase().trim().replace(/[_\s]+/g, "-");
 }
@@ -245,7 +262,7 @@ export function createProtoLanguage({
   speciesName = "People", populationName = "regional population"
 }) {
   const random = makeRandom(String(seed || id) + ":proto-language");
-  const consonants = chooseInventory(random, CONSONANTS, 8, 13);
+  const consonants = chooseConsonantInventory(random);
   // Most proto-vowel inventories begin from a balanced vowel-space pattern;
   // a minority are intentionally asymmetric or add a central vowel.
   const vowelSystems = [
