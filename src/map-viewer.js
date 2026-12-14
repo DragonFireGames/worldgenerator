@@ -1346,6 +1346,10 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
  const loadLayer=async layer=>{
   pause();status.classList.remove("atlas-error");currentLayer=layer;
   layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
+  const magicalLayer=layer==="Magic";
+  magicWorkspace.hidden=!magicalLayer;
+  legendPanelTitle.textContent=magicalLayer?"MAGICAL GEOGRAPHY":"MAP LEGEND";
+  if(magicalLayer){legendToggle.hidden=false;setLegendOpen(true);}
   showLayerOptions(layer);
   if(isCivilization&&civilizationController&&frames.length){
    civilizationController.setView(layer);
@@ -1354,7 +1358,7 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
    return;
   }
   if(isCivilization&&civilizationController)civilizationController.setView(layer);
-  const token=++renderToken,keepLegendOpen=legendOpen;status.textContent="LOADING "+layer.toUpperCase()+" MAP";
+  const token=++renderToken,keepLegendOpen=magicalLayer||legendOpen;status.textContent="LOADING "+layer.toUpperCase()+" MAP";
   exportButton.disabled=true;layerSelect.disabled=true;
   if(keepLegendOpen){legend.hidden=false;legend.textContent="Updating legend…";}
   else{legend.hidden=true;legend.replaceChildren();legendToggle.hidden=true;mapStage.classList.remove("atlas-has-legend");}
@@ -1432,10 +1436,13 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
      timeline.hidden=true;slider.disabled=true;playButton.disabled=true;
     }
     legend.innerHTML=surface.legend||"";
-    const hasLegend=Boolean(surface.legend);
-    legend.hidden=!hasLegend;legendToggle.hidden=!hasLegend;
-    mapStage.classList.toggle("atlas-has-legend",hasLegend);
-    if(hasLegend)setLegendOpen(keepLegendOpen);else setLegendOpen(false);
+    const hasLegend=Boolean(surface.legend),hasMagicalWorkspace=layer==="Magic";
+    legend.hidden=!hasLegend;
+    legendToggle.hidden=!(hasLegend||hasMagicalWorkspace);
+    mapStage.classList.toggle("atlas-has-legend",hasLegend||hasMagicalWorkspace);
+    if(hasMagicalWorkspace)setLegendOpen(true);
+    else if(hasLegend)setLegendOpen(keepLegendOpen);
+    else setLegendOpen(false);
     slider.max=isCivilization?"5199":"0";
     await setFrame(0,token);
     if(isCivilization){
