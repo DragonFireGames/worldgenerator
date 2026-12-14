@@ -1340,19 +1340,6 @@ export async function generateCivilization({
       console.warn("Magical resources could not be sampled for civilization founding.", error);
     }
   }
-  for (const settlement of settlements) {
-    settlement.nameRecord = nameRecord("settlement", settlements.indexOf(settlement),
-      settlement.nameRecord.specification,
-      {
-        worldSeed: world.seed, planetId: planet.id,
-        coordinates: { lon: settlement.lon, lat: settlement.lat },
-        cultureId: settlement.dominantCultureId,
-        languageId: settlement.nameRecord.specification.languageId,
-        namingMechanism: settlement.namingMechanism,
-        founderId: settlement.founderPersonId
-      });
-    settlement.displayName = settlement.nameRecord.displayName;
-  }
   const tradeRoutes = buildTradeRoutes(settlements);
   const settlementById = new Map(settlements.map(item => [item.id, item]));
   const events = [];
