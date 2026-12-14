@@ -477,6 +477,11 @@ export async function mountCivilizationPanels({
       else for (const line of lines) section.append(element("span", "atlas-civ-detail-line", line));
       bottomBody.append(section);
     };
+    addSection("LANGUAGE NAME", [
+      "Story-facing romanization: " + (language.nameRecord?.romanized || language.displayName),
+      "IPA: /" + (language.nameRecord?.ipa || "not recorded") + "/",
+      language.nameRecord?.nativeWritten ? "Native script: " + language.nameRecord.nativeWritten : ""
+    ].filter(Boolean));
     addSection("SOUND SYMBOLISM", [
       "Rounded / fluid ideas: " + (historicState?.soundSymbolism?.roundAssociation || language.soundSymbolism?.roundAssociation || "probabilistic back-vowel association"),
       "Sharp / angular ideas: " + (historicState?.soundSymbolism?.sharpAssociation || language.soundSymbolism?.sharpAssociation || "probabilistic high-front-vowel association"),
@@ -664,6 +669,9 @@ export async function mountCivilizationPanels({
     addSection("SETTLEMENT NAME ORIGIN", [
       settlement.namingMechanism || settlement.nameRecord?.specification?.kind || "unknown",
       settlement.nameRecord?.specification?.literalMeaning || "Meaning not recorded",
+      "Story-facing romanization: " + (settlement.nameRecord?.romanized || getSettlementName(settlement)),
+      settlement.nameRecord?.ipa ? "IPA: /" + settlement.nameRecord.ipa + "/" : "",
+      settlement.nameRecord?.nativeWritten ? "Native script: " + settlement.nameRecord.nativeWritten : "",
       settlement.nameRecord?.specification?.relatedPersonId ? "Named in relation to " + entityName((data.people || []).find(item => item.id === settlement.nameRecord.specification.relatedPersonId)) : ""
     ].filter(Boolean));
     const presentCultureIds = Object.entries(cultureShares).filter(([, share]) => share > 0.02).map(([id]) => id);
