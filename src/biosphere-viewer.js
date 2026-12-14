@@ -711,56 +711,6 @@ function renderEvolutionaryTraitsEditor(species){
    surface
   };
  }
- function evolutionaryRangeCentroid(range){
-  let x=0,y=0,z=0,count=0;
-  for(const point of range||[]){
-   const lon=Number(point.lon)*Math.PI/180,lat=Number(point.lat)*Math.PI/180;
-   x+=Math.cos(lat)*Math.cos(lon);y+=Math.cos(lat)*Math.sin(lon);z+=Math.sin(lat);count++;
-  }
-  if(!count)return null;
-  const length=Math.hypot(x,y,z)||1;
-  return{x:x/length,y:y/length,z:z/length};
- }
- function evolutionaryCentroidDistance(a,b){
-  return Math.acos(Math.max(-1,Math.min(1,a.x*b.x+a.y*b.y+a.z*b.z)));
- }
- function buildEvolutionRangeTracks(history){
-  const ordered=(history||[]).slice().sort((a,b)=>Number(b.ageMyr)-Number(a.ageMyr));
-  const tracks=[];
-  for(const frame of ordered){
-   const regions=(Array.isArray(frame.rangeRegions)&&frame.rangeRegions.length
-    ?frame.rangeRegions.map(region=>({range:region.range||[],population:Number(region.population)||0,occupiedCells:Number(region.occupiedCells)||0}))
-    :frame.range?.length?[{range:frame.range,population:Number(frame.population)||0,occupiedCells:Number(frame.occupiedCells)||0}]:[]);
-   const used=new Set();
-   for(const region of regions){
-    if(region.range.length<3)continue;
-    const centroid=evolutionaryRangeCentroid(region.range);
-    let best=null,bestDistance=Math.PI;
-    for(const track of tracks){
-     if(used.has(track.id)||!track.centroid)continue;
-     const distance=evolutionaryCentroidDistance(centroid,track.centroid);
-     if(distance<bestDistance){best=track;bestDistance=distance;}
-    }
-    if(!best||bestDistance>1.2){
-     best={id:crypto.randomUUID(),centroid,history:[],rangeHistory:[]};
-     tracks.push(best);
-    }
-    used.add(best.id);best.centroid=centroid;
-    best.history.push({ageMyr:Number(frame.ageMyr)||0,population:region.population,occupiedCells:region.occupiedCells,range:region.range});
-    best.rangeHistory.push({id:crypto.randomUUID(),ageMyr:Number(frame.ageMyr)||0,range:region.range,createdAt:new Date().toISOString()});
-   }
-   for(const track of tracks)if(!used.has(track.id)){
-    track.history.push({ageMyr:Number(frame.ageMyr)||0,population:0,occupiedCells:0,range:[]});
-    track.rangeHistory.push({id:crypto.randomUUID(),ageMyr:Number(frame.ageMyr)||0,range:[],createdAt:new Date().toISOString()});
-   }
-  }
-  return tracks.filter(track=>track.rangeHistory.some(record=>record.range.length>=3)).map(track=>{
-   track.rangeHistory.sort((a,b)=>b.ageMyr-a.ageMyr);
-   track.range=track.rangeHistory.find(record=>record.ageMyr<=1e-5)?.range||
-    track.rangeHistory[track.rangeHistory.length-1]?.range||[];
-   return track;
-  });
- }
  function speciesTraitProfile(profile,fallback={}){
   const value=profile||{};
   return{
