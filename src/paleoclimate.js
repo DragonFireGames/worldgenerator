@@ -1,3 +1,4 @@
+import { TERRAIN } from "../vendor/world-orogen/v2/js/terrain/terrain-config.js";
 /* Versioned, cell-resolved environmental archive for geological history.
  *
  * This is deliberately a transparent latitudinal energy-balance proxy, not a GCM. It preserves
@@ -15,6 +16,10 @@ export function archivePaleoclimateFrame(frame, mesh, forcing = {}) {
   const icePotential = new Uint8Array(n);
   const weatheringPotential = new Uint8Array(n);
   const surfaceType = new Uint8Array(n); // 0 = ocean, 1 = land
+  const elevationMeters = new Int16Array(n);
+  const ruggednessMeters = new Uint16Array(n);
+  const rootKm = frame.rootKm || null, upliftKm = frame.upliftKm || null, baseKm = frame.baseKm || null;
+  const rugged = frame.rugged || null, previousRugged = frame.prevRugged || null;
   const type = frame.type || new Uint8Array(n);
   const thickness = frame.thickKm || null;
   const uplift = frame.oroWork || null;
@@ -31,6 +36,17 @@ export function archivePaleoclimateFrame(frame, mesh, forcing = {}) {
     const sinLat = Math.sin(latitude), cosLat = Math.max(0, Math.cos(latitude));
     const ocean = type[i] === 0;
     surfaceType[i] = ocean ? 0 : 1;
+    if (!ocean) {
+      // Cell-scale elevation proxy from Orogen's evolving uplift, baseline relief,
+      // and the same saturating Airy-isostasy relation used by its terrain engine.
+      const root = Math.max(0, Number(rootKm?.[i] || 0)) * (type[i] === 3 ? 0.25 : 1);
+      const isostaticLift = TERRAIN.isoMaxKm * (1 - Math.exp(-root / TERRAIN.isoScaleKm));
+      const elevation = Math.max(0, Number(upliftKm?.[i] || 0)) +
+        Number(baseKm?.[i] || 0) + isostaticLift;
+      elevationMeters[i] = Math.round(clamp(elevation * 1000, -12000, 30000));
+      const roughness = Math.max(0, Number(rugged?.[i] || 0)) + Math.max(0, Number(previousRugged?.[i] || 0));
+      ruggednessMeters[i] = Math.round(clamp(roughness * 1000, 0, 30000));
+    }
     let oceanNeighbours = 0, degree = 0;
     for (let p = offsets[i]; p < offsets[i + 1]; p++) {
       degree++;
@@ -69,6 +85,8 @@ export function archivePaleoclimateFrame(frame, mesh, forcing = {}) {
     temperatureDeciK,
     precipitationMmYr,
     surfaceType,
+    elevationMeters,
+    ruggednessMeters,
     tectonicOwner:frame.owner?.slice?.()||null,
     plateRotations:Array.isArray(frame.plates)?frame.plates.map(plate=>plate?{id:plate.id,alive:Boolean(plate.alive),quat:Array.isArray(plate.quat)?plate.quat.slice():null}:null):null,
     icePotential,
