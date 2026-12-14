@@ -384,16 +384,21 @@ async function restore(data) {
   },{progress:reportProgress});
   if(restoreToken!==renderToken)throw new Error("Orogen restore was cancelled.");
   phase=current;
+  const climateRebuilt=!climateFrames.length||climateFrames.some(frame=>!frame.surfaceType||frame.surfaceType.length<simMesh.numCells);
+  if(climateRebuilt){
+   reportProgress("Rebuilding the saved paleoclimate archive…");
+   climateFrames=current.historyFrames.map(frame=>archivePaleoclimateFrame(frame,simMesh,activeInitialConditions?.climate||{}));
+  }
   const satelliteRebuilt=!Array.isArray(saved.satellite?.frames)||saved.satellite.frames.length===0;
   if(satelliteRebuilt){
    reportProgress("Building missing 10-million-year Orogen Satellite archive…");
    await rebuildSatelliteArchive(current.historyFrames,{showPreview:false});
   }
   if(restoreToken!==renderToken)throw new Error("Orogen restore was cancelled.");
-  const archivesUpdated=satelliteRebuilt||archivedViewsDecimated;
+  const archivesUpdated=satelliteRebuilt||archivedViewsDecimated||climateRebuilt;
   const layers=["Satellite",...current.layers.map(layer=>layer.label)];
   if(!layers.includes("Plates"))layers.push("Plates");
-  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true,satelliteRebuilt,archivesUpdated});
+  postMessage({type:"ready",maxTime:current.maxTime,timeStep:current.timeStep,initialTime:current.initialTime,layers,simCells,terrainCells,summary:current.summary,restored:true,satelliteRebuilt,climateRebuilt,archivesUpdated});
  } finally {
   cancelSatelliteFinishers();
   await Promise.allSettled([...satelliteCaptureTasks]);
@@ -414,7 +419,7 @@ function historySnapshot() {
   initialConditions:activeInitialConditions,
   events:phase.historyFrames.at(-1)?.events||[],
   climate:{
-   formatVersion:1,model:"latitudinal-energy-balance-proxy-v1",
+   formatVersion:2,model:"latitudinal-energy-balance-proxy-v1",
    grid:{kind:"tectonic-simulation-mesh",cells:simMesh.numCells},
    units:{temperature:"0.1 K",precipitation:"mm/year",surfaceType:"0 = ocean; 1 = land",icePotential:"boolean",weatheringPotential:"0–255"},
    forcing:activeInitialConditions?.climate||{},frames:climateFrames
