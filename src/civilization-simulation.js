@@ -272,6 +272,7 @@ function nameRecord(type, index, specification, context, language = null) {
     romanized: languageForm?.romanized || generated,
     englishFriendly: languageForm?.englishFriendly || generated,
     nativeWritten: languageForm?.nativeWritten || null,
+    writtenScriptId: language?.writingSystem?.status === "written" ? language.writingSystem.id : null,
     languageId: language?.id || specification.languageId || null,
     provisional: !generated,
     specification
@@ -1357,7 +1358,8 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
     record.romanized = form.romanized || form.spelling;
     record.englishFriendly = form.englishFriendly || form.spelling;
     const previousWritten = record.nativeWritten || null;
-    const nextWritten = !previousWritten || language.writingSystem?.orthographicDepth === "phonemic"
+    const nextWritten = !previousWritten || language.writingSystem?.orthographicDepth === "phonemic" ||
+      record.writtenScriptId !== (language.writingSystem?.id || null)
       ? nativeWrittenForm(language, form.ipa, (record.specification?.semanticConcepts || []).join("-"))
       : previousWritten;
     if (nextWritten !== previousWritten) {
@@ -1365,6 +1367,7 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
       record.orthographyHistory.push({ year, from:previousWritten, to:nextWritten, scriptId:language.writingSystem?.id || null });
     }
     record.nativeWritten = nextWritten;
+    record.writtenScriptId = language.writingSystem?.id || null;
     record.displayName = form.spelling;
     record.provisional = false;
     if (record.specification) {
@@ -1382,6 +1385,12 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
       else record.specification.forms.push(next);
     }
     if (typeof entity.displayName === "string") entity.displayName = form.spelling;
+    const officialVariant = (entity.toponymVariants || []).find(item =>
+      item.isOfficial && item.languageId === language.id);
+    if (officialVariant) Object.assign(officialVariant, {
+      displayName:form.spelling, romanized:form.romanized || form.spelling,
+      englishFriendly:form.englishFriendly || form.spelling, ipa:form.ipa, nativeWritten:record.nativeWritten
+    });
     entity.nameHistory ||= [];
     entity.nameHistory.push({ year, languageId: language.id, from: before, to: form.ipa, spelling: form.spelling });
     if (entity.nameFormHistory || entity.foundingYear !== undefined) {
@@ -1399,13 +1408,18 @@ function synchronizeProperNameWriting(language, namedEntities, year) {
   for (const entity of namedEntities || []) {
     const record = entity?.nameRecord;
     if (!record || record.languageId !== language.id || !record.ipa) continue;
-    if (record.nativeWritten && language.writingSystem.orthographicDepth !== "phonemic") continue;
+    if (record.nativeWritten && language.writingSystem.orthographicDepth !== "phonemic" &&
+        record.writtenScriptId === language.writingSystem.id) continue;
     const nativeWritten = nativeWrittenForm(language, record.ipa,
       (record.specification?.semanticConcepts || []).join("-"));
     if (!nativeWritten || nativeWritten === record.nativeWritten) continue;
     record.orthographyHistory ||= [];
     record.orthographyHistory.push({ year, from:record.nativeWritten || null, to:nativeWritten, scriptId:language.writingSystem.id });
     record.nativeWritten = nativeWritten;
+    record.writtenScriptId = language.writingSystem.id;
+    const officialVariant = (entity.toponymVariants || []).find(item =>
+      item.isOfficial && item.languageId === language.id);
+    if (officialVariant) officialVariant.nativeWritten = nativeWritten;
     record.specification ||= {};
     record.specification.forms ||= [];
     let form = record.specification.forms.find(item => item.languageId === language.id);
@@ -1458,7 +1472,7 @@ function addToponymVariant(settlement, form, year, role = "exonym", source = "la
 }
 function makeToponymForm(settlement, language, year, seed, reason) {
   if (!language) return null;
-  const originalKind = settlement.nameRecord?.specification?.kind || settlement.namingMechanism || "geographic";
+  const originalKind = settlement.namingMechanism || settlement.nameRecord?.specification?.kind || "geographic";
   let concepts = [...(settlement.toponymConcepts || settlement.nameRecord?.specification?.semanticConcepts || [])];
   if (["founder","commemorative","personal"].includes(originalKind)) {
     concepts = settlement.geography?.freshwater > 0.68
@@ -1470,7 +1484,7 @@ function makeToponymForm(settlement, language, year, seed, reason) {
   const specification = {
     kind: "descriptive", languageId: language.id,
     cultureId: settlement.dominantCultureId || null, settlementId: settlement.id,
-    semanticConcepts: concepts, forms: [], namingMechanism: reason
+    semanticConcepts: concepts, literalMeaning: concepts.join(" + "), forms: [], namingMechanism: reason
   };
   const generated = generateLanguageName(language, specification, {
     year, worldSeed: seed, coordinates: { lon: settlement.lon, lat: settlement.lat },
@@ -1515,8 +1529,9 @@ function installSettlementToponym(settlement, form, year, reason, events, seed, 
     romanized:form.romanized || form.displayName,
     englishFriendly:form.englishFriendly || form.displayName,
     ipa:form.ipa || null, nativeWritten:form.nativeWritten || null,
-    languageId:form.languageId || null, provisional:false,
-    specification:nextSpecification, history:[], orthographyHistory:[]
+    languageId:form.languageId || null,
+    writtenScriptId:form.languageId ? null : null,
+    provisional:false, specification:nextSpecification, history:[], orthographyHistory:[]
   };
   settlement.displayName = form.displayName;
   settlement.nameLanguageId = form.languageId || null;
