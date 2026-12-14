@@ -1,5 +1,5 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 2;
+export const LANGUAGE_SYSTEMS_VERSION = 3;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
@@ -531,7 +531,13 @@ export function realizeNamePhrase(language, concepts = [], specification = {}) {
     return phraseResult(ordered, language, "phrase");
   }
   if (structure?.type === "genitive" || structure?.kind === "genitive") {
-    const possessor = inflectForRole(language, wordPiece(language, structure.possessor || concepts[0]), "possessor");
+    const rawPossessor = structure.possessorForm ? {
+      concept: structure.possessorForm.concept || "personal-name",
+      ipa: structure.possessorForm.ipa || "",
+      romanized: structure.possessorForm.romanized || structure.possessorForm.spelling || "",
+      nativeWritten: structure.possessorForm.nativeWritten || null
+    } : wordPiece(language, structure.possessor || concepts[0]);
+    const possessor = inflectForRole(language, rawPossessor, "possessor");
     const possessed = wordPiece(language, structure.head || concepts[1]);
     const order = language.grammar?.genitiveOrder || "genitive-noun";
     let sequence = order === "noun-genitive" ? [possessed, possessor] : [possessor, possessed];
