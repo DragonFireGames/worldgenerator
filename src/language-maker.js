@@ -131,7 +131,9 @@ function chooseSound(language, role, meaning, random) {
     : semantic === "round" ? ROUND_CONSONANTS
       : semantic === "sharp" ? SHARP_CONSONANTS : [];
   const preferred = inventory.filter(item => preferences.includes(item));
-  if (preferred.length && random() < (semantic === "neutral" ? 0.5 : 0.76)) return pick(preferred, random);
+  const symbolicStrength = clamp(language.soundSymbolism?.strength ?? 0.72, 0, 1);
+  const preferenceChance = semantic === "neutral" ? 0.5 : 0.34 + symbolicStrength * 0.5;
+  if (preferred.length && random() < preferenceChance) return pick(preferred, random);
   return pick(inventory, random);
 }
 function generateSyllable(language, semanticClass, random) {
@@ -232,6 +234,11 @@ export function createProtoLanguage({
       stress: pick(["initial", "penultimate", "final", "unfixed"], random),
       sonorityPreference: pick(["rising-onset", "simple-onset", "mixed"], random),
       inventoryHistory: []
+    },
+    soundSymbolism: {
+      strength: 0.55 + random() * 0.4,
+      roundAssociation: "back-rounded vowels and sonorant or bilabial consonants",
+      sharpAssociation: "high-front vowels and voiceless stop or fricative consonants"
     },
     phonotactics: {
       syllablePatterns: patterns,
@@ -584,6 +591,11 @@ export function makeLanguageSnapshot(language, year) {
     generation: language.generation || 0,
     speakerPopulation: language.speakerPopulation || 0,
     prestige: language.prestige || 0,
+    soundSymbolism: {
+      strength: language.soundSymbolism?.strength ?? 0.72,
+      roundAssociation: language.soundSymbolism?.roundAssociation || "back-rounded vowels and sonorant or bilabial consonants",
+      sharpAssociation: language.soundSymbolism?.sharpAssociation || "high-front vowels and voiceless stop or fricative consonants"
+    },
     phonology: {
       consonants: [...(language.phonology?.consonants || [])],
       vowels: [...(language.phonology?.vowels || [])],
