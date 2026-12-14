@@ -358,6 +358,11 @@ function applySoundRuleToForm(ipa, ruleId, language, random) {
   }
   return symbols.join("") || String(ipa || "");
 }
+export function applySoundChangeToForm(ipa, changeId, language, seed = "") {
+  const random = makeRandom((language?.seedKey || language?.id || "language") + ":" + changeId + ":" + seed);
+  const changed = applySoundRuleToForm(ipa, changeId, language, random);
+  return { ipa: changed, spelling: properCase(romanize(changed)) };
+}
 function applySoundChange(language, year, random, context) {
   const weights = SOUND_RULES.map(rule => {
     const weight = rule.probability *
