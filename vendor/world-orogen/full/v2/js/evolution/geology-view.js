@@ -403,7 +403,7 @@ function agesLegendHTML(fin, ageId, pick) {
     const Dp = fin?.raster?.geology?.deposits;
     if (!Dp?.land) return '<div class="evo-legend-head">Ages — add detail again to see them (this moment was detailed before the ages were added)</div>';
     const A = ageData(fin, ageId), pct = x => (x >= 0.0995 ? Math.round(100 * x) : x >= 0.0005 ? (100 * x).toFixed(1) : '0');
-    const chip = (id, rgb, label, share, on) => `<span data-age-res="${id}" class="${on ? 'on' : ''}" role="button" tabindex="0"><i style="background:${css(inkRgb(rgb, 1))}"></i>${label} <em>${pct(share)}%</em></span>`;
+    const chip = (id, rgb, label, share, on) => `<button type="button" data-age-res="${id}" class="evo-age-chip ${on ? 'on' : ''}" aria-pressed="${on}"><i style="background:${css(inkRgb(rgb, 1))}"></i><span>${label}</span><em>${pct(share)}%</em></button>`;
     const rows = A.age.resources.map((r, i) => chip(r.id, r.rgb, r.name, A.shares[i][1] + A.shares[i][2], pick === r.id));
     if (A.potential) rows.push(chip('potential', A.age.potential.rgb, `${A.age.potential.name} potential`, A.potentialShares[1] + A.potentialShares[2], pick === 'potential'));
     const what = pick === DEP_ALL ? 'each place its richest; stripes: a second at moderate or better' : pick === 'potential' ? A.age.potential.words : 'faint where poor, solid where moderate, full where rich';
