@@ -13,7 +13,7 @@ import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.j
 export const CIVILIZATION_START_YEAR = -5200; // Years relative to the present; negative values are years before present.
 export const CIVILIZATION_END_YEAR = 0;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 21;
+export const CIVILIZATION_SCHEMA_VERSION = 22;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1246,16 +1246,17 @@ function measureLanguageContext(language, settlements, routes, polities, settlem
     prestige: clamp(prestige / 18)
   };
 }
-const FUNCTIONAL_LANGUAGE_ROLES = ["trade", "administrative", "imperial", "scholarly"];
+const FUNCTIONAL_LANGUAGE_ROLES = ["trade", "administrative", "imperial", "colonial", "scholarly"];
 const FUNCTIONAL_ROLE_LABELS = {
   trade: "trade lingua franca",
   administrative: "administrative language",
   imperial: "imperial language",
+  colonial: "colonial language",
   scholarly: "scholarly language"
 };
 function settlementLanguageUse(settlement, languageId) {
   settlement.languageUse ||= {};
-  settlement.languageUse[languageId] ||= { trade:0, administrative:0, imperial:0, scholarly:0 };
+  settlement.languageUse[languageId] ||= { trade:0, administrative:0, imperial:0, colonial:0, scholarly:0 };
   const use = settlement.languageUse[languageId];
   for (const role of FUNCTIONAL_LANGUAGE_ROLES) use[role] = clamp(use[role]);
   return use;
@@ -1279,7 +1280,7 @@ function strongestLanguageAtSettlement(settlement, languages) {
     const use = settlement.languageUse?.[language.id] || {};
     const support = native * 0.62 + clamp(use.trade) * 1.12 +
       clamp(use.administrative) * 1.18 + clamp(use.imperial) * 0.98 +
-      clamp(use.scholarly) * 1.2;
+      clamp(use.colonial) * 1.12 + clamp(use.scholarly) * 1.2;
     if (support < 0.035) continue;
     const prestige = clamp(language.prestige);
     const score = support * (0.82 + prestige * 0.34) *
@@ -1301,6 +1302,7 @@ function updateLanguageFunctionalReach(languages, settlements, routes, polities,
       use.trade = clamp(use.trade * 0.982);
       use.administrative = clamp(use.administrative * 0.974);
       use.imperial = clamp(use.imperial * 0.978);
+      use.colonial = clamp(use.colonial * 0.976);
       use.scholarly = clamp(use.scholarly * 0.997);
     }
   }
@@ -1328,7 +1330,13 @@ function updateLanguageFunctionalReach(languages, settlements, routes, polities,
       use.administrative = Math.max(use.administrative, clamp(administrativeTarget));
       const isEmpire = polity.type === "empire" ||
         (members.length >= 12 && population > 250000);
-      if (isEmpire) use.imperial = Math.max(use.imperial, clamp(0.22 + scale * 0.68));
+      if (isEmpire) {
+        use.imperial = Math.max(use.imperial, clamp(0.22 + scale * 0.68));
+        const nativeShare = clamp(settlement.languageComposition?.[polity.languageId] || 0);
+        if (nativeShare < 0.68) {
+          use.colonial = Math.max(use.colonial, clamp(0.24 + scale * 0.62));
+        }
+      }
     }
   }
 
@@ -2284,7 +2292,7 @@ export async function generateCivilization({
     throw new Error("The selected Biosphere reconstruction has no living intellectual population at the present day. Add a present-day occurrence constraint and reconstruct evolutionary history.");
   }
   const inputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v20");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v22");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, populationState, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
@@ -2328,7 +2336,7 @@ export async function generateCivilization({
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v20",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v22",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
