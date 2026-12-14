@@ -1413,7 +1413,8 @@ function synchronizeProperNameWriting(language, namedEntities, year) {
         record.writtenScriptId === language.writingSystem.id) continue;
     const nativeWritten = nativeWrittenForm(language, record.ipa,
       (record.specification?.semanticConcepts || []).join("-"));
-    if (!nativeWritten || nativeWritten === record.nativeWritten) continue;
+    if (!nativeWritten ||
+        (nativeWritten === record.nativeWritten && record.writtenScriptId === language.writingSystem.id)) continue;
     record.orthographyHistory ||= [];
     record.orthographyHistory.push({ year, from:record.nativeWritten || null, to:nativeWritten, scriptId:language.writingSystem.id });
     record.nativeWritten = nativeWritten;
@@ -1595,9 +1596,10 @@ function advanceSettlementToponyms(settlements, languages, polities, year, seed,
       probability = differentLanguage
         ? clamp(0.28 + (newPolity?.type === "empire" ? 0.12 : 0) + newLanguageShare * 0.18, 0.12, 0.62)
         : 0.055;
-      if (differentLanguage && newLanguageShare < 0.5) {
-        const form = makeToponymForm(settlement, languageById.get(targetLanguageId), year, seed, "political-exonym");
-        if (form) addToponymVariant(settlement, form, year, "exonym", "new-administration");
+      if (differentLanguage && !settlement.toponymVariants.some(item => item.languageId === targetLanguageId)) {
+        const form = makeToponymForm(settlement, languageById.get(targetLanguageId), year, seed, "political-language-form");
+        if (form) addToponymVariant(settlement, form, year,
+          newLanguageShare >= 0.5 ? "endonym" : "exonym", "new-administration");
       }
     }
     const languageShiftMature = dominantLanguageId && dominantLanguageId !== state.nameLanguageId &&
