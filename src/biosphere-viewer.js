@@ -287,6 +287,10 @@ export async function mountBiospherePanels({
  }
  function handleMapClick(event){
   if(!rangeDrawing||destroyed)return;
+  if(Math.abs(mapAge-(rangeDrawing.ageMyr??mapAge))>1e-3){
+   rangeDrawing=null;saveStatus.textContent="Range drawing cancelled because the geological time changed.";
+   renderDetails();drawRangeOverlay();return;
+  }
   const drawingSpecies=speciesById(rangeDrawing.speciesId);
   if(!drawingSpecies||!speciesExistsAtAge(drawingSpecies,mapAge)){
    saveStatus.textContent="This species does not exist in the selected geological era.";
@@ -437,7 +441,7 @@ export async function mountBiospherePanels({
   selectPopulation.addEventListener("click",()=>{
    selectedPopulationId=selectedPopulationId===population.id?null:population.id;
    selectPopulation.textContent=selectedPopulationId===population.id?"Range selected":"Show range";
-   drawRangeOverlay();
+   drawRangeOverlay();renderDetails();
   });
   const remove=action("×","atlas-bio-icon-button");remove.title="Remove population";
   remove.addEventListener("click",()=>{
@@ -1007,7 +1011,12 @@ export async function mountBiospherePanels({
   renderDetails();
  }
  function setMapTime(age){
-  mapAge=Math.max(0,Number(age)||0);
+  const nextAge=Math.max(0,Number(age)||0);
+  if(rangeDrawing&&Math.abs(nextAge-(rangeDrawing.ageMyr??mapAge))>1e-3){
+   rangeDrawing=null;
+   saveStatus.textContent="Range drawing cancelled because the geological time changed.";
+  }
+  mapAge=nextAge;
   drawRangeOverlay();
   renderTree();
   renderDetails();
