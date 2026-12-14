@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hasClimatePreferences, potentialClimateHabitat } from "../src/biosphere-climate.js";
 import {
   EVOLUTION_GRAPH_ORIGIN, EVOLUTION_GRAPH_PRESENT,
   createEvolutionGraph, createEvolutionNode, connectEvolutionLineage,
@@ -166,4 +167,53 @@ test("normalization accepts only graph-schema data and drops invalid references"
   assert.equal(normalized.locationPins.length, 0);
   const legacy = normalizeEvolutionGraph({ species: [{ id: "legacy-human" }] }, "planet-a", 500);
   assert.deepEqual(legacy.nodes, []);
+});
+
+
+test("species nodes retain structured climate preferences as graph data", () => {
+  const data = graph();
+  const species = node(data, "species", 0, 230, {
+    name: "Alpine grazer",
+    environmentalPreferences: {
+      temperatureC: { min: -5, max: 18 },
+      precipitationMmYr: { min: 300, max: 1800 },
+      surface: "land"
+    }
+  });
+  assert.equal(hasClimatePreferences(species), true);
+  assert.deepEqual(species.environmentalPreferences, {
+    temperatureC: { min: -5, max: 18 },
+    precipitationMmYr: { min: 300, max: 1800 },
+    surface: "land"
+  });
+  const restored = normalizeEvolutionGraph(data, "planet-a", 500);
+  assert.deepEqual(restored.nodes[0].environmentalPreferences, species.environmentalPreferences);
+});
+
+test("dated climate suitability filters map cells by temperature, rainfall, and surface", () => {
+  const data = graph(10);
+  const species = node(data, "species", 0, 230, {
+    name: "Warm land species",
+    environmentalPreferences: {
+      temperatureC: { min: 15, max: 30 },
+      precipitationMmYr: { min: 500, max: 1500 },
+      surface: "land"
+    }
+  });
+  const mesh = {
+    numCells: 4,
+    xyz: new Float32Array([1, 0, 0, 0, 1, 0, -1, 0, 0, 0, -1, 0])
+  };
+  const climate = {
+    frames: [{
+      time: 10,
+      temperatureDeciK: new Int16Array([2880, 3000, 2900, 2800]),
+      precipitationMmYr: new Uint16Array([1000, 1000, 1000, 1000]),
+      surfaceType: new Uint8Array([1, 0, 1, 1])
+    }]
+  };
+  const habitat = potentialClimateHabitat(species, 0, climate, mesh, 10);
+  assert.equal(habitat.status, "measured");
+  assert.deepEqual(habitat.suitableCellIds, [2]);
+  assert.equal(habitat.ageMyr, 0);
 });
