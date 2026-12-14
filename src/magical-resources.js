@@ -436,7 +436,7 @@ function generateAuraNodes(seed, settings) {
 }
 function combineFields(fields, mode) {
     const output = makeEmptyGrid();
-    const available = FIELD_IDS.filter(id => fields[id] && fields[id].enabled);
+    const available = FIELD_IDS.filter(id => fields[id] && fields.enabled?.[id]?.enabled);
     if (!available.length) return output;
     for (let index = 0; index < GRID_SIZE; index++) {
         const values = available.map(id => fields[id].values[index]);
