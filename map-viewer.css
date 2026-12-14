@@ -1087,3 +1087,131 @@
 .atlas-bio-event-selected-date{display:block;color:#ef7770;font-size:12px;font-weight:700}
 .atlas-bio-extinction-severity-value{display:block;color:var(--atlas-muted,#a7b5ba);font-size:11px}
 .atlas-bio-extinction-event-row{align-items:center}
+
+
+
+/* Evolutionary constraint graph — replaces the former species-tree interface. */
+.atlas-evo-body{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ gap:0;min-height:0;overflow:hidden;padding:0;
+}
+.atlas-evo-toolbar{
+ display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;gap:5px;
+ padding:9px;border-bottom:1px solid #35434a;background:#121e24;
+}
+.atlas-evo-button,.atlas-evo-icon-button{
+ min-height:30px;padding:5px 8px;border:1px solid #40545e;border-radius:4px;
+ background:#1a2a32;color:#d9e5e9;font-size:10px;cursor:pointer;
+}
+.atlas-evo-button:hover,.atlas-evo-icon-button:hover{background:#293d47;border-color:#6c8b99}
+.atlas-evo-button:disabled,.atlas-evo-icon-button:disabled{opacity:.38;cursor:not-allowed}
+.atlas-evo-button-primary{border-color:#688b9b;background:#294653;color:#f0f6f8}
+.atlas-evo-button-primary:hover{background:#345766}
+.atlas-evo-button-primary.is-armed{border-color:#d9b875;background:#57452a;color:#fff1ce}
+.atlas-evo-button-danger{border-color:#764b4b;background:#382729;color:#efc7c2}
+.atlas-evo-icon-button{min-width:30px;padding-inline:6px}
+.atlas-evo-countline{
+ display:flex;flex:0 0 auto;justify-content:space-between;align-items:center;gap:8px;
+ min-height:28px;padding:4px 10px;border-bottom:1px solid #293940;
+ color:#849aa3;font:8px var(--mono);letter-spacing:.045em;
+}
+.atlas-evo-graph-status.has-errors{color:#e6a29a}
+.atlas-evo-save-status{overflow:hidden;max-width:46%;text-overflow:ellipsis;white-space:nowrap}
+.atlas-evo-save-status.is-error{color:#e6a29a}
+.atlas-evo-viewport{
+ position:relative;display:flex;flex:1 1 auto;min-height:240px;overflow:auto;
+ background-color:#0b1419;
+ background-image:radial-gradient(#263942 0.7px,transparent 0.7px);
+ background-size:16px 16px;
+ overscroll-behavior:contain;
+}
+.atlas-evo-svg{
+ display:block;flex:1 0 100%;width:100%;height:100%;min-height:700px;
+ overflow:visible;touch-action:none;user-select:none;outline:none;
+}
+.atlas-evo-svg:focus-visible{box-shadow:inset 0 0 0 1px #7296a5}
+.atlas-evo-time-grid line{stroke:#263840;stroke-width:1;stroke-dasharray:3 5}
+.atlas-evo-axis-label{fill:#71858e;font:8px var(--mono);letter-spacing:.03em}
+.atlas-evo-current-time{stroke:#d2b879;stroke-width:1.2;stroke-dasharray:5 4;opacity:.8}
+.atlas-evo-boundary-label{fill:#a9bbc2;font:8px var(--mono);letter-spacing:.12em}
+.atlas-evo-boundary .atlas-evo-handle{fill:#d7e3e6;stroke:#17272e;stroke-width:2}
+.atlas-evo-edge{
+ fill:none;stroke:#7d9aa7;stroke-width:2.2;stroke-linecap:round;
+ pointer-events:stroke;cursor:context-menu;transition:stroke .12s ease,stroke-width .12s ease;
+}
+.atlas-evo-edge:hover{stroke:#d7bc7c;stroke-width:3.4}
+.atlas-evo-edge-draft{stroke:#dfc27b;stroke-width:2.6;stroke-dasharray:5 5;pointer-events:none}
+.atlas-evo-node{cursor:grab;outline:none}
+.atlas-evo-node:active{cursor:grabbing}
+.atlas-evo-species-card{fill:#172932;stroke-width:1.6;filter:drop-shadow(0 3px 5px #0005)}
+.atlas-evo-node.is-selected .atlas-evo-species-card{stroke-width:3;filter:drop-shadow(0 0 5px #b9d6e066)}
+.atlas-evo-species-accent{stroke:none}
+.atlas-evo-species-name{fill:#edf4f5;font-size:11px;font-weight:650}
+.atlas-evo-species-meta{fill:#91a7b0;font:7px var(--mono);letter-spacing:.1em}
+.atlas-evo-event-node{stroke-width:1.8;filter:drop-shadow(0 2px 3px #0006)}
+.atlas-evo-node.is-selected .atlas-evo-event-node{stroke-width:3;filter:drop-shadow(0 0 4px #d7e8ec66)}
+.atlas-evo-event-label{fill:#9aadb4;font:8px var(--mono);letter-spacing:.1em}
+.atlas-evo-handle{
+ fill:#d0e1e6;stroke:#1b3039;stroke-width:2;cursor:crosshair;
+ transition:r .1s ease,fill .1s ease;
+}
+.atlas-evo-handle:hover{r:8;fill:#f0d18c}
+.atlas-evo-node .atlas-evo-handle{opacity:.7}
+.atlas-evo-node:hover .atlas-evo-handle,.atlas-evo-node.is-selected .atlas-evo-handle{opacity:1}
+.atlas-evo-context-menu{
+ position:absolute;z-index:12;display:flex;flex-direction:column;gap:2px;
+ width:205px;padding:5px;border:1px solid #536b76;border-radius:5px;
+ background:#111d23f5;box-shadow:0 8px 26px #000b;backdrop-filter:blur(14px);
+}
+.atlas-evo-context-menu[hidden]{display:none}
+.atlas-evo-menu-item{
+ width:100%;min-height:29px;padding:6px 8px;border:0;border-radius:3px;
+ background:transparent;color:#d7e3e7;text-align:left;font-size:10px;cursor:pointer;
+}
+.atlas-evo-menu-item:hover{background:#29404a}
+.atlas-evo-menu-item.is-danger{color:#e7aaa1}
+.atlas-evo-menu-item:disabled{opacity:.4;cursor:not-allowed}
+.atlas-evo-inspector-body{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ gap:10px;min-height:0;overflow:auto;padding:12px;
+}
+.atlas-evo-inspector-heading{color:#e0eaed;font-size:13px;font-weight:650}
+.atlas-evo-help,.atlas-evo-empty-title{
+ margin:0;color:#96a9b1;font-size:10px;line-height:1.6;
+}
+.atlas-evo-empty-title{color:#d2dfe3;font-size:12px;font-weight:600}
+.atlas-evo-inspector-counts{display:flex;flex-wrap:wrap;gap:6px}
+.atlas-evo-inspector-counts span{
+ padding:4px 6px;border:1px solid #35474f;border-radius:3px;
+ color:#9fb1b8;font:8px var(--mono);
+}
+.atlas-evo-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.atlas-evo-field-label{color:#91a6af;font:8px var(--mono);letter-spacing:.1em}
+.atlas-evo-input{
+ width:100%;min-height:31px;padding:6px 8px;border:1px solid #40545e;border-radius:3px;
+ background:#101a20;color:#e2eaed;font:10px inherit;resize:vertical;
+}
+.atlas-evo-input:focus{outline:1px solid #789cac;outline-offset:1px}
+.atlas-evo-inspector-actions{display:flex;align-items:flex-end;gap:7px}
+.atlas-evo-inspector-actions .atlas-evo-field{flex:1;min-width:0}
+.atlas-evo-inspector-actions .atlas-evo-button{flex:0 0 auto;white-space:nowrap}
+.atlas-evo-validation{margin:0;color:#e6a29a;font-size:9px;line-height:1.5}
+.atlas-evo-map-overlay{
+ position:absolute;z-index:2;inset:0;width:100%;height:100%;
+ pointer-events:none;
+}
+@media(max-width:900px){
+ .atlas-evo-toolbar{gap:4px;padding:7px}
+ .atlas-evo-button,.atlas-evo-icon-button{min-height:28px;padding:4px 6px;font-size:9px}
+ .atlas-evo-icon-button{min-width:28px}
+ .atlas-evo-countline{font-size:7px}
+}
+@media(max-width:680px){
+ .atlas-evo-body{min-height:0}
+ .atlas-evo-viewport{min-height:210px}
+ .atlas-evo-svg{min-height:620px}
+ .atlas-evo-toolbar{gap:3px;padding:6px}
+ .atlas-evo-button,.atlas-evo-icon-button{font-size:8px}
+ .atlas-evo-inspector-body{padding:9px}
+}
+
