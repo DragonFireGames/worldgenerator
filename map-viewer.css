@@ -441,3 +441,104 @@
  .atlas-legend .evo-climate-legend,
  .atlas-legend .evo-ore-members{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Biosphere species, population, and ecosystem panels. */
+.atlas-bio-header-actions{display:flex;align-items:center;gap:5px;min-width:0}
+.atlas-bio-header-button{
+ height:26px;padding:0 8px;border:1px solid #40525b;border-radius:4px;
+ background:#1a2a31;color:#d5e1e5;font-size:10px;white-space:nowrap;cursor:pointer;
+}
+.atlas-bio-header-button:hover{background:#2a4049;border-color:#6b8996}
+.atlas-bio-fit-button{padding:0 7px}
+.atlas-bio-tree-body{
+ display:flex;align-items:stretch;justify-content:stretch;overflow:hidden;padding:0;
+}
+.atlas-bio-tree-svg{display:block;width:100%;height:100%;min-width:0;min-height:0;outline:0;cursor:grab;touch-action:none}
+.atlas-bio-tree-svg.dragging{cursor:grabbing}
+.atlas-bio-tree-link{fill:none;stroke:#617d88;stroke-width:2}
+.atlas-bio-tree-node{cursor:pointer;outline:none}
+.atlas-bio-node-shape{fill:#1b2a31;stroke:#526772;stroke-width:1.3}
+.atlas-bio-tree-node:hover .atlas-bio-node-shape{fill:#263d46;stroke:#91b2bf}
+.atlas-bio-tree-node.selected .atlas-bio-node-shape{fill:#2a4651;stroke:#b3d6e2;stroke-width:2}
+.atlas-bio-node-name{fill:#e1eaed;font:600 11px system-ui,sans-serif}
+.atlas-bio-node-meta{fill:#9eb2ba;font:8px var(--mono)}
+.atlas-bio-details-body{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ gap:12px;padding:12px 14px;overflow:auto;
+}
+.atlas-bio-save-status{flex:0 0 auto;color:#8fa4ae;font:8px var(--mono);letter-spacing:.05em;white-space:nowrap}
+.atlas-bio-save-status.atlas-bio-save-error{color:#f0a99e}
+.atlas-bio-form,.atlas-bio-detail-section{display:flex;flex-direction:column;gap:9px;min-width:0}
+.atlas-bio-detail-section{padding-top:11px;border-top:1px solid #34464e}
+.atlas-bio-section-heading{display:flex;flex-direction:column;gap:3px}
+.atlas-bio-section-heading strong,.atlas-bio-subsection-heading strong{
+ color:#b5c5cb;font:9px var(--mono);letter-spacing:.1em
+}
+.atlas-bio-section-heading span{color:#82969f;font-size:10px;line-height:1.4}
+.atlas-bio-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.atlas-bio-field-label{color:#9eb1b8;font:8px var(--mono);letter-spacing:.08em}
+.atlas-bio-input{
+ display:block;width:100%;min-width:0;min-height:31px;padding:6px 8px;
+ border:1px solid #40525b;border-radius:3px;background:#17242b;color:#e1eaed;
+ font:11px system-ui,sans-serif;
+}
+.atlas-bio-input:focus{outline:1px solid #7897a5;border-color:#7897a5}
+.atlas-bio-textarea{min-height:58px;resize:vertical;line-height:1.45}
+.atlas-bio-button{
+ min-height:29px;padding:5px 9px;border:1px solid #465b64;border-radius:4px;
+ background:#1b2b32;color:#dbe6e9;font-size:10px;cursor:pointer;
+}
+.atlas-bio-button:hover{border-color:#809eaa;background:#273c44}
+.atlas-bio-primary{border-color:#7897a5;background:#263a42;color:#eef5f7}
+.atlas-bio-primary:hover{background:#314d58}
+.atlas-bio-secondary{background:#1a2a31}
+.atlas-bio-subtle{min-height:25px;padding:3px 7px;background:transparent;color:#aebfc5}
+.atlas-bio-danger{border-color:#78514d;background:#352422;color:#f0b8ad}
+.atlas-bio-form-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.atlas-bio-empty{display:flex;flex-direction:column;align-items:flex-start;gap:7px;max-width:360px;margin:auto;padding:22px;color:#aebfc5}
+.atlas-bio-empty strong{color:#e1eaed;font-size:12px;font-weight:600}
+.atlas-bio-empty p{margin:0;color:#91a4ac;font-size:10px;line-height:1.55}
+.atlas-bio-counts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.atlas-bio-counts span{padding:4px 7px;border:1px solid #35474f;border-radius:3px;color:#9fb2ba;font:8px var(--mono)}
+.atlas-bio-population{display:flex;flex-direction:column;gap:8px;padding:9px;border:1px solid #35474f;border-radius:4px;background:#121e24}
+.atlas-bio-population-heading{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px}
+.atlas-bio-population-heading>.atlas-bio-input{min-height:27px}
+.atlas-bio-range-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.atlas-bio-muted{margin:0;color:#869ba4;font-size:9px;line-height:1.45}
+.atlas-bio-subsection-heading{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-top:2px}
+.atlas-bio-phenotype-row,.atlas-bio-relationship-row{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #293a42
+}
+.atlas-bio-phenotype-copy{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.atlas-bio-phenotype-copy strong{color:#dbe6e9;font-size:10px;font-weight:550}
+.atlas-bio-phenotype-copy span{color:#93a6ae;font-size:9px;line-height:1.4}
+.atlas-bio-icon-button{
+ flex:0 0 25px;width:25px;height:25px;border:1px solid #40525b;border-radius:3px;
+ background:#18272e;color:#aebfc5;font-size:15px;cursor:pointer
+}
+.atlas-bio-icon-button:hover{border-color:#8d7771;color:#f0b8ad}
+.atlas-bio-inline-form{display:flex;flex-wrap:wrap;gap:6px;padding-top:5px}
+.atlas-bio-inline-form>.atlas-bio-input{flex:1 1 110px}
+.atlas-bio-relationship-row{font-size:10px;color:#c3d0d5}
+.atlas-bio-ecosystem-list{display:flex;flex-direction:column;gap:5px;width:100%}
+.atlas-bio-ecosystem-row{
+ display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:9px;
+ border:1px solid #35474f;border-radius:4px;background:#142129;color:#dbe6e9;text-align:left;cursor:pointer
+}
+.atlas-bio-ecosystem-row:hover,.atlas-bio-ecosystem-row.selected{border-color:#829eaa;background:#20343d}
+.atlas-bio-ecosystem-row strong{font-size:11px;font-weight:600}
+.atlas-bio-ecosystem-row span{color:#8fa4ae;font-size:9px}
+.atlas-bio-membership-list{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto;padding:7px;border:1px solid #35474f;border-radius:4px}
+.atlas-bio-membership{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:7px;color:#d6e1e5;font-size:10px;cursor:pointer}
+.atlas-bio-membership input{width:13px;height:13px;min-height:0;margin:0;accent-color:#9bbac6}
+.atlas-bio-membership small{color:#859aa3;font:8px var(--mono)}
+.atlas-bio-range-overlay{position:absolute;z-index:2;inset:0;width:100%;height:100%;pointer-events:none}
+.atlas-bio-tree-body .atlas-bio-empty{align-self:center}
+.atlas-bio-save-status{display:block}
+@media(max-width:680px){
+ .atlas-bio-header-actions{gap:3px}
+ .atlas-bio-header-button{height:24px;padding:0 6px;font-size:9px}
+ .atlas-bio-details-body{padding:9px;gap:9px}
+ .atlas-bio-tree-svg{min-width:280px}
+}
