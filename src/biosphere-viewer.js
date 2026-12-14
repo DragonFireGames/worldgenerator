@@ -442,7 +442,7 @@ export async function mountBiospherePanels({
    title.textContent=displaySpeciesName(species);node.append(title);
    const groupLabel=svgElement("text",{x:10,y:13,class:"atlas-bio-node-meta"});
    const temporalLabel=existsNow?"":(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT");
-   groupLabel.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+" · "+(species.populations||[]).length+" POP.";
+   groupLabel.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+(species.civilizationBuilder?" · SAPIENT":"")+" · "+(species.populations||[]).length+" POP.";
    node.append(groupLabel);group.append(node);
    node.addEventListener("click",event=>{event.stopPropagation();selectSpecies(species.id);});
    node.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectSpecies(species.id);}});
