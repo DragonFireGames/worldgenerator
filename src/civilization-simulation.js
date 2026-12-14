@@ -402,6 +402,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const localPlants = site.localBiology.plants.map(item => ({ ...item }));
   const domesticatedAnimals = localAnimals.filter(item => item.domesticationStatus === "domesticated");
   const domesticatedPlants = localPlants.filter(item => item.domesticationStatus === "domesticated");
+  const domesticatedFoodPlants = domesticatedPlants.filter(item =>
+    item.uses.includes("food") || item.selectionGoals.includes("food"));
   const husbandryPotential = localAnimals.filter(item =>
     item.domesticationStatus === "wild" && (item.uses.length || item.selectionGoals.length));
   const agriculturalPlantPotential = localPlants.filter(item =>
@@ -496,6 +498,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     plantSpeciesIds: [...site.localBiology.plants.map(item => item.speciesId)],
     domesticatedAnimalIds: [...domesticatedAnimals.map(item => item.speciesId)],
     domesticatedPlantIds: [...domesticatedPlants.map(item => item.speciesId)],
+    foodCropSpeciesIds: [...domesticatedFoodPlants.map(item => item.speciesId)],
     domesticationCandidates: [...husbandryPotential.map(item => item.speciesId)],
     agriculturalPlantCandidates: [...agriculturalPlantPotential.map(item => item.speciesId)],
     magicalMaterials: site.magicalMaterials || [],
@@ -777,11 +780,11 @@ function applyFoodAndPopulation(settlement, year, rng) {
   const droughtCycle = 0.96 + 0.06 * Math.sin((year + settlement.lat * 17) / (13 + settlement.catchment.growingSeason));
   const cropMultiplier = 0.46 + agriculturalTech / 100 * 1.22;
   const domesticationBonus = settlement.domesticatedAnimalIds.length ? Math.min(0.18, settlement.domesticatedAnimalIds.length * 0.025) : 0;
-  const cropDiversityBonus = Math.min(0.24, settlement.domesticatedPlantIds.length * 0.035);
+  const cropDiversityBonus = Math.min(0.24, (settlement.foodCropSpeciesIds || []).length * 0.035);
   const irrigationBonus = settlement.infrastructure.irrigation * (technology.waterManagement / 100 + 0.25) * 0.55;
   const productivity = clamp(cropMultiplier * droughtCycle * (1 - seasonalStress * 0.25) * (1 + domesticationBonus + cropDiversityBonus + irrigationBonus), 0.12, 2.2);
   const baseCropProduction = settlement.food.carryingCapacity * productivity;
-  const domesticCropFood = settlement.population * Math.min(0.22, settlement.domesticatedPlantIds.length * 0.035);
+  const domesticCropFood = settlement.population * Math.min(0.22, (settlement.foodCropSpeciesIds || []).length * 0.035);
   const animalFood = Object.entries(settlement.economy.resourceOutput)
     .filter(([id]) => id.startsWith("animal-food:"))
     .reduce((sum, [, amount]) => sum + safeNumber(amount), 0);
