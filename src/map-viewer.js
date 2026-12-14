@@ -249,10 +249,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  nextButton.disabled=mode==="civilization";
  let rightToggleButton=null,bottomToggleButton=null;
  if(hasSidePanels){
-  rightToggleButton=makeButton(isCivilization?"Network":"Tree","atlas-toolbar-button",isCivilization?"Show or hide the civilization structure panel":"Show or hide the lineage tree panel");
+  rightToggleButton=makeButton(isCivilization?"Network":"Tree","atlas-toolbar-button",isCivilization?"Show or hide the civilization structure panel":"Show or hide the evolutionary graph panel");
   bottomToggleButton=makeButton("Details","atlas-toolbar-button","Show or hide the details panel");
-  rightToggleButton.setAttribute("aria-label",isCivilization?"Toggle civilization structure panel":"Toggle lineage tree panel");
-  bottomToggleButton.setAttribute("aria-label",isCivilization?"Toggle culture and settlement details":"Toggle animal descriptions");
+  rightToggleButton.setAttribute("aria-label",isCivilization?"Toggle civilization structure panel":"Toggle evolutionary graph panel");
+  bottomToggleButton.setAttribute("aria-label",isCivilization?"Toggle culture and settlement details":"Toggle node inspector");
  }
  toolbar.append(planetButton,layerButton);
  if(resourceButton)toolbar.append(resourceButton);
@@ -651,10 +651,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   workspace.classList.add("atlas-workspace-with-panels","atlas-right-panel-open","atlas-bottom-panel-open");
   const rightContent=isCivilization
    ?createViewerPanel("CIVILIZATION STRUCTURE","Civilizations, settlements, and their relationships will appear here.", "atlas-right-panel")
-   :createViewerPanel("LINEAGE TREE","Species lineages and evolutionary relationships will appear here.", "atlas-right-panel");
+   :createViewerPanel("EVOLUTIONARY GRAPH","Evolutionary constraints and lineage branches will appear here.", "atlas-right-panel");
   const bottomContent=isCivilization
    ?createViewerPanel("CULTURE & SETTLEMENT DETAILS","Descriptions and information for the selected civilization will appear here.", "atlas-bottom-panel")
-   :createViewerPanel("ANIMAL DESCRIPTIONS","Animal and species descriptions will appear here when the biosphere data is available.", "atlas-bottom-panel");
+   :createViewerPanel("NODE INSPECTOR","Select a species or lineage node to inspect its constraints.", "atlas-bottom-panel");
   rightPanel=rightContent.panel;bottomPanel=bottomContent.panel;
   const bottomResizer=createElement("div","atlas-panel-resizer");
   bottomResizer.setAttribute("role","separator");
