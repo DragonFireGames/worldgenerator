@@ -787,20 +787,18 @@ export function runEvolutionSimulation(options = {}) {
       const summary = populationSummary(state, age, frame, graph, cells);
       state.history.push(summary);
       if (summary.population < 1) {
-        state.extinctionAgeMyr = age;
-        if (age < (state._lastAliveAge ?? Infinity)) {
-          // An extinction is recorded only after the lineage has previously been established.
-          if (state._everPopulated) {
-            state.active = false;
-            events.push({ type: "extinction", ageMyr: age, lineageId: state.id, population: summary.population });
-          }
+        const futureRequiredOccurrence=(speciesAnchors.get(state.speciesId)||[]).some(anchor=>Number(anchor.ageMyr)<age-1e-4);
+        if (!futureRequiredOccurrence && state._everPopulated) {
+          state.extinctionAgeMyr=age;state.active=false;
+          events.push({type:"extinction",ageMyr:age,lineageId:state.id,population:summary.population});
         }
-      } else state._everPopulated = true;
+      } else state._everPopulated=true;
     }
     const newStates = [];
     for (const state of states) {
       if (!state.active) continue;
-      const children = updateIsolation(state, age, dt, graph, parameters);
+      const stateDt=frameIndex>state.startIndex?dt:0;
+      const children = lineageStates.length>=parameters.maxLineages?[]:updateIsolation(state, age, stateDt, graph, parameters);
       for (const child of children) {
         child.state.history.push(populationSummary(child.state, age, frame, graph, cells));
         state.children.push(child.state.id); newStates.push(child.state); lineageStates.push(child.state);
