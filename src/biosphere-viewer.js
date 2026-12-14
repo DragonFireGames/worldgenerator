@@ -622,6 +622,10 @@ export async function mountBiospherePanels({
  }
  function updateTreeTemporalState(){
   if(treeMode!=="species"||!treeGroup)return;
+  const span=Math.max(1,Number(climateMaxTimeMyr)||300);
+  const currentY=48+(span-clamp(mapAge,0,span))/span*(940-48);
+  const currentMarker=treeGroup.querySelector("[data-current-age]");
+  if(currentMarker)currentMarker.setAttribute("d","M 45 "+currentY+" H 100000");
   for(const node of treeGroup.querySelectorAll("[data-species-id]")){
    const species=speciesById(node.dataset.speciesId);if(!species)continue;
    const exists=speciesExistsAtAge(species,mapAge);
