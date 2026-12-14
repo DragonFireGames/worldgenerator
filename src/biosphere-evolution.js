@@ -249,7 +249,7 @@ function logistic(population,capacity,growth,interval){
 function meanForGroup(arrays,population,group){return weightedTraits(arrays,population,group);}
 function traitDistance(a,b){
  const scales={temperatureOptimumC:8,logPrecipitationOptimum:.45,temperatureBreadthC:6,
-  logPrecipitationBreadth:.3,logBodyMassKg:1,dispersalKmPerMyr:0.7};
+  logPrecipitationBreadth:.3,logBodyMassKg:1,dispersalKmPerMyr:.7,growthRatePerMyr:.3,predatorResistance:.25,foragingEfficiency:.4};
  let sum=0,count=0;
  for(const key of TRAIT_KEYS){
   const scale=scales[key],av=key==="dispersalKmPerMyr"?Math.log1p(a[key]):a[key],bv=key==="dispersalKmPerMyr"?Math.log1p(b[key]):b[key];
@@ -316,7 +316,7 @@ function relationshipEffects(state,lineages,relationships,cell,capacity){
    abundance+=partner.population[cell];
   }
   if(relation.type==="preys-on"&&source){
-   food*=clamp(state.traits.foragingEfficiency[cell],.3,2)*(.12+.88*(abundance/(abundance+Math.max(1,capacity*.4)));
+   food*=clamp(state.traits.foragingEfficiency[cell],.3,2)*(.12+.88*(abundance/(abundance+Math.max(1,capacity*.4))));
   }else if(relation.type==="preys-on"&&target){
    const resistance=clamp(state.traits.predatorResistance[cell],0,1);
    predation*=clamp(1-.65*(1-resistance)*(abundance/(abundance+Math.max(1,state.population[cell]))),.15,1);
