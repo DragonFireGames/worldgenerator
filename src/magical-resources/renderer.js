@@ -5,7 +5,7 @@ import { washGround, inkWash } from "../../vendor/world-orogen/full/v2/js/evolut
 
 import { DEPOSITS, DEPOSIT_INDEX } from "../../vendor/world-orogen/full/v2/js/geology/deposits.js";
 
-import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, clamp, escapeHtml, normalizePalette } from "./model.js";
+import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, clamp, escapeHtml, normalizePalette, getMagicalFieldPalette } from "./model.js";
 
 import { buildMagicalFields, buildMaterialGrid, makeEmptyGrid, sampleGrid, sampleVector } from "./engine.js";
 
@@ -229,7 +229,7 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
         const vector = definition ? data.fieldVectors[id] : data.vectorCombined;
         if (!vector) throw new Error("The selected field does not produce a vector map.");
         const grid = definition ? data.fieldGrids[id] : vectorMagnitudeGrid(vector);
-        const palette = definition?.colors || COMBINED_PALETTE;
+        const palette = definition ? getMagicalFieldPalette(definition) : COMBINED_PALETTE;
         const title = definition ? definition.name + " · direction" : "Combined magical vector field";
         return paintGrid(result, grid, palette, title,
             "Arrows show the projected vector direction. Arrow length indicates relative strength.", 0.005, vector, false, config.vectorDisplay);
@@ -261,7 +261,7 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
         const grid = data.fieldComponents[fieldId]?.[componentId];
         if (!field || !grid) throw new Error("The selected ecosystem component is unavailable.");
         const label = BIO_COMPONENTS.find(([id]) => id === componentId)?.[1] || componentId;
-        return paintGrid(result, grid, field.palette, field.name + " · " + label,
+        return paintGrid(result, grid, getMagicalFieldPalette(field), field.name + " · " + label,
             "Component of the ecosystem-biomass field. Forest concentration uses modeled tree cover; marine concentrations are derived from the planet's ocean climate and bathymetry.");
     }
     if (viewId.startsWith("material:")) {
@@ -290,5 +290,5 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
     const grid = data.fieldGrids[id];
     if (!definition || !grid) throw new Error("The selected named magical field is missing or disabled.");
     const note = fieldNote(definition, data.fieldComponents[id]);
-    return paintGrid(result, grid, definition.colors, definition.name, note);
+    return paintGrid(result, grid, getMagicalFieldPalette(definition), definition.name, note);
 }
