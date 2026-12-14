@@ -1305,7 +1305,7 @@ function renderEvolutionaryTraitsEditor(species){
     const target=select(candidates[0].id,candidates.map(item=>[item.id,displaySpeciesName(item)]));
     const type=select("preys-on",[
      ["preys-on","Preys on"],["competes-with","Competes with"],["symbiotic-with","Symbiotic with"],
-     ["pollinates","Pollinates"],["parasitizes","Parasitizes"],["hosts","Hosts"],["depends-on","Depends on"]
+     ["pollinates","Pollinates"],["parasitizes","Parasitizes"],["hosts","Hosts"],["depends-on","Depends on"],["domesticates","Domesticates"]
     ]);
     const note=input("");note.placeholder="Optional notes";
     const submit=action("Add","atlas-bio-button atlas-bio-primary");submit.type="submit";
