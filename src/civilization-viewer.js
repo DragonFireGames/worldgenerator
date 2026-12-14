@@ -459,6 +459,7 @@ export async function mountCivilizationPanels({
       createMeta("Lexicon", formatNumber(lexicon.length) + " roots"),
       createMeta("Consonants", String((phonology.consonants || []).length)),
       createMeta("Vowels", String((phonology.vowels || []).length)),
+      createMeta("Sound symbolism", Math.round((historicState?.soundSymbolism?.strength ?? language.soundSymbolism?.strength ?? 0) * 100) + "%"),
       createMeta("Word order", grammar.wordOrder || "—"),
       createMeta("Morphology", grammar.morphologyType || "—")
     );
@@ -471,6 +472,11 @@ export async function mountCivilizationPanels({
       else for (const line of lines) section.append(element("span", "atlas-civ-detail-line", line));
       bottomBody.append(section);
     };
+    addSection("SOUND SYMBOLISM", [
+      "Rounded / fluid ideas: " + (historicState?.soundSymbolism?.roundAssociation || language.soundSymbolism?.roundAssociation || "probabilistic back-vowel association"),
+      "Sharp / angular ideas: " + (historicState?.soundSymbolism?.sharpAssociation || language.soundSymbolism?.sharpAssociation || "probabilistic high-front-vowel association"),
+      "This is a learned bias, not a rule that every word must obey."
+    ]);
     addSection("PHONOLOGICAL INVENTORY", [
       "Consonants: " + (phonology.consonants || []).join("  "),
       "Vowels: " + (phonology.vowels || []).join("  "),
