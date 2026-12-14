@@ -1,4 +1,4 @@
-import { populationRangeAtAge, speciesExistsAtAge } from "./biosphere-data.js";
+import { createCurrentPopulationState, getActiveEvolutionSimulation } from "./biosphere-populations.js";
 import { DEPOSITS, DEPOSIT_INDEX, METALS } from "../vendor/world-orogen/full/v2/js/geology/deposits.js";
 import { createFarmingSampler } from "./orogen-display.js";
 import { landPixel } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
@@ -13,7 +13,7 @@ import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.j
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 18;
+export const CIVILIZATION_SCHEMA_VERSION = 19;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -45,57 +45,12 @@ function greatCircleKm(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
   return 6371 * 2 * Math.asin(Math.sqrt(clamp(h)));
 }
-function pointInPolygon(lon, lat, polygon) {
-  if (!Array.isArray(polygon) || polygon.length < 3) return false;
-  const points = polygon.map(point => ({
-    x: lon + normalizeLon(safeNumber(point.lon) - lon),
-    y: safeNumber(point.lat)
-  }));
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const a = points[i], b = points[j];
-    if ((a.y > lat) !== (b.y > lat) &&
-        lon < (b.x - a.x) * (lat - a.y) / ((b.y - a.y) || 1e-12) + a.x) inside = !inside;
-  }
-  return inside;
+function populationIdentityAt(populationState, species, lon, lat) {
+  return populationState.populationsAt(species.id, lon, lat);
 }
-function currentPopulationRange(population) {
-  const record = populationRangeAtAge(population, 0);
-  return record?.range?.length >= 3 ? record.range : (population?.range?.length >= 3 ? population.range : []);
+function populationIdentityWithin(populationState, species, lon, lat, radiusKm = 40, includeCoast = false) {
+  return populationState.populationsWithin(species.id, lon, lat, radiusKm, includeCoast);
 }
-function speciesOccursAt(species, lon, lat) {
-  const populations = species.populations || [];
-  return populations.some(population => {
-    const range = currentPopulationRange(population);
-    return range.length >= 3 && pointInPolygon(lon, lat, range);
-  });
-}
-function populationIdentityAt(species, lon, lat) {
-  return (species.populations || []).filter(population => {
-    const range = currentPopulationRange(population);
-    return range.length >= 3 && pointInPolygon(lon, lat, range);
-  });
-}
-function populationIdentityWithin(species, lon, lat, radiusKm = 40, includeCoast = false) {
-  const samplePoints = [{ lon: normalizeLon(lon), lat }];
-  const latScale = 111.2;
-  const lonScale = Math.max(0.08, Math.cos(lat * Math.PI / 180)) * 111.2;
-  const radii = includeCoast ? [radiusKm * 0.5, radiusKm, Math.min(90, radiusKm * 1.4)] : [radiusKm * 0.5, radiusKm];
-  for (const distance of radii) {
-    for (let bearing = 0; bearing < 360; bearing += 45) {
-      const angle = bearing * Math.PI / 180;
-      samplePoints.push({
-        lon: normalizeLon(lon + Math.sin(angle) * distance / lonScale),
-        lat: Math.max(-89.9, Math.min(89.9, lat + Math.cos(angle) * distance / latScale))
-      });
-    }
-  }
-  return (species.populations || []).filter(population => {
-    const range = currentPopulationRange(population);
-    return range.length >= 3 && samplePoints.some(point => pointInPolygon(point.lon, point.lat, range));
-  });
-}
-
 function currentSpeciesName(species) {
   return String(species?.localName || species?.name || species?.evolutionaryId || "Unknown species");
 }
@@ -154,26 +109,25 @@ function buildDepositSampler(finished) {
     return strengths;
   };
 }
-function collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat, radiusKm = 40, includeCoast = false) {
+function collectBiologicalPresence(populationState, intelligentSpecies, lon, lat, radiusKm = 40, includeCoast = false) {
   const present = [];
-  for (const species of biosphere.species || []) {
-    if (intelligentSpecies.some(item => item.id === species.id)) continue;
-    if (!speciesExistsAtAge(species, 0)) continue;
-    const localPopulations = populationIdentityWithin(species, lon, lat, radiusKm, includeCoast);
+  const intelligentIds = new Set(intelligentSpecies.map(item => item.id));
+  for (const species of populationState.species) {
+    if (intelligentIds.has(species.id)) continue;
+    const localPopulations = populationIdentityWithin(populationState, species, lon, lat, radiusKm, includeCoast);
     if (!localPopulations.length) continue;
     const domestication = species.domestication || {};
     present.push({
-      speciesId: species.id,
-      name: currentSpeciesName(species),
-      taxonomicGroup: species.taxonomicGroup || "animal",
-      diet: species.diet || "",
+      speciesId: species.id, name: currentSpeciesName(species),
+      taxonomicGroup: species.taxonomicGroup || "animal", diet: species.diet || "",
       domesticationStatus: domestication.status || "wild",
       domesticatedBySpeciesId: domestication.domesticatedBySpeciesId || null,
       wildAncestorSpeciesId: domestication.wildAncestorSpeciesId || null,
       uses: Array.isArray(domestication.uses) ? [...domestication.uses] : [],
       selectionGoals: Array.isArray(domestication.selectionGoals) ? [...domestication.selectionGoals] : [],
       useDescription: domestication.useDescription || "",
-      localPopulationIds: localPopulations.map(item => item.id)
+      localPopulationIds: localPopulations.map(item => item.id),
+      localOccupiedCells: localPopulations.reduce((sum, item) => sum + item.cellCount, 0)
     });
   }
   return {
@@ -334,7 +288,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     const species = available.species;
     const population = available.population;
     const populationSites = Math.max(1, available.siteCount || 1);
-    const regionalPopulation = Math.max(0, safeNumber(population.ecology?.initialSize, 5000));
+    const regionalPopulation = Math.max(0, safeNumber(population.population, 0));
     const desiredShare = regionalPopulation / populationSites * 0.72;
     const count = Math.max(100, Math.min(desiredShare, carryingCapacity * 0.55));
     const cultureId = available.cultureId;
@@ -600,7 +554,7 @@ function candidateConcepts(site) {
     localAnimals: site.localBiology.animals.map(item => item.speciesId)
   };
 }
-function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceConfig, planet, worldSeed) {
+function createInitialCandidates(orogenResult, populationState, intelligentSpecies, rng, resourceConfig, planet, worldSeed) {
   const finished = orogenResult?.finished;
   const raster = finished?.raster;
   if (!raster?.farming || !raster?.geology?.deposits || !finished?.climate) {
@@ -619,7 +573,7 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
   const cultures = [];
   for (const species of intelligentSpecies) {
     for (const population of species.populations || []) {
-      if (currentPopulationRange(population).length < 3) continue;
+      if (!(population.population > 0)) continue;
       const culture = makeCulture(species, population, cultures.length, worldSeed);
       cultures.push(culture);
       cultureByPopulation.set(population.id, culture.id);
@@ -632,8 +586,7 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
     for (let lon = -180 + step / 2; lon < 180; lon += step) {
       const intelligentPopulations = [];
       for (const species of intelligentSpecies) {
-        if (!speciesExistsAtAge(species, 0)) continue;
-        for (const population of populationIdentityAt(species, lon, lat)) {
+        for (const population of populationIdentityAt(populationState, species, lon, lat)) {
           if (!cultureByPopulation.has(population.id)) continue;
           intelligentPopulations.push({
             species, population, cultureId: cultureByPopulation.get(population.id)
@@ -684,7 +637,7 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
       const coast = clamp(1 - coastDistanceKm / 260);
       const catchmentRadiusKm = Math.sqrt(clamp(2500 + foodPotential * 95, 2500, 12000) / Math.PI);
       const localBiology = collectBiologicalPresence(
-        biosphere, intelligentSpecies, lon, lat, catchmentRadiusKm, coastDistanceKm < 180
+        populationState, intelligentSpecies, lon, lat, catchmentRadiusKm, coastDistanceKm < 180
       );
       const growingSeason = seasonRain;
       const magicalMaterials = [];
@@ -1840,15 +1793,13 @@ function applyMigration(settlements, routes, settlementById, year, rng, events) 
     });
   }
 }
-function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures, candidates) {
+function buildNomadicGroups(populationState, intelligentSpecies, settlements, cultures) {
   const groups = [];
   for (const species of intelligentSpecies) {
     for (const population of species.populations || []) {
-      const range = currentPopulationRange(population);
-      if (range.length < 3) continue;
       const culture = cultures.find(item => item.originPopulationId === population.id);
       if (!culture) continue;
-      const total = Math.max(0, safeNumber(population.ecology?.initialSize, 5000));
+      const total = Math.max(0, safeNumber(population.population, 0));
       const settledShare = settlements.filter(settlement => settlement.cohorts.some(cohort =>
         cohort.speciesId === species.id && cohort.sourcePopulationId === population.id
       )).reduce((sum, settlement) => sum + settlement.cohorts.filter(cohort =>
@@ -1861,20 +1812,19 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
       nomadicNameSpec.languageId = culture.languageId || null;
       const nomadicNaming = nameRecord("nomadic", groups.length, nomadicNameSpec,
         { speciesId: species.id, populationId: population.id, kind: "nomadic-group", languageId: culture.languageId }, culture.languageRecord);
+      const associatedSettlementIds = settlements.filter(settlement =>
+        populationState.containsPopulation(species.id, population.id, settlement.lon, settlement.lat))
+        .sort((a, b) => greatCircleKm(a, population.centroid) - greatCircleKm(b, population.centroid))
+        .slice(0, 8).map(item => item.id);
       groups.push({
         id: makeId("nomadic"), type: "nomadic-population",
         displayName: nomadicNaming.displayName, nameRecord: nomadicNaming,
         speciesId: species.id, sourcePopulationId: population.id,
-        cultureId: culture.id, languageId: culture.languageId, range, population: nomadicCount,
-        populationHistory: [nomadicCount], subsistence: ["foraging", "hunting", "pastoralism"],
-        associatedSettlementIds: settlements.filter(settlement =>
-          pointInPolygon(settlement.lon, settlement.lat, range))
-          .sort((a, b) => greatCircleKm(a, { lon: range.reduce((sum, point) => sum + point.lon, 0) / range.length,
-            lat: range.reduce((sum, point) => sum + point.lat, 0) / range.length }) -
-            greatCircleKm(b, { lon: range.reduce((sum, point) => sum + point.lon, 0) / range.length,
-              lat: range.reduce((sum, point) => sum + point.lat, 0) / range.length }))
-          .slice(0, 8).map(item => item.id),
-        mobility: 0.25, history: []
+        cultureId: culture.id, languageId: culture.languageId,
+        centroid: { ...population.centroid }, occupiedCellCount: population.cellCount,
+        population: nomadicCount, populationHistory: [nomadicCount],
+        subsistence: ["foraging", "hunting", "pastoralism"],
+        associatedSettlementIds, mobility: 0.25, history: []
       });
       culture.nomadicGroupIds.push(groups[groups.length - 1].id);
     }
@@ -1952,25 +1902,43 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
   const farming = orogenResult?.finished?.raster?.farming || {};
   const deposits = orogenResult?.finished?.raster?.geology?.deposits || {};
   const climate = orogenResult?.finished?.climate?.raster || {};
+  const simulation = getActiveEvolutionSimulation(biosphere);
+  const currentSnapshot = simulation?.snapshots?.reduce((best, item) =>
+    Math.abs(Number(item.ageMyr)) < Math.abs(Number(best.ageMyr)) ? item : best,
+  simulation.snapshots[0]) || null;
   const species = (biosphere?.species || []).map(item => ({
     id: item.id, taxonomicGroup: item.taxonomicGroup,
     civilizationBuilder: item.civilizationBuilder === true,
     domestication: item.domestication || {},
-    ecology: item.ecology || {},
     name: item.name || null, localName: item.localName || null,
-    evolutionaryId: item.evolutionaryId || null,
+    evolutionaryId: item.evolutionaryId || null, scientificName: item.scientificName || null,
+    description: item.description || null, bodyPlan: item.bodyPlan || null,
+    locomotion: item.locomotion || null, diet: item.diet || null, habitat: item.habitat || null,
+    environmentalPreferences: item.environmentalPreferences || {},
     evolutionaryTraits: item.evolutionaryTraits || {},
-    populations: (item.populations || []).map(population => ({
-      id: population.id, name: population.name || null,
-      ecology: population.ecology || {},
-      currentRange: currentPopulationRange(population)
-    }))
+    evolutionaryTraitVariation: item.evolutionaryTraitVariation || {},
+    parentSpeciesIds: item.parentSpeciesIds || [], originAgeMyr: item.originAgeMyr ?? null
   }));
+  const simulationSnapshot = currentSnapshot ? {
+    ageMyr: currentSnapshot.ageMyr,
+    lineages: (currentSnapshot.lineages || []).map(item => ({
+      lineageId: item.lineageId, speciesId: item.speciesId,
+      population: item.population, occupiedCells: item.occupiedCells,
+      scale: item.cellPopulation?.scale ?? null,
+      values: sampleArraySignature(item.cellPopulation?.values)
+    })).sort((a, b) => String(a.lineageId).localeCompare(String(b.lineageId)))
+  } : null;
   const namingBuilder = globalThis.PhoneticBuilder || globalThis.PhonologyBuilder || null;
   const source = {
     modelVersion: CIVILIZATION_SCHEMA_VERSION,
     namingBuilder: namingBuilder ? String(namingBuilder.version || namingBuilder.apiVersion || "available") : "unavailable",
     languageMakerVersion: LANGUAGE_SCHEMA_VERSION,
+    biosphereHistoryStale: biosphere?.evolutionaryHistoryStale === true,
+    evolutionarySimulation: simulation ? {
+      id: simulation.id, modelVersion: simulation.modelVersion,
+      createdAt: simulation.createdAt || null, cellCount: simulation.cellCount,
+      snapshot: simulationSnapshot
+    } : null,
     planet: {
       id: planet?.id, massEarths: planet?.massEarths, radiusKm: planet?.radiusKm,
       gravityMS2: planet?.gravityMS2, axialTiltDeg: planet?.axialTiltDeg,
@@ -1993,13 +1961,11 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
       koppen: sampleArraySignature(climate.koppen),
       aridity: sampleArraySignature(climate.aridity)
     },
-    species,
-    customResources: resourceData?.definitions || [],
+    species, customResources: resourceData?.definitions || [],
     magicalResources: resourceData?.magical || null
   };
   return hashString(JSON.stringify(source)).toString(16).padStart(8, "0");
 }
-
 export async function generateCivilization({
   world, planet, orogenResult, historyData, biosphere, resourceData,
   onProgress = null, maximumSettlements = 28
@@ -2008,18 +1974,21 @@ export async function generateCivilization({
   if (!orogenResult?.finished?.raster || !biosphere?.species?.length) {
     throw new Error("Civilization needs the finished planet surface and the saved Biosphere.");
   }
-  const inputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
-  const intelligentSpecies = biosphere.species.filter(item =>
-    item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
+  const populationState = createCurrentPopulationState(biosphere, historyData?.mesh, 0);
+  const intelligentSpecies = populationState.species.filter(item =>
+    item.civilizationBuilder === true && item.populations.length > 0
   );
-  if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v18");
-  const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
-  const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
-  if (!prepared.candidates.length) {
-    throw new Error("No suitable founding locations were found inside the mapped ranges of your intelligent species. Draw or expand their present-day population ranges across biologically and agriculturally viable land.");
+  if (!intelligentSpecies.length) {
+    throw new Error("The selected Biosphere reconstruction has no living intellectual population at the present day. Add a present-day occurrence constraint and reconstruct evolutionary history.");
   }
-  onProgress?.({ phase: "founding", progress: 0.08, message: "Finding fertile regions inside intelligent-species ranges…" });
+  const inputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v19");
+  const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
+  const prepared = createInitialCandidates(orogenResult, populationState, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
+  if (!prepared.candidates.length) {
+    throw new Error("No suitable founding locations were found inside the reconstructed present-day distributions of your intellectual species. Add or adjust dated occurrence constraints, rerun the evolutionary reconstruction, and ensure the present-day populations overlap biologically and agriculturally viable land.");
+  }
+  onProgress?.({ phase: "founding", progress: 0.08, message: "Finding fertile regions inside reconstructed intellectual-species distributions…" });
   const selectedSites = selectSettlementSites(prepared.candidates, Math.max(4, Math.min(60, maximumSettlements)));
   const selectedPopulationCounts = new Map();
   for (const site of selectedSites) for (const item of site.intelligentPopulations) selectedPopulationCounts.set(item.population.id, (selectedPopulationCounts.get(item.population.id) || 0) + 1);
@@ -2053,11 +2022,11 @@ export async function generateCivilization({
       "An intelligent population established a permanent community in a productive agricultural catchment.",
       { foundingScore: settlement.foundingScore, foodPotential: settlement.catchment.foodPotentialPerKm2 }));
   }
-  const nomadicGroups = buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures, prepared.candidates);
+  const nomadicGroups = buildNomadicGroups(populationState, intelligentSpecies, settlements, cultures);
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v18",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v19",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
@@ -2066,11 +2035,13 @@ export async function generateCivilization({
       biosphereSchema: biosphere.schemaVersion || null,
       geologicalHistorySeed: historyData?.seed || null,
       speciesIds: intelligentSpecies.map(item => item.id),
-      allSpeciesIds: biosphere.species.map(item => item.id)
+      allSpeciesIds: biosphere.species.map(item => item.id),
+      evolutionarySimulationId: populationState.simulationId,
+      evolutionarySnapshotAgeMyr: populationState.snapshotAgeMyr
     },
     environmentalInputs: {
       usesFinishedFarming: true, usesSoilAndGrowingSeason: true,
-      usesGeologicalDeposits: true, usesSpeciesRanges: true,
+      usesGeologicalDeposits: true, usesReconstructedSpeciesDistributions: true,
       usesDomesticationRecords: true, usesMagicalMaterialDefinitions: Boolean(magical?.materials?.length),
       usesPlanetParameters: true,
       planetParameters: {
@@ -2085,8 +2056,11 @@ export async function generateCivilization({
       wildSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup !== "plant" && item.domestication?.status === "wild").length,
       domesticatedSpeciesCount: biosphere.species.filter(item => item.domestication?.status === "domesticated").length,
       plantSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup === "plant").length,
-      speciesCatalog: biosphere.species.map(item => ({
+      speciesCatalog: populationState.species.map(item => ({
         id: item.id, name: currentSpeciesName(item), taxonomicGroup: item.taxonomicGroup,
+        civilizationBuilder: item.civilizationBuilder === true,
+        currentPopulation: item.populations.reduce((sum, population) => sum + population.population, 0),
+        reconstructedRegions: item.populations.length,
         domestication: item.domestication || {}
       }))
     },
