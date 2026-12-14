@@ -1216,7 +1216,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     if(disposed||token!==renderToken)return;
     frames=[{time:Number(historyMeta.currentTime??historyMeta.maxTime??0),blob}];
     if(isCivilization){
-     timeline.hidden=false;slider.min="0";slider.max="5199";slider.step="1";slider.value="5200";slider.disabled=false;
+     timeline.hidden=false;slider.min="0";slider.max="5199";slider.step="1";slider.value="5199";slider.disabled=false;
      oldestLabel.textContent="3400 BC";presentLabel.textContent="1800 AD";
      timeValue.textContent="Present";playButton.hidden=true;playButton.disabled=true;
     }else{
