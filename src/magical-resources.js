@@ -869,6 +869,26 @@ function buildMaterialGrid(finished, fields, material) {
     }
     return output;
 }
+export async function sampleMagicalMaterialStrengths(result, config, planet, points = []) {
+    const normalized = config?.fields && config?.materials ? config : normalizeMagicalConfiguration(config, planet);
+    const fields = await buildMagicalFields(result, normalized, planet);
+    const output = points.map(() => ({}));
+    for (const material of normalized.materials || []) {
+        let grid;
+        try {
+            grid = buildMaterialGrid(result?.finished, fields, material);
+        } catch (error) {
+            console.warn("Could not sample magical material " + material.name + ".", error);
+            continue;
+        }
+        for (let index = 0; index < points.length; index++) {
+            const point = points[index];
+            output[index][material.id] = sampleGrid(grid, Number(point.lat), Number(point.lon));
+        }
+    }
+    return output;
+}
+
 function interpolatePalette(colors, value) {
     if (colors.length === 1) return colors[0];
     const position = clamp(value, 0, 1) * (colors.length - 1);
