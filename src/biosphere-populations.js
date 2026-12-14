@@ -69,7 +69,7 @@ function aggregateSnapshot(snapshot, cellCount) {
       const value = Math.max(0, Number(packed[i]) * fieldScale);
       raw[i] = value;
       rawTotal += value;
-      if (value >= 1) entry.occupied[i] = 1;
+      if (value > 0) entry.occupied[i] = 1;
     }
     // The cell field describes the spatial distribution; lineage.population is
     // the population total. Normalize the field so its regional sums retain
