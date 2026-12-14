@@ -56,6 +56,9 @@ function normalizeLongitude(value){
  longitude=((longitude+180)%360+360)%360-180;
  return longitude;
 }
+function displaySpeciesName(species){
+ return String(species?.localName||species?.name||species?.evolutionaryId||"Unnamed species");
+}
 function relationLabel(type){
  return({
   "preys-on":"Preys on",
@@ -428,10 +431,10 @@ export async function mountBiospherePanels({
   for(const species of data.species){
    const position=positions.get(species.id);if(!position)continue;
    const existsNow=speciesExistsAtAge(species,mapAge);
-   const node=svgElement("g",{transform:"translate("+position.x+" "+position.y+")",class:"atlas-bio-tree-node"+(species.id===selectedSpeciesId?" selected":"")+(existsNow?"":" inactive"),"data-species-id":species.id,tabindex:"0",role:"button","aria-label":"Select "+species.name});
+   const node=svgElement("g",{transform:"translate("+position.x+" "+position.y+")",class:"atlas-bio-tree-node"+(species.id===selectedSpeciesId?" selected":"")+(existsNow?"":" inactive"),"data-species-id":species.id,tabindex:"0",role:"button","aria-label":"Select "+displaySpeciesName(species)});
    node.append(svgElement("rect",{x:0,y:-25,width:142,height:50,rx:4,class:"atlas-bio-node-shape"}));
    const title=svgElement("text",{x:10,y:-5,class:"atlas-bio-node-name"});
-   title.textContent=species.name;node.append(title);
+   title.textContent=displaySpeciesName(species);node.append(title);
    const groupLabel=svgElement("text",{x:10,y:13,class:"atlas-bio-node-meta"});
    const temporalLabel=existsNow?"":(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT");
    groupLabel.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+" · "+(species.populations||[]).length+" POP.";
@@ -942,7 +945,7 @@ export async function mountBiospherePanels({
  function renderSpeciesDetails(species){
   setDetailsTitle("SPECIES DETAILS");
   const form=element("form","atlas-bio-form");
-  const name=makeFormField("NAME",species.name);name.control.required=true;
+  const name=makeFormField("LOCAL NAME",species.localName||"");name.control.placeholder="Leave blank to use the evolutionary identifier";
   const scientific=makeFormField("SCIENTIFIC NAME",species.scientificName);
   const group=field("ORGANISM GROUP",select(species.taxonomicGroup,[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
@@ -971,7 +974,8 @@ export async function mountBiospherePanels({
   form.append(saveSpecies);
   form.addEventListener("submit",event=>{
    event.preventDefault();
-   species.name=name.control.value.trim()||"Unnamed species";
+   species.localName=name.control.value.trim();
+   species.name=species.evolutionaryId;
    species.scientificName=scientific.control.value.trim();
    species.taxonomicGroup=group.querySelector("select").value;
    species.description=description.control.value;
@@ -1038,7 +1042,7 @@ export async function mountBiospherePanels({
    if(!candidates.length)relationshipSection.append(element("p","atlas-bio-muted","Create another species before adding a relationship."));
    else{
     const relationshipForm=element("form","atlas-bio-inline-form");
-    const target=select(candidates[0].id,candidates.map(item=>[item.id,item.name]));
+    const target=select(candidates[0].id,candidates.map(item=>[item.id,displaySpeciesName(item)]));
     const type=select("preys-on",[
      ["preys-on","Preys on"],["competes-with","Competes with"],["symbiotic-with","Symbiotic with"],
      ["pollinates","Pollinates"],["parasitizes","Parasitizes"],["hosts","Hosts"],["depends-on","Depends on"]
@@ -1059,7 +1063,7 @@ export async function mountBiospherePanels({
   detailsBody.append(renderClimateNiche(species),renderEvolutionaryHistory(species));
   const removeSpecies=action("Delete species","atlas-bio-button atlas-bio-danger");
   removeSpecies.addEventListener("click",()=>{
-   if(!window.confirm("Delete "+species.name+"? Relationships and ecosystem memberships referencing it will also be removed."))return;
+   if(!window.confirm("Delete "+displaySpeciesName(species)+"? Relationships and ecosystem memberships referencing it will also be removed."))return;
    data.species=data.species.filter(item=>item.id!==species.id);
    for(const item of data.species)item.parentSpeciesIds=(item.parentSpeciesIds||[]).filter(id=>id!==species.id);
    data.relationships=data.relationships.filter(item=>item.sourceSpeciesId!==species.id&&item.targetSpeciesId!==species.id);
@@ -1084,7 +1088,7 @@ export async function mountBiospherePanels({
     if(checkbox.checked)ids.add(species.id);else ids.delete(species.id);
     ecosystem.speciesIds=Array.from(ids);save();
    });
-   label.append(checkbox,element("span","",species.name),element("small","",species.taxonomicGroup));
+   label.append(checkbox,element("span","",displaySpeciesName(species)),element("small","",species.taxonomicGroup));
    membership.append(label);
   }
   if(!data.species.length)membership.append(element("p","atlas-bio-muted","Create species before assigning them to an ecosystem."));
@@ -1108,7 +1112,7 @@ export async function mountBiospherePanels({
  function renderSpeciesCreateForm(){
   setDetailsTitle("NEW SPECIES");
   const form=element("form","atlas-bio-form");
-  const name=makeFormField("NAME","");name.control.placeholder="Common or working name";name.control.required=true;
+  const name=makeFormField("LOCAL NAME","");name.control.placeholder="Optional; blank uses the evolutionary identifier";
   const scientific=makeFormField("SCIENTIFIC NAME","");
   const group=field("ORGANISM GROUP",select("animal",[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
@@ -1120,7 +1124,7 @@ export async function mountBiospherePanels({
   const habitat=makeFormField("HABITAT","");
   const originAge=input(mapAge,"number");originAge.min="0";originAge.max=String(climateMaxTimeMyr);originAge.step="1";
   const preferences=climatePreferenceEditor({});
-  const ancestor=field("ANCESTOR",select("",[["","No known ancestor"],...data.species.map(item=>[item.id,item.name])]));
+  const ancestor=field("ANCESTOR",select("",[["","No known ancestor"],...data.species.map(item=>[item.id,displaySpeciesName(item)])]));
   const population=makeFormField("INITIAL POPULATION","");
   population.control.placeholder="Initial population";
   form.append(
@@ -1136,9 +1140,8 @@ export async function mountBiospherePanels({
   actions.append(create,cancel);form.append(actions);
   form.addEventListener("submit",event=>{
    event.preventDefault();
-   if(!name.control.value.trim())return;
    const species=createSpeciesRecord({
-    name:name.control.value,
+    localName:name.control.value,
     scientificName:scientific.control.value,
     taxonomicGroup:group.querySelector("select").value,
     description:description.control.value,
@@ -1147,6 +1150,7 @@ export async function mountBiospherePanels({
     diet:diet.control.value,
     habitat:habitat.control.value,
     parentSpeciesId:ancestor.querySelector("select").value,
+    parentSpecies:speciesById(ancestor.querySelector("select").value),
     originAgeMyr:originAge.value.trim()===""?null:Number(originAge.value),
     environmentalPreferences:preferences.read(),
     initialPopulation:population.control.value.trim()
@@ -1157,7 +1161,7 @@ export async function mountBiospherePanels({
    }
    if(firstAppearance!==null){
     data.evolutionaryEvents.push(createEvolutionEvent({
-     type:"first-appearance",ageMyr:firstAppearance,title:species.name+" first appears",
+     type:"first-appearance",ageMyr:firstAppearance,title:displaySpeciesName(species)+" first appears",
      description:"Recorded first appearance in the geological history.",speciesIds:[species.id]
     }));
    }
@@ -1178,7 +1182,7 @@ export async function mountBiospherePanels({
    const label=element("label","atlas-bio-membership");
    const checkbox=input("","checkbox");
    checkbox.addEventListener("change",()=>checkbox.checked?selectedIds.add(species.id):selectedIds.delete(species.id));
-   label.append(checkbox,element("span","",species.name),element("small","",species.taxonomicGroup));
+   label.append(checkbox,element("span","",displaySpeciesName(species)),element("small","",species.taxonomicGroup));
    membership.append(label);
   }
   if(!data.species.length)membership.append(element("p","atlas-bio-muted","You can assign species after creating them."));
