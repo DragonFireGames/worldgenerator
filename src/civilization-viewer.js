@@ -731,7 +731,8 @@ export async function mountCivilizationPanels({
     const settlementNameDetails = historicalNameDetails(settlement);
     addSection("SETTLEMENT NAME ORIGIN", [
       settlement.namingMechanism || settlement.nameRecord?.specification?.kind || "unknown",
-      settlement.nameRecord?.specification?.literalMeaning || "Meaning not recorded",
+      settlement.toponymConcepts?.join(" + ") ||
+        settlement.nameRecord?.specification?.literalMeaning || "Meaning not recorded",
       "Story-facing romanization: " + (settlementNameDetails.romanized || entityName(settlement)),
       settlementNameDetails.ipa ? "IPA: /" + settlementNameDetails.ipa + "/" : "",
       settlementNameDetails.nativeWritten ? "Native script: " + settlementNameDetails.nativeWritten : "",
@@ -750,7 +751,8 @@ export async function mountCivilizationPanels({
             ? "formerly official" : item.role || "alternate name";
         return (item.romanized || item.displayName) + " · " + status +
           (language ? " · " + entityName(language) : "") +
-          " · since " + civilizationYearLabel(item.firstUsedYear);
+          " · since " + civilizationYearLabel(item.firstUsedYear) +
+          (item.officialUntilYear != null ? " · until " + civilizationYearLabel(item.officialUntilYear) : "");
       })
     ]);
     const presentCultureIds = Object.entries(cultureShares).filter(([, share]) => share > 0.02).map(([id]) => id);
