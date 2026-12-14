@@ -204,7 +204,7 @@ function fieldNote(field, biologicalStats = null) {
     if (field.type === "derived") {
         const operation = MAGICAL_DERIVED_OPERATIONS[field.operation];
         return (operation?.name || field.operation || "Derived operation") + " · input " + field.inputFieldId +
-            (field.operation === "flux" ? " · concentration " + field.secondaryInputFieldId : "") +
+            (["flux", "dotProduct"].includes(field.operation) ? " · second input " + field.secondaryInputFieldId : "") +
             " · multiplier " + Number(settings.multiplier ?? 1).toFixed(2) + ".";
     }
     if (field.type === "ambient") {
@@ -308,6 +308,6 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
         throw new Error("The selected named source is not configured to produce a scalar field.");
     }
     const note = fieldNote(definition, data.fieldComponents[id]);
-    const signed = definition.type === "derived" && ["divergence", "surfaceCurl", "laplacian"].includes(definition.operation);
+    const signed = definition.type === "derived" && ["divergence", "surfaceCurl", "laplacian", "dotProduct"].includes(definition.operation);
     return paintGrid(result, grid, getMagicalFieldPalette(definition), definition.name, note, signed ? 0.015 : 0.025, null, signed);
 }
