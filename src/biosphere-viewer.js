@@ -523,10 +523,12 @@ export async function mountBiospherePanels({
    text.textContent=fraction===1?"Present":label;group.append(text);
   }
   // A movable horizontal guide keeps the tree aligned with the map's selected era.
-  group.append(svgElement("path",{
+  const ageMarker=svgElement("path",{
    d:"M "+axisX+" "+yForAge(mapAge)+" H "+(width-16),
    class:"atlas-bio-tree-current-age","data-current-age":"true"
-  }));
+  });
+  ageMarker.setAttribute("data-axis-end",String(width-16));
+  group.append(ageMarker);
 
   // Parent lifelines continue through time; each descendant branches sideways at its first appearance.
   for(const species of data.species){
@@ -625,7 +627,7 @@ export async function mountBiospherePanels({
   const span=Math.max(1,Number(climateMaxTimeMyr)||300);
   const currentY=48+(span-clamp(mapAge,0,span))/span*(940-48);
   const currentMarker=treeGroup.querySelector("[data-current-age]");
-  if(currentMarker)currentMarker.setAttribute("d","M 45 "+currentY+" H 100000");
+  if(currentMarker)currentMarker.setAttribute("d","M 45 "+currentY+" H "+(Number(currentMarker.getAttribute("data-axis-end"))||704));
   for(const node of treeGroup.querySelectorAll("[data-species-id]")){
    const species=speciesById(node.dataset.speciesId);if(!species)continue;
    const exists=speciesExistsAtAge(species,mapAge);
