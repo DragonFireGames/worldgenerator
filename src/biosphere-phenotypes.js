@@ -97,6 +97,29 @@ const BODY_PLANS = Object.freeze([
  }
 ]);
 
+const BIOLOGICAL_TRAIT_SCHEMAS = Object.freeze({
+ animal:[
+  {id:"thermoregulation",label:"THERMOREGULATION",options:[["ectothermic","Ectothermic · cold-blooded"],["endothermic","Endothermic · warm-blooded"],["mesothermic","Mesothermic · intermediate"]],default:"ectothermic"},
+  {id:"reproductionMode",label:"REPRODUCTION",options:[["egg-laying","Egg-laying"],["live-bearing","Live-bearing"],["egg-retaining","Egg-retaining eggs"]],default:"egg-laying"}
+ ],
+ plant:[{id:"reproductionMode",label:"REPRODUCTION",options:[["spores","Spores"],["seeds","Seeds"],["vegetative","Vegetative growth"],["clonal","Clonal propagation"]],default:"spores"}],
+ fungus:[{id:"reproductionMode",label:"REPRODUCTION",options:[["spores","Spores"],["budding","Budding"],["fragmentation","Fragmentation"]],default:"spores"}],
+ microbe:[{id:"reproductionMode",label:"REPRODUCTION",options:[["binary-fission","Binary fission"],["budding","Budding"],["spore-formation","Spore formation"]],default:"binary-fission"}],
+ other:[{id:"reproductionMode",label:"REPRODUCTION",options:[["sexual","Sexual"],["asexual","Asexual"],["unspecified","Unspecified"]],default:"unspecified"}]
+});
+export function getBiologicalTraitSchema(group="animal"){
+ return BIOLOGICAL_TRAIT_SCHEMAS[String(group||"other").toLowerCase()]||BIOLOGICAL_TRAIT_SCHEMAS.other;
+}
+export function normalizeBiologicalTraits(group="animal",values={}){
+ const source=values&&typeof values==="object"?values:{},result={};
+ for(const field of getBiologicalTraitSchema(group)){
+  const allowed=new Set(field.options.map(option=>option[0]));
+  const value=String(source[field.id]||"");
+  result[field.id]=allowed.has(value)?value:field.default;
+ }
+ return result;
+}
+
 const TEMPLATE_BODY_PLANS = Object.freeze({
  "earth-human":"vertebrate-biped",
  "earth-gray-wolf":"vertebrate-quadruped",

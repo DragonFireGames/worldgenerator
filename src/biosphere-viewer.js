@@ -2,7 +2,7 @@ import { loadBiosphere,saveBiosphere,createSpeciesRecord,createExtinctionEvent,s
 import { hasPresentCivilizationSpecies, fingerprintGeologicalMesh, getActiveEvolutionSimulation } from "./biosphere-populations.js";
 import { potentialClimateHabitat, findClimateHabitabilityWindows } from "./biosphere-climate.js";
 import { getSpeciesTemplates } from "./biosphere-templates.js";
-import { getBodyPlans,getBodyPlan,inferBodyPlanId } from "./biosphere-phenotypes.js";
+import { getBodyPlans,getBodyPlan,inferBodyPlanId,getBiologicalTraitSchema,normalizeBiologicalTraits } from "./biosphere-phenotypes.js";
 import { MAGICAL_FIELD_DEFINITIONS } from "./magical-resources.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
@@ -975,11 +975,20 @@ function renderEvolutionaryTraitsEditor(species){
   }
   return section;
  }
+function makeBiologicalTraitFields(group,initial={}){
+ const wrapper=element("div","atlas-bio-preference-grid atlas-bio-biological-traits");let controls=[];
+ const refresh=(nextGroup,values=initial)=>{wrapper.replaceChildren();controls=[];for(const definition of getBiologicalTraitSchema(nextGroup)){
+  const control=select(values?.[definition.id]||definition.default,definition.options);controls.push([definition.id,control]);wrapper.append(field(definition.label,control));}};
+ refresh(group,initial);
+ return{wrapper,refresh(nextGroup,values){refresh(nextGroup,normalizeBiologicalTraits(nextGroup,values||this.read()));},
+  read(){return Object.fromEntries(controls.map(([id,control])=>[id,control.value]));}};
+}
+
 function renderSpeciesDetails(species){
   setDetailsTitle("SPECIES DETAILS");
   const form=element("form","atlas-bio-form");
   const originalEvolutionInputs=JSON.stringify({
-   taxonomicGroup:species.taxonomicGroup,diet:species.diet,
+   taxonomicGroup:species.taxonomicGroup,diet:species.diet,biologicalTraits:species.biologicalTraits,
    environmentalPreferences:species.environmentalPreferences,
    evolutionaryTraits:species.evolutionaryTraits,
    evolutionaryTraitVariation:species.evolutionaryTraitVariation
@@ -990,8 +999,9 @@ function renderSpeciesDetails(species){
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
   ]);
   const group=field("ORGANISM GROUP",groupControl);
+  const biological=makeBiologicalTraitFields(groupControl.value,species.biologicalTraits);
   const bodyPlan=makeBodyPlanField(groupControl.value,inferBodyPlanId(species));
-  groupControl.addEventListener("change",()=>bodyPlan.refresh(groupControl.value,bodyPlan.value()));
+  groupControl.addEventListener("change",()=>{bodyPlan.refresh(groupControl.value,bodyPlan.value());biological.refresh(groupControl.value);});
   const civilizationBuilder=input("","checkbox");civilizationBuilder.checked=Boolean(species.civilizationBuilder);
   const civilizationField=field("INTELLECTUAL · CIVILIZATION BUILDER",civilizationBuilder);
   const civilizationNote=element("small","atlas-bio-muted","A sapient species capable of language, cumulative culture, tool use and organized civilization.");
@@ -1029,7 +1039,7 @@ function renderSpeciesDetails(species){
   const habitat=makeFormField("HABITAT",species.habitat);
   const preferences=climatePreferenceEditor(species.environmentalPreferences);
   form.append(
-   name.wrapper,scientific.wrapper,group,civilizationField,civilizationNote,
+   name.wrapper,scientific.wrapper,group,biological.wrapper,civilizationField,civilizationNote,
    bodyPlan.wrapper,bodyPlan.summary,description.wrapper,descriptionTools,
    role.wrapper,designConstraints.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
    labeledHeading("CLIMATE PREFERENCES","Conditions this species can tolerate; blank limits are unrestricted."),preferences.wrapper
@@ -1063,7 +1073,7 @@ function renderSpeciesDetails(species){
    }
    species.environmentalPreferences=climatePreferences;potentialHabitatCache.clear();
    const nextEvolutionInputs=JSON.stringify({
-    taxonomicGroup:species.taxonomicGroup,diet:species.diet,
+    taxonomicGroup:species.taxonomicGroup,diet:species.diet,biologicalTraits:species.biologicalTraits,
     environmentalPreferences:species.environmentalPreferences,
     evolutionaryTraits:species.evolutionaryTraits,
     evolutionaryTraitVariation:species.evolutionaryTraitVariation
@@ -1298,9 +1308,10 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
   ]);
   const group=field("ORGANISM GROUP",groupControl);
+  const biological=makeBiologicalTraitFields(groupControl.value,ancestor?.biologicalTraits);
   const initialPlanId=ancestor?inferBodyPlanId(ancestor):"vertebrate-quadruped";
   const bodyPlan=makeBodyPlanField(groupControl.value,initialPlanId);
-  groupControl.addEventListener("change",()=>bodyPlan.refresh(groupControl.value,bodyPlan.value()));
+  groupControl.addEventListener("change",()=>{bodyPlan.refresh(groupControl.value,bodyPlan.value());biological.refresh(groupControl.value);});
   const civilizationBuilder=input("","checkbox");civilizationBuilder.checked=Boolean(ancestor?.civilizationBuilder);
   const intellectualField=field("INTELLECTUAL · CIVILIZATION BUILDER",civilizationBuilder);
   const intellectualNote=element("small","atlas-bio-muted","Enable for a sapient species capable of language, cumulative culture, tool use and organized civilization.");
@@ -1317,7 +1328,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
 
   form.append(
    templateSection,ancestorSection,
-   name.wrapper,scientific.wrapper,group,intellectualField,intellectualNote,
+   name.wrapper,scientific.wrapper,group,biological.wrapper,intellectualField,intellectualNote,
    bodyPlan.wrapper,bodyPlan.summary,role.wrapper,designConstraints.wrapper,
    description.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
    labeledHeading("CLIMATE PREFERENCES","Conditions this species can tolerate; blank limits are unrestricted."),preferences.wrapper
@@ -1337,6 +1348,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
    scientific.control.value=String(template.scientificName||"");
    groupControl.value=["animal","plant","fungus","microbe","other"].includes(template.taxonomicGroup)?template.taxonomicGroup:"animal";
    bodyPlan.refresh(groupControl.value,inferBodyPlanId({...template,templateId:template.id}));
+  biological.refresh(groupControl.value,template.biologicalTraits);
    civilizationBuilder.checked=Boolean(template.civilizationBuilder);
    role.control.value="";
    description.control.value=String(template.description||"");
@@ -1376,7 +1388,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
    try{evolutionaryTraitVariation=JSON.parse(form.dataset.inheritedVariation||"{}");}catch{}
    const species=createSpeciesRecord({
     localName:name.control.value,scientificName:scientific.control.value,
-    taxonomicGroup:groupControl.value,civilizationBuilder:civilizationBuilder.checked,
+    taxonomicGroup:groupControl.value,biologicalTraits:normalizeBiologicalTraits(groupControl.value,biological.read()),civilizationBuilder:civilizationBuilder.checked,
     description:description.control.value,
     bodyPlanId:plan.id,bodyPlan:plan.architecture+" "+plan.fixedFeatures,
     locomotion:locomotion.control.value,diet:diet.control.value,habitat:habitat.control.value,
@@ -1464,7 +1476,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
   parameters.append(advancedSummary,element("p","atlas-bio-muted","Defaults are deliberately conservative. These controls alter the scenario; they are not measured biological constants."),advancedGrid);
 
   const run=action("Reconstruct evolutionary history","atlas-bio-button atlas-bio-primary");
-  run.disabled=!data.evolutionConstraints.some(item=>item.type==="occurrence");
+  run.disabled=!data.evolutionConstraints.some(item=>item.type==="occurrence")&&!data.species.some(item=>item.baselineSpecies);
   run.addEventListener("click",()=>{
    const occurrenceSpecies=new Set(data.evolutionConstraints.filter(item=>item.type==="occurrence").map(item=>item.speciesId));
    const invalidRelation=data.evolutionConstraints.find(item=>item.type==="relatedness"&&
@@ -1591,7 +1603,8 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
     data.evolutionaryHistoryStale=false;
     evolutionOverlaySpeciesId=result.seedSpeciesIds?.includes(selectedSpeciesId)?selectedSpeciesId:(result.seedSpeciesIds?.[0]||null);
     save();renderTree();renderDetails();drawBiosphereOverlay();
-    saveStatus.textContent="History reconstructed · "+result.lineages.length+" lineages · "+result.events.length+" demographic/evolutionary events · "+result.snapshots.length+" replay frames.";
+    for(const species of data.species)if(species.baselineSpecies&&species.originAgeMyr==null)species.originAgeMyr=result.startAgeMyr;
+    saveStatus.textContent="History reconstructed · "+result.lineages.length+" lineages · "+(result.eventCounts?.speciation||0)+" speciation events · "+result.snapshots.length+" replay frames.";
    };
    worker.onerror=event=>{
     finish();run.disabled=false;run.textContent="Reconstruct evolutionary history";

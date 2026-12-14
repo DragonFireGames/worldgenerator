@@ -701,8 +701,10 @@ function cloneComponent(parent, group, ageMyr) {
   // component. Sibling branches should be independently stochastic but replayable.
   const componentKey = group.slice().sort((a, b) => a - b).slice(0, 16).join(",");
   const branchSeed = parent.seed + ":branch:" + Number(ageMyr).toFixed(6) + ":" + componentKey;
+  const childId = makeId();
   const child = {
-    ...parent, id: makeId(), name: parent.name + " descendant", parentLineageId: parent.id,
+    ...parent, id: childId, speciesId: "generated:" + childId, parentSpeciesId: parent.speciesId,
+    name: parent.name + " descendant", parentLineageId: parent.id,
     seed: branchSeed,
     population: new Float32Array(parent.population.length),
     traits: Object.fromEntries(TRAITS.map(key => [key, new Float32Array(parent.population.length)])),
@@ -720,20 +722,32 @@ function updateIsolation(state, age, dt, graph, parameters) {
   if (dt <= 0 || !state.active || state.population.reduce((sum, v) => sum + (v >= 1 ? 1 : 0), 0) < 12) return [];
   const groups = connectedComponents(state.population, graph, 1);
   if (groups.length < 2) { state.isolation.clear(); return []; }
-  const dominant = groups[0], dominantProfile = weightedProfile(state, dominant);
-  const children = [];
+  const dominantProfile = weightedProfile(state, groups[0]).profile;
+  const children = [], nextIsolation = new Map(), usedPriorKeys = new Set();
   for (const group of groups.slice(1)) {
     if (group.length < Math.max(4, Math.ceil(state.population.length * 0.0005))) continue;
-    const groupProfile = weightedProfile(state, group).profile;
-    const distance = traitDistance(dominantProfile.profile, groupProfile);
-    const key = String(group[0]), prior = state.isolation.get(key) || { duration: 0, distance: 0 };
-    prior.duration += dt; prior.distance = distance; state.isolation.set(key, prior);
-    if (distance < parameters.divergenceThreshold || prior.duration < parameters.speciationIsolationMyr) continue;
-    const child = cloneComponent(state, group, age);
-    child.originAgeMyr = age; child.isolation.clear();
-    children.push({ state: child, event: { type: "speciation", ageMyr: age, parentLineageId: state.id, childLineageId: child.id, isolatedMyr: prior.duration, traitDistance: distance } });
-    state.isolation.delete(key);
+    const groupProfile = weightedProfile(state, group).profile, current = new Set(group);
+    const distance = traitDistance(dominantProfile, groupProfile);
+    let matchedKey = null, matchedOverlap = 0;
+    for (const [key, prior] of state.isolation) {
+      if (usedPriorKeys.has(key) || !Array.isArray(prior.cells)) continue;
+      let intersection = 0; for (const id of prior.cells) if (current.has(id)) intersection++;
+      const union = prior.cells.length + group.length - intersection, overlap = union ? intersection / union : 0;
+      if (overlap > matchedOverlap) { matchedOverlap = overlap; matchedKey = key; }
+    }
+    const prior = matchedKey && matchedOverlap >= 0.2 ? state.isolation.get(matchedKey) : { duration: 0 };
+    const key = matchedKey && matchedOverlap >= 0.2 ? matchedKey : "component-" + String(group[0]);
+    usedPriorKeys.add(key);
+    const duration = Number(prior.duration || 0) + dt;
+    nextIsolation.set(key, { duration, distance, cells: group.slice() });
+    if (distance < parameters.divergenceThreshold || duration < parameters.speciationIsolationMyr) continue;
+    const child = cloneComponent(state, group, age); child.originAgeMyr = age; child.isolation.clear();
+    children.push({ state: child, event: { type:"speciation", ageMyr:age, parentLineageId:state.id,
+      childLineageId:child.id, parentSpeciesId:state.speciesId, childSpeciesId:child.speciesId,
+      isolatedMyr:duration, traitDistance:distance } });
+    nextIsolation.delete(key);
   }
+  state.isolation = nextIsolation;
   return children;
 }
 
@@ -1070,6 +1084,22 @@ export function runEvolutionSimulation(options = {}) {
     states.push(state);
   }
 
+  // Baseline organisms seed suitable habitat at the oldest archived frame, without
+  // inventing point occurrences or pretending their initial ranges are observed.
+  for (const species of allSpecies.filter(item => item.baselineSpecies && !speciesAnchors.has(item.id))) {
+    const base=traitsFor(species);
+    const state={id:makeId(),speciesId:species.id,seedSpeciesId:species.id,name:species.localName||species.name||"Baseline species",
+      parentLineageId:null,parentSpeciesId:species.id,originAgeMyr:frames[0].ageMyr,species,base,
+      traits:makeTraitArrays(n,base),variance:makeVarianceArrays(n),population:new Float32Array(n),
+      initialAnchorPopulation:0,densityPerKm2:densityPrior(species,base),cellAreaKm2:areaPerCellKm2,
+      capacityScale:1,history:[],children:[],active:true,isolation:new Map(),step:0,
+      seed:parameters.randomSeed+":baseline:"+species.id,startIndex:0,startAgeMyr:frames[0].ageMyr,isBaselineSeed:true};
+    const environment=prepareEnvironment(frames[0],cells,state);
+    for(let i=0;i<n;i++)if(environment.fitness[i]>=0.12&&environment.carrying[i]>0)
+      state.population[i]=Math.max(1,Math.min(environment.carrying[i]*0.002,state.densityPerKm2*areaPerCellKm2*0.002));
+    if(populationTotal(state)>0)states.push(state);
+  }
+
   // Pairwise relatedness constraints add explicit inferred common-ancestor lineages.
   const inferredAncestors = [];
   for (const relation of relationshipConstraints) {
@@ -1089,6 +1119,7 @@ export function runEvolutionSimulation(options = {}) {
   // Continue from an independent origin; if none is known, seed the forward run
   // at the archive boundary from its retrodictive backcast.
   for (const state of states) {
+    if(state.isBaselineSeed)continue;
     const relatedAges = inferredAncestors
       .filter(item => item.speciesAId === state.speciesId || item.speciesBId === state.speciesId)
       .map(item => item.divergenceAgeMyr);
@@ -1359,9 +1390,9 @@ export function runEvolutionSimulation(options = {}) {
   }
   const eventCounts = events.reduce((counts, event) => { counts[event.type] = (counts[event.type] || 0) + 1; return counts; }, {});
   return {
-    id: makeId(), model: "spatial-metapopulation-v1", modelVersion: "dated-pins-extinctions-v2", mode: "constraint-reconstruction",
+    id: makeId(), model: "spatial-metapopulation-v1", modelVersion: "dated-pins-speciation-v3", mode: "constraint-reconstruction",
     createdAt: new Date().toISOString(), startAgeMyr: frames[0].ageMyr, endAgeMyr: frames.at(-1).ageMyr,
-    seedSpeciesIds: [...speciesAnchors.keys()], constraints: constraints.map(item => ({ ...item })),
+    seedSpeciesIds: [...new Set(states.filter(state=>!state.isGenerated).map(state=>state.seedSpeciesId))], constraints: constraints.map(item => ({ ...item })),
     extinctionEvents: extinctionEvents.map(item => ({ ...item })),
     constraintReport, inferredAncestors, parameters, cellCount: n, frameCount: frames.length,
     snapshots, lineages, events, eventCounts,

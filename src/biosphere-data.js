@@ -1,6 +1,6 @@
-import { inferBodyPlanId,getBodyPlanDescription } from "./biosphere-phenotypes.js";
+import { inferBodyPlanId,getBodyPlanDescription,normalizeBiologicalTraits } from "./biosphere-phenotypes.js";
 
-const BIOSPHERE_SCHEMA_VERSION=12;
+const BIOSPHERE_SCHEMA_VERSION=13
 
 function makeId(){
  return crypto.randomUUID();
@@ -98,6 +98,10 @@ function normalizeSpecies(species,preserveModelExtinction=true){
   localName:String(item.localName??(item.name&&!/^Species-/.test(item.name)&&item.name!=="Unnamed species"?item.name:"")),
   evolutionaryId:String(item.evolutionaryId||makeEvolutionaryIdentifier(id)),
   taxonomicGroup:String(item.taxonomicGroup||"animal"),
+
+  biologicalTraits:normalizeBiologicalTraits(item.taxonomicGroup||"animal",item.biologicalTraits),
+
+  baselineSpecies:item.baselineSpecies===true,
   civilizationBuilder:item.civilizationBuilder===true||String(item.civilizationBuilder).toLowerCase()==="true",
   domestication:normalizeDomestication(item.domestication),
   scientificName:String(item.scientificName||""),
@@ -157,6 +161,20 @@ function normalizeEvolutionConstraint(constraint){
   ancestorSpeciesId:item.ancestorSpeciesId?String(item.ancestorSpeciesId):null
  });
 }
+
+export function createBaselineSpeciesRecords(){
+ const definitions=[
+  {localName:"Primitive land crawler",taxonomicGroup:"animal",bodyPlanId:"hydrostatic-segmented",diet:"Detritivore and generalist feeder",habitat:"Moist terrestrial soils, leaf litter and shallow freshwater margins",ecologicalRole:"Foundational terrestrial consumer",environmentalPreferences:{surface:"land",temperatureC:{min:-5,max:35},precipitationMmYr:{min:250,max:3500}},evolutionaryTraits:{bodyMassKg:.035,temperatureOptimumC:18,temperatureBreadthC:18,dispersalKmPerMyr:180,growthRatePerMyr:.48},biologicalTraits:{thermoregulation:"ectothermic",reproductionMode:"egg-laying"}},
+  {localName:"Primitive marine grazer",taxonomicGroup:"animal",bodyPlanId:"mollusc-muscular-foot",diet:"Algae and microbial films",habitat:"Shallow coastal seafloor and illuminated marine shelves",ecologicalRole:"Foundational marine grazer",environmentalPreferences:{surface:"ocean",temperatureC:{min:-2,max:30}},evolutionaryTraits:{bodyMassKg:.025,temperatureOptimumC:16,temperatureBreadthC:15,dispersalKmPerMyr:220,growthRatePerMyr:.42},biologicalTraits:{thermoregulation:"ectothermic",reproductionMode:"egg-laying"}},
+  {localName:"Primitive marine filter-feeder",taxonomicGroup:"animal",bodyPlanId:"radial-soft-bodied",diet:"Suspended particles and plankton",habitat:"Coastal waters and productive marine shelves",ecologicalRole:"Low-trophic-level filter feeder",environmentalPreferences:{surface:"ocean",temperatureC:{min:-2,max:32}},evolutionaryTraits:{bodyMassKg:.012,temperatureOptimumC:14,temperatureBreadthC:18,dispersalKmPerMyr:350,growthRatePerMyr:.58},biologicalTraits:{thermoregulation:"ectothermic",reproductionMode:"egg-laying"}},
+  {localName:"Primitive land arthropod",taxonomicGroup:"animal",bodyPlanId:"arthropod-hexapod",diet:"Detritivore and small invertebrate feeder",habitat:"Terrestrial litter, low vegetation and damp soils",ecologicalRole:"Small terrestrial consumer",environmentalPreferences:{surface:"land",temperatureC:{min:-10,max:38},precipitationMmYr:{min:100,max:4000}},evolutionaryTraits:{bodyMassKg:.0015,temperatureOptimumC:20,temperatureBreadthC:20,dispersalKmPerMyr:420,growthRatePerMyr:.72},biologicalTraits:{thermoregulation:"ectothermic",reproductionMode:"egg-laying"}},
+  {localName:"Primitive aquatic hunter",taxonomicGroup:"animal",bodyPlanId:"vertebrate-finned",diet:"Small animals and plankton",habitat:"Freshwater and coastal marine waters",ecologicalRole:"Foundational aquatic predator",environmentalPreferences:{surface:"ocean",temperatureC:{min:0,max:32}},evolutionaryTraits:{bodyMassKg:.18,temperatureOptimumC:17,temperatureBreadthC:16,dispersalKmPerMyr:500,growthRatePerMyr:.3,huntingEfficiency:1.15},biologicalTraits:{thermoregulation:"ectothermic",reproductionMode:"egg-laying"}},
+  {localName:"Primitive land photosynthesizer",taxonomicGroup:"plant",bodyPlanId:"modular-plant",diet:"Photosynthetic primary producer",habitat:"Moist lowland ground cover and shallow soils",ecologicalRole:"Foundational terrestrial primary producer",environmentalPreferences:{surface:"land",temperatureC:{min:-8,max:34},precipitationMmYr:{min:200,max:4500}},evolutionaryTraits:{bodyMassKg:.08,temperatureOptimumC:17,temperatureBreadthC:17,dispersalKmPerMyr:90,growthRatePerMyr:.5},biologicalTraits:{reproductionMode:"spores"}},
+  {localName:"Primitive marine photosynthesizer",taxonomicGroup:"microbe",bodyPlanId:"unicellular",diet:"Photosynthetic primary producer",habitat:"Sunlit surface waters",ecologicalRole:"Foundational marine primary producer",environmentalPreferences:{surface:"ocean",temperatureC:{min:-2,max:34}},evolutionaryTraits:{bodyMassKg:.000001,temperatureOptimumC:18,temperatureBreadthC:20,dispersalKmPerMyr:1800,growthRatePerMyr:.8},biologicalTraits:{reproductionMode:"binary-fission"}}
+ ];
+ return definitions.map(definition=>Object.assign(createSpeciesRecord(definition),{baselineSpecies:true,originAgeMyr:null}));
+}
+
 export function createBiosphere(planetId){
  const now=new Date().toISOString();
  return{
@@ -164,7 +182,8 @@ export function createBiosphere(planetId){
   planetId,
   createdAt:now,
   updatedAt:now,
-  species:[],
+  species:createBaselineSpeciesRecords(),
+  baselineSpeciesSeeded:true,
   relationships:[] ,
   evolutionConstraints:[],
   extinctionEvents:[],
@@ -178,7 +197,8 @@ export function normalizeBiosphere(saved,planetId){
  if(!saved||typeof saved!=="object")return base;
  const {ecosystems:_legacyEcosystems,evolutionaryEvents:_legacyEvents,...cleanSaved}=saved;
  const preserveModelExtinction=Number(saved.schemaVersion)>=11;
- return Object.assign(base,cleanSaved,{
+ const normalized=Object.assign(base,cleanSaved,{
+  baselineSpeciesSeeded:saved.baselineSpeciesSeeded===true,
   schemaVersion:BIOSPHERE_SCHEMA_VERSION,
   planetId,
   species:(Array.isArray(saved.species)?saved.species:[]).map(item=>normalizeSpecies(item,preserveModelExtinction)),
@@ -191,8 +211,10 @@ export function normalizeBiosphere(saved,planetId){
   })),
   evolutionConstraints:(Array.isArray(saved.evolutionConstraints)?saved.evolutionConstraints:[]).map(normalizeEvolutionConstraint),
   extinctionEvents:(Array.isArray(saved.extinctionEvents)?saved.extinctionEvents:[]).filter(Boolean).map(item=>normalizeExtinctionEvent(item)),
-  evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object"&&item.modelVersion==="dated-pins-extinctions-v2")
+  evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object"&&["dated-pins-extinctions-v2","dated-pins-speciation-v3"].includes(item.modelVersion))
  });
+ if(!normalized.baselineSpeciesSeeded){if(!normalized.species.length)normalized.species=createBaselineSpeciesRecords();normalized.baselineSpeciesSeeded=true;}
+ return normalized;
 }
 export async function loadBiosphere(worldId,planetId){
  const saved=await WorldStorage.getPlanetBiosphere(worldId,planetId);
@@ -226,6 +248,10 @@ export function createSpeciesRecord(fields){
   evolutionaryId,
   scientificName:String(item.scientificName||"").trim(),
   taxonomicGroup:String(item.taxonomicGroup||"animal"),
+
+  biologicalTraits:normalizeBiologicalTraits(item.taxonomicGroup||"animal",item.biologicalTraits),
+
+  baselineSpecies:item.baselineSpecies===true,
   civilizationBuilder:item.civilizationBuilder===true||String(item.civilizationBuilder).toLowerCase()==="true",
   domestication:normalizeDomestication(item.domestication),
   description:String(item.description||"").trim(),

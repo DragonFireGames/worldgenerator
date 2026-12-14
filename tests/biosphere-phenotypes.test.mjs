@@ -55,3 +55,5 @@ test("body-plan descriptions are sourced from the hardcoded architecture", () =>
   assert.match(getBodyPlanDescription(plan.id), /four primary limbs/i);
   assert.equal(getBodyPlan("missing-plan"), null);
 });
+
+test("biological phenotype fields are restricted by organism group", async()=>{const {getBiologicalTraitSchema,normalizeBiologicalTraits}=await import("../src/biosphere-phenotypes.js");assert.deepEqual(normalizeBiologicalTraits("animal",{thermoregulation:"endothermic",reproductionMode:"live-bearing"}),{thermoregulation:"endothermic",reproductionMode:"live-bearing"});assert.deepEqual(normalizeBiologicalTraits("plant",{thermoregulation:"endothermic",reproductionMode:"clonal"}),{reproductionMode:"clonal"});assert.ok(getBiologicalTraitSchema("plant").every(field=>field.id!=="thermoregulation"));assert.equal(normalizeBiologicalTraits("fungus",{}).reproductionMode,"spores");});
