@@ -1056,9 +1056,20 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    select.addEventListener("click",()=>{selectedMagicalFieldId=field.id;renderMagicalFieldList();});
    toggle.addEventListener("change",()=>{
     field.enabled=toggle.checked;
-    if((magicalConfiguration.selectedView==="field:"+field.id||magicalConfiguration.selectedView==="vector:"+field.id||
-        magicalConfiguration.selectedView.startsWith("component:"+field.id+":"))&&!field.enabled){
-     magicalConfiguration.selectedView=magicalFallbackView();
+    if(!field.enabled){
+     const disableDependents=inputId=>{
+      for(const dependent of magicalConfiguration.sources.filter(item=>item.type==="derived"&&item.enabled&&
+       (item.inputFieldId===inputId||item.secondaryInputFieldId===inputId))){
+       dependent.enabled=false;disableDependents(dependent.id);
+      }
+     };
+     disableDependents(field.id);
+     const selectedId=magicalConfiguration.selectedView.startsWith("field:")?magicalConfiguration.selectedView.slice(6):
+      magicalConfiguration.selectedView.startsWith("vector:")?magicalConfiguration.selectedView.slice(7):
+      magicalConfiguration.selectedView.startsWith("component:")?magicalConfiguration.selectedView.split(":")[1]:null;
+     if(selectedId&& !magicalConfiguration.sources.some(item=>item.id===selectedId&&item.enabled)){
+      magicalConfiguration.selectedView=magicalFallbackView();
+     }
     }
     renderMagicalFieldList();updateMagicalViewOptions();scheduleResourceSave();
     if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
