@@ -1,6 +1,6 @@
 import { loadBiosphere,saveBiosphere,createSpeciesRecord,createExtinctionEvent,speciesExistsAtAge } from "./biosphere-data.js";
 import { hasPresentCivilizationSpecies, fingerprintGeologicalMesh, getActiveEvolutionSimulation } from "./biosphere-populations.js";
-import { potentialClimateHabitat } from "./biosphere-climate.js";
+import { potentialClimateHabitat, findClimateHabitabilityWindows } from "./biosphere-climate.js";
 import { getSpeciesTemplates } from "./biosphere-templates.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
@@ -84,6 +84,7 @@ export async function mountBiospherePanels({
  let saveQueue=Promise.resolve(),lastSaveError=null;
  let climateArchive=null,climateMesh=null,climateMeshFingerprint=null,climateMaxTimeMyr=300,showPotentialHabitat=false;
  const potentialHabitatCache=new Map();
+ const historicalHabitabilityCache=new Map();
  let biosphereFieldCanvas=null;
 
  const rightHeading=rightPanel.querySelector(".atlas-side-panel-heading");
@@ -178,6 +179,16 @@ export async function mountBiospherePanels({
   while(potentialHabitatCache.size>5)potentialHabitatCache.delete(potentialHabitatCache.keys().next().value);
   return habitat;
  }
+ function historicalHabitabilityFor(species){
+  if(!species||!climateArchive?.frames?.length||!climateMesh?.xyz)return{status:"climate-unavailable",windows:[],sampledFrames:0};
+  const signature=JSON.stringify(species.environmentalPreferences||{});
+  const key=species.id+"|"+signature+"|"+String(climateMaxTimeMyr)+"|"+String(climateArchive.frames.length);
+  if(historicalHabitabilityCache.has(key))return historicalHabitabilityCache.get(key);
+  const result=findClimateHabitabilityWindows(species,climateArchive,climateMesh,climateMaxTimeMyr);
+  historicalHabitabilityCache.set(key,result);
+  while(historicalHabitabilityCache.size>30)historicalHabitabilityCache.delete(historicalHabitabilityCache.keys().next().value);
+  return result;
+ }
  function drawContinuousMeshField(context,values,width,height,color,maxAlpha,style={}){
   const count=Number(climateMesh?.numCells)||0;
   if(!count||!climateMesh?.xyz||!values||values.length<count)return;
@@ -210,7 +221,7 @@ export async function mountBiospherePanels({
   context.restore();
  }
  function drawPotentialHabitat(context,species,width,height){
-  if(!showPotentialHabitat||!species||!speciesExistsAtAge(species,mapAge))return null;
+  if(!showPotentialHabitat||!species)return null;
   const habitat=potentialHabitatFor(species);
   if(!habitat||habitat.status!=="measured")return habitat;
   const values=new Float32Array(Number(climateMesh?.numCells)||0);
@@ -376,9 +387,6 @@ export async function mountBiospherePanels({
   const point=screenToGeographic(event);if(!point)return;
   const species=speciesById(constraintCapture.speciesId);
   if(!species){constraintCapture=null;saveStatus.textContent="The selected species no longer exists.";renderDetails();return;}
-  if(!speciesExistsAtAge(species,mapAge)){
-   saveStatus.textContent="This species does not exist at "+formatBioAge(mapAge)+". Choose a date within its lifespan.";return;
-  }
   if(hasClimatePreferences(species)){
    const habitat=potentialHabitatFor(species),cellId=nearestClimateCell(point);
    if(habitat?.status!=="measured"||!habitat.suitableCellIds?.includes(cellId)){
@@ -394,6 +402,9 @@ export async function mountBiospherePanels({
    id:crypto.randomUUID(),type:"occurrence",speciesId:species.id,
    ageMyr:mapAge,lon:point.lon,lat:point.lat,hard:true,createdAt:new Date().toISOString()
   });
+  // The occurrence is hard evidence of existence at this date; extend the
+  // recorded origin rather than rejecting evidence outside an assumed lifespan.
+  species.originAgeMyr=Math.max(Number(species.originAgeMyr)||0,mapAge);
   habitatPreviewSpeciesId=species.id;showPotentialHabitat=true;
   invalidateCurrentEvolutionSelection();evolutionOverlaySpeciesId=species.id;potentialHabitatCache.clear();save();
   saveStatus.textContent="Location pin added · "+displaySpeciesName(species)+" at "+formatBioAge(mapAge)+".";
@@ -672,13 +683,40 @@ export async function mountBiospherePanels({
  }
  function renderClimateNiche(species){
   const section=element("section","atlas-bio-detail-section atlas-bio-climate-section");
-  section.append(labeledHeading("CLIMATE PREFERENCES","These tolerances determine where a pin is valid. The highlighted habitat changes as the geological timeline moves."));
+  section.append(labeledHeading("CLIMATE PREFERENCES","The highlighted map shows where this species could live under the archived climate at the selected geological date."));
   if(!climateArchive?.frames?.length||!climateMesh?.xyz){
    section.append(element("p","atlas-bio-muted","The saved geological climate archive is unavailable."));return section;
   }
   if(!hasClimatePreferences(species)){
-   section.append(element("p","atlas-bio-muted","Set a temperature, rainfall, or land/ocean preference before placing occurrence pins."));return section;
+   section.append(element("p","atlas-bio-muted","Set temperature, rainfall, or land/ocean preferences to calculate historically suitable periods."));return section;
   }
+
+  const history=historicalHabitabilityFor(species);
+  const periods=element("div","atlas-bio-habitability-periods");
+  periods.append(element("div","atlas-bio-habitability-heading","HISTORICALLY SUITABLE PERIODS"));
+  if(history.status!=="measured"){
+   periods.append(element("p","atlas-bio-muted","Habitability could not be calculated from the available climate frames."));
+  }else if(!history.windows.length){
+   periods.append(element("p","atlas-bio-muted","No archived climate frame satisfies all of these preferences."));
+  }else{
+   periods.append(element("p","atlas-bio-muted",history.windows.length+" suitable period"+(history.windows.length===1?"":"s")+
+    " found across "+history.sampledFrames+" archived climate frames. Select a period to move the geological timeline."));
+   for(const window of history.windows.slice().reverse()){
+    const row=element("div","atlas-bio-habitability-period");
+    const copy=element("div","atlas-bio-habitability-period-copy");
+    const ageLabel=Math.abs(window.endAgeMyr-window.startAgeMyr)<1e-5
+     ?"~"+formatBioAge(window.startAgeMyr)
+     :formatBioAge(window.startAgeMyr)+" – "+formatBioAge(window.endAgeMyr);
+    copy.append(element("strong","",ageLabel));
+    copy.append(element("span","",window.sampleCount+" climate frame"+(window.sampleCount===1?"":"s")+" · up to "+window.maxPercent.toFixed(1)+"% of surface suitable"));
+    const go=action("Go","atlas-bio-button atlas-bio-subtle");
+    go.title="Select "+formatBioAge(window.representativeAgeMyr)+" on the geological timeline";
+    go.addEventListener("click",()=>onRequestAge?.(window.representativeAgeMyr));
+    row.append(copy,go);periods.append(row);
+   }
+  }
+  section.append(periods);
+
   const armed=constraintCapture?.speciesId===species.id;
   const active=showPotentialHabitat&&habitatPreviewSpeciesId===species.id;
   const place=action(armed?"Cancel pin placement":"Place location pin","atlas-bio-button atlas-bio-primary");
@@ -689,8 +727,8 @@ export async function mountBiospherePanels({
   });
   section.append(place);
   const status=element("p","atlas-bio-muted atlas-bio-climate-pin-status",
-   armed?"Pin placement armed. Scrub to any geological age; the highlighted climate updates. Click the map to place the pin at the current age.":
-   active?"Suitable climate is highlighted at "+formatBioAge(mapAge)+". Place another pin at this date or scrub to a different era.":
+   armed?"Pin placement armed. Choose a historically suitable period above or scrub the geological timeline; then click a highlighted region on the map.":
+   active?"Suitable climate is highlighted at "+formatBioAge(mapAge)+". Place a pin at this date or select another historical period above.":
    "Choose Place location pin to highlight suitable climate and start placing dated locations.");
   section.append(status);
   if(active&&!armed){
@@ -1722,7 +1760,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
   climateArchive=climate||null;climateMesh=mesh||null;
   climateMeshFingerprint=fingerprintGeologicalMesh(climateMesh);
   climateMaxTimeMyr=Math.max(0,Number(maxTimeMyr)||300);
-  potentialHabitatCache.clear();
+  potentialHabitatCache.clear();historicalHabitabilityCache.clear();
   const activeSimulation=getActiveEvolutionSimulation(data);
   if(activeSimulation&&(!climateMeshFingerprint||activeSimulation.meshFingerprint!==climateMeshFingerprint)){
    invalidateCurrentEvolutionSelection();

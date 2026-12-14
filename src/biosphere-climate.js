@@ -19,6 +19,56 @@ export function hasClimatePreferences(species) {
   return p.tempMin !== null || p.tempMax !== null ||
     p.rainMin !== null || p.rainMax !== null || p.surface !== "any";
 }
+// Scan every archived climate frame and group consecutive frames with at least
+// one suitable mesh cell into selectable geological-time windows.
+export function findClimateHabitabilityWindows(species, climate, mesh, maxTimeMyr) {
+  if (!Array.isArray(climate?.frames) || !climate.frames.length || !mesh?.xyz) {
+    return { status: "climate-unavailable", windows: [], sampledFrames: 0 };
+  }
+  const span = Math.max(0, Number(maxTimeMyr) || 0);
+  const samples = climate.frames.map((frame, sourceIndex) => {
+    const frameTime = Number(frame?.time);
+    const ageMyr = Math.max(0, Math.min(span, span - (Number.isFinite(frameTime) ? frameTime : 0)));
+    const habitat = potentialClimateHabitat(species, ageMyr, climate, mesh, span);
+    return { sourceIndex, ageMyr, habitat };
+  }).sort((a, b) => a.ageMyr - b.ageMyr || a.sourceIndex - b.sourceIndex);
+
+  const windows = [];
+  let current = null;
+  let previousIndex = -2;
+  for (let index = 0; index < samples.length; index++) {
+    const sample = samples[index];
+    const habitat = sample.habitat;
+    const suitableCells = Number(habitat?.suitableCells) || 0;
+    if (habitat?.status !== "measured" || suitableCells <= 0) {
+      current = null;
+      previousIndex = index;
+      continue;
+    }
+    if (!current || index !== previousIndex + 1) {
+      current = {
+        startAgeMyr: sample.ageMyr,
+        endAgeMyr: sample.ageMyr,
+        representativeAgeMyr: sample.ageMyr,
+        maxSuitableCells: suitableCells,
+        maxPercent: Number(habitat.percent) || 0,
+        sampleCount: 1
+      };
+      windows.push(current);
+    } else {
+      current.endAgeMyr = sample.ageMyr;
+      current.sampleCount++;
+      if (suitableCells > current.maxSuitableCells) {
+        current.maxSuitableCells = suitableCells;
+        current.representativeAgeMyr = sample.ageMyr;
+        current.maxPercent = Number(habitat.percent) || 0;
+      }
+    }
+    previousIndex = index;
+  }
+  return { status: "measured", windows, sampledFrames: samples.length };
+}
+
 export function potentialClimateHabitat(species, ageMyr, climate, mesh, maxTimeMyr) {
   const age = Math.max(0, Number(ageMyr) || 0);
   if (!Array.isArray(climate?.frames) || !climate.frames.length || !mesh?.xyz) {
