@@ -1249,8 +1249,15 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
   draft.name=name;draft.type=magicFieldTypeSelect.value;draft.outputKind=magicFieldKindSelect.value;
   draft.enabled=magicFieldEnabledInput.checked;draft.seed=magicFieldSeedInput.value.trim();
   const index=magicalConfiguration.sources.findIndex(field=>field.id===draft.id);
-  if(index>=0)magicalConfiguration.sources[index]=draft;
-  else{draft.id=crypto.randomUUID();magicalConfiguration.sources.push(draft);}
+  if(index>=0){
+   magicalConfiguration.sources[index]=draft;
+   if(magicalConfiguration.selectedView==="field:"+draft.id||magicalConfiguration.selectedView==="vector:"+draft.id||
+      magicalConfiguration.selectedView.startsWith("component:"+draft.id+":")){
+    magicalConfiguration.selectedView=magicalSourceViewId(draft);
+   }
+  }else{
+   draft.id=crypto.randomUUID();magicalConfiguration.sources.push(draft);
+  }
   selectedMagicalFieldId=draft.id;
   if(!magicalConfiguration.selectedView||magicalConfiguration.selectedView==="field:combined"||magicalConfiguration.selectedView==="vector:combined"){
    magicalConfiguration.selectedView=magicalSourceViewId(draft);
