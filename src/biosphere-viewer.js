@@ -180,8 +180,8 @@ export async function mountBiospherePanels({
   while(potentialHabitatCache.size>3)potentialHabitatCache.delete(potentialHabitatCache.keys().next().value);
   return habitat;
  }
- function drawPotentialHabitat(context,species,width,height,rangePolygon=null,force=false){
-  if((!showPotentialHabitat&&!force)||!species||!speciesExistsAtAge(species,mapAge))return null;
+ function drawPotentialHabitat(context,species,width,height,rangePolygon=null){
+  if(!showPotentialHabitat||!species||!speciesExistsAtAge(species,mapAge))return null;
   const habitat=potentialHabitatFor(species,rangePolygon);
   if(!habitat||habitat.status!=="measured")return habitat;
   context.beginPath();
