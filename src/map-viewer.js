@@ -11,7 +11,7 @@ import {
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates","Magic"];
-const CIVILIZATION_VIEWS=["Settlements","Politics","Cultures","Trade","Technology","Religion"];
+const CIVILIZATION_VIEWS=["Settlements","Politics","Cultures","Economy","Trade","Technology","Religion"];
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
