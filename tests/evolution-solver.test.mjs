@@ -4,7 +4,7 @@ import {
   createEvolutionGraph, createEvolutionNode, addEvolutionLocationPin
 } from "../src/evolution-graph.js";
 import {
-  runEvolutionaryReconstruction, EVOLUTION_SIMULATION_MODEL_VERSION
+  runEvolutionaryReconstruction, EVOLUTION_SIMULATION_MODEL_VERSION, encodePopulation
 } from "../src/evolution-solver.js";
 
 function fixture(maxAgeMyr = 100, cellCount = 4) {
@@ -63,11 +63,25 @@ test("reconstruction builds ancestral populations, dated snapshots, and a lineag
   assert.ok(result.simulation.species.some(item => item.id === "species-a" && item.constrained));
   assert.ok(result.simulation.species.some(item => item.id.startsWith("inferred-root-")));
   assert.ok(result.simulation.snapshots.at(-1).lineages.some(item => item.speciesId === "species-a"));
-  assert.ok(result.simulation.snapshots.every(item => item.lineages.every(lineage =>
-    lineage.cellPopulation.values.length === mesh.numCells
-  )));
+  assert.ok(result.simulation.snapshots.every(item => item.lineages.every(lineage => {
+    const field = lineage.cellPopulation;
+    return field.encoding === "u16-dense"
+      ? field.values.length === mesh.numCells
+      : field.encoding === "u16-sparse" &&
+        field.indices.length === field.values.length &&
+        [...field.indices].every(index => index < mesh.numCells);
+  })));
 });
 
+test("sparse population encoding retains exact nonzero cell indices and scale", () => {
+  const field = encodePopulation(Float32Array.from(
+    Array.from({ length: 100 }, (_, index) => [2, 8, 24, 57].includes(index) ? index + 1 : 0)
+  ));
+  assert.equal(field.cellPopulation.encoding, "u16-sparse");
+  assert.deepEqual([...field.cellPopulation.indices], [2, 8, 24, 57]);
+  assert.equal(field.population, 2 + 8 + 24 + 57);
+  assert.equal(field.occupiedCells, 4);
+});
 test("hard location pins are represented at their exact time and geographic cell", () => {
   const { graph, mesh, climate } = fixture();
   addEvolutionLocationPin(graph, {

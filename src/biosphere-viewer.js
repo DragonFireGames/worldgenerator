@@ -1287,24 +1287,30 @@ export async function mountBiospherePanels({
     if (!cellCount) return;
     const radius = clamp(Math.sqrt(4 * Math.PI / cellCount) * width / (2 * Math.PI) * 1.55, 2, 11);
     for (const lineage of snapshot.lineages || []) {
-      const packed = lineage.cellPopulation?.values;
-      if (!packed || packed.length !== cellCount) continue;
-      const scale = Number(lineage.cellPopulation.scale) || 1;
+      const field = lineage.cellPopulation;
+      if (!field?.values) continue;
       const match = String(lineage.colour || "#9bb8c1").match(/^#([0-9a-f]{6})$/i);
       const isSelected = selectedInferredLineageId === lineage.id;
       const hex = match ? match[1] : "9bb8c1";
       const red = parseInt(hex.slice(0, 2), 16), green = parseInt(hex.slice(2, 4), 16), blue = parseInt(hex.slice(4, 6), 16);
       context.save();
       context.beginPath();
-      for (let cellId = 0; cellId < cellCount; cellId++) {
-        if (Number(packed[cellId]) * scale < 1) continue;
+      const drawCell = (cellId, amount) => {
+        if (amount < 1) return;
         const offset = cellId * 3;
         const lon = Math.atan2(climateMesh.xyz[offset + 1], climateMesh.xyz[offset]) * 180 / Math.PI;
         const lat = Math.asin(clamp(climateMesh.xyz[offset + 2], -1, 1)) * 180 / Math.PI;
         const point = projectedPoint(lon, lat, width, height);
-        if (!point.inside) continue;
+        if (!point.inside) return;
         context.moveTo(point.x + radius, point.y);
         context.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      };
+      if (field.encoding === "u16-sparse" && field.indices?.length === field.values.length) {
+        const scale = Number(field.scale) || 1;
+        for (let i = 0; i < field.values.length; i++) drawCell(Number(field.indices[i]), Number(field.values[i]) * scale);
+      } else if (field.values.length === cellCount) {
+        const scale = Number(field.scale) || 1;
+        for (let cellId = 0; cellId < cellCount; cellId++) drawCell(cellId, Number(field.values[cellId]) * scale);
       }
       context.fillStyle = "rgba(" + red + ", " + green + ", " + blue + ", " + (isSelected ? "0.48" : "0.16") + ")";
       context.fill();

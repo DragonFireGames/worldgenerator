@@ -53,12 +53,32 @@ function snapshotFor(simulation, ageMyr = 0) {
   snapshots[0]);
 }
 
+function forEachPopulationCell(field, cellCount, callback) {
+  const values = field?.values;
+  if (!values) return false;
+  const scale = Number(field.scale) || 1;
+  if (field.encoding === "u16-sparse") {
+    const indices = field.indices;
+    if (!indices || indices.length !== values.length) return false;
+    for (let i = 0; i < values.length; i++) {
+      const cellId = Number(indices[i]);
+      if (!Number.isInteger(cellId) || cellId < 0 || cellId >= cellCount) continue;
+      callback(cellId, Math.max(0, Number(values[i]) * scale));
+    }
+    return true;
+  }
+  if (values.length !== cellCount) return false;
+  for (let i = 0; i < cellCount; i++) {
+    callback(i, Math.max(0, Number(values[i]) * scale));
+  }
+  return true;
+}
+
 function aggregateSnapshot(snapshot, cellCount) {
   const totals = new Map();
   for (const lineage of snapshot?.lineages || []) {
     const speciesId = lineage?.speciesId;
-    const packed = lineage?.cellPopulation?.values;
-    if (!speciesId || !packed || packed.length !== cellCount) continue;
+    if (!speciesId || !lineage?.cellPopulation?.values) continue;
     let entry = totals.get(speciesId);
     if (!entry) {
       entry = { values: new Float32Array(cellCount), occupied: new Uint8Array(cellCount) };
@@ -66,13 +86,12 @@ function aggregateSnapshot(snapshot, cellCount) {
     }
     const raw = new Float64Array(cellCount);
     let rawTotal = 0;
-    const fieldScale = Number(lineage.cellPopulation.scale) || 1;
-    for (let i = 0; i < cellCount; i++) {
-      const value = Math.max(0, Number(packed[i]) * fieldScale);
-      raw[i] = value;
+    const valid = forEachPopulationCell(lineage.cellPopulation, cellCount, (cellId, value) => {
+      raw[cellId] = value;
       rawTotal += value;
-      if (value > 0) entry.occupied[i] = 1;
-    }
+      if (value > 0) entry.occupied[cellId] = 1;
+    });
+    if (!valid) continue;
     // The cell field describes the spatial distribution; lineage.population is
     // the population total. Normalize the field so its regional sums retain
     // the lineage's actual population units instead of counting occupied cells.
@@ -103,18 +122,18 @@ export function hasPresentCivilizationSpecies(biosphere) {
   const abundance = new Map();
   for (const lineage of snapshot.lineages || []) {
     if (!builders.has(lineage.speciesId)) continue;
-    const packed = lineage.cellPopulation?.values;
-    if (!packed || packed.length !== cellCount) continue;
+    if (!lineage.cellPopulation?.values) continue;
     let values = abundance.get(lineage.speciesId);
     if (!values) {
       values = new Float32Array(cellCount);
       abundance.set(lineage.speciesId, values);
     }
-    const scale = Number(lineage.cellPopulation.scale) || 1;
-    for (let i = 0; i < cellCount; i++) {
-      values[i] += Number(packed[i]) * scale;
-      if (values[i] >= 1) return true;
-    }
+    let present = false;
+    forEachPopulationCell(lineage.cellPopulation, cellCount, (cellId, value) => {
+      values[cellId] += value;
+      if (values[cellId] >= 1) present = true;
+    });
+    if (present) return true;
   }
   return false;
 }
@@ -261,10 +280,15 @@ export function createCurrentPopulationState(biosphere, mesh, ageMyr = 0) {
     throw new Error("The saved geological mesh is missing a valid cell adjacency graph required to derive regional populations.");
   }
   for (const lineage of snapshot.lineages || []) {
-    const values = lineage.cellPopulation?.values;
-    if (values && values.length !== count) {
-      throw new Error("A population field in the selected Biosphere snapshot has " + values.length +
-        " cells, but its geological mesh has " + count + ". Rebuild the Biosphere reconstruction.");
+    const field = lineage.cellPopulation;
+    const values = field?.values;
+    if (!values) continue;
+    const valid = field.encoding === "u16-sparse"
+      ? Boolean(field.indices && field.indices.length === values.length &&
+        Array.from(field.indices).every(index => Number.isInteger(index) && index >= 0 && index < count))
+      : values.length === count;
+    if (!valid) {
+      throw new Error("A population field in the selected Biosphere snapshot does not match its geological mesh. Rebuild the Biosphere reconstruction.");
     }
   }
 

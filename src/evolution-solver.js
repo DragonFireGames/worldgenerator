@@ -1062,15 +1062,31 @@ function makeFoodWeb(lineages, meshData) {
   return links.sort((a, b) => b.confidence - a.confidence || b.spatialOverlap - a.spatialOverlap).slice(0, 240);
 }
 
-function encodePopulation(values) {
-  let maximum = 0, total = 0, occupiedCells = 0;
+export function encodePopulation(values) {
+  let maximum = 0, total = 0, occupiedCells = 0, nonzeroCells = 0;
   for (let i = 0; i < values.length; i++) {
     const value = Math.max(0, Number(values[i]) || 0);
     maximum = Math.max(maximum, value);
     total += value;
     if (value > 0.25) occupiedCells++;
+    if (value > 0) nonzeroCells++;
   }
   const scale = maximum > 0 ? maximum / 65535 : 1;
+  if (nonzeroCells < values.length * 0.58) {
+    const indices = new Uint32Array(nonzeroCells);
+    const packed = new Uint16Array(nonzeroCells);
+    let cursor = 0;
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] <= 0) continue;
+      indices[cursor] = i;
+      packed[cursor] = Math.round(clamp(values[i] / scale, 0, 65535));
+      cursor++;
+    }
+    return {
+      population: total, occupiedCells,
+      cellPopulation: { encoding: "u16-sparse", indices, values: packed, scale }
+    };
+  }
   const packed = new Uint16Array(values.length);
   for (let i = 0; i < values.length; i++) packed[i] = Math.round(clamp(values[i] / scale, 0, 65535));
   return { population: total, occupiedCells, cellPopulation: { encoding: "u16-dense", values: packed, scale } };
