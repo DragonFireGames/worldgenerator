@@ -3,7 +3,7 @@ import { populationRangeAtAge, speciesExistsAtAge } from "./biosphere-data.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-function interactionModifier(species, relationships = []) {
+function interactionModifier(species, relationships = [], ageMyr = 0, speciesCatalog = []) {
   const id = species?.id;
   if (!id) return 1;
   let modifier = 1;
@@ -11,6 +11,9 @@ function interactionModifier(species, relationships = []) {
     const source = relationship.sourceSpeciesId === id;
     const target = relationship.targetSpeciesId === id;
     if (!source && !target) continue;
+    const partnerId = source ? relationship.targetSpeciesId : relationship.sourceSpeciesId;
+    const partner = speciesCatalog.find(item => item.id === partnerId);
+    if (partner && !speciesExistsAtAge(partner, ageMyr)) continue;
     switch (relationship.type) {
       case "competes-with":
         modifier *= 0.9;
@@ -50,18 +53,18 @@ function logisticStep(population, capacity, growthRate, intervalMyr) {
  * cell therefore contributes no carrying capacity. This is a scenario model,
  * not a validated population-dynamics or food-web solver.
  */
-export function simulatePopulationHistory(species, population, climate, mesh, maxTimeMyr, relationships = []) {
+export function simulatePopulationHistory(species, population, climate, mesh, maxTimeMyr, relationships = [], speciesCatalog = []) {
   const ecology = population?.ecology || {};
   const initialSize = clamp(Number(ecology.initialSize) || 0, 0, 1e15);
   const baseCapacity = clamp(Number(ecology.carryingCapacity) || 1, 1, 1e15);
   const growthRate = clamp(Number(ecology.growthRatePerMyr) || 0, 0, 10);
   const declineRate = clamp(Number(ecology.declineRatePerMyr) || 0, 0, 10);
-  const interaction = interactionModifier(species, relationships);
   const climateTimeline = analyzeClimateTimeline(species, population, climate, mesh, maxTimeMyr);
   let size = null, previousAge = null, locallyExtinct = false;
 
   return climateTimeline.map(point => {
     const ageMyr = Math.max(0, Number(point.ageMyr) || 0);
+    const interaction = interactionModifier(species, relationships, ageMyr, speciesCatalog);
     const rangeRecord = populationRangeAtAge(population, ageMyr);
     if (!speciesExistsAtAge(species, ageMyr)) {
       size = null; previousAge = null; locallyExtinct = false;
