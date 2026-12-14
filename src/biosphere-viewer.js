@@ -410,11 +410,15 @@ export async function mountBiospherePanels({
   if(!point)return;
   if(constraintCapture){
    const captured=constraintCapture;constraintCapture=null;
+   if(Math.abs(mapAge-Number(captured.ageMyr))>1e-4){
+    saveStatus.textContent="The geological date changed while the pin was being placed. No occurrence was recorded; arm the pin again at the intended date.";
+    renderDetails();return;
+   }
    const species=speciesById(captured.speciesId);
    if(!species){saveStatus.textContent="The selected species no longer exists.";renderDetails();return;}
    const constraint={
     id:crypto.randomUUID(),type:"occurrence",speciesId:species.id,
-    ageMyr:mapAge,lon:point.lon,lat:point.lat,
+    ageMyr:Number(captured.ageMyr),lon:point.lon,lat:point.lat,
     minimumPopulation:Math.max(1,Number(captured.minimumPopulation)||100),
     hard:true,createdAt:new Date().toISOString()
    };
@@ -1728,7 +1732,7 @@ function renderEvolutionaryTraitsEditor(species){
   pin.addEventListener("click",()=>{
    const selected=speciesById(occurrenceSpecies.value);
    if(!selected)return;
-   constraintCapture={speciesId:selected.id,minimumPopulation:Math.max(1,Number(minimum.value)||100)};
+   constraintCapture={speciesId:selected.id,minimumPopulation:Math.max(1,Number(minimum.value)||100),ageMyr:mapAge};
    rangeDrawing=null;
    saveStatus.textContent="Click the map to record "+displaySpeciesName(selected)+" at "+formatBioAge(mapAge)+".";
    renderDetails();
@@ -1919,7 +1923,7 @@ function renderEvolutionaryTraitsEditor(species){
     data.evolutionarySimulations=data.evolutionarySimulations||[];
     data.evolutionarySimulations.push(result);
     activeEvolutionResultId=result.id;
-    evolutionOverlaySpeciesId=selectedSpeciesId||result.seedSpeciesIds?.[0]||null;
+    evolutionOverlaySpeciesId=result.seedSpeciesIds?.includes(selectedSpeciesId)?selectedSpeciesId:(result.seedSpeciesIds?.[0]||null);
     save();renderTree();renderDetails();drawRangeOverlay();
     saveStatus.textContent="History reconstructed · "+result.lineages.length+" lineages · "+result.events.length+" demographic/evolutionary events · "+result.snapshots.length+" replay frames.";
    };
