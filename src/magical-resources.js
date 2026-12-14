@@ -459,6 +459,7 @@ async function buildMagicalFields(result, biosphere, config, planet) {
     const worldSeed = result?.world?.seed || result?.world?.id || "magical-world";
     const seed = String(worldSeed) + ":" + String(planet?.id || "planet");
     const cacheKey = JSON.stringify({
+        planetId: planet?.id || null,
         fields: config.fields, combineMode: config.combineMode,
         biosphereUpdatedAt: biosphere?.updatedAt || null,
         axialTiltDeg: planet?.axialTiltDeg, axialTiltAzimuthDeg: planet?.axialTiltAzimuthDeg
