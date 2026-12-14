@@ -503,28 +503,68 @@ function applyOccurrenceAnchors(state, anchors, cells, report, frameAgeMyr) {
 
 function evolveTraits(state, environment, dt, parameters, rng) {
   if (dt <= 0) return;
-  const response = clamp(1 - Math.exp(-state.base.adaptationRatePerMyr * parameters.selectionStrength * dt * 0.08), 0, 0.35);
+  const selectionExposure = clamp(
+    state.base.adaptationRatePerMyr * parameters.selectionStrength * dt * 8,
+    0, 0.5
+  );
+  const mutationExposure = Math.max(0, parameters.mutationScale * dt * 0.002);
   for (let i = 0; i < state.population.length; i++) {
     if (state.population[i] < 1 || environment.fitness[i] < 0.015) continue;
-    const v = state.variance, t = state.traits;
-    const mutation = parameters.mutationScale * Math.sqrt(dt);
-    const move = (key, target, min, max) => {
-      const noise = rng.normal() * mutation * Math.sqrt(VARIANCE[key]) * 0.025;
-      t[key][i] = clamp(t[key][i] + (target - t[key][i]) * response + noise, min, max);
-      v[key][i] = clamp(v[key][i] + VARIANCE[key] * parameters.mutationScale * dt * 0.002,
-        VARIANCE[key] * 0.03, VARIANCE[key] * 16);
-    };
-    move("temperatureOptimumC", environment.temperature[i], ...BOUNDS.temperatureOptimumC);
-    if (environment.surface[i] === 1) move("logPrecipitationOptimum", environment.logRain[i], ...BOUNDS.logPrecipitationOptimum);
-    // Breadth can widen under variable conditions, but selection may narrow it when extremes are costly.
-    const tempDeviation = Math.abs(environment.temperature[i] - t.temperatureOptimumC[i]);
-    const rainDeviation = Math.abs(environment.logRain[i] - t.logPrecipitationOptimum[i]);
-    move("temperatureBreadthC", clamp(t.temperatureBreadthC[i] + (tempDeviation > t.temperatureBreadthC[i] ? 0.08 : -0.015), 1, 40), ...BOUNDS.temperatureBreadthC);
-    if (environment.surface[i] === 1) move("logPrecipitationBreadth", clamp(t.logPrecipitationBreadth[i] + (rainDeviation > t.logPrecipitationBreadth[i] ? 0.003 : -0.0008), 0.08, 1.7), ...BOUNDS.logPrecipitationBreadth);
+    const traits = state.traits, variance = state.variance;
+    const temperatureBreadth = Math.max(1, traits.temperatureBreadthC[i]);
+    const precipitationBreadth = Math.max(0.08, traits.logPrecipitationBreadth[i]);
+    const temperatureMismatch = (environment.temperature[i] - traits.temperatureOptimumC[i]) / temperatureBreadth;
+    const precipitationMismatch = environment.surface[i] === 1
+      ? (environment.logRain[i] - traits.logPrecipitationOptimum[i]) / precipitationBreadth : 0;
+    const resource = environment.productivity[i];
+    const targetMass = clamp(
+      Math.log10(Math.max(0.05, resource * 40)) +
+      0.006 * clamp(15 - environment.temperature[i], -30, 30),
+      -2, 3
+    );
+    const localCapacity = Math.max(1, environment.carrying[i]);
+    const densityPressure = clamp((localCapacity - state.population[i]) / localCapacity, -1, 1);
     const predatorPressure = state.predatorPressure?.[i] || 0;
     const foodPressure = state.foodPressure?.[i] || 0;
-    move("predatorResistance", clamp(t.predatorResistance[i] + predatorPressure * 0.012, 0, 1), ...BOUNDS.predatorResistance);
-    move("huntingEfficiency", clamp(t.huntingEfficiency[i] + foodPressure * 0.01, 0.3, 2), ...BOUNDS.huntingEfficiency);
+
+    const respond = (key, selectionGradient, min, max) => {
+      const geneticVariance = Math.max(VARIANCE[key] * 0.03, variance[key][i]);
+      const selectionChange = geneticVariance * selectionGradient * selectionExposure;
+      const mutationSigma = Math.sqrt(geneticVariance * mutationExposure) * 0.04;
+      traits[key][i] = clamp(
+        traits[key][i] + selectionChange + rng.normal() * mutationSigma,
+        min, max
+      );
+      // Mutation replenishes variation; directional selection removes a small share.
+      const replenishment = VARIANCE[key] * mutationExposure;
+      const selected = geneticVariance * Math.min(0.2, Math.abs(selectionGradient) * selectionExposure * 0.02);
+      variance[key][i] = clamp(
+        geneticVariance + replenishment - selected,
+        VARIANCE[key] * 0.03, VARIANCE[key] * 16
+      );
+    };
+
+    // A quantitative-trait response: heritable variance limits the response to local
+    // selection. This is a population-genetic approximation, not an allele-frequency model.
+    respond("temperatureOptimumC", temperatureMismatch, ...BOUNDS.temperatureOptimumC);
+    if (environment.surface[i] === 1) {
+      respond("logPrecipitationOptimum", precipitationMismatch, ...BOUNDS.logPrecipitationOptimum);
+    }
+    const temperatureBreadthGradient = (temperatureMismatch * temperatureMismatch - 1) * 0.06;
+    respond("temperatureBreadthC", temperatureBreadthGradient, ...BOUNDS.temperatureBreadthC);
+    if (environment.surface[i] === 1) {
+      const rainBreadthGradient = (precipitationMismatch * precipitationMismatch - 1) * 0.04;
+      respond("logPrecipitationBreadth", rainBreadthGradient, ...BOUNDS.logPrecipitationBreadth);
+    }
+    respond("logBodyMassKg", (targetMass - traits.logBodyMassKg[i]) / 2, ...BOUNDS.logBodyMassKg);
+    respond("growthRatePerMyr", densityPressure * 0.16 - (traits.growthRatePerMyr[i] - 0.35) * 0.08,
+      ...BOUNDS.growthRatePerMyr);
+    respond("predatorResistance", predatorPressure * (1 - traits.predatorResistance[i]) * 0.7 - traits.predatorResistance[i] * 0.025,
+      ...BOUNDS.predatorResistance);
+    respond("huntingEfficiency", foodPressure * 0.55 - (traits.huntingEfficiency[i] - 1) * 0.06,
+      ...BOUNDS.huntingEfficiency);
+    respond("foragingEfficiency", (1 - resource) * 0.12 - (traits.foragingEfficiency[i] - 1) * 0.04,
+      ...BOUNDS.foragingEfficiency);
   }
 }
 
