@@ -840,7 +840,7 @@ export async function mountBiospherePanels({
   detailsBody.append(form);
 
   const populationsSection=element("section","atlas-bio-detail-section");
-  populationsSection.append(labeledHeading("POPULATIONS","Local groups and geographic ranges."));
+  populationsSection.append(labeledHeading("POPULATIONS","Each range is a dated snapshot; it remains in effect toward the present until another snapshot changes it."));
   for(const population of species.populations||[])populationsSection.append(renderPopulation(species,population));
   const addPopulation=action("+ Add population","atlas-bio-button atlas-bio-secondary");
   addPopulation.addEventListener("click",()=>{
