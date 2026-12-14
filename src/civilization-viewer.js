@@ -208,6 +208,53 @@ export async function mountCivilizationPanels({
     if (record && Array.isArray(record[1])) return Object.fromEntries(record[1]);
     return settlement?.languageComposition || {};
   }
+  function languageUseAtYear(settlement) {
+    const record = recordAt(settlement?.languageUseHistory, currentYear);
+    if (record && Array.isArray(record[1])) {
+      return Object.fromEntries(record[1].map(([id, trade = 0, administrative = 0, imperial = 0, scholarly = 0]) => [
+        id, { trade, administrative, imperial, scholarly }
+      ]));
+    }
+    return settlement?.languageUse || {};
+  }
+  function languageFunctionalStrength(settlement, languageId) {
+    const use = languageUseAtYear(settlement)[languageId] || {};
+    return Math.max(0, ...["trade", "administrative", "imperial", "scholarly"].map(role =>
+      Math.max(0, Math.min(1, Number(use[role]) || 0))));
+  }
+  function languagePresenceAtYear(settlement) {
+    const presence = { ...languageSharesAtYear(settlement) };
+    for (const [languageId, use] of Object.entries(languageUseAtYear(settlement))) {
+      presence[languageId] = Math.max(presence[languageId] || 0,
+        Math.max(0, ...["trade", "administrative", "imperial", "scholarly"].map(role =>
+          Math.max(0, Math.min(1, Number(use[role]) || 0)))));
+    }
+    return presence;
+  }
+  function functionalRolesAtYear(language) {
+    const snapshot = recordAt(language?.snapshots, currentYear);
+    const roles = { ...(snapshot?.functionalRoles || language?.functionalRoles || {}) };
+    for (const role of ["trade", "administrative", "imperial", "scholarly"]) {
+      const changes = (language?.roleHistory || []).filter(item => item.role === role && item.year <= currentYear);
+      const last = changes.at(-1);
+      if (!last) continue;
+      roles[role] = {
+        ...(roles[role] || {}),
+        status: last.type === "role-declined" ? "historical" : "active",
+        formedYear: roles[role]?.formedYear ?? changes.find(item => item.type !== "role-declined")?.year ?? null
+      };
+    }
+    return roles;
+  }
+  function secondLanguageUsersAtYear(languageId) {
+    return (data?.settlements || []).reduce((sum, settlement) => {
+      if (settlement.foundingYear > currentYear || (settlement.abandonedYear && settlement.abandonedYear <= currentYear)) return sum;
+      const nativeShare = languageSharesAtYear(settlement)[languageId] || 0;
+      const use = languageFunctionalStrength(settlement, languageId);
+      const population = civilizationSnapshot(settlement, currentYear)?.population ?? settlement.population;
+      return sum + Math.max(0, population) * use * (1 - nativeShare);
+    }, 0);
+  }
   function resourceTotalAtYear(settlement) {
     return Object.values(resourceStateAtYear(settlement, currentYear)).reduce((sum, item) =>
       sum + Math.max(0, Number(item.reserve) || 0) + Math.max(0, Number(item.stock) || 0), 0);
@@ -334,7 +381,7 @@ export async function mountCivilizationPanels({
         const dominant = Object.entries(shares).sort((a, b) => b[1] - a[1])[0]?.[0] || settlement.dominantCultureId;
         fill = cultureColour(dominant);
       } else if (currentView === "Languages") {
-        const languageShares = languageSharesAtYear(settlement);
+        const languageShares = languagePresenceAtYear(settlement);
         const dominant = Object.entries(languageShares).sort((a, b) => b[1] - a[1])[0]?.[0];
         fill = dominant ? colourForId(dominant) : "#71838a";
       } else if (currentView === "Religion") fill = religionColour(religionAtYear(settlement));
@@ -381,8 +428,9 @@ export async function mountCivilizationPanels({
       visibleSettlements().some(settlement => religionsAtYear(settlement).includes(item.id)));
     else if (currentView === "Languages") items = (data.languages || []).filter(item =>
       item.formedYear <= currentYear && (
-        visibleSettlements().some(settlement => (languageSharesAtYear(settlement)[item.id] || 0) > 0.02) ||
-        (data.nomadicGroups || []).some(group => group.languageId === item.id && group.population > 0)
+        visibleSettlements().some(settlement => (languagePresenceAtYear(settlement)[item.id] || 0) > 0.02) ||
+        (data.nomadicGroups || []).some(group => group.languageId === item.id && group.population > 0) ||
+        Object.values(functionalRolesAtYear(item)).some(role => role?.status === "active")
       ));
     else if (currentView === "People") items = (data.people || []).filter(item => item.birthYear <= currentYear);
     else if (currentView === "Economy") items = visibleSettlements().slice().sort((a, b) =>
@@ -411,7 +459,7 @@ export async function mountCivilizationPanels({
       const isRoute = currentView === "Trade";
       const settlement = isRoute ? null : (currentView === "Politics" ? visibleSettlements().find(s => polityAtYear(s) === item.id) :
         currentView === "Cultures" ? visibleSettlements().find(s => (cultureSharesAtYear(s)[item.id] || 0) > 0.05) :
-        currentView === "Languages" ? visibleSettlements().find(s => (languageSharesAtYear(s)[item.id] || 0) > 0.05) :
+        currentView === "Languages" ? visibleSettlements().find(s => (languagePresenceAtYear(s)[item.id] || 0) > 0.05) :
         currentView === "People" ? visibleSettlements().find(s => s.id === item.settlementId) :
         currentView === "Religion" ? visibleSettlements().find(s => religionsAtYear(s).includes(item.id)) : item);
       const label = isRoute ? (settlementName(item.fromId) + " ↔ " + settlementName(item.toId)) : entityName(item);
@@ -419,6 +467,17 @@ export async function mountCivilizationPanels({
       const sub = isRoute ? item.mode + " · " + formatNumber(item.distanceKm) + " km" :
         currentView === "People" ?
           "Founder · " + civilizationYearLabel(item.birthYear) + " – " + civilizationYearLabel(item.deathYear) :
+        currentView === "Languages" ? (() => {
+          const roleNames = Object.entries(functionalRolesAtYear(item))
+            .filter(([, state]) => state?.status === "active")
+            .map(([role]) => ({
+              trade:"Trade lingua franca", administrative:"Administrative",
+              imperial:"Imperial", scholarly:"Scholarly / scientific"
+            })[role]);
+          const secondUsers = secondLanguageUsersAtYear(item.id);
+          return (roleNames.join(" · ") || "Community language") +
+            (secondUsers > 0 ? " · " + formatCompact(secondUsers) + " second-language users" : "");
+        })() :
         currentView === "Settlements" || currentView === "Economy" || currentView === "Resources" || currentView === "Technology" ?
           developmentLabel(historicPop) + " · " + formatCompact(historicPop) + " inhabitants" :
           labelFor(item.type);
@@ -431,7 +490,7 @@ export async function mountCivilizationPanels({
         else {
           const related = visibleSettlements().find(s => currentView === "Politics" ? polityAtYear(s) === item.id :
             currentView === "Cultures" ? (cultureSharesAtYear(s)[item.id] || 0) > 0.05 :
-            currentView === "Languages" ? (languageSharesAtYear(s)[item.id] || 0) > 0.05 :
+            currentView === "Languages" ? (languagePresenceAtYear(s)[item.id] || 0) > 0.05 :
             religionsAtYear(s).includes(item.id));
           if (related) setSelection(related.id);
         }
@@ -471,8 +530,12 @@ export async function mountCivilizationPanels({
       (languageSharesAtYear(settlement)[language.id] || 0), 0) +
       (data.nomadicGroups || []).filter(group => group.languageId === language.id)
         .reduce((sum, group) => sum + Math.max(0, Number(group.population) || 0), 0);
+    const secondLanguageUsers = secondLanguageUsersAtYear(language.id);
+    const historicRoles = functionalRolesAtYear(language);
     const historicStatus = estimatedSpeakers > 0 ? "living" :
-      language.extinctYear && currentYear >= language.extinctYear ? "extinct" : "dormant";
+      secondLanguageUsers > 0 ? "classical / institutional" :
+      historicState?.status === "extinct" || (language.extinctYear && currentYear >= language.extinctYear)
+        ? "extinct" : "dormant";
     heading.append(element("span", "atlas-civ-tag", historicStatus));
     bottomBody.append(heading);
 
@@ -488,8 +551,22 @@ export async function mountCivilizationPanels({
       .reduce((sum, group) => sum + Math.max(0, Number(group.population) || 0), 0);
     const speakers = settledSpeakers + nomadicSpeakers;
     const overview = element("div", "atlas-civ-detail-grid");
+    const functionalAreas = new Set(Object.values(historicRoles)
+      .filter(role => role?.status === "active")
+      .flatMap(role => role.settlementIds || []));
+    const activeRoleNames = Object.entries(historicRoles)
+      .filter(([, role]) => role?.status === "active")
+      .map(([role]) => ({
+        trade:"Trade lingua franca", administrative:"Administrative",
+        imperial:"Imperial", scholarly:"Scholarly / scientific"
+      })[role]);
     overview.append(
-      createMeta("Speakers", formatNumber(speakers)),
+      createMeta("Native speakers", formatNumber(speakers)),
+      createMeta("Second-language users", formatNumber(secondLanguageUsers)),
+      createMeta("Functional roles", activeRoleNames.join(", ") || "None active"),
+      createMeta("Native settlements", formatNumber((data.settlements || []).filter(item =>
+        (languageSharesAtYear(item)[language.id] || 0) > 0.02).length)),
+      createMeta("Functional-use settlements", formatNumber(functionalAreas.size)),
       createMeta("Language family", language.familyId || language.id),
       createMeta("Generation", String(language.generation || 0)),
       createMeta("Lexicon", formatNumber(lexicon.length) + " roots"),
@@ -512,6 +589,25 @@ export async function mountCivilizationPanels({
       bottomBody.append(section);
     };
     const languageNameDetails = historicalNameDetails(language);
+    const roleLines = Object.entries(historicRoles).map(([role, state]) => {
+      const label = ({
+        trade:"Trade lingua franca", administrative:"Administrative language",
+        imperial:"Imperial language", scholarly:"Scholarly / scientific language"
+      })[role] || role;
+      return label + " · " + (state?.status || "inactive") +
+        " · " + formatNumber(state?.population || 0) + " second-language users" +
+        " · " + formatNumber((state?.settlementIds || []).length) + " settlements" +
+        (state?.formedYear != null ? " · since " + civilizationYearLabel(state.formedYear) : "");
+    });
+    const roleHistoryLines = (language.roleHistory || []).filter(item => item.year <= currentYear)
+      .slice(-10).reverse().map(item =>
+        civilizationYearLabel(item.year) + " · " + item.summary
+      );
+    addSection("FUNCTIONAL USE & LINGUA FRANCAS", [
+      "Native-speaker distribution is tracked separately from people using the language for trade, government or scholarship.",
+      ...roleLines,
+      ...roleHistoryLines
+    ]);
     addSection("LANGUAGE NAME", [
       "Story-facing romanization: " + (languageNameDetails.romanized || language.displayName),
       "IPA: /" + (languageNameDetails.ipa || "not recorded") + "/",
@@ -761,9 +857,24 @@ export async function mountCivilizationPanels({
       })
     ]);
     const presentCultureIds = Object.entries(cultureShares).filter(([, share]) => share > 0.02).map(([id]) => id);
-    addSection("LANGUAGES", (data.languages || []).filter(language =>
-      presentCultureIds.includes(language.originatingCultureId)
-    ).map(language => entityName(language)));
+    const localLanguageUse = languageUseAtYear(settlement);
+    addSection("LANGUAGES & SECOND-LANGUAGE USE", (data.languages || []).filter(language =>
+      presentCultureIds.includes(language.originatingCultureId) ||
+      (languageSharesAtYear(settlement)[language.id] || 0) > 0.02 ||
+      languageFunctionalStrength(settlement, language.id) > 0.04
+    ).map(language => {
+      const nativeShare = languageSharesAtYear(settlement)[language.id] || 0;
+      const use = localLanguageUse[language.id] || {};
+      const roles = Object.entries(use).filter(([, strength]) => strength > 0.04)
+        .map(([role]) => ({
+          trade:"trade", administrative:"administration",
+          imperial:"imperial administration", scholarly:"scholarship"
+        })[role]);
+      return entityName(language) + (nativeShare > 0.02
+        ? " · native speech " + Math.round(nativeShare * 100) + "%"
+        : " · second-language use") +
+        (roles.length ? " · " + roles.join(", ") : "");
+    }));
     addSection("POLITICAL AFFILIATION", polity ? [entityName(polity) + " · " + polity.authority] : []);
     addSection("RELIGIOUS TRADITIONS", religions);
     const cohorts = cohortCompositionAtYear(settlement, currentYear);
@@ -820,7 +931,7 @@ export async function mountCivilizationPanels({
       Settlements: "Permanent communities, their population and local economic conditions.",
       Politics: "Political organizations and the settlements within their spheres of authority.",
       Cultures: "Cultural groups and their distribution through settlement populations.",
-      Languages: "Languages and their distribution through settlement populations.",
+      Languages: "Native communities and second-language use across trade, government and scholarship.",
       Trade: "Modeled exchange routes between settlements.",
       People: "Founders and other historically significant individuals associated with settlements.",
       Economy: "Food balances, local production, wealth and resource specialization.",
