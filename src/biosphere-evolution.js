@@ -200,7 +200,12 @@ function initialMask(species,cells,frame,age,mode){
  let hasRange=false;
  for(const population of populationRecords){
   const polygon=preparePolygon(rangeAtAge(population,age,mode));
+  const records=population.rangeHistory||[];
+  const hasRecord=mode==="backward"
+   ?records.some(record=>Math.abs(Number(record.ageMyr)-age)<1e-4)
+   :records.some(record=>Number(record.ageMyr)>=age-1e-6);
   if(polygon){hasRange=true;for(const cell of cells)if(pointInPolygon(cell,polygon))mask[cell.i]=1;}
+  else if(hasRecord||population.range?.length>=3)hasRange=true;
  }
  if(!hasRange){
   const traits=seedTraits(species),env=prepareFrame(frame,cells.length,traits.surfacePreference);
@@ -324,9 +329,18 @@ function summarizeState(state,cells,age,fitness){
  }
  const traitProfile=indices.length?weightedTraits(state.traits,state.population,indices):(state.baseTraits||state.history[state.history.length-1]?.traitProfile||{});
  if(indices.length)state.baseTraits=traitProfile;
+ const traitVariation={};
+ for(const key of TRAIT_KEYS){
+  let variance=0;
+  if(total>0)for(const id of indices){
+   const difference=state.traits[key][id]-traitProfile[key];
+   variance+=state.population[id]*(state.geneticVariance[key][id]+difference*difference);
+  }
+  traitVariation[key]=total>0?variance/total:0;
+ }
  return{
   ageMyr:age,population:Math.round(total),occupiedCells:indices.length,
-  meanFitness:total?weightedFitness/total:0,traitProfile,
+  meanFitness:total?weightedFitness/total:0,traitProfile,traitVariation,
   range:polygonFromCells(indices,cells)
  };
 }
