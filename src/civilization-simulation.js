@@ -483,7 +483,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     toponymHistory: [], toponymVariants: [{
       displayName: naming.displayName, romanized: naming.romanized || naming.displayName,
       englishFriendly: naming.englishFriendly || naming.displayName, ipa: naming.ipa || null,
-      nativeWritten: naming.nativeWritten || null, languageId: naming.languageId || localLanguageId,
+      nativeWritten: naming.nativeWritten || null, writtenScriptId: naming.writtenScriptId || null,
+      languageId: naming.languageId || localLanguageId,
       firstUsedYear: CIVILIZATION_START_YEAR, lastUsedYear: null, officialUntilYear: null,
       role: "endonym", isOfficial: true, source: "founding"
     }],
@@ -1464,6 +1465,11 @@ function addToponymVariant(settlement, form, year, role = "exonym", source = "la
   if (same) {
     same.lastUsedYear = null;
     same.role = role;
+    same.romanized = form.romanized || form.displayName;
+    same.englishFriendly = form.englishFriendly || form.romanized || form.displayName;
+    same.ipa = form.ipa || same.ipa || null;
+    same.nativeWritten = form.nativeWritten || same.nativeWritten || null;
+    same.writtenScriptId = form.writtenScriptId || same.writtenScriptId || null;
     return same;
   }
   const variant = {
