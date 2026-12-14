@@ -1304,7 +1304,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    editingMagicalFieldDraft.parameters={multiplier:1,normalize:false};
   }else{
    const replacement=createMagicalField("ambient",editingMagicalFieldDraft.name,editingMagicalFieldDraft.id,planet,"scalar");
-   editingMagicalFieldDraft.type=replacement.type;editingMagicalFieldDraft.outputKind="scalar";
+   editingMagicalFieldDraft.type=replacement.type;editingMagicalFieldDraft.outputKind="scalar";magicFieldKindSelect.value="scalar";
    editingMagicalFieldDraft.parameters=replacement.parameters;editingMagicalFieldDraft.palette=replacement.palette;
   }
   updateMagicalFieldOriginVisibility();renderMagicalFieldSettings();renderMagicalFieldPalette();
