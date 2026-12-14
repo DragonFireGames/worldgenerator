@@ -79,7 +79,7 @@ function plateRotationAt(frame,plateId){
  const plates=frame?.plateRotations;
  if(!Array.isArray(plates))return null;
  const direct=plates[plateId];
- if(direct&&Number(direct.id)===Number(plateId)&&direct.quat?.length>=4)return direct.quat;
+ if(direct?.quat?.length>=4)return direct.quat;
  const found=plates.find(plate=>plate&&Number(plate.id)===Number(plateId));
  return found?.quat?.length>=4?found.quat:null;
 }
