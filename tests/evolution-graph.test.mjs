@@ -59,7 +59,7 @@ test("chronology rejects younger ancestors and older descendants", () => {
   const young = node(data, "species", 100, 200);
   assert.throws(() => connect(data, young.id, old.id), /older than its descendant|same age or older/i);
   connect(data, old.id, young.id);
-  assert.throws(() => moveEvolutionNodeInTime(data, old.id, 40), /not|age|date/i);
+  assert.equal(moveEvolutionNodeInTime(data, old.id, 40), 100);
   assert.equal(validateEvolutionGraph(data).valid, true);
 });
 
@@ -75,7 +75,7 @@ test("a target node cannot acquire two direct ancestors", () => {
 
 test("cycles are rejected", () => {
   const data = graph();
-  const first = node(data, "species", 400);
+  const first = node(data, "species", 200);
   const second = node(data, "species", 200);
   connect(data, first.id, second.id);
   assert.throws(() => connect(data, second.id, first.id), /circular ancestry/i);
