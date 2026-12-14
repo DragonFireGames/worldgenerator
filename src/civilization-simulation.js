@@ -371,7 +371,12 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     },
     resources, resourceKnowledge: Object.keys(resources),
     technology: getInitialTech(site.deposits, site.localBiology),
-    technologyHistory: [], culturalHistory: [[CIVILIZATION_START_YEAR, Object.entries(cultureShares)]],
+    technologyHistory: [[CIVILIZATION_START_YEAR, ...Object.values(getInitialTech(site.deposits, site.localBiology))]],
+    cohortHistory: [[CIVILIZATION_START_YEAR, cohorts.map(item => ({
+      speciesId: item.speciesId, cultureId: item.cultureId, count: item.count,
+      child: item.ageBands.child, adult: item.ageBands.adult, elder: item.ageBands.elder
+    }))]],
+    culturalHistory: [[CIVILIZATION_START_YEAR, Object.entries(cultureShares)]],
     politicalHistory: [[CIVILIZATION_START_YEAR, polityId]],
     religiousHistory: [[CIVILIZATION_START_YEAR, religionId]],
     culturalIds: cultureIds, dominantCultureId: firstCultureId,
@@ -909,6 +914,11 @@ function updatePolitics(settlements, polities, routes, year, rng, events) {
       newPolity.memberSettlementIds = [...new Set([...newPolity.memberSettlementIds, smaller.id])];
       newPolity.history.push({ year, type: "incorporation", settlementId: smaller.id, fromPolityId: oldPolity.id });
       oldPolity.memberSettlementIds = oldPolity.memberSettlementIds.filter(id => id !== smaller.id);
+      const memberCount = newPolity.memberSettlementIds.length;
+      const population = newPolity.memberSettlementIds.reduce((sum, id) => sum + (settlementById.get(id)?.population || 0), 0);
+      newPolity.type = memberCount >= 12 && population > 250000 ? "empire" :
+        memberCount >= 4 ? "kingdom" : memberCount >= 2 ? "city-state-network" : "local-polity";
+      newPolity.power = population;
       if (!oldPolity.memberSettlementIds.length) {
         oldPolity.endedYear = year; oldPolity.successorId = newPolity.id;
       }
@@ -1047,9 +1057,9 @@ function summarizeAnnual(settlement, year) {
     Math.round(settlement.economy.tradeVolume),
     annual.births || 0, annual.deaths || 0, Math.round(annual.migration || 0)
   ]);
-  settlement.technologyHistory.push(
-    year % 25 === 0 ? [year, ...Object.values(settlement.technology).map(value => Math.round(value * 10) / 10)] : null
-  );
+  if (year % 25 === 0) settlement.technologyHistory.push([
+    year, ...Object.values(settlement.technology).map(value => Math.round(value * 10) / 10)
+  ]);
   delete settlement._annual;
 }
 function finalizeCivilization(data) {
@@ -1206,6 +1216,11 @@ export async function generateCivilization({
       if (settlement.status !== "inhabited") continue;
       if (elapsed % 10 === 0) {
         settlement.culturalHistory.push([year, Object.entries(settlement.populationByCulture)]);
+        settlement.cohortHistory.push([year, settlement.cohorts.map(item => ({
+          speciesId: item.speciesId, cultureId: item.cultureId, count: Math.round(item.count),
+          child: Math.round(item.ageBands.child), adult: Math.round(item.ageBands.adult),
+          elder: Math.round(item.ageBands.elder)
+        }))]);
         if (settlement.politicalHistory.at(-1)?.[0] !== year) settlement.politicalHistory.push([year, settlement.polityId]);
         if (settlement.religiousHistory.at(-1)?.[0] !== year) settlement.religiousHistory.push([year, settlement.dominantReligionId]);
         summarizeAnnual(settlement, year);
