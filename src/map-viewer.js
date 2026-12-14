@@ -364,7 +364,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   ["preview","Preview · 512 × 256"],["standard","Standard · 1024 × 512"],["high","High quality · 2048 × 1024"]
  ]);
  magicResolutionSelect.value=magicalConfiguration.resolution;
- const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution retains finer patterns, at greater memory and calculation cost.");
+ const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution retains finer patterns. Dense aura fields automatically use a smaller calculation grid, then interpolate to the selected map resolution.");
  const magicVectorSection=createElement("section","atlas-magic-vector-section");
  magicVectorSection.hidden=true;
  magicVectorSection.append(createElement("strong","atlas-resource-editor-title","VECTOR FIELD DISPLAY"));
