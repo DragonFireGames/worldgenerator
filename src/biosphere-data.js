@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=7;
+const BIOSPHERE_SCHEMA_VERSION=8;
 
 function makeId(){
  return crypto.randomUUID();
@@ -163,6 +163,30 @@ function normalizeSpecies(species){
   populations:(Array.isArray(item.populations)?item.populations:[]).map(normalizePopulation)
  });
 }
+function normalizeEvolutionConstraint(constraint){
+ const item=constraint&&typeof constraint==="object"?constraint:{};
+ const type=item.type==="relatedness"?"relatedness":"occurrence";
+ const base={id:String(item.id||makeId()),type,hard:item.hard!==false,createdAt:String(item.createdAt||new Date().toISOString())};
+ if(type==="occurrence"){
+  const age=Number(item.ageMyr),lon=Number(item.lon),lat=Number(item.lat);
+  return Object.assign(base,{
+   speciesId:String(item.speciesId||""),
+   ageMyr:Number.isFinite(age)?Math.max(0,age):0,
+   lon:Number.isFinite(lon)?((lon+180)%360+360)%360-180:0,
+   lat:Number.isFinite(lat)?Math.max(-90,Math.min(90,lat)):0,
+   abundance:item.abundance==null?null:Math.max(1,Number(item.abundance)||1),
+   minimumPopulation:Math.max(1,Number(item.minimumPopulation)||100)
+  });
+ }
+ const mrca=item.mrcaAgeMyr==null||String(item.mrcaAgeMyr).trim()===""?null:Number(item.mrcaAgeMyr);
+ return Object.assign(base,{
+  speciesAId:String(item.speciesAId||""),
+  speciesBId:String(item.speciesBId||""),
+  degree:item.degree==="distant"?"distant":"close",
+  mrcaAgeMyr:Number.isFinite(mrca)&&mrca>0?mrca:null,
+  ancestorSpeciesId:item.ancestorSpeciesId?String(item.ancestorSpeciesId):null
+ });
+}
 function normalizeEvolutionEvent(event){
  const item=event&&typeof event==="object"?event:{};
  return Object.assign({},item,{
@@ -185,7 +209,9 @@ export function createBiosphere(planetId){
   species:[],
   ecosystems:[],
   relationships:[],
-  evolutionaryEvents:[]
+  evolutionaryEvents:[],
+  evolutionConstraints:[],
+  evolutionarySimulations:[]
  };
 }
 export function normalizeBiosphere(saved,planetId){
@@ -209,7 +235,9 @@ export function normalizeBiosphere(saved,planetId){
    type:String(relationship.type||"interacts-with"),
    description:String(relationship.description||"")
   })),
-  evolutionaryEvents:(Array.isArray(saved.evolutionaryEvents)?saved.evolutionaryEvents:[]).map(normalizeEvolutionEvent)
+  evolutionaryEvents:(Array.isArray(saved.evolutionaryEvents)?saved.evolutionaryEvents:[]).map(normalizeEvolutionEvent),
+  evolutionConstraints:(Array.isArray(saved.evolutionConstraints)?saved.evolutionConstraints:[]).map(normalizeEvolutionConstraint),
+  evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object")
  });
 }
 export async function loadBiosphere(worldId,planetId){
