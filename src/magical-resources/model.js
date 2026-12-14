@@ -42,7 +42,8 @@ export const MAGICAL_DERIVED_OPERATIONS = Object.freeze({
     divergence: { name: "Divergence", inputKinds: ["vector"], outputKind: "scalar", description: "Measures local net outward flow per unit surface area." },
     surfaceCurl: { name: "Surface curl", inputKinds: ["vector"], outputKind: "scalar", description: "Measures signed rotation around the planetary surface normal." },
     rotatePerpendicular: { name: "Perpendicular vector", inputKinds: ["vector"], outputKind: "vector", description: "Rotates a tangent vector by 90° in the local tangent plane." },
-    flux: { name: "Flux density", inputKinds: ["vector", "scalar"], outputKind: "vector", description: "Multiplies a vector flow by a scalar concentration." }
+    flux: { name: "Flux density", inputKinds: ["vector", "scalar"], outputKind: "vector", description: "Multiplies a vector flow by a scalar concentration." },
+    dotProduct: { name: "Dot product", inputKinds: ["vector", "vector"], outputKind: "scalar", description: "Measures the signed alignment of two vector fields at each point." }
 });
 
 export const MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND = Object.freeze({
