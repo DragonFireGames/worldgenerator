@@ -172,6 +172,7 @@ export async function mountBiospherePanels({
  }
  function fitTree(){
   treeTransform={x:0,y:0,scale:1};setTreeTransform();
+  treeBody.scrollTop=0;treeBody.scrollLeft=0;
  }
  function potentialHabitatFor(species,rangePolygon=null){
   if(!species||!climateArchive?.frames?.length||!climateMesh?.xyz)return null;
