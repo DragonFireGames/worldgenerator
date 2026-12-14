@@ -107,6 +107,17 @@
     "vendor/world-orogen/v2/js/terrain/terrain-pool.js",
     "vendor/world-orogen/v2/js/terrain/volcanoes.js",
     "vendor/world-orogen/v2/js/view/palettes.js",
-    "vendor/world-orogen/v2/js/view/terrain-shade.js"
+    "vendor/world-orogen/v2/js/view/terrain-shade.js",
+    "map-viewer.css",
+    "src/black-hole.js",
+    "src/biosphere-climate.js",
+    "src/biosphere-data.js",
+    "src/biosphere-viewer.js",
+    "src/map-viewer.js",
+    "src/orogen-display.js",
+    "src/orogen-satellite.js",
+    "src/orogen-services.js",
+    "src/paleoclimate.js",
+    "src/resource-catalog.js"
   ]
 }
