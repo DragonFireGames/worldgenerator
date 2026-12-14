@@ -651,7 +651,6 @@
  border-bottom:1px solid #35434a;
 }
 .atlas-magic-workspace[hidden]{display:none}
-.atlas-magic-workspace-title{color:#e1eaed;font:9px var(--mono);letter-spacing:.12em}
 .atlas-magic-workspace-description{margin:0;color:#9eafb6;font-size:10px;line-height:1.5}
 .atlas-magic-view-control{padding-bottom:10px;border-bottom:1px solid #35434a}
 .atlas-magic-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
