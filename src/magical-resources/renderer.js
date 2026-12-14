@@ -194,7 +194,7 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
     return { pixels: new Uint8Array(finalPixels), width: MAP_WIDTH, height: MAP_HEIGHT, legend, layer: "magical-resource" };
 }
 function fieldNote(field, biologicalStats = null) {
-    const settings = field.settings;
+    const settings = field.parameters;
     if (field.type === "ambient") {
         return "Spherical fractal noise · " + settings.octaves + " octaves · scale " + settings.scale.toFixed(2) +
             " · persistence " + settings.persistence.toFixed(2) + " · distortion " + settings.distortion.toFixed(2) + ".";
@@ -220,7 +220,7 @@ function fieldNote(field, biologicalStats = null) {
     return "User-defined magical field.";
 }
 export async function paintMagicalResource(result, config, planet, viewId, options = {}) {
-    const enabledFields = config.fields.filter(field => field.enabled);
+    const enabledFields = config.sources.filter(field => field.enabled);
     if (!enabledFields.length) throw new Error("Enable at least one named magical field before displaying magical geography.");
     const data = await buildMagicalFields(result, config, planet, options);
     if (viewId.startsWith("vector:")) {
@@ -261,7 +261,7 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
         const grid = data.fieldComponents[fieldId]?.[componentId];
         if (!field || !grid) throw new Error("The selected ecosystem component is unavailable.");
         const label = BIO_COMPONENTS.find(([id]) => id === componentId)?.[1] || componentId;
-        return paintGrid(result, grid, field.colors, field.name + " · " + label,
+        return paintGrid(result, grid, field.palette, field.name + " · " + label,
             "Component of the ecosystem-biomass field. Forest concentration uses modeled tree cover; marine concentrations are derived from the planet's ocean climate and bathymetry.");
     }
     if (viewId.startsWith("material:")) {
@@ -272,7 +272,7 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
         }
         const grid = buildMaterialGrid(result?.finished, data, material);
         const hosts = material.hostDeposits.map(id => DEPOSITS[DEPOSIT_INDEX[id]]?.name).filter(Boolean);
-        const sources = material.fieldIds.map(id => data.fieldById.get(id)?.name).filter(Boolean);
+        const sources = material.sourceIds.map(id => data.fieldById.get(id)?.name).filter(Boolean);
         const category = MATERIAL_CATEGORIES.find(([id]) => id === material.category)?.[1] || "Magical material";
         const formation = material.formation === "geological" ? "Geological host: " + hosts.join(", ") :
             material.formation === "biological" ? "Biological concentration" :
