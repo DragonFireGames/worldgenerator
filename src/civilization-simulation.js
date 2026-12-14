@@ -7,7 +7,7 @@ import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from ".
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 3;
+export const CIVILIZATION_SCHEMA_VERSION = 4;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1274,8 +1274,10 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
       currentRange: currentPopulationRange(population)
     }))
   }));
+  const namingBuilder = globalThis.PhoneticBuilder || globalThis.PhonologyBuilder || null;
   const source = {
     modelVersion: CIVILIZATION_SCHEMA_VERSION,
+    namingBuilder: namingBuilder ? String(namingBuilder.version || namingBuilder.apiVersion || "available") : "unavailable",
     planet: {
       id: planet?.id, massEarths: planet?.massEarths, radiusKm: planet?.radiusKm,
       gravityMS2: planet?.gravityMS2, axialTiltDeg: planet?.axialTiltDeg,
@@ -1318,7 +1320,7 @@ export async function generateCivilization({
     item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
   );
   if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v1");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v4");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet);
   if (!prepared.candidates.length) {
@@ -1361,7 +1363,7 @@ export async function generateCivilization({
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v1",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v4",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
