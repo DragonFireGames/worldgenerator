@@ -349,8 +349,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  resourcePopover.append(resourceSelect,resourceDescription,resourceActions,resourceEditor);
 
  const magicWorkspace=createElement("div","atlas-magic-workspace");magicWorkspace.hidden=true;
- const magicWorkspaceTitle=createElement("strong","atlas-magic-workspace-title","MAGICAL GEOGRAPHY");
- const magicWorkspaceDescription=createElement("p","atlas-magic-workspace-description","Build named sources that define where magic exists and how it moves. Each source has independent parameters and a color ramp; materials can form from selected sources.");
+  const magicWorkspaceDescription=createElement("p","atlas-magic-workspace-description","Build named sources that define where magic exists and how it moves. Each source has independent parameters and a color ramp; materials can form from selected sources.");
  const magicViewField=createElement("div","atlas-magic-view-control");
  const magicLayerViewSelect=createSelectControl(magicViewField,"Map output",[]);
  const magicTabs=createElement("div","atlas-magic-tabs");magicTabs.setAttribute("role","tablist");magicTabs.setAttribute("aria-label","Magical resource editor");
@@ -545,7 +544,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  magicMaterialsPanel.append(magicMaterialSection);
  magicDisplayPanel.append(magicCombineField,magicResolutionField,magicResolutionNote,magicVectorSection);
  magicWorkspace.append(
-  magicWorkspaceTitle,magicWorkspaceDescription,magicViewField,magicTabs,
+  magicWorkspaceDescription,magicViewField,magicTabs,
   magicFieldsPanel,magicMaterialsPanel,magicDisplayPanel
  );
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
