@@ -580,7 +580,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     id:definition.id,name:definition.name,category:definition.category,rgb:[...definition.rgb],
     combineMode:definition.combineMode,sources:definition.sources.map(source=>({key:source.key,weight:source.weight}))
    })),
-   magical:magicalConfiguration
+   magical:JSON.parse(JSON.stringify(magicalConfiguration))
   };
   const previous=resourceSaveQueue.catch(error=>{reportResourceSaveError(error);});
   resourceSaveQueue=previous.then(()=>WorldStorage.savePlanetResources(world.id,planet.id,snapshot));
