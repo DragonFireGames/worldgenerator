@@ -363,7 +363,7 @@ function generateMagnetic(seed, settings, planet) {
             const direction = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
             const axialAlignment = direction[0] * axis[0] + direction[1] * axis[1] + direction[2] * axis[2];
             const dipoleMagnitude = Math.sqrt(1 + 3 * axialAlignment * axialAlignment) / 2;
-            const anomaly = 0.5 + 0.5 * fractalNoise(noise, direction[0], direction[1], direction[2], anomalySettings);
+            const anomaly = fractalNoise(noise, direction[0], direction[1], direction[2], anomalySettings);
             const disturbed = dipoleMagnitude * settings.dipoleStrength + (anomaly - 0.5) * 2 * settings.anomalyStrength;
             grid.values[gridCellIndex(x, y)] = clamp(disturbed * settings.intensity, 0, 1);
         }
