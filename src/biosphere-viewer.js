@@ -4,11 +4,12 @@ import {
   createEvolutionNode, connectEvolutionLineage, disconnectEvolutionLineage,
   insertEvolutionNodeOnEdge, addEvolutionLocationPin, removeEvolutionNode,
   moveEvolutionNodeInTime, moveEvolutionSpeciesInTime, validateEvolutionGraph, EVOLUTION_GRAPH_ORIGIN,
-  EVOLUTION_GRAPH_PRESENT, EVOLUTION_DOMESTICATION_RESOURCES
+  EVOLUTION_GRAPH_PRESENT, EVOLUTION_DOMESTICATION_RESOURCES, EVOLUTION_GRAPH_CANVAS_WIDTH,
+  phenotypeFieldsForGroup, geneCatalogForGroup, normalizeSpeciesPhenotype, normalizeSpeciesGenes
 } from "./evolution-graph.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const GRAPH_WIDTH = 460;
+const GRAPH_WIDTH = EVOLUTION_GRAPH_CANVAS_WIDTH;
 const GRAPH_HEIGHT = 900;
 const GRAPH_TOP = 92;
 const GRAPH_BOTTOM = 790;
@@ -212,15 +213,15 @@ export async function mountBiospherePanels({
     for (let index = 0; index <= 4; index++) {
       const age = maxAgeMyr * (4 - index) / 4;
       const y = ageToY(age);
-      grid.append(svgElement("line", { x1: 46, x2: 430, y1: y, y2: y }));
-      addText(grid, 38, y + 3, formatAxisAge(age), "atlas-evo-axis-label", "end");
+      grid.append(svgElement("line", { x1: 82, x2: GRAPH_WIDTH - 82, y1: y, y2: y }));
+      addText(grid, 72, y + 3, formatAxisAge(age), "atlas-evo-axis-label", "end");
     }
-    grid.append(svgElement("line", { x1: 45, x2: 45, y1: GRAPH_TOP, y2: GRAPH_BOTTOM }));
+    grid.append(svgElement("line", { x1: 80, x2: 80, y1: GRAPH_TOP, y2: GRAPH_BOTTOM }));
     graphLayer.append(grid);
 
     const currentY = ageToY(mapAge);
     graphLayer.append(svgElement("line", {
-      x1: 50, x2: 430, y1: currentY, y2: currentY,
+      x1: 82, x2: GRAPH_WIDTH - 82, y1: currentY, y2: currentY,
       class: "atlas-evo-current-time"
     }));
 
@@ -362,6 +363,7 @@ export async function mountBiospherePanels({
     graph.schemaVersion = restored.schemaVersion;
     graph.planetId = restored.planetId;
     graph.maxAgeMyr = restored.maxAgeMyr;
+    graph.canvasWidth = restored.canvasWidth || GRAPH_WIDTH;
     graph.nodes = restored.nodes || [];
     graph.edges = restored.edges || [];
     graph.locationPins = restored.locationPins || [];
@@ -399,6 +401,7 @@ export async function mountBiospherePanels({
     graph.nodes = restored.nodes || [];
     graph.edges = restored.edges || [];
     graph.locationPins = restored.locationPins || [];
+    graph.canvasWidth = restored.canvasWidth || GRAPH_WIDTH;
     graph.maxAgeMyr = Number(restored.maxAgeMyr) || maxAgeMyr;
     graph.updatedAt = restored.updatedAt || graph.updatedAt;
     selectedNodeIds = selectedNodeIds.filter(id => nodeById(id));
@@ -410,9 +413,10 @@ export async function mountBiospherePanels({
   }
 
   function nextNodeX(ageMyr) {
-    const candidates = [230, 112, 348, 172, 288, 72, 388];
+    const candidates = [900, 450, 1350, 675, 1125, 225, 1575, 780, 1020, 90, 1710];
     const nearby = graph.nodes.filter(node => Math.abs(Number(node.ageMyr) - ageMyr) < Math.max(2, maxAgeMyr * 0.035));
-    return candidates.find(x => nearby.every(node => Math.abs(node.x - x) > 72)) ?? candidates[graph.nodes.length % candidates.length];
+    return candidates.find(x => nearby.every(node => Math.abs(node.x - x) > 168)) ??
+      clamp(90 + (graph.nodes.length % 11) * 160, 90, GRAPH_WIDTH - 90);
   }
   function addSpecies(ageMyr = mapAge, x = nextNodeX(ageMyr), parentId = null) {
     let newId = null;
@@ -483,7 +487,7 @@ export async function mountBiospherePanels({
   function insertOnEdge(edgeId, type, point) {
     commitEdit(() => {
       const node = insertEvolutionNodeOnEdge(graph, edgeId, type, {
-        ageMyr: yToAge(point.y), x: clamp(point.x, 75, 400),
+        ageMyr: yToAge(point.y), x: clamp(point.x, 90, GRAPH_WIDTH - 90),
         label: type === "extinction" ? "Extinction" : "Divergence"
       });
       selectedNodeIds = [node.id];
@@ -512,7 +516,7 @@ export async function mountBiospherePanels({
     if (age >= maximumAge - 1e-6) throw new Error("Place the extinction point younger than the branch's ancestor.");
     commitEdit(() => {
       const terminal = createEvolutionNode(graph, "extinction", {
-        ageMyr: age, x: clamp(point.x, 75, 405), label: "Extinction"
+        ageMyr: age, x: clamp(point.x, 90, GRAPH_WIDTH - 90), label: "Extinction"
       });
       connectEvolutionLineage(graph, edge.from, terminal.id);
       selectedNodeIds = [terminal.id];
@@ -541,7 +545,7 @@ export async function mountBiospherePanels({
       if (node.type === "species" || node.type === "divergence") {
         items.push({ label: "Add descendant species", run: () => {
           const age = Math.max(0, node.ageMyr - Math.max(1, maxAgeMyr * 0.04));
-          addSpecies(age, clamp(node.x + 92, 82, 392), node.id);
+          addSpecies(age, clamp(node.x + 180, 90, GRAPH_WIDTH - 90), node.id);
         }});
         items.push({ label: "Add extinction endpoint", run: () => addExtinctionFromNode(id) });
       }
@@ -552,9 +556,9 @@ export async function mountBiospherePanels({
       return;
     }
     showContextMenu(event, [
-      { label: "Add species here", run: () => addSpecies(yToAge(point.y), clamp(point.x, 80, 400)) },
-      { label: "Add divergence here", run: () => addDivergence(yToAge(point.y), clamp(point.x, 80, 400)) },
-      { label: "Start a lineage from the top", run: () => addDivergence(yToAge(point.y), clamp(point.x, 80, 400), true) },
+      { label: "Add species here", run: () => addSpecies(yToAge(point.y), clamp(point.x, 90, GRAPH_WIDTH - 90)) },
+      { label: "Add divergence here", run: () => addDivergence(yToAge(point.y), clamp(point.x, 90, GRAPH_WIDTH - 90)) },
+      { label: "Start a lineage from the top", run: () => addDivergence(yToAge(point.y), clamp(point.x, 90, GRAPH_WIDTH - 90), true) },
       { label: "Fit graph", run: fitGraph }
     ]);
   }
@@ -617,15 +621,18 @@ export async function mountBiospherePanels({
     }, "Node time updated."));
 
     if (node.type === "species") {
-      const fields = [
-        ["SPECIES NAME", "name", "input"],
-        ["ECOSYSTEM ROLE", "ecologicalRole", "input"],
-        ["SIZE / DESIGN NOTES", "sizeNotes", "textarea"],
-        ["PHENOTYPE DESCRIPTION", "phenotypeDescription", "textarea"],
-        ["LOCOMOTION", "locomotion", "input"],
-        ["DIET", "diet", "input"],
-        ["HABITAT", "habitat", "input"]
-      ];
+      const nameField = element("label", "atlas-evo-field");
+      nameField.append(element("span", "atlas-evo-field-label", "SPECIES NAME"));
+      const nameInput = element("input", "atlas-evo-input");
+      nameInput.type = "text";
+      nameInput.maxLength = 100;
+      nameInput.value = String(node.name || "");
+      nameInput.addEventListener("change", () => commitEdit(() => {
+        node.name = nameInput.value.trim().slice(0, 100) || "Unnamed species";
+      }, "Species name updated."));
+      nameField.append(nameInput);
+      detailsBody.append(nameField);
+
       const groupField = element("label", "atlas-evo-field");
       groupField.append(element("span", "atlas-evo-field-label", "TAXONOMIC GROUP"));
       const groupSelect = element("select", "atlas-evo-input");
@@ -638,26 +645,124 @@ export async function mountBiospherePanels({
         groupSelect.append(option);
       }
       groupSelect.value = node.taxonomicGroup || "animal";
-      groupSelect.addEventListener("change", () => commitEdit(() => { node.taxonomicGroup = groupSelect.value; }, "Taxonomic group updated."));
-      detailsBody.append(groupField);
+      groupSelect.addEventListener("change", () => commitEdit(() => {
+        node.taxonomicGroup = groupSelect.value;
+        node.phenotype = normalizeSpeciesPhenotype(node.phenotype, node.taxonomicGroup);
+        node.genes = normalizeSpeciesGenes(node.genes, node.taxonomicGroup);
+      }, "Taxonomic group updated; incompatible phenotype and gene selections were cleared."));
       groupField.append(groupSelect);
+      detailsBody.append(groupField);
 
-      for (const [label, key, kind] of fields) {
+      detailsBody.append(element("div", "atlas-evo-inspector-heading", "PHENOTYPE TRAITS"));
+      detailsBody.append(element("p", "atlas-evo-help",
+        "Choose structured traits for this taxonomic group. Leave a trait unspecified when it is unknown or not applicable."));
+      const phenotypeFields = phenotypeFieldsForGroup(node.taxonomicGroup);
+      node.phenotype = normalizeSpeciesPhenotype(node.phenotype, node.taxonomicGroup);
+      for (const field of phenotypeFields) {
         const wrapper = element("label", "atlas-evo-field");
-        wrapper.append(element("span", "atlas-evo-field-label", label));
-        const control = element(kind === "textarea" ? "textarea" : "input", "atlas-evo-input");
-        if (kind === "textarea") {
-          control.rows = key === "phenotypeDescription" ? 3 : 2;
-        } else {
-          control.type = "text";
+        wrapper.append(element("span", "atlas-evo-field-label", field.label.toUpperCase()));
+        const control = element("select", "atlas-evo-input");
+        const unspecified = element("option", "", "Not specified");
+        unspecified.value = "";
+        control.append(unspecified);
+        for (const [value, label] of field.options) {
+          const option = element("option", "", label);
+          option.value = value;
+          control.append(option);
         }
-        control.value = String(node[key] || "");
+        control.value = node.phenotype[field.id] || "";
         control.addEventListener("change", () => commitEdit(() => {
-          node[key] = control.value;
-        }, "Species information updated."));
+          node.phenotype = normalizeSpeciesPhenotype(
+            Object.assign({}, node.phenotype || {}, { [field.id]: control.value }),
+            node.taxonomicGroup
+          );
+        }, field.label + " phenotype updated."));
         wrapper.append(control);
         detailsBody.append(wrapper);
       }
+
+      const descriptionField = element("label", "atlas-evo-field");
+      descriptionField.append(element("span", "atlas-evo-field-label", "PHENOTYPE DESCRIPTION"));
+      const descriptionInput = element("textarea", "atlas-evo-input");
+      descriptionInput.rows = 4;
+      descriptionInput.maxLength = 3000;
+      descriptionInput.placeholder = "A concise free-form description of the species' overall appearance or unusual traits.";
+      descriptionInput.value = node.phenotypeDescription || "";
+      descriptionInput.addEventListener("change", () => commitEdit(() => {
+        node.phenotypeDescription = descriptionInput.value.slice(0, 3000);
+      }, "Phenotype description updated."));
+      descriptionField.append(descriptionInput);
+      detailsBody.append(descriptionField);
+
+      const geneSection = element("section", "atlas-evo-gene-section");
+      geneSection.append(element("div", "atlas-evo-inspector-heading", "GENETIC MARKERS"));
+      geneSection.append(element("p", "atlas-evo-help",
+        "Add candidate loci and choose a modeled variant state. These markers describe a simplified genetic profile, not a complete genome; effects depend on lineage and genetic background."));
+      const geneCatalog = geneCatalogForGroup(node.taxonomicGroup);
+      node.genes = normalizeSpeciesGenes(node.genes, node.taxonomicGroup);
+      const geneAddRow = element("div", "atlas-evo-gene-add-row");
+      const geneSelect = element("select", "atlas-evo-input");
+      geneSelect.setAttribute("aria-label", "Gene marker");
+      const genePlaceholder = element("option", "", "Choose a gene / locus");
+      genePlaceholder.value = "";
+      geneSelect.append(genePlaceholder);
+      const existingGeneIds = new Set(node.genes.map(item => item.geneId));
+      for (const gene of geneCatalog.filter(item => !existingGeneIds.has(item.id))) {
+        const option = element("option", "", gene.symbol + " — " + gene.name);
+        option.value = gene.id;
+        option.title = gene.function;
+        geneSelect.append(option);
+      }
+      const variantSelect = element("select", "atlas-evo-input");
+      variantSelect.setAttribute("aria-label", "Gene variant state");
+      const geneHelp = element("p", "atlas-evo-help", "Select a locus to see what it models.");
+      const addGeneButton = button("+ Add gene", "atlas-evo-button");
+      const updateGeneVariants = () => {
+        variantSelect.replaceChildren();
+        const selectedGene = geneCatalog.find(item => item.id === geneSelect.value);
+        for (const variant of selectedGene?.variants || []) {
+          const option = element("option", "", variant.label);
+          option.value = variant.id;
+          option.title = variant.description;
+          variantSelect.append(option);
+        }
+        geneHelp.textContent = selectedGene?.function || "Select a locus to see what it models.";
+        if (!selectedGene) variantSelect.append(element("option", "", "Choose a gene first"));
+        addGeneButton.disabled = !selectedGene;
+      };
+      addGeneButton.disabled = true;
+      geneSelect.addEventListener("change", updateGeneVariants);
+      addGeneButton.addEventListener("click", () => {
+        if (!geneSelect.value || !variantSelect.value) return;
+        const marker = { geneId: geneSelect.value, variantId: variantSelect.value };
+        commitEdit(() => {
+          node.genes = normalizeSpeciesGenes([...(node.genes || []), marker], node.taxonomicGroup);
+        }, "Gene marker added.");
+      });
+      geneAddRow.append(geneSelect, variantSelect, addGeneButton);
+      geneSection.append(geneAddRow, geneHelp);
+
+      const geneList = element("div", "atlas-evo-gene-list");
+      for (const marker of node.genes) {
+        const gene = geneCatalog.find(item => item.id === marker.geneId);
+        const variant = gene?.variants.find(item => item.id === marker.variantId);
+        if (!gene || !variant) continue;
+        const row = element("div", "atlas-evo-gene-marker");
+        const details = element("div", "atlas-evo-gene-marker-details");
+        details.append(
+          element("div", "atlas-evo-gene-marker-title", gene.symbol + " · " + gene.name + " — " + variant.label),
+          element("p", "atlas-evo-help", variant.description)
+        );
+        const removeButton = button("Remove", "atlas-evo-icon-button", "Remove this gene marker");
+        removeButton.addEventListener("click", () => commitEdit(() => {
+          node.genes = (node.genes || []).filter(item => item.geneId !== gene.id);
+        }, "Gene marker removed."));
+        row.append(details, removeButton);
+        geneList.append(row);
+      }
+      if (!geneList.childElementCount) geneList.append(element("p", "atlas-evo-help", "No gene markers selected."));
+      geneSection.append(geneList);
+      detailsBody.append(geneSection);
 
       const domestication = node.domestication || { enabled: false, resources: [], description: "" };
       const domesticationToggle = element("label", "atlas-evo-domestication-toggle");
@@ -1096,7 +1201,7 @@ export async function mountBiospherePanels({
       const node = nodeById(dragState.id);
       if (!node) return;
       const point = localPoint(event);
-      node.x = clamp(point.x - dragState.offsetX, 75, 405);
+      node.x = clamp(point.x - dragState.offsetX, 75, GRAPH_WIDTH - 75);
       try {
         moveEvolutionNodeInTime(graph, node.id, yToAge(point.y));
       } catch (error) {

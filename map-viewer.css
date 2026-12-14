@@ -964,3 +964,22 @@
 @media(max-width:680px){
  .atlas-evo-domestication-resources{grid-template-columns:1fr}
 }
+
+/* Wide lineage workspace: keep native graph coordinates and allow horizontal exploration. */
+.atlas-evo-svg{
+ flex:0 0 1800px;width:1800px;min-width:1800px;
+ height:900px;min-height:900px;
+}
+.atlas-evo-viewport{overflow:auto;overscroll-behavior:contain}
+.atlas-evo-gene-section{display:flex;flex-direction:column;gap:8px;min-width:0}
+.atlas-evo-gene-add-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;align-items:center}
+.atlas-evo-gene-add-row .atlas-evo-button{white-space:nowrap}
+.atlas-evo-gene-list{display:flex;flex-direction:column;gap:6px}
+.atlas-evo-gene-marker{
+ display:flex;align-items:flex-start;justify-content:space-between;gap:8px;
+ min-width:0;padding:8px;border:1px solid #35474f;border-radius:3px;background:#0e181e;
+}
+.atlas-evo-gene-marker-details{min-width:0;display:flex;flex-direction:column;gap:4px}
+.atlas-evo-gene-marker-title{color:#dce7ea;font-size:10px;line-height:1.4}
+.atlas-evo-gene-marker .atlas-evo-icon-button{flex:0 0 auto}
+@media(max-width:680px){.atlas-evo-gene-add-row{grid-template-columns:1fr}}
