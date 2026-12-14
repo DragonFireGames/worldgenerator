@@ -191,6 +191,24 @@ export function getMagicalFieldPalette(field) {
     return normalizePalette(field?.palette, fallback);
 }
 
+export function interpolateMagicalPalette(colors, value) {
+    const palette = normalizePalette(colors, COMBINED_PALETTE);
+    if (palette.length === 1) return [...palette[0]];
+    const position = clamp(value, 0, 1) * (palette.length - 1);
+    const start = Math.min(palette.length - 2, Math.floor(position));
+    const amount = position - start;
+    return [0, 1, 2].map(channel =>
+        Math.round(palette[start][channel] * (1 - amount) + palette[start + 1][channel] * amount)
+    );
+}
+
+export function sampleSignedMagicalFieldPalette(field, value, maximumMagnitude) {
+    const normalized = maximumMagnitude > 0
+        ? 0.5 + 0.5 * clamp(value / maximumMagnitude, -1, 1)
+        : 0.5;
+    return interpolateMagicalPalette(getMagicalFieldPalette(field), normalized);
+}
+
 function normalizeFieldSettings(type, saved, planet) {
     const defaults = FIELD_DEFAULTS[type];
     const value = saved && typeof saved === "object" ? saved : {};
