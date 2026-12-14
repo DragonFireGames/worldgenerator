@@ -1,5 +1,5 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 4;
+export const LANGUAGE_SYSTEMS_VERSION = 5;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
@@ -49,6 +49,14 @@ function rng(seed) {
   };
 }
 function pick(items, random) { return items[Math.floor(random() * items.length)] ?? items[0]; }
+function shuffle(items, random) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
 function copy(value) { return JSON.parse(JSON.stringify(value)); }
 function clamp(value, min = 0, max = 1) { return Math.max(min, Math.min(max, Number(value) || 0)); }
 function glyphFor(seed, key) { return GLYPHS[hash(seed + ":" + key) % GLYPHS.length]; }
