@@ -509,8 +509,9 @@ export async function mountCivilizationPanels({
     const parent = (data.languages || []).find(item => item.id === language.parentId);
     addSection("LANGUAGE FAMILY", [
       parent ? "Descended from: " + entityName(parent) : "Root language",
-      "Descendants: " + (language.dialectIds || []).map(id =>
-        entityName((data.languages || []).find(item => item.id === id))).join(", "),
+      "Descendants: " + (data.languages || []).filter(item =>
+        item.parentId === language.id && item.formedYear <= currentYear
+      ).map(item => entityName(item)).join(", "),
       "Ancestors: " + (language.ancestorIds || []).map(id =>
         entityName((data.languages || []).find(item => item.id === id))).join(", ")
     ].filter(Boolean));
@@ -524,6 +525,11 @@ export async function mountCivilizationPanels({
       const language = (data.languages || []).find(item => item.id === selectedLanguageId);
       if (language) {
         if (bottomTitle) bottomTitle.textContent = "LANGUAGE DETAILS";
+        if (currentYear < language.formedYear) {
+          bottomBody.replaceChildren(element("p", "atlas-civ-empty",
+            entityName(language) + " had not yet emerged in " + civilizationYearLabel(currentYear) + "."));
+          return;
+        }
         renderLanguageDetails(language);
         return;
       }
