@@ -551,6 +551,11 @@ function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lin
   quantitative.dispersalKmPerMyr = clamp(quantitative.dispersalKmPerMyr * Math.exp(random.normal() * 0.025 * driftScale), 0.1, 2500);
   quantitative.generationTimeYears = clamp(quantitative.generationTimeYears * Math.exp(random.normal() * 0.02 * driftScale), 0.000001, 10000);
   quantitative.reproductiveOutput = clamp(quantitative.reproductiveOutput * Math.exp(random.normal() * 0.025 * driftScale), 0.05, 20);
+  events.push(eventRecord("quantitative-variation", ageMyr, {
+    lineageId: lineage.id, speciesId: lineage.id,
+    traits: clone(quantitative),
+    mechanism: "continuous-heritable-trait-variation"
+  }));
 
   const catalogue = geneCatalogForGroup(group);
   const geneRate = clamp(Number(options.geneMutationRatePerMyr) || DEFAULT_OPTIONS.geneMutationRatePerMyr, 0, 0.05);
@@ -887,6 +892,12 @@ function fingerprintInputs(graph, climate, meshData, maxAgeMyr) {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
+export function fingerprintEvolutionInputs(graph, climate, mesh, maxAgeMyr) {
+  const span = Math.max(1, finite(maxAgeMyr, graph?.maxAgeMyr || 300));
+  const data = prepareClimate(climate, mesh, span);
+  return fingerprintInputs(graph, climate, data, span);
+}
+
 function collectTimeline(graph, meshData, maxAgeMyr) {
   const ages = new Set();
   for (const item of meshData.ordered) ages.add(Number(item.ageMyr.toFixed(6)));
@@ -1208,10 +1219,9 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     const { frame } = nearestFrame(meshData.frames, age, maxAgeMyr);
     const elapsedMyr = step === 0 ? 0 : Math.max(0, previousAge - age);
     activateAtAge(age, frame);
-    reapplySpeciesAnchors(age);
 
     if (elapsedMyr > 0) {
-      const livingBefore = active.filter(lineage => lineage.alive);
+      const livingBefore = active.filter(lineage => lineage.alive && age < lineage.birthAgeMyr - EPSILON);
       for (const lineage of livingBefore) {
         if (lineage.speciationCooldown > 0) lineage.speciationCooldown = Math.max(0, lineage.speciationCooldown - elapsedMyr);
         adaptQuantitativeNiche(lineage, frame, meshData, elapsedMyr, events, age);
@@ -1224,6 +1234,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       branchIsolatedPopulations(age, elapsedMyr, frame);
     }
 
+    reapplySpeciesAnchors(age);
     applyPinsAtAge(age, frame);
 
     for (const lineage of active) {
