@@ -787,13 +787,7 @@ export async function sampleMagicalMaterialStrengths(result, config, planet, poi
     const fields = await buildMagicalFields(result, normalized, planet);
     const output = points.map(() => ({}));
     for (const material of normalized.materials || []) {
-        let grid;
-        try {
-            grid = buildMaterialGrid(result?.finished, fields, material);
-        } catch (error) {
-            console.warn("Could not sample magical material " + material.name + ".", error);
-            continue;
-        }
+        const grid = buildMaterialGrid(result?.finished, fields, material);
         for (let index = 0; index < points.length; index++) {
             const point = points[index];
             output[index][material.id] = sampleGrid(grid, Number(point.lat), Number(point.lon));
