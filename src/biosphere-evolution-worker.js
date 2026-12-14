@@ -1,4 +1,4 @@
-import { runEvolutionSimulation } from "./biosphere-evolution.js";
+import { runEvolutionSimulation } from "./biosphere-constraint-solver.js";
 
 self.addEventListener("message",event=>{
  try{
