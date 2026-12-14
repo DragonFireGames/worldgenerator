@@ -12,6 +12,7 @@ import {
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates","Magic"];
 const CIVILIZATION_VIEWS=["Settlements","Politics","Cultures","Economy","Trade","Technology","Religion"];
+function civilizationYearLabelForMap(year){return year<=0?(1-year)+" BC":year+" AD";}
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
@@ -1151,6 +1152,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   pause();status.classList.remove("atlas-error");currentLayer=layer;
   layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
   showLayerOptions(layer);
+  if(isCivilization&&civilizationController&&frames.length){
+   civilizationController.setView(layer);
+   status.textContent=(civilizationYearLabelForMap(-3399+civilizationTime)).toUpperCase()+" · "+layer.toUpperCase()+" VIEW";
+   exportButton.disabled=false;
+   return;
+  }
+  if(isCivilization&&civilizationController)civilizationController.setView(layer);
   const token=++renderToken,keepLegendOpen=legendOpen;status.textContent="LOADING "+layer.toUpperCase()+" MAP";
   exportButton.disabled=true;layerSelect.disabled=true;
   if(keepLegendOpen){legend.hidden=false;legend.textContent="Updating legend…";}
