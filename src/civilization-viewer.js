@@ -93,6 +93,15 @@ function entityForView(data, view) {
   if (view === "Technology") return data.settlements || [];
   return data.settlements || [];
 }
+function timelineValue(history, year, fallback) {
+  if (!Array.isArray(history) || !history.length) return fallback;
+  let value = fallback;
+  for (const record of history) {
+    if (!Array.isArray(record) || record[0] > year) break;
+    value = record[1];
+  }
+  return value;
+}
 function latestCheckpoint(checkpoints, planetId) {
   return (checkpoints || []).filter(item =>
     item.stage === "civilization" && item.data?.planetId === planetId
@@ -131,6 +140,16 @@ export async function mountCivilizationPanels({
   function selectedSettlement() {
     return (data?.settlements || []).find(item => item.id === selectedSettlementId) || null;
   }
+  function polityAtYear(settlement) {
+    return timelineValue(settlement?.politicalHistory, currentYear, settlement?.polityId || null);
+  }
+  function religionAtYear(settlement) {
+    return timelineValue(settlement?.religiousHistory, currentYear, settlement?.dominantReligionId || null);
+  }
+  function cultureSharesAtYear(settlement) {
+    const history = timelineValue(settlement?.culturalHistory, currentYear, null);
+    return Array.isArray(history) ? Object.fromEntries(history) : (settlement?.populationByCulture || {});
+  }
   function entityName(item) {
     return item?.nameRecord?.displayName || item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase();
   }
@@ -168,6 +187,7 @@ export async function mountCivilizationPanels({
     const settlements = new Map((data.settlements || []).map(item => [item.id, item]));
     for (const route of data.tradeRoutes || []) {
       if (!route.active || route.foundedYear > currentYear) continue;
+      const historicalVolume = timelineValue(route.history, currentYear, route.volume || 0);
       const a = settlements.get(route.fromId), b = settlements.get(route.toId);
       if (!a || !b || a.foundingYear > currentYear || b.foundingYear > currentYear) continue;
       const pa = projectPoint(a.lon, a.lat, width, height, mapView);
@@ -176,7 +196,7 @@ export async function mountCivilizationPanels({
       context.beginPath();
       context.moveTo(pa.x, pa.y);
       context.lineTo(pb.x, pb.y);
-      context.lineWidth = Math.max(0.8, Math.min(4.5, 0.8 + Math.log1p(route.volume || 0) * 0.23));
+      context.lineWidth = Math.max(0.8, Math.min(4.5, 0.8 + Math.log1p(historicalVolume || 0) * 0.23));
       context.strokeStyle = route.mode === "maritime" ? "rgba(93,190,214,.75)" :
         route.mode === "river-and-land" ? "rgba(194,177,111,.76)" : "rgba(226,198,146,.64)";
       context.setLineDash(route.mode === "maritime" ? [7, 5] : []);
@@ -209,9 +229,12 @@ export async function mountCivilizationPanels({
       const population = currentView === "Settlements" ? settlement.population :
         (civilizationSnapshot(settlement, currentYear)?.population ?? settlement.population);
       let fill = "#9cc7a7";
-      if (currentView === "Politics") fill = polityColour(settlement.polityId);
-      else if (currentView === "Cultures") fill = cultureColour(settlement.dominantCultureId);
-      else if (currentView === "Religion") fill = religionColour(settlement.dominantReligionId);
+      if (currentView === "Politics") fill = polityColour(polityAtYear(settlement));
+      else if (currentView === "Cultures") {
+        const shares = cultureSharesAtYear(settlement);
+        const dominant = Object.entries(shares).sort((a, b) => b[1] - a[1])[0]?.[0] || settlement.dominantCultureId;
+        fill = cultureColour(dominant);
+      } else if (currentView === "Religion") fill = religionColour(religionAtYear(settlement));
       else if (currentView === "Technology") {
         const tech = civilizationSnapshot(settlement, currentYear)?.technologyAverage ?? 0;
         const hue = 32 + Math.max(0, Math.min(1, tech / 75)) * 150;
@@ -235,7 +258,8 @@ export async function mountCivilizationPanels({
     if (!data || destroyed) return;
     rightBody.replaceChildren();
     let items = [];
-    if (currentView === "Politics") items = (data.polities || []).filter(item => !item.endedYear || item.endedYear > currentYear);
+    if (currentView === "Politics") items = (data.polities || []).filter(item =>
+      visibleSettlements().some(settlement => polityAtYear(settlement) === item.id));
     else if (currentView === "Cultures") items = data.cultures || [];
     else if (currentView === "Religion") items = data.religions || [];
     else if (currentView === "Trade") items = (data.tradeRoutes || []).filter(item => item.active && item.foundedYear <= currentYear);
@@ -256,8 +280,8 @@ export async function mountCivilizationPanels({
       const row = button("", "atlas-civ-entity");
       const isRoute = currentView === "Trade";
       const settlement = isRoute ? null : (currentView === "Politics" ? visibleSettlements().find(s => s.polityId === item.id) :
-        currentView === "Cultures" ? visibleSettlements().find(s => (s.populationByCulture[item.id] || 0) > 0.05) :
-        currentView === "Religion" ? visibleSettlements().find(s => s.dominantReligionId === item.id) : item);
+        currentView === "Cultures" ? visibleSettlements().find(s => (cultureSharesAtYear(s)[item.id] || 0) > 0.05) :
+        currentView === "Religion" ? visibleSettlements().find(s => religionAtYear(s) === item.id) : item);
       const label = isRoute ? (settlementName(item.fromId) + " ↔ " + settlementName(item.toId)) : entityName(item);
       const sub = isRoute ? item.mode + " · " + formatNumber(item.distanceKm) + " km" :
         currentView === "Settlements" || currentView === "Technology" ?
@@ -269,8 +293,8 @@ export async function mountCivilizationPanels({
         if (target) setSelection(target.id);
         else {
           const related = visibleSettlements().find(s => currentView === "Politics" ? s.polityId === item.id :
-            currentView === "Cultures" ? (s.populationByCulture[item.id] || 0) > 0.05 :
-            s.dominantReligionId === item.id);
+            currentView === "Cultures" ? (cultureSharesAtYear(s)[item.id] || 0) > 0.05 :
+            religionAtYear(s) === item.id);
           if (related) setSelection(related.id);
         }
       });
@@ -315,11 +339,13 @@ export async function mountCivilizationPanels({
       else for (const line of lines) section.append(element("span", "atlas-civ-detail-line", line));
       bottomBody.append(section);
     };
-    const cultures = (data.cultures || []).filter(item => (settlement.populationByCulture[item.id] || 0) > 0.02)
-      .sort((a, b) => (settlement.populationByCulture[b.id] || 0) - (settlement.populationByCulture[a.id] || 0))
-      .map(item => entityName(item) + " · " + Math.round(settlement.populationByCulture[item.id] * 100) + "%");
-    const polity = (data.polities || []).find(item => item.id === settlement.polityId);
-    const religions = (data.religions || []).filter(item => settlement.religiousTraditionIds.includes(item.id))
+    const cultureShares = cultureSharesAtYear(settlement);
+    const cultures = (data.cultures || []).filter(item => (cultureShares[item.id] || 0) > 0.02)
+      .sort((a, b) => (cultureShares[b.id] || 0) - (cultureShares[a.id] || 0))
+      .map(item => entityName(item) + " · " + Math.round(cultureShares[item.id] * 100) + "%");
+    const polity = (data.polities || []).find(item => item.id === polityAtYear(settlement));
+    const religionId = religionAtYear(settlement);
+    const religions = (data.religions || []).filter(item => item.id === religionId)
       .map(item => entityName(item));
     addSection("CULTURAL COMPOSITION", cultures);
     addSection("POLITICAL AFFILIATION", polity ? [entityName(polity) + " · " + polity.authority] : []);
