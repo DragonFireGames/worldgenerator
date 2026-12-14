@@ -180,8 +180,8 @@ export async function mountBiospherePanels({
   while(potentialHabitatCache.size>3)potentialHabitatCache.delete(potentialHabitatCache.keys().next().value);
   return habitat;
  }
- function drawPotentialHabitat(context,species,width,height,rangePolygon=null){
-  if(!showPotentialHabitat||!species||!speciesExistsAtAge(species,mapAge))return null;
+ function drawPotentialHabitat(context,species,width,height,rangePolygon=null,force=false){
+  if((!showPotentialHabitat&&!force)||!species||!speciesExistsAtAge(species,mapAge))return null;
   const habitat=potentialHabitatFor(species,rangePolygon);
   if(!habitat||habitat.status!=="measured")return habitat;
   context.beginPath();
@@ -235,7 +235,7 @@ export async function mountBiospherePanels({
    const hasClimate=hasClimatePreferences(species)&&climateArchive?.frames?.length&&climateMesh?.xyz;
    if(hasClimate){
     drawPolygonOutline(context,range,bounds.width,bounds.height);
-    drawPotentialHabitat(context,species,bounds.width,bounds.height,range);
+    drawPotentialHabitat(context,species,bounds.width,bounds.height,range,true);
    }else{
     drawPolygon(context,range,bounds.width,bounds.height);
    }
@@ -248,9 +248,7 @@ export async function mountBiospherePanels({
     (!selectedPopulationId||population.id===selectedPopulationId)&&
     populationRangeAtAge(population,mapAge)?.range?.length>=3
    );
-   if(showPotentialHabitat&&!selectedHasRange&&!hasClimatePreferences(chosen)){
-    drawPolygon(context,[],bounds.width,bounds.height);
-   }else if(showPotentialHabitat&&!selectedHasRange){
+   if(showPotentialHabitat&&!selectedHasRange){
     drawPotentialHabitat(context,chosen,bounds.width,bounds.height);
    }
   }else if(selectedEcosystemId){
@@ -528,6 +526,7 @@ export async function mountBiospherePanels({
  }
  function renderPopulationEcology(species,population){
   const section=element("section","atlas-bio-detail-section atlas-bio-population-history");
+  section.dataset.populationId=population.id;
   section.append(labeledHeading("POPULATION HISTORY","Estimated population response to the climate inside its dated range."));
   if(!climateArchive?.frames?.length||!climateMesh?.xyz){
    section.append(element("p","atlas-bio-muted","Population estimates require the saved geological climate archive."));
@@ -592,6 +591,7 @@ export async function mountBiospherePanels({
   }
   const interactions=history.find(point=>Number.isFinite(point.interactionModifier))?.interactionModifier??1;
   section.append(element("p","atlas-bio-muted","Ecological relationship modifier: ×"+interactions.toFixed(2)+". Interaction effects are simplified scenario adjustments, not a solved food web."));
+  section.append(element("p","atlas-bio-muted","The estimate uses logistic growth toward a climate-limited carrying capacity and exponential decline without suitable habitat. A local extinction does not automatically reverse."));
   return section;
  }
  function renderPopulationEcologyEditor(population){
@@ -684,6 +684,16 @@ export async function mountBiospherePanels({
    rangeRow.append(clear);
   }
   card.append(rangeRow);
+  const ecologyHeader=element("div","atlas-bio-subsection-heading");
+  ecologyHeader.append(element("strong","","POPULATION ECOLOGY"));
+  const ecologyToggle=action(editingPopulationEcologyId===population.id?"Hide settings":"Model settings","atlas-bio-button atlas-bio-subtle");
+  ecologyToggle.addEventListener("click",()=>{
+   editingPopulationEcologyId=editingPopulationEcologyId===population.id?null:population.id;
+   renderDetails();
+  });
+  ecologyHeader.append(ecologyToggle);card.append(ecologyHeader);
+  if(editingPopulationEcologyId===population.id)card.append(renderPopulationEcologyEditor(population));
+  card.append(renderPopulationEcology(species,population));
   const phenotypeHeading=element("div","atlas-bio-subsection-heading");
   phenotypeHeading.append(element("strong","","LOCAL PHENOTYPES"));
   const addPhenotype=action("+ Variant","atlas-bio-button atlas-bio-subtle");
@@ -1011,7 +1021,7 @@ export async function mountBiospherePanels({
    const copy=element("span","",relationLabel(relationship.type)+(outgoing?" → ":" ← ")+(other?.name||"Missing species"));
    row.append(copy);
    const remove=action("×","atlas-bio-icon-button");remove.title="Remove relationship";
-   remove.addEventListener("click",()=>{data.relationships=data.relationships.filter(item=>item.id!==relationship.id);save();renderDetails();});
+   remove.addEventListener("click",()=>{data.relationships=data.relationships.filter(item=>item.id!==relationship.id);climateTimelineCache.clear();save();renderDetails();});
    row.append(remove);relationshipSection.append(row);
   }
   const addRelationship=action(relationEditorOpen?"Cancel":"Add relationship","atlas-bio-button atlas-bio-subtle");
@@ -1034,7 +1044,7 @@ export async function mountBiospherePanels({
      event.preventDefault();
      if(!target.value||!speciesById(target.value))return;
      data.relationships.push({id:crypto.randomUUID(),sourceSpeciesId:species.id,targetSpeciesId:target.value,type:type.value,description:note.value});
-     relationEditorOpen=false;save();renderDetails();
+     relationEditorOpen=false;climateTimelineCache.clear();save();renderDetails();
     });
     relationshipSection.append(relationshipForm);
    }
@@ -1211,6 +1221,12 @@ export async function mountBiospherePanels({
    }else if(!record&&clear)clear.remove();
   }
  }
+ function updatePopulationHistoryDisplays(species){
+  for(const section of Array.from(detailsBody.querySelectorAll(".atlas-bio-population-history"))){
+   const population=(species.populations||[]).find(item=>item.id===section.dataset.populationId);
+   if(population)section.replaceWith(renderPopulationEcology(species,population));
+  }
+ }
  function renderDetails(){
   detailsBody.replaceChildren();
   if(editorMode==="species"){renderSpeciesCreateForm();detailsBody.append(saveStatus);return;}
@@ -1296,6 +1312,7 @@ export async function mountBiospherePanels({
    updatePopulationRangeDisplays(species);
    const climateSection=detailsBody.querySelector(".atlas-bio-climate-section");
    if(climateSection)climateSection.replaceWith(renderClimateNiche(species));
+   updatePopulationHistoryDisplays(species);
   }else if(!editorMode&&!relationEditorOpen&&!eventEditorOpen&&!editingPhenotypePopulationId)renderDetails();
  }
  renderAll();drawRangeOverlay();
