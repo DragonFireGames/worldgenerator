@@ -1,5 +1,5 @@
 import { loadBiosphere,saveBiosphere,createSpeciesRecord,createExtinctionEvent,speciesExistsAtAge } from "./biosphere-data.js";
-import { hasPresentCivilizationSpecies, fingerprintGeologicalMesh } from "./biosphere-populations.js";
+import { hasPresentCivilizationSpecies, fingerprintGeologicalMesh, getActiveEvolutionSimulation } from "./biosphere-populations.js";
 import { potentialClimateHabitat } from "./biosphere-climate.js";
 import { getSpeciesTemplates } from "./biosphere-templates.js";
 
@@ -82,7 +82,7 @@ export async function mountBiospherePanels({
  let constraintCapture=null,activeEvolutionResultId=data.evolutionaryHistoryStale?null:(data.activeEvolutionSimulationId||data.evolutionarySimulations?.at(-1)?.id||null),evolutionOverlaySpeciesId=null,habitatPreviewSpeciesId=null;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
- let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300,showPotentialHabitat=false;
+ let climateArchive=null,climateMesh=null,climateMeshFingerprint=null,climateMaxTimeMyr=300,showPotentialHabitat=false;
  const potentialHabitatCache=new Map();
  let biosphereFieldCanvas=null;
 
@@ -224,7 +224,7 @@ export async function mountBiospherePanels({
  }
  function drawEvolutionPopulation(context,width,height){
   const result=activeEvolutionResult();
-  if(!result||!climateMesh?.xyz)return;
+  if(!result||!climateMesh?.xyz||result.meshFingerprint!==climateMeshFingerprint)return;
   const targetSpeciesId=evolutionOverlaySpeciesId||selectedSpeciesId||
    (result.constraints||[]).find(item=>item.type==="occurrence")?.speciesId;
   if(!targetSpeciesId)return;
@@ -1398,6 +1398,8 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
     copy.append(element("strong","",formatBioAge(result.startAgeMyr)+" → "+formatBioAge(result.endAgeMyr)));
     copy.append(element("span","",(result.lineages||[]).length+" lineages · "+(result.eventCounts?.["mass-extinction"]||0)+" global extinction barriers · "+(result.snapshots||[]).length+" map frames"));
     const show=action(activeEvolutionResultId===result.id?"Showing map":"Show population map","atlas-bio-button atlas-bio-secondary");
+    show.disabled=!climateMeshFingerprint||result.meshFingerprint!==climateMeshFingerprint;
+    if(show.disabled)show.title="This reconstruction was made on a different or unrecorded geological mesh. Reconstruct it again to view or use it on the current planet.";
     show.addEventListener("click",()=>{
      activeEvolutionResultId=result.id;
      const occurrence=(result.constraints||[]).find(item=>item.type==="occurrence");
@@ -1569,9 +1571,16 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
  }
  function setClimateHistory(climate,mesh,maxTimeMyr){
   climateArchive=climate||null;climateMesh=mesh||null;
+  climateMeshFingerprint=fingerprintGeologicalMesh(climateMesh);
   climateMaxTimeMyr=Math.max(0,Number(maxTimeMyr)||300);
   potentialHabitatCache.clear();
-  renderDetails();
+  const activeSimulation=getActiveEvolutionSimulation(data);
+  if(activeSimulation&&(!climateMeshFingerprint||activeSimulation.meshFingerprint!==climateMeshFingerprint)){
+   invalidateCurrentEvolutionSelection();
+   save();
+  }
+  if(activeEvolutionResult()?.meshFingerprint!==climateMeshFingerprint)activeEvolutionResultId=null;
+  renderDetails();drawBiosphereOverlay();
  }
  function setMapTime(age){
   mapAge=Math.max(0,Number(age)||0);
