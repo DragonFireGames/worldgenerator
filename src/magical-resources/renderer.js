@@ -165,8 +165,8 @@ function vectorVorticityGrid(vectorGrid) {
             const northMinus = vectorTangent(vectorGrid, latitude - sampleStep, longitude);
             const eastDistance = 2 * sampleStep * Math.PI / 180 * cosine;
             const northDistance = 2 * sampleStep * Math.PI / 180;
-            const derivativeNorth = (eastPlus.north - eastMinus.north) * Math.PI / 180 / eastDistance;
-            const derivativeEast = (northPlus.east - northMinus.east) * Math.PI / 180 / northDistance;
+            const derivativeNorth = (eastPlus.north - eastMinus.north) / eastDistance;
+            const derivativeEast = (northPlus.east - northMinus.east) / northDistance;
             grid.values[y * width + x] = derivativeNorth - derivativeEast;
         }
     }
@@ -264,8 +264,10 @@ function drawStreamline(context, points, colorFor) {
     for (let index = 1; index < points.length; index++) {
         const previous = points[index - 1];
         const current = points[index];
-        const start = mapPoint(previous.latitude, previous.longitude);
-        const end = mapPoint(current.latitude, current.longitude);
+        const rawStart = mapPoint(previous.latitude, previous.longitude);
+        const rawEnd = mapPoint(current.latitude, current.longitude);
+        const start = { ...rawStart, x: ((rawStart.x % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH };
+        const end = { ...rawEnd, x: ((rawEnd.x % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH };
         const distance = Math.hypot(end.x - start.x, end.y - start.y);
         if (Math.abs(end.x - start.x) <= MAP_WIDTH * 0.5) {
             context.strokeStyle = colorFor((previous.magnitude + current.magnitude) * 0.5, 0.78);
