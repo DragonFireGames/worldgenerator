@@ -270,7 +270,7 @@ function getInitialTech(localDeposits, biology) {
   const draft = biology.domesticated.some(item => item.uses.includes("draft-labor"));
   const riding = biology.domesticated.some(item => item.uses.includes("riding") || item.uses.includes("transport-pack"));
   return {
-    agriculture: 4, animalHusbandry: biology.domesticated.length ? 5 : 1,
+    agriculture: 4, animalHusbandry: biology.animals.some(item => item.domesticationStatus === "domesticated") ? 5 : 1,
     metallurgy: metal ? 2 : 0, stoneworking: stone ? 5 : 3,
     construction: 3, transportation: draft || riding ? 4 : 2,
     navigation: 0, writing: 0, mathematics: 1, medicine: 1,
@@ -409,12 +409,12 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const cultureIds = [...settlementCultureIds];
   const localLanguageId = cultures.find(item => item.id === firstCultureId)?.languageId || null;
   const polityNameSpec = nameSpecification("descriptive",
-    ["community", "council", concepts[0] || "settlement"], firstCultureId, id);
+    ["community", "council", namingConcepts[0] || "settlement"], firstCultureId, id);
   polityNameSpec.languageId = localLanguageId;
   const polityNaming = nameRecord("polity", polities.length, polityNameSpec,
     { worldSeed: seed, settlementId: id, entityType: "polity", languageId: localLanguageId });
   const religionNameSpec = nameSpecification("descriptive",
-    ["sacred", concepts[0] || "place", "tradition"], firstCultureId, id);
+    ["sacred", namingConcepts[0] || "place", "tradition"], firstCultureId, id);
   religionNameSpec.languageId = localLanguageId;
   const religionNaming = nameRecord("religion", religions.length, religionNameSpec,
     { worldSeed: seed, settlementId: id, entityType: "religion", languageId: localLanguageId });
