@@ -390,53 +390,29 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  magicVectorSection.hidden=true;
  magicVectorSection.append(createElement("strong","atlas-resource-editor-title","VECTOR FIELD DISPLAY"));
  const magicVectorModeField=createElement("div","atlas-resource-editor-field");
- const magicVectorModeSelect=createSelectControl(magicVectorModeField,"Overlay style",[
-  ["arrows","Direction arrows"],["streamlines","Integrated streamlines"],["both","Arrows and streamlines"]
+ const magicVectorModeSelect=createSelectControl(magicVectorModeField,"View",[
+  ["flow","Flow lines"],["direction","Direction markers"],["magnitude","Surface magnitude"],
+  ["radial","Radial component"],["structure","Rotation structure"]
  ]);
- const magicVectorColorField=createElement("div","atlas-resource-editor-field");
- const magicVectorColorSelect=createSelectControl(magicVectorColorField,"Vector coloring",[
-  ["magnitude","Field magnitude"],["uniform","Single color"]
+ const magicVectorDensityField=createElement("div","atlas-resource-editor-field");
+ const magicVectorDensitySelect=createSelectControl(magicVectorDensityField,"Visual density",[
+  ["sparse","Sparse"],["balanced","Balanced"],["dense","Dense"]
  ]);
- const magicVectorControls=createElement("div","atlas-magic-vector-grid");
- const vectorDisplayDefinitions=[
-  ["arrowSpacingDeg","Arrow spacing",4,30,1,"°"],
-  ["arrowScale","Arrow length",0.25,2.5,0.05,"×"],
-  ["streamlineCount","Streamline count",16,512,8,""],
-  ["streamlineStepDeg","Integration step",0.25,3,0.05,"°"],
-  ["streamlineMaxSteps","Maximum steps per trace",16,256,8,""],
-  ["lineWidth","Line width",0.5,4,0.05,"px"]
- ];
- for(const [key,label,min,max,step,unit] of vectorDisplayDefinitions){
-  const row=createElement("label","atlas-magic-setting"),input=createElement("input","atlas-magic-number"),output=createElement("output","atlas-magic-range-output");
-  input.type="range";input.min=String(min);input.max=String(max);input.step=String(step);
-  input.value=String(magicalConfiguration.vectorDisplay[key]);output.textContent=input.value+unit;
-  input.addEventListener("input",()=>{
-   magicalConfiguration.vectorDisplay[key]=Number(input.value);
-   output.textContent=input.value+unit;
-  });
-  input.addEventListener("change",()=>{
-   scheduleResourceSave();
-   if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
-    loadLayer("Magic").catch(reportLayerError);
-  });
-  row.append(createElement("span","",label),input,output);
-  magicVectorControls.append(row);
- }
+ const magicVectorNote=createElement("p","atlas-resource-description",
+  "Surface views show the tangent component. The radial component is available as a separate signed map."
+ );
  magicVectorModeSelect.value=magicalConfiguration.vectorDisplay.mode;
- magicVectorColorSelect.value=magicalConfiguration.vectorDisplay.colorMode;
- magicVectorModeSelect.addEventListener("change",()=>{
+ magicVectorDensitySelect.value=magicalConfiguration.vectorDisplay.density;
+ function updateVectorDisplay(){
   magicalConfiguration.vectorDisplay.mode=magicVectorModeSelect.value;
+  magicalConfiguration.vectorDisplay.density=magicVectorDensitySelect.value;
   scheduleResourceSave();
   if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
    loadLayer("Magic").catch(reportLayerError);
- });
- magicVectorColorSelect.addEventListener("change",()=>{
-  magicalConfiguration.vectorDisplay.colorMode=magicVectorColorSelect.value;
-  scheduleResourceSave();
-  if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
-   loadLayer("Magic").catch(reportLayerError);
- });
- magicVectorSection.append(magicVectorModeField,magicVectorColorField,magicVectorControls);
+ }
+ magicVectorModeSelect.addEventListener("change",updateVectorDisplay);
+ magicVectorDensitySelect.addEventListener("change",updateVectorDisplay);
+ magicVectorSection.append(magicVectorModeField,magicVectorDensityField,magicVectorNote);
  const magicFieldSection=createElement("section","atlas-magic-field-section");
  magicFieldSection.append(createElement("strong","atlas-resource-editor-title","NAMED FIELDS"));
  const magicFieldList=createElement("div","atlas-magic-field-list");
