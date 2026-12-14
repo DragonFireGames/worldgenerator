@@ -225,6 +225,7 @@ function nameRecord(type, index, specification, context, language = null) {
     formalAddress: conventions.formalAddress,
     informalAddress: conventions.informalAddress,
     familyNameUse: conventions.publicFamilyNameUse,
+    formalNameStructure: conventions.formalNameStructure,
     ancestorNameUse: conventions.ancestorNameUse
   } : null;
   return {
@@ -352,6 +353,10 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   people.push(founder);
 
   const namingRoll = createRandom(seed + ":" + site.lon.toFixed(3) + ":" + site.lat.toFixed(3) + ":settlement-name")();
+  const personalNamePrivacy = firstCulture?.culturalNorms?.personalNamePrivacy || 0;
+  const ancestorNameAvoidance = firstCulture?.culturalNorms?.ancestorNameAvoidance || 0;
+  const founderNamingLimit = 0.35 - personalNamePrivacy * 0.08;
+  const ancestorNamingLimit = 0.42 - ancestorNameAvoidance * 0.08;
   let namingKind = "descriptive", namingConcepts = settlementNameConcepts(site), relatedPersonId = null;
   if (namingRoll < 0.20) {
     namingKind = "geographic";
@@ -359,11 +364,11 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
       site.coast > 0.65 ? ["coastal", "headland", "settlement"] :
       Object.values(site.deposits).some(item => item.group === "metal") ? ["ore", "ridge", "settlement"] :
       ["upland", "plain", "settlement"];
-  } else if (namingRoll < 0.35) {
+  } else if (namingRoll < founderNamingLimit) {
     namingKind = "founder";
     namingConcepts = ["founder", "personal-name", "settlement"];
     relatedPersonId = founderId;
-  } else if (namingRoll < 0.42) {
+  } else if (namingRoll < ancestorNamingLimit) {
     namingKind = "commemorative";
     namingConcepts = ["remembered", "ancestor", "founding"];
     relatedPersonId = founderId;
@@ -585,6 +590,13 @@ function deriveLinguisticConventions(values = {}) {
       "Given names or familiar relationship terms are common among peers.",
     publicGivenNameUse: privacyPolicy(n("personalNamePrivacy"), "given"),
     publicFamilyNameUse: privacyPolicy(n("lineageNamePrivacy"), "family or lineage"),
+    formalNameStructure: n("lineageNamePrivacy") >= 0.78
+      ? "Public names generally omit lineage identifiers; clan or family identity is kept private."
+      : n("kinshipOrientation") >= 0.72
+        ? "Given names are commonly accompanied by kinship, clan or descent markers."
+        : n("formality") >= 0.68
+          ? "Formal names commonly include an inherited family or lineage identifier."
+          : "Given names and situational epithets carry most everyday identification.",
     ancestorNameUse: n("ancestorNameAvoidance") >= 0.74
       ? "Avoidance: personal names of the dead or revered ancestors are avoided or replaced."
       : n("ancestorNameAvoidance") >= 0.48
