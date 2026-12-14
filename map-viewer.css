@@ -594,3 +594,34 @@
  .atlas-bio-preference-grid{gap:6px}
  .atlas-bio-climate-bars{height:54px;min-height:54px}
 }
+
+
+/* Stage 3 population ecology charts and model controls. */
+.atlas-bio-population-model-editor{
+ display:flex;flex-direction:column;gap:8px;padding:9px;
+ border:1px solid #40535c;border-radius:4px;background:#142129;
+}
+.atlas-bio-population-history{min-width:0}
+.atlas-bio-population-chart{display:flex;flex-direction:column;gap:5px}
+.atlas-bio-population-bars{
+ display:flex;align-items:flex-end;gap:2px;height:68px;min-height:68px;
+ padding:4px 4px 0;border-bottom:1px solid #52646c;
+}
+.atlas-bio-population-bar{
+ position:relative;display:flex;flex:1;align-items:flex-end;justify-content:center;
+ min-width:2px;height:100%;padding:0;border:0;border-radius:2px 2px 0 0;
+ background:transparent;cursor:pointer;
+}
+.atlas-bio-population-bar:hover:not(:disabled){background:#344c55}
+.atlas-bio-population-bar:disabled{cursor:default;opacity:.55}
+.atlas-bio-population-bar.current{outline:1px solid #c0dce6;outline-offset:1px}
+.atlas-bio-population-bar-fill{
+ display:block;width:100%;min-height:0;border-radius:2px 2px 0 0;
+ background:#91bba9;
+}
+.atlas-bio-population-bar.unsuitable .atlas-bio-population-bar-fill{background:#9a8170}
+.atlas-bio-population-bar.extinct .atlas-bio-population-bar-fill{background:#776e70}
+.atlas-bio-population-bar:focus-visible{outline:2px solid #c5e5ef;outline-offset:2px}
+@media(max-width:680px){
+ .atlas-bio-population-bars{height:56px;min-height:56px}
+}
