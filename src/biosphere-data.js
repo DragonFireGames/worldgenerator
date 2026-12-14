@@ -130,7 +130,8 @@ function normalizeDomestication(value){
   domesticationAgeMyr:item.domesticationAgeMyr==null?null:Math.max(0,Number(item.domesticationAgeMyr)||0),
   uses:Array.isArray(item.uses)?[...new Set(item.uses.map(String).filter(use=>DOMESTICATION_USES.has(use)))]:[],
   useDescription:String(item.useDescription||""),
-  selectionGoals:Array.isArray(item.selectionGoals)?[...new Set(item.selectionGoals.map(String).filter(use=>DOMESTICATION_USES.has(use)))]:\n   (Array.isArray(item.uses)?[...new Set(item.uses.map(String).filter(use=>DOMESTICATION_USES.has(use)))]:[]),
+  selectionGoals:Array.isArray(item.selectionGoals)?[...new Set(item.selectionGoals.map(String).filter(use=>DOMESTICATION_USES.has(use)))]:
+   (Array.isArray(item.uses)?[...new Set(item.uses.map(String).filter(use=>DOMESTICATION_USES.has(use)))]:[]),
   generation:Math.max(0,Math.min(100,Math.floor(Number(item.generation)||0)))
  };
 }
