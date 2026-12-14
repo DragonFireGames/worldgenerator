@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=2;
+const BIOSPHERE_SCHEMA_VERSION=3;
 
 function makeId(){
  return crypto.randomUUID();
@@ -41,6 +41,20 @@ function normalizePopulation(population,index){
   }))
  });
 }
+function normalizeEnvironmentalPreferences(value){
+ const item=value&&typeof value==="object"?value:{};
+ const temperature=item.temperatureC&&typeof item.temperatureC==="object"?item.temperatureC:{};
+ const precipitation=item.precipitationMmYr&&typeof item.precipitationMmYr==="object"?item.precipitationMmYr:{};
+ const optionalNumber=value=>{
+  if(value===null||value===undefined||String(value).trim()==="")return null;
+  const number=Number(value);return Number.isFinite(number)?number:null;
+ };
+ return{
+  temperatureC:{min:optionalNumber(temperature.min),max:optionalNumber(temperature.max)},
+  precipitationMmYr:{min:optionalNumber(precipitation.min),max:optionalNumber(precipitation.max)},
+  surface:["land","ocean"].includes(item.surface)?item.surface:"any"
+ };
+}
 function normalizeSpecies(species){
  const item=species&&typeof species==="object"?species:{};
  const parents=Array.isArray(item.parentSpeciesIds)?item.parentSpeciesIds:
@@ -55,6 +69,7 @@ function normalizeSpecies(species){
   locomotion:String(item.locomotion||""),
   diet:String(item.diet||""),
   habitat:String(item.habitat||""),
+  environmentalPreferences:normalizeEnvironmentalPreferences(item.environmentalPreferences),
   parentSpeciesIds:parents.map(String).filter(Boolean),
   originAgeMyr:item.originAgeMyr==null?null:Math.max(0,Number(item.originAgeMyr)||0),
   extinctionAgeMyr:item.extinctionAgeMyr==null?null:Math.max(0,Number(item.extinctionAgeMyr)||0),
@@ -132,6 +147,7 @@ export function createSpeciesRecord(fields){
   locomotion:String(item.locomotion||"").trim(),
   diet:String(item.diet||"").trim(),
   habitat:String(item.habitat||"").trim(),
+  environmentalPreferences:normalizeEnvironmentalPreferences(item.environmentalPreferences),
   parentSpeciesIds:item.parentSpeciesId?[String(item.parentSpeciesId)]:[],
   originAgeMyr:item.originAgeMyr==null?null:Math.max(0,Number(item.originAgeMyr)||0),
   extinctionAgeMyr:null,
