@@ -149,25 +149,80 @@ function vectorRadialGrid(vector) {
     }
     return grid;
 }
+function dotVector3(first, second) {
+    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
+}
+function crossVector3(first, second) {
+    return [
+        first[1] * second[2] - first[2] * second[1],
+        first[2] * second[0] - first[0] * second[2],
+        first[0] * second[1] - first[1] * second[0]
+    ];
+}
+function rotateVectorAroundAxis(vector, axis, angle) {
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    const cross = crossVector3(axis, vector);
+    const projection = dotVector3(axis, vector);
+    return [
+        vector[0] * cosine + cross[0] * sine + axis[0] * projection * (1 - cosine),
+        vector[1] * cosine + cross[1] * sine + axis[1] * projection * (1 - cosine),
+        vector[2] * cosine + cross[2] * sine + axis[2] * projection * (1 - cosine)
+    ];
+}
+function tangentVectorAtPosition(vectorGrid, position) {
+    const latitude = Math.asin(clamp(position[2], -1, 1)) * 180 / Math.PI;
+    const longitude = Math.atan2(position[1], position[0]) * 180 / Math.PI;
+    const vector = sampleVector(vectorGrid, latitude, longitude);
+    const radial = dotVector3(vector, position);
+    return [
+        vector[0] - radial * position[0],
+        vector[1] - radial * position[1],
+        vector[2] - radial * position[2]
+    ];
+}
 function vectorVorticityGrid(vectorGrid) {
     const width = 360;
     const height = 180;
     const grid = { w: width, h: height, step: 1, values: new Float32Array(width * height) };
-    const sampleStep = 0.5;
+    const step = 0.5 * Math.PI / 180;
+    const cosine = Math.cos(step);
+    const sine = Math.sin(step);
     for (let y = 0; y < height; y++) {
-        const latitude = 90 - (y + 0.5);
-        const cosine = Math.max(0.08, Math.cos(latitude * Math.PI / 180));
+        const latitude = (90 - (y + 0.5)) * Math.PI / 180;
         for (let x = 0; x < width; x++) {
-            const longitude = -180 + x + 0.5;
-            const eastPlus = vectorTangent(vectorGrid, latitude, longitude + sampleStep);
-            const eastMinus = vectorTangent(vectorGrid, latitude, longitude - sampleStep);
-            const northPlus = vectorTangent(vectorGrid, latitude + sampleStep, longitude);
-            const northMinus = vectorTangent(vectorGrid, latitude - sampleStep, longitude);
-            const eastDistance = 2 * sampleStep * Math.PI / 180 * cosine;
-            const northDistance = 2 * sampleStep * Math.PI / 180;
-            const derivativeNorth = (eastPlus.north - eastMinus.north) / eastDistance;
-            const derivativeEast = (northPlus.east - northMinus.east) / northDistance;
-            grid.values[y * width + x] = derivativeNorth - derivativeEast;
+            const longitude = (-180 + x + 0.5) * Math.PI / 180;
+            const position = [
+                Math.cos(latitude) * Math.cos(longitude),
+                Math.cos(latitude) * Math.sin(longitude),
+                Math.sin(latitude)
+            ];
+            const eastBasis = [-Math.sin(longitude), Math.cos(longitude), 0];
+            const northBasis = [
+                -Math.sin(latitude) * Math.cos(longitude),
+                -Math.sin(latitude) * Math.sin(longitude),
+                Math.cos(latitude)
+            ];
+            const eastAxis = normalizeVector3(crossVector3(position, eastBasis));
+            const northAxis = normalizeVector3(crossVector3(position, northBasis));
+            const sampleAlong = (basis, axis, direction) => {
+                const neighbor = normalizeVector3([
+                    position[0] * cosine + basis[0] * direction * sine,
+                    position[1] * cosine + basis[1] * direction * sine,
+                    position[2] * cosine + basis[2] * direction * sine
+                ]);
+                const tangent = tangentVectorAtPosition(vectorGrid, neighbor);
+                return rotateVectorAroundAxis(tangent, axis, -direction * step);
+            };
+            const eastPlus = sampleAlong(eastBasis, eastAxis, 1);
+            const eastMinus = sampleAlong(eastBasis, eastAxis, -1);
+            const northPlus = sampleAlong(northBasis, northAxis, 1);
+            const northMinus = sampleAlong(northBasis, northAxis, -1);
+            const northChangeAlongEast =
+                (dotVector3(eastPlus, northBasis) - dotVector3(eastMinus, northBasis)) / (2 * step);
+            const eastChangeAlongNorth =
+                (dotVector3(northPlus, eastBasis) - dotVector3(northMinus, eastBasis)) / (2 * step);
+            grid.values[y * width + x] = northChangeAlongEast - eastChangeAlongNorth;
         }
     }
     return grid;
