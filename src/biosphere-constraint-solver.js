@@ -435,7 +435,10 @@ function decodePopulation(record) {
 }
 
 function backcastSpread(state, environment, graph, dt, parameters, rng) {
-  const n = state.population.length, old = state.population, next = old.slice();
+  const n = state.population.length, old = state.population;
+  const next = old.slice(), outgoing = new Float64Array(n), incoming = new Float64Array(n);
+  const incomingTraits = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
+  const incomingMoments = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
   const speed = Math.max(graph.meanCellKm, state.base.dispersalKmPerMyr * dt * parameters.backcastDispersalScale);
   const fraction = clamp(1 - Math.exp(-parameters.backcastSpreadRate * dt), 0, 0.45);
   for (let i = 0; i < n; i++) {
@@ -446,12 +449,37 @@ function backcastSpread(state, environment, graph, dt, parameters, rng) {
       const target = graph.neighbors[i][j], distance = graph.distances[i][j];
       if (distance > speed + graph.meanCellKm || environment.fitness[target] < 0.035) continue;
       const terrainCost = terrainDispersalFactor(i, target, environment);
-      candidates.push({ id: target, weight: environment.fitness[target] * terrainCost / (1 + distance / Math.max(1, speed)) });
+      const weight = environment.fitness[target] * terrainCost /
+        (1 + distance / Math.max(1, speed));
+      if (weight > 1e-6) candidates.push({ id: target, weight });
     }
     if (!candidates.length) continue;
     const moved = amount * fraction, totalWeight = candidates.reduce((s, item) => s + item.weight, 0);
-    next[i] -= moved;
-    for (const target of candidates) next[target.id] += moved * target.weight / totalWeight;
+    outgoing[i] += moved;
+    for (const target of candidates) {
+      const immigrants = moved * target.weight / totalWeight;
+      incoming[target.id] += immigrants;
+      for (const key of TRAITS) {
+        const mean = state.traits[key][i];
+        incomingTraits[key][target.id] += immigrants * mean;
+        incomingMoments[key][target.id] += immigrants * (state.variance[key][i] + mean * mean);
+      }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const resident = Math.max(0, old[i] - outgoing[i]), total = resident + incoming[i];
+    next[i] = total;
+    if (incoming[i] <= 0 || total <= 0) continue;
+    for (const key of TRAITS) {
+      const residentMean = state.traits[key][i];
+      const mean = (resident * residentMean + incomingTraits[key][i]) / total;
+      const second = (
+        resident * (state.variance[key][i] + residentMean * residentMean) +
+        incomingMoments[key][i]
+      ) / total;
+      state.traits[key][i] = mean;
+      state.variance[key][i] = clamp(second - mean * mean, VARIANCE[key] * 0.03, VARIANCE[key] * 16);
+    }
   }
   state.population = next;
 }
@@ -502,8 +530,11 @@ function evolveTraits(state, environment, dt, parameters, rng) {
 
 function demographicStep(state, environment, dt, graph, parameters, relationships, guildStates, speciesId) {
   const n = state.population.length, pop = state.population, next = new Float32Array(n);
-  const growth = state.base.growthRatePerMyr, decline = Math.max(0.01, Number(state.species.populations?.[0]?.ecology?.declineRatePerMyr) || 0.12);
+  const growth = state.base.growthRatePerMyr;
+  const decline = Math.max(0.01, Number(state.species.populations?.[0]?.ecology?.declineRatePerMyr) || 0.12);
   const changes = new Float64Array(n), migrationIn = new Float64Array(n);
+  const migrationTraitSums = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
+  const migrationTraitMoments = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
   state.predatorPressure = new Float32Array(n); state.foodPressure = new Float32Array(n);
   const foodEffect = new Float32Array(n); foodEffect.fill(1);
   const mortalityEffect = new Float32Array(n); mortalityEffect.fill(1);
@@ -547,7 +578,8 @@ function demographicStep(state, environment, dt, graph, parameters, relationship
       next[i] = amount * Math.exp(clamp(-decline * stress * dt, -50, 0));
     }
   }
-  // Dispersal is conservative: emigrants are removed from their source before being distributed.
+  // Dispersal removes emigrants from the source. Migrants carry their local inherited
+  // trait means and variance into the destination (gene flow), not just their abundance.
   for (let i = 0; i < n; i++) {
     const amount = next[i];
     if (amount < 1) continue;
@@ -558,16 +590,46 @@ function demographicStep(state, environment, dt, graph, parameters, relationship
       const id = graph.neighbors[i][j], distance = graph.distances[i][j];
       if (distance > reach + graph.meanCellKm * 0.25 || environment.fitness[id] < 0.04) continue;
       const terrainCost = terrainDispersalFactor(i, id, environment);
-      targets.push({ id, weight: environment.fitness[id] * terrainCost / (1 + distance / Math.max(graph.meanCellKm, reach)) });
+      const weight = environment.fitness[id] * terrainCost /
+        (1 + distance / Math.max(graph.meanCellKm, reach));
+      if (weight > 1e-6) targets.push({ id, weight });
     }
     if (!targets.length) continue;
     const moved = amount * clamp(1 - Math.exp(-parameters.migrationRate * dt), 0, 0.55);
     if (moved <= 0) continue;
-    const weight = targets.reduce((sum, item) => sum + item.weight, 0);
+    const weight = targets.reduce((total, item) => total + item.weight, 0);
     next[i] -= moved;
-    for (const target of targets) { changes[target.id] += moved * target.weight / weight; migrationIn[target.id] += moved * target.weight / weight; }
+    for (const target of targets) {
+      const immigrants = moved * target.weight / weight;
+      changes[target.id] += immigrants;
+      migrationIn[target.id] += immigrants;
+      for (const key of TRAITS) {
+        const mean = state.traits[key][i], variance = state.variance[key][i];
+        migrationTraitSums[key][target.id] += immigrants * mean;
+        migrationTraitMoments[key][target.id] += immigrants * (variance + mean * mean);
+      }
+    }
   }
-  for (let i = 0; i < n; i++) pop[i] = Math.max(0, next[i] + changes[i]);
+  for (let i = 0; i < n; i++) {
+    const resident = Math.max(0, next[i]);
+    const total = Math.max(0, resident + changes[i]);
+    if (migrationIn[i] > 0 && total > 0) {
+      for (const key of TRAITS) {
+        const residentMean = state.traits[key][i];
+        const mean = (resident * residentMean + migrationTraitSums[key][i]) / total;
+        const secondMoment = (
+          resident * (state.variance[key][i] + residentMean * residentMean) +
+          migrationTraitMoments[key][i]
+        ) / total;
+        state.traits[key][i] = mean;
+        state.variance[key][i] = clamp(
+          secondMoment - mean * mean,
+          VARIANCE[key] * 0.03, VARIANCE[key] * 16
+        );
+      }
+    }
+    pop[i] = total;
+  }
   state.lastFitness = environment.fitness;
   evolveTraits(state, environment, dt, parameters, randomFor(state.seed + ":" + state.step++));
 }
