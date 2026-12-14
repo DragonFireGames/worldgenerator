@@ -1420,8 +1420,8 @@ function renderEvolutionaryTraitsEditor(species){
        const child=createSpeciesRecord({
         parentSpecies:parent||null,parentSpeciesId:parent?.id||null,
         taxonomicGroup:parent?.taxonomicGroup||"animal",
-        description:lineage.name==="Inferred common ancestor"?
-         "Inferred ancestral species reconstructed from overlapping modern distributions.":
+        description:lineage.name==="Inferred common ancestor"||lineage.name==="Reconstructed ancestor"?
+         (lineage.name==="Inferred common ancestor"?"Inferred ancestral species reconstructed from overlapping modern distributions.":"Ancestral lineage reconstructed backward from a modern species distribution."):
          "Descendant lineage produced by inherited variation, environmental selection and geographic isolation.",
         bodyPlan:parent?.bodyPlan||"",locomotion:parent?.locomotion||"",diet:parent?.diet||"",habitat:parent?.habitat||"",
         environmentalPreferences:parent?.environmentalPreferences||{},
@@ -1441,9 +1441,9 @@ function renderEvolutionaryTraitsEditor(species){
        population.ecology.carryingCapacity=Math.max(100,Number(parentCapacity)||100000);
        child.populations.push(population);
        data.species.push(child);created.set(lineage.id,child);
-       if(lineage.name==="Inferred common ancestor"){
+       if(lineage.name==="Inferred common ancestor"||lineage.name==="Reconstructed ancestor"){
         data.evolutionaryEvents.push(createEvolutionEvent({type:"common-ancestor",ageMyr:lineage.originAgeMyr,
-         title:"Common ancestor reconstructed",description:"Inferred from shared ancestral habitat across multiple modern lineages.",speciesIds:[child.id]}));
+         title:lineage.name==="Inferred common ancestor"?"Common ancestor reconstructed":"Ancestral lineage reconstructed",description:lineage.name==="Inferred common ancestor"?"Inferred from shared ancestral habitat across multiple modern lineages.":"Reconstructed from the oldest viable habitat reached by a backward run.",speciesIds:[child.id]}));
        }
        pending.splice(index,1);progressed=true;
       }
@@ -1452,14 +1452,14 @@ function renderEvolutionaryTraitsEditor(species){
      const lineageToSpecies=new Map(result.lineages.map(lineage=>[lineage.id,created.get(lineage.id)||speciesById(lineage.seedSpeciesId)]));
      for(const event of result.events||[]){
       const speciesIds=[event.lineageId,event.childLineageId].map(id=>lineageToSpecies.get(id)?.id).filter(Boolean);
-      if(["speciation","extinction","inferred-common-ancestor"].includes(event.type)){
+      if(["speciation","extinction","inferred-common-ancestor","reconstructed-ancestor"].includes(event.type)){
        data.evolutionaryEvents.push(createEvolutionEvent({
         type:event.type,ageMyr:event.ageMyr,title:event.type==="speciation"?"Allopatric speciation":
-         event.type==="extinction"?"Lineage extinction":"Common ancestor reconstructed",
+         event.type==="extinction"?"Lineage extinction":event.type==="reconstructed-ancestor"?"Ancestral lineage reconstructed":"Common ancestor reconstructed",
         description:event.type==="speciation"?
          "A geographically isolated population diverged beyond the configured inherited-trait distance.":
          event.type==="extinction"?"The lineage fell below the viable population threshold.":
-         "Multiple modern lineages overlap in reconstructed ancestral habitat.",
+         event.type==="reconstructed-ancestor"?"Backward reconstruction reached an older viable ancestral distribution.":"Multiple modern lineages overlap in reconstructed ancestral habitat.",
         speciesIds
        }));
       }
