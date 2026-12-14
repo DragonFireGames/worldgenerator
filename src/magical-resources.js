@@ -456,7 +456,8 @@ function combineFields(fields, mode) {
     return output;
 }
 async function buildMagicalFields(result, biosphere, config, planet) {
-    const seed = String(result?.world?.seed || result?.world?.id || planet?.id || "magical-world");
+    const worldSeed = result?.world?.seed || result?.world?.id || "magical-world";
+    const seed = String(worldSeed) + ":" + String(planet?.id || "planet");
     const cacheKey = JSON.stringify({
         fields: config.fields, combineMode: config.combineMode,
         biosphereUpdatedAt: biosphere?.updatedAt || null,
