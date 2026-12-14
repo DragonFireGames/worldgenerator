@@ -77,7 +77,7 @@ function isValidParent(data,speciesId,parentId){
 }
 
 export async function mountBiospherePanels({
- rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions
+ rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions,onSelection
 }){
  if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
  const data=await loadBiosphere(world.id,planet.id);
@@ -139,6 +139,7 @@ export async function mountBiospherePanels({
  }
  function selectSpecies(id){
   if(!speciesById(id))return;
+  onSelection?.();
   selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;
   editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;rangeDrawing=null;
   treeMode="species";
@@ -146,6 +147,7 @@ export async function mountBiospherePanels({
  }
  function selectEcosystem(id){
   if(!ecosystemById(id))return;
+  onSelection?.();
   selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;
   editorMode=null;rangeDrawing=null;
   treeMode="ecosystems";
@@ -708,7 +710,7 @@ export async function mountBiospherePanels({
   );
   detailsBody.append(counts,saveStatus);
  }
- function openEditor(type){editorMode=type;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;rangeDrawing=null;renderTree();renderDetails();drawRangeOverlay();}
+ function openEditor(type){onSelection?.();editorMode=type;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;rangeDrawing=null;renderTree();renderDetails();drawRangeOverlay();}
  function renderAll(){
   addButton.textContent=treeMode==="species"?"＋ Species":"＋ Ecosystem";
   viewButton.textContent=treeMode==="species"?"Ecosystems":"Species tree";
