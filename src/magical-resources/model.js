@@ -65,6 +65,23 @@ const DEFAULT_PALETTES = Object.freeze({
     circulation: [[25, 105, 129], [93, 220, 197]]
 });
 export const COMBINED_PALETTE = [[92, 99, 179], [195, 130, 227]];
+export const VECTOR_DISPLAY_DEFAULTS = Object.freeze({
+    mode: "both", colorMode: "magnitude", arrowSpacingDeg: 10, arrowScale: 1,
+    streamlineCount: 120, streamlineStepDeg: 1, streamlineMaxSteps: 96, lineWidth: 1.35
+});
+function normalizeVectorDisplay(saved) {
+    const value = saved && typeof saved === "object" ? saved : {};
+    return {
+        mode: ["arrows", "streamlines", "both"].includes(value.mode) ? value.mode : VECTOR_DISPLAY_DEFAULTS.mode,
+        colorMode: ["magnitude", "uniform"].includes(value.colorMode) ? value.colorMode : VECTOR_DISPLAY_DEFAULTS.colorMode,
+        arrowSpacingDeg: numberValue(value.arrowSpacingDeg, VECTOR_DISPLAY_DEFAULTS.arrowSpacingDeg, 4, 30),
+        arrowScale: numberValue(value.arrowScale, VECTOR_DISPLAY_DEFAULTS.arrowScale, 0.25, 2.5),
+        streamlineCount: Math.round(numberValue(value.streamlineCount, VECTOR_DISPLAY_DEFAULTS.streamlineCount, 16, 512)),
+        streamlineStepDeg: numberValue(value.streamlineStepDeg, VECTOR_DISPLAY_DEFAULTS.streamlineStepDeg, 0.25, 3),
+        streamlineMaxSteps: Math.round(numberValue(value.streamlineMaxSteps, VECTOR_DISPLAY_DEFAULTS.streamlineMaxSteps, 16, 256)),
+        lineWidth: numberValue(value.lineWidth, VECTOR_DISPLAY_DEFAULTS.lineWidth, 0.5, 4)
+    };
+}
 export const MATERIAL_CATEGORIES = Object.freeze([
     ["metal", "Magical metal"],
     ["crystal", "Crystal"],
@@ -161,10 +178,10 @@ function normalizeFieldSettings(type, saved, planet) {
         output.anomalyOctaves = Math.round(numberValue(value.anomalyOctaves, defaults.anomalyOctaves, 1, 7));
     } else if (type === "nodes") {
         output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
-        output.count = Math.round(numberValue(value.count, defaults.count, 1, 120));
+        output.count = Math.round(numberValue(value.count, defaults.count, 1, 10000));
         output.coreRadiusDeg = numberValue(value.coreRadiusDeg ?? value.radiusDeg, defaults.coreRadiusDeg, 0.25, 20);
         output.clustering = numberValue(value.clustering, defaults.clustering, 0, 1);
-        output.clusterCount = Math.round(numberValue(value.clusterCount, defaults.clusterCount, 1, 20));
+        output.clusterCount = Math.round(numberValue(value.clusterCount, defaults.clusterCount, 1, 512));
         output.strengthVariation = numberValue(value.strengthVariation, defaults.strengthVariation, 0, 0.9);
         output.negativeRatio = numberValue(value.negativeRatio, defaults.negativeRatio, 0, 1);
         output.dipoleRatio = numberValue(value.dipoleRatio, defaults.dipoleRatio, 0, 1);
@@ -237,8 +254,9 @@ function normalizeMaterial(material, fields) {
 }
 export function createDefaultMagicalConfiguration() {
     return {
-        schemaVersion: 3,
+        schemaVersion: 4,
         resolution: "standard",
+        vectorDisplay: { ...VECTOR_DISPLAY_DEFAULTS },
         combineMode: "additive",
         fields: [],
         materials: [],
@@ -301,8 +319,9 @@ export function normalizeMagicalConfiguration(saved, planet) {
             !BIO_COMPONENTS.some(([key]) => key === component)) selectedView = defaultFieldView;
     } else selectedView = defaultFieldView;
     return {
-        schemaVersion: 3,
+        schemaVersion: 4,
         resolution: ["preview", "standard", "high"].includes(item.resolution) ? item.resolution : "standard",
+        vectorDisplay: normalizeVectorDisplay(item.vectorDisplay),
         combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "additive",
         fields,
         materials,
