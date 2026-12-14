@@ -2,7 +2,7 @@ import { paintFinished } from "../vendor/world-orogen/full/v2/js/evolution/finis
 import { heightLutOf } from "../vendor/world-orogen/full/v2/js/evolution/looks.js";
 import { finishedClimateColor, drawLegend as drawClimateLegend } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
 import { finishedGeologyColor, geologyLegendHTML } from "../vendor/world-orogen/full/v2/js/evolution/geology-view.js";
-import { finishedFarmingColor, farmingLegendHTML, farmOptions } from "../vendor/world-orogen/full/v2/js/evolution/farming-view.js";
+import { finishedFarmingColor, finishedFarmingValue, farmingLegendHTML, farmOptions } from "../vendor/world-orogen/full/v2/js/evolution/farming-view.js";
 import { paintOrogenSatelliteInto } from "./orogen-satellite.js";
 import { plateColors, inspectColors } from "../vendor/world-orogen/full/js/generate-plates.js";
 import { meshFromArrays } from "../vendor/world-orogen/full/v2/js/core/sim-mesh.js";
@@ -153,3 +153,18 @@ export function setFarmingTechniques(options={}){
   if(key in options)farmOptions[key]=!!options[key];
 }
 export function farmingTechniques(){return{...farmOptions};}
+export function createFarmingSampler(result){
+ const finished=result?.finished,F=finished?.raster?.farming,K=finished?.climate?.raster;
+ if(!F||!K)throw new Error("The finished planet is missing its modeled farming and climate grids.");
+ const width=Number(F.w||K.w||finished.raster.w);
+ if(!Number.isInteger(width)||width<2)throw new Error("The farming grid has an invalid width.");
+ const keys=["people","soil","farmTech","farmRain","seasonRain","seasonWatered","staple","lifestyle"];
+ const samplers=Object.fromEntries(keys.map(key=>[key,finishedFarmingValue(key,finished,width)]));
+ return (longitude,latitude)=>{
+  const x=Math.max(0,Math.min(width-1,Math.floor((((Number(longitude)+180)%360+360)%360)/360*width)));
+  const y=Math.max(0,Math.min(Math.floor(width/2)-1,Math.floor((90-Number(latitude))/180*(width/2))));
+  const values={};
+  for(const key of keys)values[key]=samplers[key](x,y);
+  return values;
+ };
+}
