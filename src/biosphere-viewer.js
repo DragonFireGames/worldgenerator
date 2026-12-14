@@ -417,6 +417,17 @@ export async function mountBiospherePanels({
   };
   svg.addEventListener("pointerup",endDrag);svg.addEventListener("pointercancel",endDrag);
  }
+ function updateTreeTemporalState(){
+  if(treeMode!=="species"||!treeGroup)return;
+  for(const node of treeGroup.querySelectorAll("[data-species-id]")){
+   const species=speciesById(node.dataset.speciesId);if(!species)continue;
+   const exists=speciesExistsAtAge(species,mapAge);
+   node.classList.toggle("inactive",!exists);
+   const meta=node.querySelector(".atlas-bio-node-meta");if(!meta)continue;
+   const temporalLabel=exists?"":(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT");
+   meta.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+" · "+(species.populations||[]).length+" POP.";
+  }
+ }
  function renderEcosystems(){
   treeBody.replaceChildren();
   if(!data.ecosystems.length){
@@ -1068,7 +1079,7 @@ export async function mountBiospherePanels({
   }
   mapAge=nextAge;
   drawRangeOverlay();
-  renderTree();
+  updateTreeTemporalState();
   const species=activeSpecies();
   if(species){
    updatePopulationRangeDisplays(species);
