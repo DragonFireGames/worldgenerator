@@ -191,6 +191,7 @@ function consensusProfile(speciesNodes, random) {
     return makeProfile({ name: "Unspecified ancestral lineage", taxonomicGroup: "other" }, random);
   }
   const base = makeProfile(speciesNodes[0], random);
+  const descendantProfiles = speciesNodes.map(node => makeProfile(node, random));
   const fields = phenotypeFieldsForGroup(base.taxonomicGroup);
   for (const field of fields) {
     const values = speciesNodes.map(node => normalizeSpeciesPhenotype(node.phenotype, base.taxonomicGroup)[field.id]).filter(Boolean);
@@ -202,9 +203,49 @@ function consensusProfile(speciesNodes, random) {
     for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
     base.phenotype[field.id] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
   }
+
+  // An ancestor can occupy the union of descendant niches, not just the first
+  // descendant's climate limits. Missing bounds remain open rather than becoming
+  // invented hard constraints.
+  const preferences = speciesNodes.map(node => node.environmentalPreferences || {});
+  const aggregateBound = (group, bound, mode) => {
+    const values = preferences.map(item => item[group]?.[bound]);
+    if (values.some(value => value == null || !Number.isFinite(Number(value)))) return null;
+    const numbers = values.map(Number);
+    return mode === "min" ? Math.min(...numbers) : Math.max(...numbers);
+  };
+  const surfaces = new Set(preferences.map(item => item.surface || "any"));
+  base.environmentalPreferences = {
+    temperatureC: {
+      min: aggregateBound("temperatureC", "min", "min"),
+      max: aggregateBound("temperatureC", "max", "max")
+    },
+    precipitationMmYr: {
+      min: aggregateBound("precipitationMmYr", "min", "min"),
+      max: aggregateBound("precipitationMmYr", "max", "max")
+    },
+    surface: surfaces.size === 1 ? [...surfaces][0] : "any"
+  };
+  for (const key of Object.keys(base.quantitativeTraits)) {
+    const values = descendantProfiles.map(item => Number(item.quantitativeTraits[key])).filter(Number.isFinite);
+    if (!values.length) continue;
+    if (key === "bodyMassKg" || key === "generationTimeYears" || key === "dispersalKmPerMyr") {
+      base.quantitativeTraits[key] = Math.exp(values.reduce((sum, value) => sum + Math.log(Math.max(1e-12, value)), 0) / values.length);
+    } else {
+      base.quantitativeTraits[key] = values.reduce((sum, value) => sum + value, 0) / values.length;
+    }
+  }
+  const sharedGenes = new Map();
+  for (const marker of descendantProfiles[0].genes) sharedGenes.set(marker.geneId, marker.variantId);
+  for (const profile of descendantProfiles.slice(1)) {
+    const markers = new Map(profile.genes.map(marker => [marker.geneId, marker.variantId]));
+    for (const [geneId, variantId] of sharedGenes) {
+      if (markers.get(geneId) !== variantId) sharedGenes.delete(geneId);
+    }
+  }
+  base.genes = [...sharedGenes].map(([geneId, variantId]) => ({ geneId, variantId }));
   base.name = "Unspecified ancestral " + base.taxonomicGroup;
   base.phenotypeDescription = "";
-  base.genes = [];
   base.domestication = { enabled: false, resources: [], description: "" };
   base.uncertainty.ancestralConsensus = "parsimony-like modal trait estimate; not a fossil observation";
   return base;
@@ -447,6 +488,16 @@ function buildConstraintPlan(graph, maxAgeMyr, random, diagnostics) {
         code: "pin-before-ancestry",
         constraintNodeId: node.id,
         message: "A dated pin for " + node.name + " is older than the lineage's specified ancestor exists."
+      });
+    }
+    const parentExtinctionAgeMyr = parentNode?.type === "species"
+      ? profileExtinctionAge(graph, parentNode.id) : null;
+    if (parentExtinctionAgeMyr != null && seedAgeMyr < parentExtinctionAgeMyr - EPSILON) {
+      diagnostics.errors.push({
+        code: "descendant-after-explicit-extinction",
+        constraintNodeId: node.id,
+        parentConstraintNodeId: parentNode.id,
+        message: "The required ancestor " + parentNode.name + " is explicitly extinct before " + node.name + " emerges."
       });
     }
     const extinctionAgeMyr = profileExtinctionAge(graph, node.id);
@@ -1190,10 +1241,10 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     const due = scheduled.filter(item => !runtime.has(item.id) && Math.abs(Number(item.birthAgeMyr) - age) < 1e-4);
     for (const item of due) {
       const parent = item.parentLineageId ? runtime.get(item.parentLineageId) : null;
-      if (item.parentLineageId && !parent) {
+      if (item.parentLineageId && (!parent || !parent.alive)) {
         diagnostics.errors.push({
           code: "missing-ancestral-population", constraintNodeId: item.constraintNodeId,
-          ageMyr: age, message: "The required ancestor of " + item.name + " has no surviving population at its emergence date."
+          ageMyr: age, message: "The required ancestor of " + item.name + " is absent or extinct at its emergence date."
         });
         continue;
       }

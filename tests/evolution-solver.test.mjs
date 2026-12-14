@@ -151,6 +151,26 @@ test("snapshots expose explicit regional populations and weighted geographic cen
   ));
 });
 
+test("a constrained descendant cannot emerge after its explicit ancestor has gone extinct", () => {
+  const { graph, species, mesh, climate } = fixture();
+  species.ageMyr = 100;
+  const extinction = createEvolutionNode(graph, "extinction", {
+    id: "ancestor-extinction", ageMyr: 40
+  });
+  const descendant = createEvolutionNode(graph, "species", {
+    id: "descendant-species", name: "Descendant", ageMyr: 10, x: 120,
+    taxonomicGroup: "animal"
+  });
+  graph.edges.push(
+    { id: "ancestor-death", from: species.id, to: extinction.id, kind: "ancestry" },
+    { id: "after-death-descendant", from: species.id, to: descendant.id, kind: "ancestry" }
+  );
+  const result = runEvolutionaryReconstruction(graph, climate, mesh);
+  assert.equal(result.simulation, null);
+  assert.ok(result.diagnostics.errors.some(error =>
+    error.code === "descendant-after-explicit-extinction"
+  ));
+});
 test("direct ancestry cannot silently cross major taxonomic groups", () => {
   const { graph, species, mesh, climate } = fixture();
   species.taxonomicGroup = "plant";
