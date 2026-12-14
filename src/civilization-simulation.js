@@ -69,6 +69,26 @@ function populationIdentityAt(species, lon, lat) {
     return range.length >= 3 && pointInPolygon(lon, lat, range);
   });
 }
+function populationIdentityWithin(species, lon, lat, radiusKm = 40, includeCoast = false) {
+  const samplePoints = [{ lon: normalizeLon(lon), lat }];
+  const latScale = 111.2;
+  const lonScale = Math.max(0.08, Math.cos(lat * Math.PI / 180)) * 111.2;
+  const radii = includeCoast ? [radiusKm * 0.5, radiusKm, Math.min(90, radiusKm * 1.4)] : [radiusKm * 0.5, radiusKm];
+  for (const distance of radii) {
+    for (let bearing = 0; bearing < 360; bearing += 45) {
+      const angle = bearing * Math.PI / 180;
+      samplePoints.push({
+        lon: normalizeLon(lon + Math.sin(angle) * distance / lonScale),
+        lat: Math.max(-89.9, Math.min(89.9, lat + Math.cos(angle) * distance / latScale))
+      });
+    }
+  }
+  return (species.populations || []).filter(population => {
+    const range = currentPopulationRange(population);
+    return range.length >= 3 && samplePoints.some(point => pointInPolygon(point.lon, point.lat, range));
+  });
+}
+
 function currentSpeciesName(species) {
   return String(species?.localName || species?.name || species?.evolutionaryId || "Unknown species");
 }
@@ -127,13 +147,14 @@ function buildDepositSampler(finished) {
     return strengths;
   };
 }
-function collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat) {
+function collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat, radiusKm = 40, includeCoast = false) {
   const present = [];
   for (const species of biosphere.species || []) {
     if (intelligentSpecies.some(item => item.id === species.id)) continue;
-    if (!speciesExistsAtAge(species, 0) || !speciesOccursAt(species, lon, lat)) continue;
+    if (!speciesExistsAtAge(species, 0)) continue;
+    const localPopulations = populationIdentityWithin(species, lon, lat, radiusKm, includeCoast);
+    if (!localPopulations.length) continue;
     const domestication = species.domestication || {};
-    const localPopulations = populationIdentityAt(species, lon, lat);
     present.push({
       speciesId: species.id,
       name: currentSpeciesName(species),
@@ -482,13 +503,18 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
       const y = Math.max(0, Math.min(farming.h - 1, Math.floor((90 - lat) / 180 * farming.h)));
       const index = y * farming.w + x;
       const slope = clamp(safeNumber(farming.slope?.[index], 0) * 2);
+      const seasonRain = safeNumber(farmingValues.seasonRain, 0);
+      const seasonWatered = safeNumber(farmingValues.seasonWatered, 0);
       const waterAccess = clamp(
-        safeNumber(farming.flood?.[index], 0) / 255 * 0.58 +
-        safeNumber(farming.wetland?.[index], 0) / 255 * 0.27 +
-        clamp(safeNumber(farmingValues.farmTech, 0)) * 0.15
+        safeNumber(farming.flood?.[index], 0) / 255 * 0.40 +
+        safeNumber(farming.wetland?.[index], 0) / 255 * 0.22 +
+        clamp(seasonRain / 12) * 0.25 + clamp(seasonWatered / 12) * 0.13
       );
       const floodplain = clamp(safeNumber(farming.flood?.[index], 0) / 255);
       const soil = clamp(safeNumber(farmingValues.soil, safeNumber(farming.soil?.[index], 0) / 255));
+      const lifestyle = safeNumber(farmingValues.lifestyle, 0);
+      const staple = safeNumber(farmingValues.staple, 0);
+      if (lifestyle !== 1 || staple <= 0) continue;
       const deposits = depositSample(lon, lat, 3);
       for (const definition of resourceConfig?.definitions || []) {
         const values = (definition.sources || []).map(source => ({
@@ -507,11 +533,14 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
         };
       }
       const resourceDiversity = Object.keys(deposits).length;
-      const localBiology = collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat);
       const climate = getSeasonalClimate(orogenResult, lon, lat);
       const coastDistanceKm = distanceToCoast(raster, lon, lat);
       const coast = clamp(1 - coastDistanceKm / 260);
-      const growingSeason = safeNumber(farmingValues.seasonRain, 0);
+      const catchmentRadiusKm = Math.sqrt(clamp(2500 + foodPotential * 95, 2500, 12000) / Math.PI);
+      const localBiology = collectBiologicalPresence(
+        biosphere, intelligentSpecies, lon, lat, catchmentRadiusKm, coastDistanceKm < 180
+      );
+      const growingSeason = seasonRain;
       const magicalMaterials = [];
       if (resourceConfig?.magical?.materials?.length) {
         for (const material of resourceConfig.magical.materials) {
@@ -521,7 +550,7 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
       const candidate = {
         lon: normalizeLon(lon), lat, intelligentPopulations, foodPotential, soil,
         waterAccess, floodplain, slope, deposits, resourceDiversity, localBiology,
-        climate, coast, growingSeason, staple: safeNumber(farmingValues.staple, 0),
+        climate, coast, growingSeason, staple, lifestyle,
         magicalMaterials, tie: rng()
       };
       candidate.score = scoreCandidate(candidate);
@@ -664,7 +693,12 @@ function applyFoodAndPopulation(settlement, year, rng) {
   const cropDiversityBonus = Math.min(0.24, settlement.domesticatedPlantIds.length * 0.035);
   const irrigationBonus = settlement.infrastructure.irrigation * (technology.waterManagement / 100 + 0.25) * 0.55;
   const productivity = clamp(cropMultiplier * droughtCycle * (1 - seasonalStress * 0.25) * (1 + domesticationBonus + cropDiversityBonus + irrigationBonus), 0.12, 2.2);
-  const produced = settlement.food.carryingCapacity * productivity;
+  const baseCropProduction = settlement.food.carryingCapacity * productivity;
+  const domesticCropFood = settlement.population * Math.min(0.22, settlement.domesticatedPlantIds.length * 0.035);
+  const animalFood = Object.entries(settlement.economy.resourceOutput)
+    .filter(([id]) => id.startsWith("animal-food:"))
+    .reduce((sum, [, amount]) => sum + safeNumber(amount), 0);
+  const produced = baseCropProduction + domesticCropFood + animalFood;
   const bodyDemand = settlement.cohorts.reduce((sum, cohort) =>
     sum + cohort.count * clamp(Math.sqrt(Math.max(1, cohort.bodyMassKg) / 65), 0.55, 3.2), 0);
   const demand = bodyDemand * 1.0;
@@ -756,7 +790,7 @@ function extractResources(settlement, year) {
     const animal = settlement.geography.localBiology.animals.find(item => item.speciesId === id);
     if (!animal) continue;
     if (animal.uses.includes("food") || animal.uses.includes("milk") || animal.uses.includes("eggs")) {
-      settlement.economy.resourceOutput["animal-food:" + id] = population * 0.00032;
+      settlement.economy.resourceOutput["animal-food:" + id] = population * 0.02;
     }
     if (animal.uses.includes("draft-labor") || animal.uses.includes("transport-pack") || animal.uses.includes("riding")) {
       settlement.economy.resourceOutput["animal-labor:" + id] = population * 0.00008;
