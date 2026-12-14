@@ -1028,7 +1028,7 @@ export async function mountBiospherePanels({
    const outgoing=relationship.sourceSpeciesId===species.id;
    const other=speciesById(outgoing?relationship.targetSpeciesId:relationship.sourceSpeciesId);
    const row=element("div","atlas-bio-relationship-row");
-   const copy=element("span","",relationLabel(relationship.type)+(outgoing?" → ":" ← ")+(other?.name||"Missing species"));
+   const copy=element("span","",relationLabel(relationship.type)+(outgoing?" → ":" ← ")+(other?displaySpeciesName(other):"Missing species"));
    row.append(copy);
    const remove=action("×","atlas-bio-icon-button");remove.title="Remove relationship";
    remove.addEventListener("click",()=>{data.relationships=data.relationships.filter(item=>item.id!==relationship.id);climateTimelineCache.clear();save();renderDetails();});
