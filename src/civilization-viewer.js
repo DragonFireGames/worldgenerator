@@ -529,6 +529,7 @@ export async function mountCivilizationPanels({
       writingSystem.status === "written" ? "Vowel glyph symmetry: " + (writingSystem.vowelGlyphSymmetry || "—") : "",
       writingSystem.status === "written" ? "Vowel sounds without their own letter: " + ((writingSystem.omittedVowels || []).join(", ") || "none recorded") : "",
       writingSystem.status === "written" ? "Vowel mergers: " + ((writingSystem.vowelMergers || []).map(pair => pair.join(" / ")).join(", ") || "none recorded") : "",
+      vowelWritingSummary,
       writingSystem.status === "written" ? "Orthographic depth: " + (writingSystem.orthographicDepth || "—") : "",
       writingSystem.status === "written" ? "Diphthongs: " + (writingSystem.diphthongTreatment || "two-vowel sequences") : "",
       writingSystem.status === "written" ? "Writing medium: " + (writingSystem.writingMedium || "—") : "",
@@ -568,6 +569,18 @@ export async function mountCivilizationPanels({
       item.feature + " · " + item.attachment + " · " + item.ipa +
       " · from “" + (item.derivedFromConcept || "unknown") + "”"
     ));
+    const writtenVowels = writingSystem.status === "written" &&
+      !["not-applicable","none","long-vowels"].includes(writingSystem.vowelRepresentation)
+        ? (phonology.vowels || []).filter(vowel => !(writingSystem.omittedVowels || []).includes(vowel))
+        : [];
+    const vowelGlyphCount = new Set(writtenVowels.map(vowel =>
+      writingSystem.graphemeMap?.[vowel] || vowel
+    )).size;
+    const vowelWritingSummary = writingSystem.status !== "written" ? "" :
+      writingSystem.type === "logographic"
+        ? "This script writes meanings directly; it does not encode vowel phonemes."
+        : "Vowel inventory: " + (phonology.vowels || []).length + " IPA sounds · " +
+          vowelGlyphCount + " distinct vowel signs; mergers and omissions can make these counts differ.";
     const exampleLanguage = historicState ? {
       ...language, phonology, grammar,
       writingSystem,
