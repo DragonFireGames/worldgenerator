@@ -19,6 +19,7 @@
     "src/black-hole.js",
     "src/civilization-simulation.js",
     "src/language-maker.js",
+    "src/language-systems.js",
     "src/civilization-viewer.js",
     "src/cloud-worker.js",
     "src/map-viewer.js",
