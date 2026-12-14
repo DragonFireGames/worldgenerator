@@ -308,6 +308,7 @@ export function createProtoLanguage({
     settlementIds: [], functionalSettlementIds: [], dialectIds: [],
     functionalRoles: {
       trade: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null },
+      colonial: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null },
       administrative: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null },
       imperial: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null },
       scholarly: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null }
@@ -668,7 +669,7 @@ export function forkLanguage(parent, {
   clone.speakerPopulation = 0;
   clone.secondarySpeakerPopulation = 0;
   clone.functionalSettlementIds = [];
-  clone.functionalRoles = Object.fromEntries(["trade", "administrative", "imperial", "scholarly"].map(role => [
+  clone.functionalRoles = Object.fromEntries(["trade", "administrative", "imperial", "colonial", "scholarly"].map(role => [
     role, { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null }
   ]));
   clone.roleHistory = [];
