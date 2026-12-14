@@ -954,7 +954,10 @@ function renderEvolutionaryTraitsEditor(species){
    ["precipitationBreadthLog10","RAINFALL TOLERANCE · LOG10",.08,1.7,.01],
    ["bodyMassKg","BODY MASS · KG",.0001,1000000,.1],
    ["dispersalKmPerMyr","DISPERSAL · KM/MYR",0,5000,1],
-   ["adaptationRatePerMyr","ADAPTATION RATE / MYR",.001,.5,.001]
+   ["adaptationRatePerMyr","ADAPTATION RATE / MYR",.001,.5,.001],
+   ["growthRatePerMyr","REPRODUCTIVE GROWTH / MYR",.005,2,.005],
+   ["predatorResistance","PREDATOR RESISTANCE",0,1,.01],
+   ["foragingEfficiency","FORAGING EFFICIENCY",.3,2,.01]
   ];
   const controls={};
   const grid=element("div","atlas-bio-preference-grid");
@@ -988,7 +991,10 @@ function renderEvolutionaryTraitsEditor(species){
    precipitationBreadthLog10:Number(value.logPrecipitationBreadth),
    bodyMassKg:Math.pow(10,Number(value.logBodyMassKg)),
    dispersalKmPerMyr:Number(value.dispersalKmPerMyr),
-   adaptationRatePerMyr:Number(fallback.adaptationRatePerMyr)||.035
+   adaptationRatePerMyr:Number(fallback.adaptationRatePerMyr)||.035,
+   growthRatePerMyr:Number(value.growthRatePerMyr)||.35,
+   predatorResistance:Number(value.predatorResistance??.25),
+   foragingEfficiency:Number(value.foragingEfficiency)||1
   };
  }
   function renderSpeciesDetails(species){
