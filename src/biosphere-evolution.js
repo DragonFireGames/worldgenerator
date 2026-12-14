@@ -292,6 +292,26 @@ function pointInPolygon(cell,polygon){
  }
  return inside;
 }
+function frameSuitability(species,frame,cells){
+ const preferences=species?.environmentalPreferences||{};
+ const temperature=preferences.temperatureC||{},precipitation=preferences.precipitationMmYr||{};
+ const surface=preferences.surface==="land"||preferences.surface==="ocean"?preferences.surface:"any";
+ const env=prepareFrame(frame,cells.length,surface);
+ const result=new Uint8Array(cells.length);
+ for(const cell of cells){
+  const temperatureC=env.temperature[cell.i]/10-273.15;
+  const rain=Number(env.precipitation[cell.i]);
+  const isLand=env.surface?Number(env.surface[cell.i])===1:true;
+  if(surface==="land"&&!isLand)continue;
+  if(surface==="ocean"&&isLand)continue;
+  if(temperature.min!=null&&temperatureC<Number(temperature.min))continue;
+  if(temperature.max!=null&&temperatureC>Number(temperature.max))continue;
+  if(surface!=="ocean"&&precipitation.min!=null&&rain<Number(precipitation.min))continue;
+  if(surface!=="ocean"&&precipitation.max!=null&&rain>Number(precipitation.max))continue;
+  result[cell.i]=1;
+ }
+ return result;
+}
 function initialMask(species,cells,frame,age,mode){
  const populationRecords=(species.populations||[]).filter(Boolean),mask=new Uint8Array(cells.length);
  const suitable=frameSuitability(species,frame,cells);
