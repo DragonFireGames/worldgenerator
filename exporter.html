@@ -50,7 +50,7 @@ async function bundleApplication(esbuild){
    });
   }
  };
- return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/orogen-bridge.js",out:"orogen-bridge"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"src/orogen-worker.js",out:"orogen-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,outdir:"out",metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
+ return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/orogen-bridge.js",out:"orogen-bridge"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"src/orogen-worker.js",out:"orogen-worker"},{in:"src/biosphere-evolution-worker.js",out:"biosphere-evolution-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,outdir:"out",metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
 }
 async function build(){
  button.disabled=true;status.textContent="Loading build tools…";
@@ -68,7 +68,7 @@ async function build(){
   const bridgeBundle=outputs.find(file=>file.path.replace(/^\//,"")===bridgeEntry?.[0])||outputs.find(file=>/(^|\/)orogen-bridge\.js$/i.test(file.path));
   if(!bridgeBundle)throw new Error("The Orogen bridge bundle was not generated.");
   if(!main)throw new Error("The application bundle was not generated. esbuild returned: "+(result.outputFiles||[]).map(file=>file.path).join(", ")+"; entries: "+outputEntries.map(([path,info])=>path+" ← "+(info.entryPoint||"chunk")).join(", "));
-  const workerFiles=outputs.filter(file=>file!==main&&file!==bridgeBundle&&/(?:cloud-worker|planet-worker|orogen-worker)\.js$/i.test(file.path));
+  const workerFiles=outputs.filter(file=>file!==main&&file!==bridgeBundle&&/(?:cloud-worker|planet-worker|orogen-worker|biosphere-evolution-worker)\.js$/i.test(file.path));
   const workerSources={};
   for(const file of workerFiles){
    const name=file.path.split("/").pop();
