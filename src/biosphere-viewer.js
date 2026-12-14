@@ -521,6 +521,172 @@ export async function mountBiospherePanels({
   }
   return card;
  }
+ function climatePreferenceEditor(preferences){
+  const value=preferences||{},temperature=value.temperatureC||{},precipitation=value.precipitationMmYr||{};
+  const controls={
+   temperatureMin:input(temperature.min??"","number"),
+   temperatureMax:input(temperature.max??"","number"),
+   precipitationMin:input(precipitation.min??"","number"),
+   precipitationMax:input(precipitation.max??"","number"),
+   surface:select(value.surface||"any",[["any","Land or ocean"],["land","Land"],["ocean","Ocean"]])
+  };
+  controls.temperatureMin.step="0.5";controls.temperatureMax.step="0.5";
+  controls.precipitationMin.min="0";controls.precipitationMax.min="0";
+  controls.precipitationMin.step="10";controls.precipitationMax.step="10";
+  const grid=element("div","atlas-bio-preference-grid");
+  grid.append(
+   field("MIN TEMP · °C",controls.temperatureMin),
+   field("MAX TEMP · °C",controls.temperatureMax),
+   field("MIN RAIN · MM/YR",controls.precipitationMin),
+   field("MAX RAIN · MM/YR",controls.precipitationMax)
+  );
+  const wrapper=element("div","atlas-bio-preferences");
+  wrapper.append(grid,field("SURFACE",controls.surface));
+  return{
+   wrapper,controls,
+   read(){
+    const readNumber=control=>control.value.trim()===""?null:Number(control.value);
+    return{
+     temperatureC:{min:readNumber(controls.temperatureMin),max:readNumber(controls.temperatureMax)},
+     precipitationMmYr:{min:readNumber(controls.precipitationMin),max:readNumber(controls.precipitationMax)},
+     surface:controls.surface.value
+    };
+   }
+  };
+ }
+ function climateTimelineFor(species,population){
+  if(!climateArchive?.frames?.length||!climateMesh?.xyz)return[];
+  const signature=JSON.stringify({
+   preferences:species.environmentalPreferences||{},
+   origin:species.originAgeMyr,extinction:species.extinctionAgeMyr,
+   ranges:(population.rangeHistory||[]).map(record=>[record.ageMyr,record.range])
+  });
+  const cacheKey=species.id+"|"+population.id;
+  const cached=climateTimelineCache.get(cacheKey);
+  if(cached?.signature===signature)return cached.timeline;
+  const timeline=analyzeClimateTimeline(species,population,climateArchive,climateMesh,climateMaxTimeMyr);
+  climateTimelineCache.set(cacheKey,{signature,timeline});
+  return timeline;
+ }
+ function renderClimateNiche(species){
+  const section=element("section","atlas-bio-detail-section atlas-bio-climate-section");
+  section.append(labeledHeading("CLIMATE NICHE","Compare preferred conditions with the saved climate through geological time."));
+  if(!climateArchive?.frames?.length||!climateMesh?.xyz){
+   section.append(element("p","atlas-bio-muted","No cell-level paleoclimate archive is available for this world. Rebuild its geological history to create one."));
+   return section;
+  }
+  if(!species.populations?.length){
+   section.append(element("p","atlas-bio-muted","Add a population and draw its geographic range to compare it with past climates."));
+   return section;
+  }
+  const populations=species.populations;
+  let population=populations.find(item=>item.id===selectedPopulationId)||populations[0];
+  if(populations.length>1){
+   const choice=select(population.id,populations.map(item=>[item.id,item.name]));
+   choice.addEventListener("change",()=>{selectedPopulationId=choice.value;renderDetails();});
+   section.append(field("POPULATION",choice));
+  }
+  const timeline=climateTimelineFor(species,population);
+  if(!hasClimatePreferences(species)){
+   section.append(element("p","atlas-bio-muted","Set at least one temperature, rainfall, or surface preference above to calculate climate suitability."));
+   return section;
+  }
+  const current=climateSummaryAtAge(timeline,mapAge);
+  const summary=element("div","atlas-bio-climate-summary");
+  if(!current){
+   summary.textContent="No matching climate frame is available.";
+  }else if(current.status==="absent"){
+   summary.textContent="This species did not exist "+formatBioAge(mapAge)+".";
+  }else if(current.status==="no-range"){
+   summary.textContent="No population range is recorded at "+formatBioAge(mapAge)+".";
+  }else if(current.status==="no-preferences"){
+   summary.textContent="No climate preferences have been set.";
+  }else if(current.status==="surface-unavailable"){
+   summary.textContent="This saved climate archive has no land/ocean mask. Temperature and rainfall can still be used after a new history is generated.";
+  }else if(current.status==="measured"){
+   summary.append(
+    element("strong","",current.percent.toFixed(0)+"% suitable"),
+    element("span","",current.suitableCells.toLocaleString()+" of "+current.totalCells.toLocaleString()+" sampled range cells"),
+    element("small","", "Range mean: "+current.meanTemperatureC.toFixed(1)+" °C · "+Math.round(current.meanPrecipitationMmYr).toLocaleString()+" mm/year")
+   );
+  }else{
+   summary.textContent="The recorded range does not overlap the climate mesh at this resolution.";
+  }
+  section.append(summary);
+  const chart=element("div","atlas-bio-climate-chart");
+  const bars=element("div","atlas-bio-climate-bars");
+  let measured=0;
+  for(const point of timeline){
+   const isCurrent=current&&point===current;
+   const bar=action("","atlas-bio-climate-bar"+(isCurrent?" current":"")+(point.status==="measured"?"":" unavailable"));
+   const fill=element("span","atlas-bio-climate-bar-fill");
+   fill.style.height=(point.status==="measured"?Math.max(2,point.percent):0)+"%";
+   bar.append(fill);
+   bar.title=point.status==="measured"
+    ?formatBioAge(point.ageMyr)+" · "+point.percent.toFixed(0)+"% suitable"
+    :formatBioAge(point.ageMyr)+" · "+(point.status==="absent"?"species absent":point.status==="no-range"?"no range recorded":"no climate match");
+   bar.disabled=point.status!=="measured"||typeof onRequestAge!=="function";
+   bar.addEventListener("click",()=>onRequestAge?.(point.ageMyr));
+   bars.append(bar);
+   if(point.status==="measured")measured++;
+  }
+  chart.append(bars);
+  const axis=element("div","atlas-bio-climate-axis");
+  axis.append(element("span","","OLDEST"),element("span","","PRESENT"));
+  chart.append(axis);
+  section.append(chart);
+  section.append(element("p","atlas-bio-muted",measured+" dated climate samples · click a bar to jump to that era. This is a paleoclimate proxy match, not a survival simulation."));
+  return section;
+ }
+ function hasClimatePreferences(species){
+  const preferences=species.environmentalPreferences||{};
+  const temperature=preferences.temperatureC||{},precipitation=preferences.precipitationMmYr||{};
+  return temperature.min!=null||temperature.max!=null||precipitation.min!=null||
+   precipitation.max!=null||preferences.surface==="land"||preferences.surface==="ocean";
+ }
+ function renderEvolutionaryHistory(species){
+  const section=element("section","atlas-bio-detail-section atlas-bio-evolution-section");
+  section.append(labeledHeading("EVOLUTIONARY HISTORY","Dated appearances, adaptations, migrations and extinctions."));
+  const events=(data.evolutionaryEvents||[]).filter(item=>(item.speciesIds||[]).includes(species.id))
+   .sort((a,b)=>Number(b.ageMyr)-Number(a.ageMyr));
+  if(!events.length)section.append(element("p","atlas-bio-muted","No evolutionary events recorded."));
+  for(const eventRecord of events){
+   const row=element("div","atlas-bio-evolution-event");
+   const copy=element("div","atlas-bio-evolution-copy");
+   copy.append(element("strong","",eventRecord.title||eventRecord.type),element("span","",eventRecord.type+" · "+formatBioAge(eventRecord.ageMyr)));
+   if(eventRecord.description)copy.append(element("small","",eventRecord.description));
+   const remove=action("×","atlas-bio-icon-button");remove.title="Remove event";
+   remove.addEventListener("click",()=>{data.evolutionaryEvents=data.evolutionaryEvents.filter(item=>item.id!==eventRecord.id);save();renderDetails();});
+   row.append(copy,remove);section.append(row);
+  }
+  const toggle=action(eventEditorOpen?"Cancel":"Add event","atlas-bio-button atlas-bio-subtle");
+  toggle.addEventListener("click",()=>{eventEditorOpen=!eventEditorOpen;renderDetails();});
+  section.append(toggle);
+  if(eventEditorOpen){
+   const form=element("form","atlas-bio-inline-form atlas-bio-event-form");
+   const type=select("adaptation",[
+    ["first-appearance","First appearance"],["speciation","Speciation"],["adaptation","Adaptation"],
+    ["migration","Migration"],["hybridization","Hybridization"],["extinction","Extinction"]
+   ]);
+   const age=input(mapAge,"number");age.min="0";age.max=String(climateMaxTimeMyr);age.step="1";
+   const title=input("");title.placeholder="Event title";title.required=true;
+   const description=input("");description.placeholder="What changed?";
+   const submit=action("Record event","atlas-bio-button atlas-bio-primary");submit.type="submit";
+   form.append(field("EVENT",type),field("AGE · MYR AGO",age),title,description,submit);
+   form.addEventListener("submit",event=>{
+    event.preventDefault();
+    const eventAge=Number(age.value);
+    if(!Number.isFinite(eventAge)||eventAge<0||eventAge>climateMaxTimeMyr){age.setCustomValidity("Choose an age within the geological history.");age.reportValidity();return;}
+    age.setCustomValidity("");
+    data.evolutionaryEvents.push(createEvolutionEvent({type:type.value,ageMyr:eventAge,title:title.value.trim(),description:description.value,speciesIds:[species.id]}));
+    if(type.value==="first-appearance")species.originAgeMyr=eventAge;
+    if(type.value==="extinction")species.extinctionAgeMyr=eventAge;
+    eventEditorOpen=false;climateTimelineCache.clear();save();renderTree();renderDetails();drawRangeOverlay();
+   });
+   section.append(form);
+  }
+  return section;
+ }
  function renderSpeciesDetails(species){
   setDetailsTitle("SPECIES DETAILS");
   const form=element("form","atlas-bio-form");
