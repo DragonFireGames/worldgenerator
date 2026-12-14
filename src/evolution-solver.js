@@ -27,6 +27,8 @@ const DEFAULT_OPTIONS = Object.freeze({
   seed: "world-generator-evolution",
   maxGeneratedBranches: 64,
   maxLineages: 160,
+  maxEvents: 100000,
+  maxSnapshotBytes: 268435456,
   speciationIsolationMyr: 18,
   mutationRatePerMyr: 0.0014,
   geneMutationRatePerMyr: 0.0007,
@@ -675,14 +677,14 @@ function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lin
         profile.quantitativeTraits = candidate.quantitativeTraits;
         profile.bodyPlanId = candidate.bodyPlanId;
         profile.bodyPlanDescription = candidate.bodyPlanDescription;
-        events.push(eventRecord("phenotypic-variation", ageMyr, {
+        recordEvent(eventRecord("phenotypic-variation", ageMyr, {
           lineageId: lineage.id, speciesId: lineage.id,
           trait: field.id, from: current || "unspecified", to: next[0],
           relativeFitnessChange: Number(relativeChange.toFixed(4)),
           mechanism: "mutation-with-ecological-selection"
         }));
       } else {
-        events.push(eventRecord("selection-against-variation", ageMyr, {
+        recordEvent(eventRecord("selection-against-variation", ageMyr, {
           lineageId: lineage.id, speciesId: lineage.id,
           trait: field.id, from: current || "unspecified", rejected: next[0],
           relativeFitnessChange: Number(relativeChange.toFixed(4)),
@@ -704,7 +706,7 @@ function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lin
   quantitative.dispersalKmPerMyr = clamp(quantitative.dispersalKmPerMyr * Math.exp(random.normal() * 0.025 * driftScale), 0.1, 2500);
   quantitative.generationTimeYears = clamp(quantitative.generationTimeYears * Math.exp(random.normal() * 0.02 * driftScale), 0.000001, 10000);
   quantitative.reproductiveOutput = clamp(quantitative.reproductiveOutput * Math.exp(random.normal() * 0.025 * driftScale), 0.05, 20);
-  events.push(eventRecord("quantitative-variation", ageMyr, {
+  recordEvent(eventRecord("quantitative-variation", ageMyr, {
     lineageId: lineage.id, speciesId: lineage.id,
     traits: clone(quantitative),
     mechanism: "continuous-heritable-trait-variation"
@@ -721,7 +723,7 @@ function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lin
     const next = alternatives[random.integer(alternatives.length)];
     const previous = marker.variantId;
     marker.variantId = next.id;
-    events.push(eventRecord("genetic-variation", ageMyr, {
+    recordEvent(eventRecord("genetic-variation", ageMyr, {
       lineageId: lineage.id, speciesId: lineage.id,
       geneId: marker.geneId, geneSymbol: gene.symbol,
       from: previous, to: next.id, mechanism: "candidate-locus-variant"
@@ -735,7 +737,7 @@ function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lin
       const gene = choices[random.integer(choices.length)];
       const variant = gene.variants[random.integer(gene.variants.length)];
       profile.genes.push({ geneId: gene.id, variantId: variant.id });
-      events.push(eventRecord("genetic-variation", ageMyr, {
+      recordEvent(eventRecord("genetic-variation", ageMyr, {
         lineageId: lineage.id, speciesId: lineage.id,
         geneId: gene.id, geneSymbol: gene.symbol, to: variant.id,
         mechanism: "candidate-locus-recruitment"
@@ -765,7 +767,7 @@ function adaptQuantitativeNiche(lineage, frame, meshData, elapsedMyr, events, ag
   traits.moistureOptimumMmYr += (meanRainfall - traits.moistureOptimumMmYr) * rate;
   if (Math.abs(traits.thermalOptimumC - oldTemperature) > 0.02 ||
       Math.abs(traits.moistureOptimumMmYr - oldRainfall) > 2) {
-    events.push(eventRecord("niche-adaptation", ageMyr, {
+    recordEvent(eventRecord("niche-adaptation", ageMyr, {
       lineageId: lineage.id,
       meanOccupiedTemperatureC: Number(meanTemperature.toFixed(2)),
       meanOccupiedPrecipitationMmYr: Math.round(meanRainfall),
@@ -1252,7 +1254,7 @@ function applyPinnedOccurrence(lineage, pin, cellId, frame, meshData, options, e
   if (conflict) return conflict;
   lineage.abundance[cellId] = Math.max(lineage.abundance[cellId], Number(options.pinPopulation) || 24);
   const cell = meshData.cells[cellId];
-  events.push(eventRecord("hard-occurrence", pin.ageMyr, {
+  recordEvent(eventRecord("hard-occurrence", pin.ageMyr, {
     lineageId: lineage.id, speciesId: lineage.id, pinId: pin.id,
     longitude: Number(pin.lon), latitude: Number(pin.lat),
     cellId, cellLongitude: Number(cell.lon.toFixed(3)), cellLatitude: Number(cell.lat.toFixed(3)),
@@ -1357,8 +1359,23 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
   const lastOccurrenceAgeBySpecies = new Map();
   const active = [];
   const events = [];
+  const eventCounts = new Map();
+  const maximumEvents = Math.max(0, Math.floor(finite(options.maxEvents, DEFAULT_OPTIONS.maxEvents)));
+  let totalEventCount = 0;
+  let eventCursor = 0;
+  function recordEvent(event) {
+    totalEventCount++;
+    eventCounts.set(event.type, (eventCounts.get(event.type) || 0) + 1);
+    if (maximumEvents <= 0) return;
+    if (events.length < maximumEvents) events.push(event);
+    else {
+      events[eventCursor] = event;
+      eventCursor = (eventCursor + 1) % maximumEvents;
+    }
+  }
   const snapshots = [];
-  const variationHistory = [];
+  const snapshotBudgetBytes = Math.max(0, finite(options.maxSnapshotBytes, DEFAULT_OPTIONS.maxSnapshotBytes));
+  let storedPopulationBytes = 0;
   const inferredNodes = [];
   const inferredEdges = [];
   let generatedBranches = 0;
@@ -1389,14 +1406,14 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       inferredEdges.push({ from: lineage.parentLineageId, to: lineage.id, kind: "inferred" });
     }
     if (planItem?.kind === "constrained-species") {
-      events.push(eventRecord("species-anchor", lineage.birthAgeMyr, {
+      recordEvent(eventRecord("species-anchor", lineage.birthAgeMyr, {
         lineageId: lineage.id, constraintNodeId: planItem.constraintNodeId,
         name: lineage.name, taxonomicGroup: lineage.group,
         parentLineageId: lineage.parentLineageId,
         mechanism: "graph-constrained-species"
       }));
     } else if (lineage.generated) {
-      events.push(eventRecord(lineage.kind === "root-ancestor" ? "inferred-ancestor" : "ancestral-divergence", lineage.birthAgeMyr, {
+      recordEvent(eventRecord(lineage.kind === "root-ancestor" ? "inferred-ancestor" : "ancestral-divergence", lineage.birthAgeMyr, {
         lineageId: lineage.id, name: lineage.name, taxonomicGroup: lineage.group,
         parentLineageId: lineage.parentLineageId,
         mechanism: "constraint-reconstruction"
@@ -1469,7 +1486,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       lineage.profile = clone(lineage.targetProfile);
       lineage.targetProfile = null;
       lineage.name = item.name;
-      events.push(eventRecord("phenotype-anchor", age, {
+      recordEvent(eventRecord("phenotype-anchor", age, {
         lineageId: lineage.id, constraintNodeId: item.constraintNodeId,
         phenotype: clone(lineage.profile.phenotype), genes: clone(lineage.profile.genes),
         mechanism: "user-specified-trait-anchor"
@@ -1541,13 +1558,28 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
         isolationDurationMyr: Number(options.speciationIsolationMyr),
         mechanism: "allopatric-isolation-and-founder-effect"
       });
-      events.push(variation);
+      recordEvent(variation);
     }
   }
 
   function saveSnapshot(age, frame) {
     const living = active.filter(lineage => lineage.alive && populationTotal(lineage.abundance) > 0.05);
     const lineages = living.map(lineage => snapshotLineage(lineage, meshData));
+    const snapshotBytes = lineages.reduce((sum, lineage) => {
+      const field = lineage.cellPopulation;
+      return sum + (field?.values?.byteLength || 0) + (field?.indices?.byteLength || 0);
+    }, 0);
+    if (storedPopulationBytes + snapshotBytes > snapshotBudgetBytes) {
+      diagnostics.errors.push({
+        code: "snapshot-memory-limit",
+        estimatedStoredBytes: storedPopulationBytes + snapshotBytes,
+        maximumStoredBytes: snapshotBudgetBytes,
+        ageMyr: age,
+        message: "The reconstructed population fields exceed the configured snapshot storage budget. Reduce the number of geological time steps, geological cells, or maximum lineages, or increase the explicit snapshot budget."
+      });
+      return null;
+    }
+    storedPopulationBytes += snapshotBytes;
     const totals = lineages.reduce((sum, item) => sum + item.estimatedPopulation, 0);
     const occupiedCells = new Set();
     for (const lineage of living) {
@@ -1619,7 +1651,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       if (!lineage.alive || lineage.extinctionAgeMyr == null) continue;
       if (age < lineage.extinctionAgeMyr - EPSILON) {
         lineage.alive = false;
-        events.push(eventRecord("constrained-extinction", lineage.extinctionAgeMyr, {
+        recordEvent(eventRecord("constrained-extinction", lineage.extinctionAgeMyr, {
           lineageId: lineage.id, constraintNodeId: lineage.constraintNodeId,
           mechanism: "explicit-graph-extinction"
         }));
@@ -1638,7 +1670,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
           lineage.extinctionAgeMyr == null && age > 0) {
         lineage.alive = false;
         lineage.extinctionAgeMyr = age;
-        events.push(eventRecord("inferred-extinction", age, {
+        recordEvent(eventRecord("inferred-extinction", age, {
           lineageId: lineage.id, name: lineage.name,
           mechanism: "persistent-demographic-collapse",
           populationAtExtinction: Number(total.toFixed(3))
@@ -1646,8 +1678,9 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       }
     }
 
-    saveSnapshot(age, frame);
-    const snapshotIds = snapshots[snapshots.length - 1].lineages.map(item => item.id);
+    const savedLineageIds = saveSnapshot(age, frame);
+    if (!savedLineageIds) break;
+    const snapshotIds = [...savedLineageIds];
     for (const pin of graph.locationPins || []) {
       if (Math.abs(pin.ageMyr - age) > 1e-4) continue;
       if (!snapshotIds.includes(pin.speciesNodeId)) {
@@ -1665,7 +1698,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
         ageMyr: age,
         livingLineages: snapshots[snapshots.length - 1].lineages.length,
         generatedBranches,
-        eventCount: events.length
+        eventCount: totalEventCount
       });
     }
   }
@@ -1701,8 +1734,17 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     bodyPlanId: lineage.profile.bodyPlanId,
     bodyPlanDescription: lineage.profile.bodyPlanDescription
   }));
-  const eventsByType = {};
-  for (const event of events) eventsByType[event.type] = (eventsByType[event.type] || 0) + 1;
+  const eventsByType = Object.fromEntries(eventCounts);
+  const retainedEvents = maximumEvents > 0 && events.length === maximumEvents && totalEventCount > maximumEvents
+    ? events.slice(eventCursor).concat(events.slice(0, eventCursor))
+    : events.slice();
+  const variationEventsCount = Object.entries(eventsByType)
+    .filter(([type]) => /variation|adaptation/.test(type))
+    .reduce((sum, [, count]) => sum + count, 0);
+  const speciationEventCount = Number(eventsByType["geographic-speciation"] || 0);
+  const extinctionEventCount = Object.entries(eventsByType)
+    .filter(([type]) => /extinction/.test(type))
+    .reduce((sum, [, count]) => sum + count, 0);
   diagnostics.notes.push({
     code: "model-scope",
     message: "This is a spatially explicit eco-evolutionary reconstruction proxy. It produces evolving populations, traits, candidate genes, geographic ranges, inferred branches and interaction networks; it is not an individual-based genome simulator or a full climate/food-web model."
@@ -1764,9 +1806,13 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       timelineSteps: snapshots.length,
       snapshots: snapshots.length,
       hardOccurrences: appliedPinIds.size,
-      mutationAndAdaptationEvents: events.filter(event => /variation|adaptation/.test(event.type)).length,
-      speciationEvents: events.filter(event => event.type === "geographic-speciation").length,
-      extinctionEvents: events.filter(event => /extinction/.test(event.type)).length,
+      mutationAndAdaptationEvents: variationEventsCount,
+      speciationEvents: speciationEventCount,
+      extinctionEvents: extinctionEventCount,
+      totalEvents: totalEventCount,
+      retainedEvents: retainedEvents.length,
+      omittedEvents: Math.max(0, totalEventCount - retainedEvents.length),
+      storedPopulationBytes,
       trophicInteractionsAtPresent: finalSnapshot?.community?.trophicLinks || 0,
       ecologicalInteractionsAtPresent: finalSnapshot?.foodWeb?.length || 0,
       eventCount: events.length,
@@ -1775,8 +1821,8 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     },
     species: speciesCatalog,
     snapshots,
-    events,
-    variationHistory: events.filter(event => /variation|adaptation/.test(event.type)),
+    events: retainedEvents,
+    variationHistory: retainedEvents.filter(event => /variation|adaptation/.test(event.type)),
     inferredGraph: { nodes: inferredNodes, edges: inferredEdges },
     temporalOverlaps,
     populationTrajectory: stepPopulationTotals

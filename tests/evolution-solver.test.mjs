@@ -262,6 +262,30 @@ test("the spatial interaction network includes mutualism as well as trophic link
     link.sourceId === "fungus-a" && link.targetId === "plant-a"));
 });
 
+test("snapshot storage budgets fail clearly instead of exhausting memory", () => {
+  const { graph, mesh, climate } = fixture();
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, {
+    seed: "snapshot-budget", maxSnapshotBytes: 1
+  });
+  assert.equal(result.simulation, null);
+  assert.ok(result.diagnostics.errors.some(error => error.code === "snapshot-memory-limit"));
+});
+
+test("event retention is bounded while total event counts remain complete", () => {
+  const { graph, mesh, climate } = fixture();
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, {
+    seed: "event-budget", maxEvents: 1,
+    mutationRatePerMyr: 0.02, geneMutationRatePerMyr: 0.02
+  });
+  assert.deepEqual(result.diagnostics.errors, []);
+  assert.equal(result.simulation.events.length, 1);
+  assert.ok(result.simulation.summary.totalEvents > result.simulation.summary.retainedEvents);
+  assert.equal(result.simulation.summary.omittedEvents,
+    result.simulation.summary.totalEvents - 1);
+  assert.ok(Object.values(result.simulation.summary.eventsByType).reduce((sum, count) => sum + count, 0) ===
+    result.simulation.summary.totalEvents);
+});
+
 test("reconstruction is deterministic for a fixed graph, climate archive, and seed", () => {
   const { graph, mesh, climate } = fixture();
   const first = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "fixed-seed" });
