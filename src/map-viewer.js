@@ -594,7 +594,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let biosphereController=null;
  let resourceSaveTimer=null,resourceSaveQueue=Promise.resolve(),editingResourceId=null,resourceSourceControls=[];
- let editingMagicalMaterialId=null,editingMagicalFieldId=null,editingMagicalFieldDraft=null;
+ let editingMagicalMaterialId=null,editingMagicalFieldDraft=null;
   let selectedMagicalFieldId=magicalConfiguration.fields[0]?.id||null,magicalMaterialFieldInputs=[],magicalHostControls=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5000;
  let mapPreferencesSave=Promise.resolve();
@@ -857,14 +857,14 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  function openMagicalFieldEditor(definition=null){
   const source=definition||createMagicalField("ambient","New magical field");
   if(!definition)source.id=crypto.randomUUID();
-  editingMagicalFieldId=definition?.id||null;editingMagicalFieldDraft=JSON.parse(JSON.stringify(source));
+  editingMagicalFieldDraft=JSON.parse(JSON.stringify(source));
   magicFieldEditorTitle.textContent=definition?"Edit magical field":"Create magical field";
   magicFieldNameInput.value=editingMagicalFieldDraft.name;magicFieldTypeSelect.value=editingMagicalFieldDraft.type;
   magicFieldEnabledInput.checked=editingMagicalFieldDraft.enabled;magicFieldSeedInput.value=editingMagicalFieldDraft.seed||"";
   magicFieldEditorStatus.textContent="Choose the source model and tune its settings. Color stops are interpolated across field strength.";
   renderMagicalFieldSettings();renderMagicalFieldPalette();magicFieldEditor.hidden=false;
  }
- function closeMagicalFieldEditor(){magicFieldEditor.hidden=true;editingMagicalFieldId=null;editingMagicalFieldDraft=null;}
+ function closeMagicalFieldEditor(){magicFieldEditor.hidden=true;editingMagicalFieldDraft=null;}
  function updateMagicalViewOptions(){
   const previous=magicalConfiguration.selectedView;magicLayerViewSelect.replaceChildren();
   const scalarGroup=document.createElement("optgroup");scalarGroup.label="Scalar fields";
