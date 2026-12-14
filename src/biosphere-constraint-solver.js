@@ -760,6 +760,8 @@ export function runEvolutionSimulation(options = {}) {
   const speciesById = new Map(allSpecies.filter(item => item?.id).map(item => [item.id, item]));
   const constraints = (Array.isArray(options.constraints) ? options.constraints : []).filter(Boolean);
   const occurrences = constraints.filter(item => item.type === "occurrence" && speciesById.has(item.speciesId));
+  const relationshipConstraints = constraints.filter(item => item.type === "relatedness" &&
+    speciesById.has(item.speciesAId) && speciesById.has(item.speciesBId) && item.speciesAId !== item.speciesBId);
   if (!occurrences.length) throw new Error("Add at least one dated map occurrence before reconstructing evolutionary history.");
   for (const anchor of occurrences) {
     if (!Number.isFinite(Number(anchor.ageMyr)) || Number(anchor.ageMyr) < 0 || Number(anchor.ageMyr) > maxTime ||
@@ -768,7 +770,28 @@ export function runEvolutionSimulation(options = {}) {
       throw new Error("Every occurrence needs a date inside the geological archive and a valid longitude/latitude pin.");
     }
   }
-  const frames = buildTimeline(climate, maxTime, occurrences), n = cells.length;
+  for (const relation of relationshipConstraints) {
+    if (!occurrences.some(item => item.speciesId === relation.speciesAId) ||
+        !occurrences.some(item => item.speciesId === relation.speciesBId)) {
+      throw new Error("Both species in a relatedness constraint need at least one dated occurrence.");
+    }
+  }
+  const oldestObservation = speciesId => Math.max(...occurrences
+    .filter(item => item.speciesId === speciesId).map(item => Number(item.ageMyr)));
+  const ageAtConstraint = speciesId => {
+    const origin = Number(speciesById.get(speciesId)?.originAgeMyr);
+    return Math.max(Number.isFinite(origin) ? clamp(origin, 0, maxTime) : 0, oldestObservation(speciesId));
+  };
+  const relationshipDates = relationshipConstraints.map(relation => {
+    const minimum = Math.max(ageAtConstraint(relation.speciesAId), ageAtConstraint(relation.speciesBId));
+    const explicit = Number(relation.mrcaAgeMyr);
+    const degree = relation.degree === "distant" ? "distant" : "close";
+    const proposed = Number.isFinite(explicit) && explicit > 0 ? explicit :
+      minimum + maxTime * (degree === "distant" ? 0.4 : 0.06);
+    return { ageMyr: clamp(Math.max(minimum, proposed), minimum, maxTime) };
+  });
+  // Insert inferred divergence dates as real model steps, not just labels on the tree.
+  const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates]), n = cells.length;
   const areaPerCellKm2 = 4 * Math.PI * radiusKm * radiusKm / n;
   const rng = randomFor(parameters.randomSeed), constraintReport = [], events = [], states = [], backcasts = new Map();
   const speciesAnchors = new Map();
@@ -782,14 +805,6 @@ export function runEvolutionSimulation(options = {}) {
       ...anchor, cellId, resolvedLon: cell.lon, resolvedLat: cell.lat, gridErrorKm: errorKm
     });
   }
-  const relationshipConstraints = constraints.filter(item => item.type === "relatedness" &&
-    speciesById.has(item.speciesAId) && speciesById.has(item.speciesBId) && item.speciesAId !== item.speciesBId);
-  for (const relation of relationshipConstraints) {
-    if (!speciesAnchors.has(relation.speciesAId) || !speciesAnchors.has(relation.speciesBId)) {
-      throw new Error("Both species in a relatedness constraint need at least one dated occurrence.");
-    }
-  }
-
   for (const [speciesId, anchors] of speciesAnchors) {
     const species = speciesById.get(speciesId), base = traitsFor(species);
     const ecology = species.populations?.[0]?.ecology || {};
