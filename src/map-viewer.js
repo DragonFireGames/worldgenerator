@@ -573,7 +573,64 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    ?createViewerPanel("CULTURE & SETTLEMENT DETAILS","Descriptions and information for the selected civilization will appear here.", "atlas-bottom-panel")
    :createViewerPanel("ANIMAL DESCRIPTIONS","Animal and species descriptions will appear here when the biosphere data is available.", "atlas-bottom-panel");
   rightPanel=rightContent.panel;bottomPanel=bottomContent.panel;
-  workspace.append(rightPanel,bottomPanel);
+  const bottomResizer=createElement("div","atlas-panel-resizer");
+  bottomResizer.setAttribute("role","separator");
+  bottomResizer.setAttribute("aria-orientation","horizontal");
+  bottomResizer.setAttribute("aria-label",isCivilization?"Resize culture and settlement details panel":"Resize species details panel");
+  bottomResizer.setAttribute("tabindex","0");
+  workspace.append(rightPanel,bottomPanel,bottomResizer);
+
+  function getBottomPanelHeightLimits(){
+   const availableHeight=workspace.clientHeight;
+   const min=Math.min(120,Math.max(80,availableHeight-170));
+   const max=Math.max(min,Math.min(availableHeight*.65,availableHeight-170));
+   return{min:Math.round(min),max:Math.round(max)};
+  }
+  function setBottomPanelHeight(height){
+   const{min,max}=getBottomPanelHeightLimits();
+   const value=Math.round(Math.max(min,Math.min(max,height)));
+   workspace.style.setProperty("--atlas-bottom-panel-height",value+"px");
+   bottomResizer.setAttribute("aria-valuemin",String(min));
+   bottomResizer.setAttribute("aria-valuemax",String(max));
+   bottomResizer.setAttribute("aria-valuenow",String(value));
+   return value;
+  }
+  let panelResizeStart=null;
+  bottomResizer.addEventListener("pointerdown",event=>{
+   if(event.button!==0||!event.isPrimary)return;
+   event.preventDefault();
+   panelResizeStart={
+    pointerId:event.pointerId,
+    startY:event.clientY,
+    startHeight:bottomPanel.getBoundingClientRect().height
+   };
+   workspace.classList.add("atlas-panel-resizing");
+   bottomResizer.setPointerCapture(event.pointerId);
+  });
+  bottomResizer.addEventListener("pointermove",event=>{
+   if(!panelResizeStart||event.pointerId!==panelResizeStart.pointerId)return;
+   setBottomPanelHeight(panelResizeStart.startHeight+panelResizeStart.startY-event.clientY);
+  });
+  function finishPanelResize(event){
+   if(!panelResizeStart||event.pointerId!==panelResizeStart.pointerId)return;
+   panelResizeStart=null;
+   workspace.classList.remove("atlas-panel-resizing");
+  }
+  bottomResizer.addEventListener("pointerup",finishPanelResize);
+  bottomResizer.addEventListener("pointercancel",finishPanelResize);
+  bottomResizer.addEventListener("keydown",event=>{
+   const{min,max}=getBottomPanelHeightLimits();
+   const current=bottomPanel.getBoundingClientRect().height;
+   const step=event.shiftKey?40:16;
+   let next=null;
+   if(event.key==="ArrowUp")next=current+step;
+   else if(event.key==="ArrowDown")next=current-step;
+   else if(event.key==="Home")next=min;
+   else if(event.key==="End")next=max;
+   if(next===null)return;
+   event.preventDefault();
+   setBottomPanelHeight(next);
+  });
   syncPanelButtons=()=>{
    const rightOpen=workspace.classList.contains("atlas-right-panel-open");
    const bottomOpen=workspace.classList.contains("atlas-bottom-panel-open");
