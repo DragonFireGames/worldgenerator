@@ -1,5 +1,5 @@
 const DEG = 180 / Math.PI;
-const SUPPORTED_MODEL_VERSION = "dated-pins-extinctions-v2";
+const SUPPORTED_MODEL_VERSIONS = new Set(["dated-pins-extinctions-v2","dated-pins-speciation-v3"]);
 
 export function fingerprintGeologicalMesh(mesh) {
   const arrays = [
@@ -34,7 +34,7 @@ export function fingerprintGeologicalMesh(mesh) {
 function activeSimulationFor(biosphere) {
   if (!biosphere || biosphere.evolutionaryHistoryStale === true) return null;
   const simulations = (biosphere.evolutionarySimulations || []).filter(item =>
-    item && item.modelVersion === SUPPORTED_MODEL_VERSION &&
+    item && SUPPORTED_MODEL_VERSIONS.has(item.modelVersion) &&
     Array.isArray(item.snapshots) && item.snapshots.length
   );
   const activeId = biosphere.activeEvolutionSimulationId;
