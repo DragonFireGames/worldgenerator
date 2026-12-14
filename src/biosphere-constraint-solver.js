@@ -799,7 +799,7 @@ export function runEvolutionSimulation(options = {}) {
       parentLineageId: null, parentSpeciesId: speciesId, originAgeMyr: species.originAgeMyr,
       species, base, traits: makeTraitArrays(n, base), variance: makeVarianceArrays(n),
       population: new Float32Array(n), initialAnchorPopulation,
-      densityPerKm2: densityPrior(species, base), cellAreaKm2,
+      densityPerKm2: densityPrior(species, base), cellAreaKm2: areaPerCellKm2,
       capacityScale: Math.max(0.05, Number(ecology.capacityScale) || 1),
       history: [], children: [], active: true, isolation: new Map(), step: 0, seed: parameters.randomSeed + ":" + speciesId
     };
