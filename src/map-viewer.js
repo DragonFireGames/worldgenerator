@@ -732,7 +732,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   const fieldOptions=[
    ["field:combined","Combined magical field",true],
    ["field:ambient","Ambient fractal field",magicalConfiguration.fields.ambient.enabled],
-   ["field:biological","Biological field",magicalConfiguration.fields.biological.enabled],
+   ["field:biological","Biological field (living + fossil)",magicalConfiguration.fields.biological.enabled],
+   ["field:living","Living biological field",magicalConfiguration.fields.biological.enabled],
    ["field:fossil","Paleobiological residue",magicalConfiguration.fields.biological.enabled],
    ["field:magnetic","Magnetic field",magicalConfiguration.fields.magnetic.enabled],
    ["field:nodes","Aura nodes",magicalConfiguration.fields.nodes.enabled]
@@ -789,7 +790,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   };
   for(const fieldId of MAGICAL_FIELD_IDS){
    const info=MAGICAL_FIELD_DEFINITIONS[fieldId],settings=magicalConfiguration.fields[fieldId];
-   const group=createElement("fieldset","atlas-magic-field-group");
+   const group=createElement("fieldset","atlas-magic-field-group"+(settings.enabled?" enabled":" disabled"));
    const heading=createElement("div","atlas-magic-field-heading");
    const toggleLabel=createElement("label","atlas-magic-field-toggle");
    const toggle=createElement("input");toggle.type="checkbox";toggle.checked=settings.enabled;
@@ -798,13 +799,17 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const description=createElement("p","atlas-magic-field-description",descriptions[fieldId]);
    const controls=createElement("div","atlas-magic-field-controls");
    toggle.addEventListener("change",()=>{
-    settings.enabled=toggle.checked;updateMagicalViewOptions();scheduleResourceSave();
+    settings.enabled=toggle.checked;
+    group.classList.toggle("enabled",settings.enabled);group.classList.toggle("disabled",!settings.enabled);
+    for(const input of controls.querySelectorAll("input"))input.disabled=!settings.enabled;
+    updateMagicalViewOptions();scheduleResourceSave();
     if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
    });
    for(const [key,label,min,max,step] of magicSettingDefinitions[fieldId]){
     const row=createElement("label","atlas-magic-setting");
     const input=createElement("input","atlas-magic-number");input.type="number";
     input.min=String(min);input.max=String(max);input.step=String(step);input.value=String(settings[key]);
+    input.disabled=!settings.enabled;
     row.append(createElement("span","",label),input);controls.append(row);
     input.addEventListener("change",()=>{
      const value=Number(input.value);
