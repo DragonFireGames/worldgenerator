@@ -761,6 +761,9 @@ export function makeLanguageSnapshot(language, year) {
       romanized: word.romanized || word.spelling,
       englishFriendly: word.englishFriendly || word.romanized || word.spelling,
       nativeWritten: word.nativeWritten || null,
+      foreignSpelling: word.foreignSpelling || null,
+      orthographyMode: word.orthographyMode || null,
+      orthographicSource: word.orthographicSource || null,
       category: word.category, semanticClass: word.semanticClass || "neutral",
       semanticTags: [...(word.semanticTags || [])], source: word.source,
       borrowedFrom: word.borrowedFrom || null, createdYear: word.createdYear
