@@ -5,24 +5,13 @@ import { washGround, inkWash } from "../../vendor/world-orogen/full/v2/js/evolut
 
 import { DEPOSITS, DEPOSIT_INDEX } from "../../vendor/world-orogen/full/v2/js/geology/deposits.js";
 
-import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, MAGICAL_DERIVED_OPERATIONS, clamp, escapeHtml, normalizePalette, getMagicalFieldPalette } from "./model.js";
+import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, MAGICAL_DERIVED_OPERATIONS, clamp, escapeHtml, normalizePalette, getMagicalFieldPalette, interpolateMagicalPalette, sampleSignedMagicalFieldPalette } from "./model.js";
 
 import { buildMagicalFields, buildMaterialGrid, makeEmptyGrid, sampleGrid, sampleVector } from "./engine.js";
 
 const MAP_WIDTH = 2048;
 const MAP_HEIGHT = 1024;
 
-function interpolatePalette(colors, value) {
-    if (colors.length === 1) return colors[0];
-    const position = clamp(value, 0, 1) * (colors.length - 1);
-    const start = Math.min(colors.length - 2, Math.floor(position));
-    const amount = position - start;
-    return [
-        Math.round(colors[start][0] * (1 - amount) + colors[start + 1][0] * amount),
-        Math.round(colors[start][1] * (1 - amount) + colors[start + 1][1] * amount),
-        Math.round(colors[start][2] * (1 - amount) + colors[start + 1][2] * amount)
-    ];
-}
 function wrapLongitude(longitude) {
     return ((longitude + 180) % 360 + 360) % 360 - 180;
 }
@@ -68,7 +57,7 @@ function drawVectorOverlay(context, vectorGrid, palette, savedSettings) {
     maximumMagnitude = Math.max(maximumMagnitude, 1e-8);
     const colorFor = magnitude => settings.colorMode === "uniform"
         ? "rgba(244,250,255,.9)"
-        : "rgb(" + interpolatePalette(palette, clamp(magnitude / maximumMagnitude, 0, 1)).join(",") + ")";
+        : "rgb(" + interpolateMagicalPalette(palette, clamp(magnitude / maximumMagnitude, 0, 1)).join(",") + ")";
     const drawArrows = () => {
         const spacingX = settings.arrowSpacingDeg / 360 * MAP_WIDTH;
         const spacingY = settings.arrowSpacingDeg / 180 * MAP_HEIGHT;
@@ -160,12 +149,12 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
         if (signed) {
             const strength = clamp(Math.abs(amount) / maxAbs, 0, 1);
             if (strength < threshold) return;
-            const signedColor = amount >= 0 ? [232, 126, 91] : [91, 157, 232];
+            const signedColor = sampleSignedMagicalFieldPalette({ palette }, amount, maxAbs);
             inkWash(out, offset, signedColor, strength, wet, kk, wash);
             return;
         }
         if (amount < threshold) return;
-        inkWash(out, offset, interpolatePalette(palette, amount), amount, wet, kk, wash);
+        inkWash(out, offset, interpolateMagicalPalette(palette, amount), amount, wet, kk, wash);
     };
     const canvas = document.createElement("canvas");
     canvas.width = MAP_WIDTH;
@@ -180,10 +169,8 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
     context.putImageData(image, 0, 0);
     if (vectorGrid) drawVectorOverlay(context, vectorGrid, palette, vectorDisplay);
 
-    const gradient = signed
-        ? "linear-gradient(90deg,rgb(91,157,232),rgba(115,132,142,.16),rgb(232,126,91))"
-        : "linear-gradient(90deg," + palette.map((color, index) => "rgb(" + color.join(",") + ") " +
-            Math.round(index / Math.max(1, palette.length - 1) * 100) + "%").join(",") + ")";
+    const gradient = "linear-gradient(90deg," + palette.map((color, index) => "rgb(" + color.join(",") + ") " +
+        Math.round(index / Math.max(1, palette.length - 1) * 100) + "%").join(",") + ")";
     const scale = signed
         ? '<span>NEGATIVE</span><span class="evo-magical-gradient" style="background:' + gradient + '"></span><span>POSITIVE</span>'
         : '<span>LOW</span><span class="evo-magical-gradient" style="background:' + gradient + '"></span><span>HIGH</span>';
