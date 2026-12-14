@@ -471,6 +471,7 @@ export async function mountBiospherePanels({
   rangeButton.title=rangeButton.disabled?"This species did not exist during the selected geological era.":"Record this population's range at the selected geological age.";
   rangeButton.addEventListener("click",()=>{
    if(drawing){finishRange();return;}
+   selectedPopulationId=population.id;
    rangeDrawing={speciesId:species.id,populationId:population.id,ageMyr:mapAge,points:[]};
    renderDetails();drawRangeOverlay();
   });
@@ -681,6 +682,12 @@ export async function mountBiospherePanels({
     event.preventDefault();
     const eventAge=Number(age.value);
     if(!Number.isFinite(eventAge)||eventAge<0||eventAge>climateMaxTimeMyr){age.setCustomValidity("Choose an age within the geological history.");age.reportValidity();return;}
+    if(type.value==="first-appearance"&&species.extinctionAgeMyr!=null&&eventAge<species.extinctionAgeMyr){
+     age.setCustomValidity("First appearance must be older than extinction.");age.reportValidity();return;
+    }
+    if(type.value==="extinction"&&species.originAgeMyr!=null&&eventAge>species.originAgeMyr){
+     age.setCustomValidity("Extinction cannot predate the first appearance.");age.reportValidity();return;
+    }
     age.setCustomValidity("");
     data.evolutionaryEvents.push(createEvolutionEvent({type:type.value,ageMyr:eventAge,title:title.value.trim(),description:description.value,speciesIds:[species.id]}));
     if(type.value==="first-appearance")species.originAgeMyr=eventAge;
@@ -899,12 +906,19 @@ export async function mountBiospherePanels({
     diet:diet.control.value,
     habitat:habitat.control.value,
     parentSpeciesId:ancestor.querySelector("select").value,
-    originAgeMyr:Number(originAge.value),
+    originAgeMyr:originAge.value.trim()===""?null:Number(originAge.value),
     environmentalPreferences:preferences.read(),
     initialPopulation:population.control.value.trim()
    });
-   if(!Number.isFinite(Number(originAge.value))||Number(originAge.value)<0||Number(originAge.value)>climateMaxTimeMyr){
+   const firstAppearance=originAge.value.trim()===""?null:Number(originAge.value);
+   if(firstAppearance!==null&&(!Number.isFinite(firstAppearance)||firstAppearance<0||firstAppearance>climateMaxTimeMyr)){
     saveStatus.textContent="First appearance must fall within this geological history.";return;
+   }
+   if(firstAppearance!==null){
+    data.evolutionaryEvents.push(createEvolutionEvent({
+     type:"first-appearance",ageMyr:firstAppearance,title:species.name+" first appears",
+     description:"Recorded first appearance in the geological history.",speciesIds:[species.id]
+    }));
    }
    data.species.push(species);selectedSpeciesId=species.id;selectedEcosystemId=null;selectedPopulationId=species.populations[0]?.id||null;
    editorMode=null;treeMode="species";climateTimelineCache.clear();save();renderAll();
@@ -1019,7 +1033,7 @@ export async function mountBiospherePanels({
   mapAge=nextAge;
   drawRangeOverlay();
   renderTree();
-  renderDetails();
+  if(!editorMode&&!relationEditorOpen&&!eventEditorOpen&&!editingPhenotypePopulationId)renderDetails();
  }
  renderAll();drawRangeOverlay();
  return{
