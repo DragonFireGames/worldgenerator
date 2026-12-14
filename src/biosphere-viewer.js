@@ -700,11 +700,20 @@ export async function mountBiospherePanels({
   const locomotion=makeFormField("LOCOMOTION",species.locomotion);
   const diet=makeFormField("DIET",species.diet);
   const habitat=makeFormField("HABITAT",species.habitat);
+  const originAge=input(species.originAgeMyr??"","number");originAge.min="0";originAge.max=String(climateMaxTimeMyr);originAge.step="1";
+  originAge.placeholder="Older than record";
+  const extinctionAge=input(species.extinctionAgeMyr??"","number");extinctionAge.min="0";extinctionAge.max=String(climateMaxTimeMyr);extinctionAge.step="1";
+  extinctionAge.placeholder="Still extant";
+  const temporalGrid=element("div","atlas-bio-preference-grid");
+  temporalGrid.append(field("FIRST APPEARANCE · MYR AGO",originAge),field("EXTINCTION · MYR AGO",extinctionAge));
+  const preferences=climatePreferenceEditor(species.environmentalPreferences);
   const parents=[["","No known ancestor"],...data.species.filter(item=>item.id!==species.id&&isValidParent(data,species.id,item.id)).map(item=>[item.id,item.name])];
   const parent=field("ANCESTOR",select(species.parentSpeciesIds?.[0]||"",parents));
   form.append(
    name.wrapper,scientific.wrapper,group,description.wrapper,
-   bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,parent
+   bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
+   labeledHeading("GEOLOGICAL LIFESPAN","Leave first appearance blank if it predates the archive; leave extinction blank if still extant."),
+   temporalGrid,labeledHeading("CLIMATE PREFERENCES","Conditions this species can tolerate; blank limits are unrestricted."),preferences.wrapper,parent
   );
   const saveSpecies=action("Save changes","atlas-bio-button atlas-bio-primary");saveSpecies.type="submit";
   form.append(saveSpecies);
@@ -718,10 +727,29 @@ export async function mountBiospherePanels({
    species.locomotion=locomotion.control.value;
    species.diet=diet.control.value;
    species.habitat=habitat.control.value;
+   const originValue=originAge.value.trim()===""?null:Number(originAge.value);
+   const extinctionValue=extinctionAge.value.trim()===""?null:Number(extinctionAge.value);
+   if((originValue!==null&&(!Number.isFinite(originValue)||originValue<0||originValue>climateMaxTimeMyr))||
+      (extinctionValue!==null&&(!Number.isFinite(extinctionValue)||extinctionValue<0||extinctionValue>climateMaxTimeMyr))){
+    saveStatus.textContent="Species ages must fall within the geological history.";return;
+   }
+   if(originValue!==null&&extinctionValue!==null&&originValue<extinctionValue){
+    saveStatus.textContent="First appearance must be older than or equal to extinction.";return;
+   }
+   const climatePreferences=preferences.read();
+   const {temperatureC,precipitationMmYr}=climatePreferences;
+   if((temperatureC.min!==null&&temperatureC.max!==null&&temperatureC.min>temperatureC.max)||
+      (precipitationMmYr.min!==null&&precipitationMmYr.max!==null&&precipitationMmYr.min>precipitationMmYr.max)||
+      [temperatureC.min,temperatureC.max,precipitationMmYr.min,precipitationMmYr.max].some(value=>value!==null&&!Number.isFinite(value))||
+      (precipitationMmYr.min!==null&&precipitationMmYr.min<0)||(precipitationMmYr.max!==null&&precipitationMmYr.max<0)){
+    saveStatus.textContent="Climate preference ranges are invalid. Check each minimum and maximum.";return;
+   }
+   species.environmentalPreferences=climatePreferences;
+   species.originAgeMyr=originValue;species.extinctionAgeMyr=extinctionValue;
    const parentId=parent.querySelector("select").value;
    species.parentSpeciesIds=parentId&&isValidParent(data,species.id,parentId)?[parentId]:[];
    species.updatedAt=new Date().toISOString();
-   save();renderTree();renderDetails();
+   climateTimelineCache.clear();save();renderTree();renderDetails();
   });
   detailsBody.append(form);
 
@@ -776,6 +804,7 @@ export async function mountBiospherePanels({
    }
   }
   detailsBody.append(relationshipSection);
+  detailsBody.append(renderClimateNiche(species),renderEvolutionaryHistory(species));
   const removeSpecies=action("Delete species","atlas-bio-button atlas-bio-danger");
   removeSpecies.addEventListener("click",()=>{
    if(!window.confirm("Delete "+species.name+"? Relationships and ecosystem memberships referencing it will also be removed."))return;
