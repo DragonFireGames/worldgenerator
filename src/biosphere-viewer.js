@@ -1472,8 +1472,8 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
   const divergence=input("0.72","number");divergence.min="0.1";divergence.max="3";divergence.step="0.05";
   const advancedGrid=element("div","atlas-bio-preference-grid");
   advancedGrid.append(field("MIGRATION RATE",migration),field("DISPERSAL SCALE",dispersal),
-   field("SELECTION STRENGTH",adaptation),field("ISOLATION TO SPECIATION · MYR",isolation),field("TRAIT DIVERGENCE",divergence));
-  parameters.append(advancedSummary,element("p","atlas-bio-muted","Defaults are deliberately conservative. These controls alter the scenario; they are not measured biological constants."),advancedGrid);
+   field("SELECTION STRENGTH",adaptation),field("ISOLATION TO SPECIATION · MYR",isolation),field("PHENOTYPE DIVERGENCE · REPORT ONLY",divergence));
+  parameters.append(advancedSummary,element("p","atlas-bio-muted","Defaults are deliberately conservative. Persistent geographic separation is the speciation proxy; phenotype divergence is diagnostic only. These controls alter the scenario, not measured biological constants."),advancedGrid);
 
   const run=action("Reconstruct evolutionary history","atlas-bio-button atlas-bio-primary");
   run.disabled=!data.evolutionConstraints.some(item=>item.type==="occurrence")&&!data.species.some(item=>item.baselineSpecies);

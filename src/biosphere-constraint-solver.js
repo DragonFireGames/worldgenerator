@@ -740,11 +740,12 @@ function updateIsolation(state, age, dt, graph, parameters) {
     usedPriorKeys.add(key);
     const duration = Number(prior.duration || 0) + dt;
     nextIsolation.set(key, { duration, distance, cells: group.slice() });
-    if (distance < parameters.divergenceThreshold || duration < parameters.speciationIsolationMyr) continue;
+    if (duration < parameters.speciationIsolationMyr) continue;
     const child = cloneComponent(state, group, age); child.originAgeMyr = age; child.isolation.clear();
     children.push({ state: child, event: { type:"speciation", ageMyr:age, parentLineageId:state.id,
       childLineageId:child.id, parentSpeciesId:state.speciesId, childSpeciesId:child.speciesId,
-      isolatedMyr:duration, traitDistance:distance } });
+      isolatedMyr:duration, traitDistance:distance,
+      phenotypeDivergence:distance>=parameters.divergenceThreshold } });
     nextIsolation.delete(key);
   }
   state.isolation = nextIsolation;
@@ -1400,7 +1401,7 @@ export function runEvolutionSimulation(options = {}) {
       "Forward intervals calculate local logistic population growth toward cell-specific carrying capacity, density-dependent dispersal, habitat stress and simplified interaction effects.",
       "Cell carrying capacity uses a body-mass abundance prior and a climate-derived productivity proxy. Marine productivity is especially uncertain because nutrients and ocean circulation are not archived.",
       "Trait adaptation is a quantitative-trait approximation with spatial variation, heritable variance and mutation; it does not simulate chromosomes, alleles, age structure or individual organisms.",
-      "Explicit descendants, domesticated lineages, and materialized naturally speciated lineages are replayed as splits at their recorded origin. A small founder share is split from the ancestor's modeled population in suitable occupied cells. This is a simplified lineage-founding rule, not a simulated mating or gene-flow process; phenotypic differences alone never trigger a species split.",
+      "Explicit descendants, domesticated lineages, and materialized naturally speciated lineages are replayed as splits at their recorded origin. Natural speciation uses persistent geographic disconnection as a coarse proxy for reproductive isolation; phenotype distance is recorded as a diagnostic but does not determine species status. The model does not simulate mating or gene flow.",
       "Before the oldest dated occurrence, populations are seeded by a retrodictive dispersal reconstruction through older climates, then demographic simulation proceeds forwards. These older-than-observed ranges are low-confidence inferences, not reverse birth/death trajectories or known fossil ranges.",
       "Planet-wide extinction events are explicit time barriers. At each barrier, a severity-controlled share of vulnerable unprotected lineages is removed, and surviving populations undergo a demographic bottleneck. Younger dated occurrences protect their lineage from complete removal; this is a simplified scenario mechanism, not a calibrated extinction forecast.",
       "Geological maps are coupled through archived land/ocean state and plate rotations. A population is transported with its own plate; it is never snapped onto a neighbouring unrelated plate.",
