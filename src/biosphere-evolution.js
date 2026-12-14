@@ -800,10 +800,10 @@ function normalizedParameters(options){
   },
   migrationRate:clamp(Number(source.migrationRate??.025),0,1),
   dispersalScale:clamp(Number(source.dispersalScale??1),0,20),
-  speciationIsolationMyr:number(source.speciationIsolationMyr??12),
-  divergenceThreshold:number(source.divergenceThreshold??.72),
+  speciationIsolationMyr:number(source.speciationIsolationMyr,12,1,10000),
+  divergenceThreshold:number(source.divergenceThreshold,.72,.1,3),
   selectionStrength:clamp(Number(source.selectionStrength??1),.05,5),
-  maxLineages:clamp(Number(source.maxLineages??32),1,128),
+  maxLineages:number(source.maxLineages,32,1,128),
   randomSeed:String(source.randomSeed??"world-evolution"),
   mutationRateValue:mutationMultiplier
  };
