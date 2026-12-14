@@ -406,7 +406,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  timeline.append(createElement("span","atlas-timeline-label",isCivilization?"CIVILIZATION TIME":"GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
  mapPane.append(canvas,toolbar,layerPopover,resourcePopover,mapPopover,infoPopover,status,legend,timeline);
  workspace.append(mapPane);
- let rightPanel=null,bottomPanel=null;
+ let rightPanel=null,bottomPanel=null,syncPanelButtons=()=>{};
  if(hasSidePanels){
   workspace.classList.add("atlas-workspace-with-panels","atlas-right-panel-open","atlas-bottom-panel-open");
   const rightContent=isCivilization
@@ -417,7 +417,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    :createViewerPanel("ANIMAL DESCRIPTIONS","Animal and species descriptions will appear here when the biosphere data is available.", "atlas-bottom-panel");
   rightPanel=rightContent.panel;bottomPanel=bottomContent.panel;
   workspace.append(rightPanel,bottomPanel);
-  const syncPanelButtons=()=>{
+  syncPanelButtons=()=>{
    const rightOpen=workspace.classList.contains("atlas-right-panel-open");
    const bottomOpen=workspace.classList.contains("atlas-bottom-panel-open");
    rightToggleButton.setAttribute("aria-expanded",String(rightOpen));
@@ -749,6 +749,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      projection:projectionSelect.value,
      centralMeridian:Number(meridianInput.value),
      flipPoles:flipPolesInput.checked
+    },
+    onSelection:()=>{
+     workspace.classList.add("atlas-bottom-panel-open");
+     syncPanelButtons();
     }
    });
   }
