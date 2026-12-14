@@ -1652,7 +1652,7 @@ function renderEvolutionaryTraitsEditor(species){
  });
  fitButton.addEventListener("click",fitTree);
  evolutionButton.addEventListener("click",()=>{
-  onSelection?.();editorMode="evolution";selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;
+  onSelection?.();editorMode="evolution";selectedEcosystemId=null;selectedPopulationId=null;
   relationEditorOpen=false;eventEditorOpen=false;editingPhenotypePopulationId=null;rangeDrawing=null;
   renderDetails();drawRangeOverlay();
  });
