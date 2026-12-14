@@ -4,6 +4,7 @@ import {
 } from "./biosphere-data.js";
 import { analyzeClimateTimeline,climateSummaryAtAge,potentialClimateHabitat } from "./biosphere-climate.js";
 import { simulatePopulationHistory,summarizePopulationHistory } from "./biosphere-ecology.js";
+import { getSpeciesTemplates } from "./biosphere-templates.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
 function element(tag,className,text){
@@ -83,13 +84,13 @@ function isValidParent(data,speciesId,parentId){
 }
 
 export async function mountBiospherePanels({
- rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions,onSelection,onRequestAge
+ rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions,onSelection,onRequestAge,onIntellectualSpeciesChange
 }){
  if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
  const data=await loadBiosphere(world.id,planet.id);
  let selectedSpeciesId=null,selectedEcosystemId=null,selectedPopulationId=null;
  let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,editingPopulationEcologyId=null,editingEvolutionTraitsId=null,mapAge=0;
- let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false;
+ let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false,editingDomesticationId=null;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
  let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300,showPotentialHabitat=true;
@@ -134,6 +135,7 @@ export async function mountBiospherePanels({
  function save(){
   saveQueue=saveQueue.catch(()=>{}).then(()=>saveBiosphere(world.id,data)).then(()=>{
    lastSaveError=null;saveStatus.textContent="Saved";saveStatus.classList.remove("atlas-bio-save-error");
+   onIntellectualSpeciesChange?.(data.species.some(item=>item.civilizationBuilder&&speciesExistsAtAge(item,0)));
   }).catch(error=>{
    lastSaveError=error;saveStatus.textContent="Save failed · "+(error.message||"Storage error");
    saveStatus.classList.add("atlas-bio-save-error");console.error("Could not save Biosphere data.",error);
@@ -761,6 +763,13 @@ export async function mountBiospherePanels({
   wrapper.append(grid,field("SURFACE",controls.surface));
   return{
    wrapper,controls,
+   set(next={}){
+    controls.temperatureMin.value=next.temperatureC?.min??"";
+    controls.temperatureMax.value=next.temperatureC?.max??"";
+    controls.precipitationMin.value=next.precipitationMmYr?.min??"";
+    controls.precipitationMax.value=next.precipitationMmYr?.max??"";
+    controls.surface.value=["land","ocean"].includes(next.surface)?next.surface:"any";
+   },
    read(){
     const readNumber=control=>control.value.trim()===""?null:Number(control.value);
     return{
