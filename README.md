@@ -125,6 +125,8 @@ These are screen-space procedural material and normal effects over the existing 
 
 The Biosphere uses the same geological timeline, map, surface mesh, plate history and archived paleoclimate as the planetary model. Species records describe biology, climate tolerances, heritable trait priors, ancestry and (optionally) an extinction age. **Species geography has one user-authored representation: dated map pins.** There is no range-polygon editor, hand-authored population map, or user-created ecosystem catalogue.
 
+When an older project is first opened, migration deliberately removes its hand-drawn population ranges, manually maintained population records, named ecosystem catalogue, generic species-history events and old reconstruction snapshots. Species descriptions, traits, ecological links and dated occurrence/relatedness constraints are retained. Run a fresh reconstruction to generate histories using the pin-driven model.
+
 ### Place a dated location
 
 1. Create or select a species and define the temperature, precipitation and land/ocean conditions it can tolerate.
