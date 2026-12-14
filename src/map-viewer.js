@@ -1,4 +1,6 @@
 import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
+import { AGES } from "../vendor/world-orogen/full/v2/js/geology/ages.js";
+import { RESOURCE_SOURCES, paintCustomResource } from "./resource-catalog.js";
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
@@ -200,6 +202,19 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const isCivilization=mode==="civilization";
  const hasSidePanels=mode==="biosphere"||isCivilization;
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
+ const savedResourceData=await WorldStorage.getPlanetResources(world.id,planet.id);
+ const customResources=(Array.isArray(savedResourceData?.definitions)?savedResourceData.definitions:[]).filter(definition=>
+  definition&&typeof definition.id==="string"&&typeof definition.name==="string"&&definition.name.trim()&&
+  Array.isArray(definition.sources)&&definition.sources.length&&definition.sources.every(source=>RESOURCE_SOURCES.some(item=>item.key===source.key))
+ ).map(definition=>({
+  id:definition.id,name:definition.name.trim(),category:String(definition.category||"other"),
+  rgb:Array.isArray(definition.rgb)&&definition.rgb.length===3?definition.rgb.map(value=>Math.max(0,Math.min(255,Number(value)||0))):[190,150,90],
+  combineMode:["maximum","weighted-sum","weighted-average"].includes(definition.combineMode)?definition.combineMode:"maximum",
+  sources:definition.sources.map(source=>({key:source.key,weight:Math.max(0.05,Math.min(2,Number(source.weight)||1))}))
+ }));
+ let selectedResourceId=String(savedResourceData?.selectedResourceId||"builtin:all");
+ if(selectedResourceId.startsWith("custom:")&&!customResources.some(item=>"custom:"+item.id===selectedResourceId))selectedResourceId="builtin:all";
+ if(selectedResourceId!=="builtin:all"&&!RESOURCE_SOURCES.some(item=>item.key===selectedResourceId)&&!selectedResourceId.startsWith("custom:"))selectedResourceId="builtin:all";
  if(root.mapViewerCleanup)await root.mapViewerCleanup();
  const stageStates=Object.assign({},world.stageStates||{},{[mode]:"in-progress"});
  Object.assign(world,await WorldStorage.updateWorld(world.id,{currentStage:mode,stageStates}));
@@ -213,6 +228,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const mapButton=makeButton("Map ▾","atlas-toolbar-button","Map projection, coordinate grid, and orientation");
  const exportButton=makeButton("Export map","atlas-toolbar-button","Export the selected map as a lossless PNG");
  exportButton.disabled=true;
+ const resourceButton=mode==="resources"?makeButton("Resources ▾","atlas-toolbar-button","Choose or create a resource map"):null;
  const detailsButton=makeButton("ⓘ","atlas-toolbar-icon","Planet information");
  const previousButton=makeButton("‹","atlas-toolbar-icon",mode==="resources"?"Return to planet development":"Previous viewer");
  previousButton.setAttribute("aria-label",mode==="resources"?"Return to planet development":"Previous viewer");
@@ -226,7 +242,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   rightToggleButton.setAttribute("aria-label",isCivilization?"Toggle civilization structure panel":"Toggle lineage tree panel");
   bottomToggleButton.setAttribute("aria-label",isCivilization?"Toggle culture and settlement details":"Toggle animal descriptions");
  }
- toolbar.append(planetButton,layerButton,mapButton,exportButton,previousButton,nextButton);
+ toolbar.append(planetButton,layerButton);
+ if(resourceButton)toolbar.append(resourceButton);
+ toolbar.append(mapButton,exportButton,previousButton,nextButton);
  if(hasSidePanels)toolbar.append(rightToggleButton,bottomToggleButton);
  toolbar.append(detailsButton);
 
@@ -259,7 +277,55 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const geologyLayer=createSelectControl(geologyOptions,"Geology layer",[
   ["geoRocks","Rock types"],["geoDeposits","Mineral deposits"],["geoAges","Resource ages"]
  ]);
+ const ageOptions=createElement("div","atlas-layer-options");ageOptions.hidden=true;
+ const ageSelect=createSelectControl(ageOptions,"Technological age",AGES.map(age=>[age.id,age.name]));
+ const ageResourceSelect=createSelectControl(ageOptions,"Resource",[]);
+ function updateAgeResources(){
+  const age=AGES.find(item=>item.id===ageSelect.value)||AGES[0];
+  ageResourceSelect.replaceChildren();
+  const allOption=createElement("option","","All resources");allOption.value="all";ageResourceSelect.append(allOption);
+  for(const resource of age.resources){
+   const option=createElement("option","",resource.name);option.value=resource.id;ageResourceSelect.append(option);
+  }
+  if(age.potential){const option=createElement("option","",age.potential.name+" potential");option.value="potential";ageResourceSelect.append(option);}
+ }
+ ageSelect.value="industrial";
+ updateAgeResources();
+ geologyOptions.append(ageOptions);
  layerPopover.append(geologyOptions);
+
+ const resourcePopover=createElement("div","atlas-popover atlas-resource-popover");resourcePopover.hidden=true;
+ resourcePopover.append(createElement("div","atlas-popover-title","RESOURCE CATALOG"));
+ const resourceSelect=createElement("select","atlas-layer-select");
+ const resourceDescription=createElement("p","atlas-resource-description","");
+ const resourceActions=createElement("div","atlas-resource-actions");
+ const showResourceButton=makeButton("Show on map","atlas-toolbar-button");
+ const newResourceButton=makeButton("Create resource","atlas-toolbar-button");
+ const editResourceButton=makeButton("Edit","atlas-toolbar-button");editResourceButton.disabled=true;
+ const deleteResourceButton=makeButton("Delete","atlas-toolbar-button");deleteResourceButton.disabled=true;
+ resourceActions.append(showResourceButton,newResourceButton,editResourceButton,deleteResourceButton);
+
+ const resourceEditor=createElement("div","atlas-resource-editor");resourceEditor.hidden=true;
+ const resourceEditorTitle=createElement("strong","atlas-resource-editor-title","Create a derived resource");
+ const resourceNameInput=createElement("input","atlas-resource-input");
+ resourceNameInput.type="text";resourceNameInput.maxLength=60;resourceNameInput.placeholder="Resource name";
+ const resourceCategorySelect=createSelectControl(resourceEditor,"Category",[
+  ["metal","Metals"],["fuel","Fuels"],["mineral","Industrial minerals"],["gem","Gemstones"],["building","Construction materials"],["other","Other"]
+ ]);
+ const resourceCombineSelect=createSelectControl(resourceEditor,"Combination rule",[
+  ["maximum","Strongest source"],["weighted-sum","Add weighted sources"],["weighted-average","Weighted average"]
+ ]);
+ const resourceColorField=createElement("label","atlas-resource-color-field");
+ resourceColorField.append(createElement("span","atlas-control-label","Map color"));
+ const resourceColorInput=createElement("input");resourceColorInput.type="color";resourceColorInput.value="#be965a";resourceColorField.append(resourceColorInput);
+ const resourceSourceList=createElement("div","atlas-resource-source-list");
+ const resourceEditorStatus=createElement("p","atlas-resource-editor-status","");
+ const resourceEditorActions=createElement("div","atlas-resource-actions");
+ const saveResourceButton=makeButton("Save resource","atlas-toolbar-button");
+ const cancelResourceButton=makeButton("Cancel","atlas-toolbar-button");
+ resourceEditorActions.append(saveResourceButton,cancelResourceButton);
+ resourceEditor.append(resourceEditorTitle,resourceNameInput,resourceCategorySelect,resourceCombineSelect,resourceColorField,resourceSourceList,resourceEditorStatus,resourceEditorActions);
+ resourcePopover.append(resourceSelect,resourceDescription,resourceActions,resourceEditor);
 
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
  const foodLayer=createSelectControl(foodOptions,"Food layer",[
@@ -316,7 +382,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
  const playButton=makeButton("▶","atlas-play-button","Play geological history");playButton.disabled=true;
  timeline.append(createElement("span","atlas-timeline-label",isCivilization?"CIVILIZATION TIME":"GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
- mapPane.append(canvas,toolbar,layerPopover,mapPopover,infoPopover,status,legend,timeline);
+ mapPane.append(canvas,toolbar,layerPopover,resourcePopover,mapPopover,infoPopover,status,legend,timeline);
  workspace.append(mapPane);
  let rightPanel=null,bottomPanel=null;
  if(hasSidePanels){
@@ -350,6 +416,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  root.append(workspace);
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
+ let resourceSaveTimer=null,resourceSaveQueue=Promise.resolve(),editingResourceId=null,resourceSourceControls=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5000;
  let mapPreferencesSave=Promise.resolve();
  function reportMapPreferenceError(error){
@@ -368,9 +435,36 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   return mapPreferencesSave;
  }
  const pause=()=>{if(playTimer!==null)clearInterval(playTimer);playTimer=null;playButton.textContent="▶";playButton.title="Play geological history";};
+ const reportResourceSaveError=error=>{
+  status.textContent="RESOURCE SETTINGS SAVE FAILED · "+(error.message||"STORAGE ERROR").toUpperCase();
+  status.classList.add("atlas-error");console.error("Could not save resource settings.",error);
+ };
+ function saveResourceConfiguration(){
+  const snapshot={
+   schemaVersion:1,planetId:planet.id,selectedResourceId,
+   definitions:customResources.map(definition=>({
+    id:definition.id,name:definition.name,category:definition.category,rgb:[...definition.rgb],
+    combineMode:definition.combineMode,sources:definition.sources.map(source=>({key:source.key,weight:source.weight}))
+   }))
+  };
+  const previous=resourceSaveQueue.catch(error=>{reportResourceSaveError(error);});
+  resourceSaveQueue=previous.then(()=>WorldStorage.savePlanetResources(world.id,planet.id,snapshot));
+  return resourceSaveQueue;
+ }
+ function scheduleResourceSave(){
+  if(resourceSaveTimer!==null)clearTimeout(resourceSaveTimer);
+  resourceSaveTimer=setTimeout(()=>{
+   resourceSaveTimer=null;
+   saveResourceConfiguration().catch(reportResourceSaveError);
+  },350);
+ }
+ async function flushResourceSave(){
+  if(resourceSaveTimer!==null){clearTimeout(resourceSaveTimer);resourceSaveTimer=null;await saveResourceConfiguration();}
+  else await resourceSaveQueue;
+ }
  const cleanup=async()=>{
-  if(disposed)return mapPreferencesSave;
-  await mapPreferencesSave;
+  if(disposed)return Promise.all([mapPreferencesSave,flushResourceSave()]);
+  await Promise.all([mapPreferencesSave,flushResourceSave()]);
   pause();renderToken++;renderer?.destroy();disposed=true;
  };
  root.mapViewerCleanup=cleanup;
@@ -379,6 +473,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   satelliteOptions.hidden=layer!=="Satellite";
   climateOptions.hidden=layer!=="Climate";
   geologyOptions.hidden=layer!=="Geology";
+  ageOptions.hidden=layer!=="Geology"||geologyLayer.value!=="geoAges";
   foodOptions.hidden=layer!=="Food";
   platesOptions.hidden=layer!=="Plates";
   const historicalSatellite=!isCivilization&&satelliteSource.value==="history";
@@ -392,6 +487,130 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    latitudes:latitudeInput.checked,longitudes:longitudeInput.checked,flipPoles:flipPolesInput.checked
   });
  }
+ function selectedResourcePick(){
+  if(selectedResourceId==="builtin:all")return "all";
+  if(selectedResourceId.startsWith("deposit:"))return selectedResourceId.slice("deposit:".length);
+  if(selectedResourceId.startsWith("metal:"))return "m."+selectedResourceId.slice("metal:".length);
+  return "all";
+ }
+ function selectedCustomResource(){
+  return selectedResourceId.startsWith("custom:")?customResources.find(item=>"custom:"+item.id===selectedResourceId)||null:null;
+ }
+ function buildResourceOptions(){
+  resourceSelect.replaceChildren();
+  const allOption=createElement("option","","All metal and fuel commodities");allOption.value="builtin:all";resourceSelect.append(allOption);
+  const groups=new Map();
+  for(const source of RESOURCE_SOURCES){
+   if(!groups.has(source.groupLabel)){
+    const group=document.createElement("optgroup");group.label=source.groupLabel;groups.set(source.groupLabel,group);resourceSelect.append(group);
+   }
+   const option=createElement("option","",source.label);option.value=source.key;groups.get(source.groupLabel).append(option);
+  }
+  if(customResources.length){
+   const group=document.createElement("optgroup");group.label="Custom resources";
+   for(const definition of customResources){
+    const option=createElement("option","",definition.name);option.value="custom:"+definition.id;group.append(option);
+   }
+   resourceSelect.append(group);
+  }
+  resourceSelect.value=selectedResourceId;
+ }
+ function updateResourceDetails(){
+  const custom=selectedCustomResource(),source=RESOURCE_SOURCES.find(item=>item.key===selectedResourceId);
+  if(selectedResourceId==="builtin:all"){
+   resourceDescription.textContent="Shows the strongest modeled metal or fuel commodity at each location. Choose an individual commodity or deposit system for a dedicated map.";
+  }else if(custom){
+   const names=custom.sources.map(item=>RESOURCE_SOURCES.find(sourceItem=>sourceItem.key===item.key)?.label||item.key);
+   const rule=custom.combineMode==="weighted-sum"?"weighted sum":custom.combineMode==="weighted-average"?"weighted average":"strongest source";
+   resourceDescription.textContent="Custom distribution · "+rule+" of "+names.join(", ")+".";
+  }else if(source){
+   resourceDescription.textContent="Orogen geological model · "+source.description;
+  }else{
+   resourceDescription.textContent="Choose a modeled geological resource.";
+  }
+  editResourceButton.disabled=!custom;
+  deleteResourceButton.disabled=!custom;
+  resourceSelect.value=selectedResourceId;
+  resourceButton?.replaceChildren(document.createTextNode((custom?.name||source?.label||(selectedResourceId==="builtin:all"?"Resources":"Resources"))+" ▾"));
+ }
+ function addResourceSourceGroup(groupName,sources,selectedKeys){
+  const group=createElement("fieldset","atlas-resource-source-group");
+  group.append(createElement("legend","",groupName));
+  for(const source of sources){
+   const row=createElement("label","atlas-resource-source-row");
+   const checkbox=createElement("input");checkbox.type="checkbox";checkbox.checked=selectedKeys.has(source.key);
+   const name=createElement("span","atlas-resource-source-name",source.label);
+   const weight=createElement("input","atlas-resource-source-weight");weight.type="number";weight.min="0.05";weight.max="2";weight.step="0.05";weight.value=String(selectedKeys.get(source.key)??1);weight.disabled=!checkbox.checked;
+   checkbox.addEventListener("change",()=>{weight.disabled=!checkbox.checked;});
+   row.append(checkbox,name,weight);group.append(row);
+   resourceSourceControls.push({key:source.key,checkbox,weight});
+  }
+  resourceSourceList.append(group);
+ }
+ function openResourceEditor(definition=null){
+  editingResourceId=definition?.id||null;
+  resourceEditorTitle.textContent=definition?"Edit derived resource":"Create a derived resource";
+  resourceNameInput.value=definition?.name||"";
+  resourceCategorySelect.value=definition?.category||"other";
+  resourceCombineSelect.value=definition?.combineMode||"maximum";
+  resourceColorInput.value=definition?.rgb?"#"+definition.rgb.map(value=>Math.round(value).toString(16).padStart(2,"0")).join(""):"#be965a";
+  resourceEditorStatus.textContent="Select one or more existing geological resource models as inputs.";
+  resourceSourceList.replaceChildren();resourceSourceControls=[];
+  const selectedKeys=new Map((definition?.sources||[]).map(source=>[source.key,source.weight]));
+  const groups=new Map();
+  for(const source of RESOURCE_SOURCES){
+   if(!groups.has(source.groupLabel))groups.set(source.groupLabel,[]);
+   groups.get(source.groupLabel).push(source);
+  }
+  for(const [name,sources] of groups)addResourceSourceGroup(name,sources,selectedKeys);
+  resourceEditor.hidden=false;
+ }
+ function closeResourceEditor(){resourceEditor.hidden=true;editingResourceId=null;}
+ resourceSelect.addEventListener("change",()=>{
+  selectedResourceId=resourceSelect.value;updateResourceDetails();scheduleResourceSave();
+ });
+ showResourceButton.addEventListener("click",()=>{
+  selectedResourceId=resourceSelect.value;
+  if(selectedResourceId.startsWith("custom:")&&!selectedCustomResource()){
+   reportLayerError(new Error("The selected custom resource no longer exists."));return;
+  }
+  geologyLayer.value="geoDeposits";ageOptions.hidden=true;layerSelect.value="Geology";
+  resourcePopover.hidden=true;loadLayer("Geology").catch(reportLayerError);
+  scheduleResourceSave();
+ });
+ newResourceButton.addEventListener("click",()=>openResourceEditor());
+ editResourceButton.addEventListener("click",()=>{
+  const definition=selectedCustomResource();if(definition)openResourceEditor(definition);
+ });
+ deleteResourceButton.addEventListener("click",()=>{
+  const definition=selectedCustomResource();if(!definition)return;
+  customResources.splice(customResources.indexOf(definition),1);
+  selectedResourceId="builtin:all";buildResourceOptions();updateResourceDetails();scheduleResourceSave();
+ });
+ cancelResourceButton.addEventListener("click",closeResourceEditor);
+ saveResourceButton.addEventListener("click",()=>{
+  const name=resourceNameInput.value.trim();
+  const sources=resourceSourceControls.filter(control=>control.checkbox.checked).map(control=>({
+   key:control.key,weight:Number(control.weight.value)
+  }));
+  if(!name){resourceEditorStatus.textContent="Enter a name for this resource.";resourceNameInput.focus();return;}
+  if(!sources.length){resourceEditorStatus.textContent="Select at least one geological source model.";return;}
+  if(sources.some(source=>!Number.isFinite(source.weight)||source.weight<0.05||source.weight>2)){
+   resourceEditorStatus.textContent="Source weights must be between 0.05 and 2.";return;
+  }
+  const rgb=resourceColorInput.value.match(/^#([0-9a-f]{6})$/i);
+  if(!rgb){resourceEditorStatus.textContent="Choose a valid map color.";return;}
+  const hex=rgb[1];
+  const definition={
+   id:editingResourceId||crypto.randomUUID(),name,category:resourceCategorySelect.value,
+   rgb:[0,2,4].map(offset=>parseInt(hex.slice(offset,offset+2),16)),
+   combineMode:resourceCombineSelect.value,sources
+  };
+  const index=customResources.findIndex(item=>item.id===definition.id);
+  if(index>=0)customResources[index]=definition;else customResources.push(definition);
+  selectedResourceId="custom:"+definition.id;
+  buildResourceOptions();updateResourceDetails();closeResourceEditor();scheduleResourceSave();
+ });
  const reportLayerError=error=>{
   status.textContent=(error.message||"MAP RENDER FAILED").toUpperCase();
   status.classList.add("atlas-error");console.error(error);
@@ -455,7 +674,17 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      foodLayer:foodLayer.value,
      inspect:layer==="Plates"?platesInspect.value:"none"
     };
-    const surface=await paintOrogenView(orogenResult,mode,options);
+    let surface;
+    if(layer==="Geology"&&geologyLayer.value==="geoDeposits"&&selectedResourceId.startsWith("custom:")){
+     const definition=customResources.find(item=>"custom:"+item.id===selectedResourceId);
+     if(!definition)throw new Error("The selected custom resource definition could not be found.");
+     surface=await paintCustomResource(orogenResult,definition);
+    }else{
+     options.geologyPick=selectedResourcePick();
+     options.geologyAge=ageSelect.value;
+     options.geologyAgePick=ageResourceSelect.value||"all";
+     surface=await paintOrogenView(orogenResult,mode,options);
+    }
     if(disposed||token!==renderToken)return;
     const blob=await createSurfaceBlob(surface);
     if(disposed||token!==renderToken)return;
@@ -488,10 +717,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  try{
   renderer=createEqualEarthRenderer(canvas);
   updateMapOptions();
-  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
-  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;mapPopover.hidden=true;});
-  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;infoPopover.hidden=true;mapPopover.hidden=true;});
-  mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;});
+  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
+  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
+  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;resourcePopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;});
+  if(resourceButton)resourceButton.addEventListener("click",()=>{
+   resourcePopover.hidden=!resourcePopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;
+  });
+  mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;infoPopover.hidden=true;});
   exportButton.addEventListener("click",()=>{
    const frame=frames[currentFrameIndex];if(!frame?.blob)return;
    const url=URL.createObjectURL(frame.blob),anchor=document.createElement("a");
@@ -504,11 +736,16 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    anchor.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   });
   layerSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
+  geologyLayer.addEventListener("change",()=>{
+   ageOptions.hidden=geologyLayer.value!=="geoAges";
+   loadLayer(layerSelect.value).catch(reportLayerError);
+  });
+  ageSelect.addEventListener("change",()=>{updateAgeResources();loadLayer(layerSelect.value).catch(reportLayerError);});
+  ageResourceSelect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
   satelliteSource.addEventListener("change",()=>{showLayerOptions(layerSelect.value);loadLayer(layerSelect.value).catch(reportLayerError);});
   satelliteSeason.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
   climateLayer.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
   climateSeason.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
-  geologyLayer.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
   foodLayer.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
   platesInspect.addEventListener("change",()=>loadLayer(layerSelect.value).catch(reportLayerError));
   for(const [key,input] of foodControls)input.addEventListener("change",()=>{
@@ -558,6 +795,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    },180);
   });
 
+  if(mode==="resources"){
+   buildResourceOptions();
+   updateResourceDetails();
+  }
   historyMeta=planetState.tectonicHistory||(world.primaryPlanetId===planet.id?world.tectonicHistory:null);
   if(!historyMeta?.enabled)throw new Error("Generate tectonic history for this planet in Planet Development first.");
   oldestLabel.textContent=isCivilization?"5,000 YEARS AGO":formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
