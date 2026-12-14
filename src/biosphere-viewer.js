@@ -866,10 +866,17 @@ export async function mountBiospherePanels({
   const locomotion=makeFormField("LOCOMOTION","");
   const diet=makeFormField("DIET","");
   const habitat=makeFormField("HABITAT","");
+  const originAge=input(mapAge,"number");originAge.min="0";originAge.max=String(climateMaxTimeMyr);originAge.step="1";
+  const preferences=climatePreferenceEditor({});
   const ancestor=field("ANCESTOR",select("",[["","No known ancestor"],...data.species.map(item=>[item.id,item.name])]));
   const population=makeFormField("INITIAL POPULATION","");
   population.control.placeholder="Initial population";
-  form.append(name.wrapper,scientific.wrapper,group,description.wrapper,bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,ancestor,population.wrapper);
+  form.append(
+   name.wrapper,scientific.wrapper,group,description.wrapper,bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
+   field("FIRST APPEARANCE · MYR AGO",originAge),
+   labeledHeading("CLIMATE PREFERENCES","Leave blank for unrestricted temperatures and rainfall."),preferences.wrapper,
+   ancestor,population.wrapper
+  );
   const actions=element("div","atlas-bio-form-actions");
   const create=action("Create species","atlas-bio-button atlas-bio-primary");create.type="submit";
   const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
@@ -888,10 +895,15 @@ export async function mountBiospherePanels({
     diet:diet.control.value,
     habitat:habitat.control.value,
     parentSpeciesId:ancestor.querySelector("select").value,
+    originAgeMyr:Number(originAge.value),
+    environmentalPreferences:preferences.read(),
     initialPopulation:population.control.value.trim()
    });
+   if(!Number.isFinite(Number(originAge.value))||Number(originAge.value)<0||Number(originAge.value)>climateMaxTimeMyr){
+    saveStatus.textContent="First appearance must fall within this geological history.";return;
+   }
    data.species.push(species);selectedSpeciesId=species.id;selectedEcosystemId=null;selectedPopulationId=species.populations[0]?.id||null;
-   editorMode=null;treeMode="species";save();renderAll();
+   editorMode=null;treeMode="species";climateTimelineCache.clear();save();renderAll();
   });
   detailsBody.append(form);
  }
