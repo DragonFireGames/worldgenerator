@@ -427,20 +427,34 @@ function grammaticalise(language, year, random, context) {
 }
 function evolveSyntax(language, year, random, context) {
   const grammar = language.grammar;
+  const tracked = ["wordOrder", "adposition", "clauseLinking", "nounClasses", "agreement"];
+  const before = Object.fromEntries(tracked.map(key => [key, grammar[key]]));
   const oldOrder = grammar.wordOrder;
   if (oldOrder === "SOV" && random() < 0.18 + context.contact * 0.14 + context.urbanity * 0.08) grammar.wordOrder = "SVO";
   else if (oldOrder === "SVO" && random() < 0.035 + context.contact * 0.05) grammar.wordOrder = pick(["VSO", "flexible"], random);
   else if (oldOrder === "flexible" && random() < 0.08 + context.urbanity * 0.12) grammar.wordOrder = pick(["SOV", "SVO"], random);
-  if (grammar.wordOrder !== oldOrder) {
-    grammar.clauseOrder = grammar.wordOrder;
-    grammar.history.push({ year, feature: "wordOrder", from: oldOrder, to: grammar.wordOrder });
-    language.history.push({ year, type: "syntactic-change", feature: "wordOrder", from: oldOrder, to: grammar.wordOrder, summary: "Basic clause order shifted." });
-  }
+  if (grammar.wordOrder !== oldOrder) grammar.clauseOrder = grammar.wordOrder;
   if (grammar.adposition === "postposition" && random() < 0.04 + context.contact * 0.06) grammar.adposition = "preposition";
   else if (grammar.adposition === "preposition" && random() < 0.02 + context.isolation * 0.025) grammar.adposition = "postposition";
   if (grammar.clauseLinking === "parataxis" && context.urbanity > 0.3 && random() < 0.07) grammar.clauseLinking = "subordination";
   if (grammar.nounClasses === "none" && random() < 0.025 + context.contact * 0.015) grammar.nounClasses = pick(["animacy-classes", "shape-classes", "noun-gender"], random);
   if (grammar.agreement === "none" && context.population > 10000 && random() < 0.025) grammar.agreement = pick(["subject-agreement", "person-and-number-agreement"], random);
+  const summaries = {
+    wordOrder: "Basic clause order shifted.",
+    adposition: "The language changed the position of adpositions.",
+    clauseLinking: "A new strategy for joining clauses developed.",
+    nounClasses: "A noun-class distinction developed.",
+    agreement: "Grammatical agreement became more prominent."
+  };
+  for (const feature of tracked) {
+    if (before[feature] === grammar[feature]) continue;
+    const change = { year, feature, from: before[feature], to: grammar[feature] };
+    grammar.history.push(change);
+    language.history.push({
+      year, type: "syntactic-change", ...change,
+      summary: summaries[feature] || "A syntactic feature changed."
+    });
+  }
 }
 export function evolveLanguage(language, year, context = {}, seed = "language-change") {
   if (!language || language.status === "extinct") return [];
