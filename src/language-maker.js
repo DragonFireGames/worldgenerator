@@ -266,10 +266,12 @@ export function createProtoLanguage({
   // Most proto-vowel inventories begin from a balanced vowel-space pattern;
   // a minority are intentionally asymmetric or add a central vowel.
   const vowelSystems = [
-    ["i","a","u"], ["i","a","u"], ["i","e","a","o","u"],
-    ["i","e","a","o","u"], ["i","e","ɛ","a","ɔ","o","u"],
+    ["i","a","u"], ["i","a","u"], ["i","a","u"],
+    ["i","e","a","o","u"], ["i","e","a","o","u"],
+    ["i","e","ɛ","a","ɔ","o","u"],
     ["i","ɪ","e","ɛ","a","ɔ","o","ʊ","u"],
-    ["i","e","a","ə","o","u"], ["i","a","ə","u"]
+    ["i","e","a","ə","o","u"], ["i","a","ə","u"],
+    ["i","e","a","u"], ["i","a","o","u"], ["i","e","ɛ","a","u"], ["a","ə","u"]
   ];
   const vowels = [...pick(vowelSystems, random)];
   const patterns = shuffle(["CV", "CVC", "CV.CV", "CVCV", "CV.CVC", "CVC.CV"], random).slice(0, 3 + Math.floor(random() * 2));
