@@ -488,7 +488,8 @@ export async function mountCivilizationPanels({
       "Tones: " + ((phonology.tones || []).join(" / ") || "No lexical tone recorded"),
       "Stress: " + (phonology.stress || "unfixed"),
       "Diphthongs: " + ((phonology.diphthongs || []).join(" · ") || "None recorded"),
-      "Voicing contrast: " + (phonology.voicingContrast ? (phonology.voicingPairs || []).map(pair => pair.join(" ~ ")).join(", ") : "No paired voiced/voiceless contrast"),
+      "Voicing contrast: " + (phonology.voicingContrast ? (phonology.voicingPairs || []).map(pair => pair.join(" ~ ")).join(", ") : "No paired voiced/voiceless phonemes") +
+        ((phonology.voicedAllophones || []).length ? " · allophonic pairs: " + phonology.voicedAllophones.map(pair => pair.join(" ~ ")).join(", ") : ""),
       "Vowel symmetry: " + (phonology.vowelSymmetry?.pattern || "not recorded"),
       "Vowel length: " + (phonology.vowelLength || "not contrastive"),
       "Phonation: " + (phonology.phonation || "none"),
