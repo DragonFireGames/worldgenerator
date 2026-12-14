@@ -468,7 +468,7 @@ export async function mountBiospherePanels({
 
   for(const species of data.species){
    const pos=positions.get(species.id);if(!pos)continue;
-   const exists=speciesExistsAtAge(species,mapAge);
+   const exists=mapAge<=pos.birth+1e-5&&speciesExistsAtAge(species,mapAge);
    const node=svgElement("g",{
     class:"atlas-bio-tree-node"+(species.id===selectedSpeciesId?" selected":"")+(exists?"":" inactive"),
     "data-species-id":species.id,tabindex:"0",role:"button",
@@ -493,17 +493,6 @@ export async function mountBiospherePanels({
    if(species.extinctionAgeMyr!=null){
     node.append(svgElement("path",{d:"M "+(pos.x-10)+" "+pos.yDeath+" H "+(pos.x+10),class:"atlas-bio-extinction-marker"}));
    }
-   for(const pin of (data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id)){
-    const pinY=yForAge(pin.ageMyr);
-    if(pinY<pos.yBirth-1||pinY>pos.yDeath+1)continue;
-    const marker=svgElement("circle",{cx:pos.x,cy:pinY,r:4.2,class:"atlas-bio-tree-pin"});
-    const tooltip=svgElement("title",{});
-    tooltip.textContent=formatBioAge(pin.ageMyr)+" · "+Number(pin.lat).toFixed(2)+"°, "+Number(pin.lon).toFixed(2)+"°";
-    marker.append(tooltip);node.append(marker);
-   }
-   if(species.extinctionAgeMyr!=null){
-    node.append(svgElement("path",{d:"M "+(pos.x-10)+" "+pos.yDeath+" H "+(pos.x+10),class:"atlas-bio-extinction-marker"}));
-   }
    const labelY=Math.clamp(pos.yBirth+7,top+4,bottom-35);
    node.append(svgElement("rect",{
     x:pos.x+8,y:labelY,width:labelWidth,height:34,rx:3,class:"atlas-bio-node-shape"
@@ -516,7 +505,7 @@ export async function mountBiospherePanels({
     x:pos.x+14,y:labelY+25,class:"atlas-bio-node-meta"
    });
    meta.textContent=String(species.taxonomicGroup||"organism").toUpperCase()+
-    (species.civilizationBuilder?" · SAPIENT":"");
+    (species.civilizationBuilder?" · SAPIENT":"")+" · "+(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id).length+" PINS";
    node.append(meta);group.append(node);
    node.addEventListener("click",event=>{event.stopPropagation();selectSpecies(species.id);});
    node.addEventListener("keydown",event=>{
@@ -575,7 +564,7 @@ export async function mountBiospherePanels({
    const exists=mapAge<=inferredOrigin+1e-5&&speciesExistsAtAge(species,mapAge);
    node.classList.toggle("inactive",!exists);
    const meta=node.querySelector(".atlas-bio-node-meta");if(!meta)continue;
-   const temporalLabel=exists?"":(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT");
+   const temporalLabel=exists?"":(mapAge>inferredOrigin?"NOT YET EVOLVED":"EXTINCT");
    meta.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+
     (species.civilizationBuilder?" · SAPIENT":"")+" · "+(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id).length+" PINS";
   }
