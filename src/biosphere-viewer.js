@@ -611,9 +611,11 @@ export async function mountBiospherePanels({
     const value=Number(control.value);
     if(!Number.isFinite(value)||value<min||value>max){control.setCustomValidity("Enter a value between "+min+" and "+max+".");control.reportValidity();return;}
     control.setCustomValidity("");
-    population.ecology=Object.assign({},ecology,{[key]:value});
+    population.ecology=Object.assign({},population.ecology||ecology,{[key]:value});
     climateTimelineCache.delete(speciesCacheKey(population));
-    save();renderDetails();
+    const owner=data.species.find(species=>(species.populations||[]).some(item=>item.id===population.id));
+    save();
+    if(owner)updatePopulationHistoryDisplays(owner);
    });
    grid.append(field(label,control));
   }
@@ -798,11 +800,15 @@ export async function mountBiospherePanels({
   });
   section.append(toggleHabitat);
   if(showPotentialHabitat){
-   const habitat=potentialHabitatFor(species);
+   const populations=species.populations||[];
+   const population=populations.find(item=>item.id===selectedPopulationId)||populations[0];
+   const record=population?populationRangeAtAge(population,mapAge):null;
+   const habitat=potentialHabitatFor(species,record?.range?.length>=3?record.range:null);
    const note=element("p","atlas-bio-muted");
    if(habitat?.status==="measured"){
     note.textContent=habitat.suitableCells.toLocaleString()+" of "+habitat.totalCells.toLocaleString()+
-     " climate-grid cells meet these preferences ("+habitat.percent.toFixed(1)+"%) at "+formatBioAge(mapAge)+". Highlighted on map.";
+     " climate-grid cells inside "+(habitat.rangeRestricted?"the drawn population range":"the planet")+
+     " meet these preferences ("+habitat.percent.toFixed(1)+"%) at "+formatBioAge(mapAge)+". Suitable cells are highlighted.";
    }else{
     note.textContent=habitat?.status==="absent"?"This species did not exist during the selected era.":
      habitat?.status==="surface-unavailable"?"This climate archive has no land/ocean classification for the selected era.":
@@ -875,7 +881,7 @@ export async function mountBiospherePanels({
   axis.append(element("span","","OLDEST"),element("span","","PRESENT"));
   chart.append(axis);
   section.append(chart);
-  section.append(element("p","atlas-bio-muted",measured+" dated climate samples · click a bar to jump to that era. This is a paleoclimate proxy match, not a survival simulation."));
+  section.append(element("p","atlas-bio-muted",measured+" dated climate samples · click a bar to jump to that era. Population pressure is estimated separately from this climate fit."));
   return section;
  }
  function hasClimatePreferences(species){
