@@ -1,0 +1,755 @@
+import {
+ loadBiosphere,saveBiosphere,createSpeciesRecord,createPopulationRecord,createPhenotypeRecord
+} from "./biosphere-data.js";
+
+const SVG_NS="http://www.w3.org/2000/svg";
+function element(tag,className,text){
+ const node=document.createElement(tag);
+ if(className)node.className=className;
+ if(text!==undefined)node.textContent=text;
+ return node;
+}
+function svgElement(tag,attributes){
+ const node=document.createElementNS(SVG_NS,tag);
+ for(const [key,value] of Object.entries(attributes||{}))node.setAttribute(key,String(value));
+ return node;
+}
+function action(label,className){
+ const node=element("button",className,label);
+ node.type="button";
+ return node;
+}
+function input(value,type="text"){
+ const node=element("input","atlas-bio-input");
+ node.type=type;node.value=value==null?"":String(value);
+ return node;
+}
+function textarea(value,rows=3){
+ const node=element("textarea","atlas-bio-input atlas-bio-textarea");
+ node.rows=rows;node.value=value==null?"":String(value);
+ return node;
+}
+function select(value,options){
+ const node=element("select","atlas-bio-input");
+ for(const [optionValue,label] of options){
+  const option=element("option","",label);option.value=optionValue;node.append(option);
+ }
+ node.value=value;
+ return node;
+}
+function field(label,control){
+ const wrapper=element("label","atlas-bio-field");
+ wrapper.append(element("span","atlas-bio-field-label",label),control);
+ return wrapper;
+}
+function labeledHeading(label,description){
+ const block=element("div","atlas-bio-section-heading");
+ block.append(element("strong","",label));
+ if(description)block.append(element("span","",description));
+ return block;
+}
+function normalizeLongitude(value){
+ let longitude=Number(value)||0;
+ longitude=((longitude+180)%360+360)%360-180;
+ return longitude;
+}
+function relationLabel(type){
+ return({
+  "preys-on":"Preys on",
+  "competes-with":"Competes with",
+  "symbiotic-with":"Symbiotic with",
+  "pollinates":"Pollinates",
+  "parasitizes":"Parasitizes",
+  "hosts":"Hosts",
+  "depends-on":"Depends on"
+ })[type]||"Interacts with";
+}
+function isValidParent(data,speciesId,parentId){
+ if(!parentId)return true;
+ let current=parentId,seen=new Set();
+ while(current&&!seen.has(current)){
+  if(current===speciesId)return false;
+  seen.add(current);
+  const species=data.species.find(item=>item.id===current);
+  current=species?.parentSpeciesIds?.[0]||null;
+ }
+ return true;
+}
+
+export async function mountBiospherePanels({
+ rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions
+}){
+ if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
+ const data=await loadBiosphere(world.id,planet.id);
+ let selectedSpeciesId=null,selectedEcosystemId=null,selectedPopulationId=null;
+ let treeMode="species",editorMode=null,editingPhenotypePopulationId=null;
+ let relationEditorOpen=false,rangeDrawing=null,destroyed=false;
+ let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
+ let saveQueue=Promise.resolve(),lastSaveError=null;
+
+ const rightHeading=rightPanel.querySelector(".atlas-side-panel-heading");
+ const treeTitle=rightHeading?.querySelector(".atlas-side-panel-title");
+ const treeClose=rightHeading?.querySelector(".atlas-side-panel-close");
+ const treeBody=rightPanel.querySelector(".atlas-side-panel-body");
+ const bottomHeading=bottomPanel.querySelector(".atlas-side-panel-heading");
+ const detailsTitle=bottomHeading?.querySelector(".atlas-side-panel-title");
+ const detailsBody=bottomPanel.querySelector(".atlas-side-panel-body");
+ if(!treeBody||!detailsBody)throw new Error("The Biosphere panel contents could not be initialized.");
+ if(treeTitle)treeTitle.textContent="SPECIES TREE";
+ if(detailsTitle)detailsTitle.textContent="SPECIES DETAILS";
+ treeBody.classList.add("atlas-bio-tree-body");
+ detailsBody.classList.add("atlas-bio-details-body");
+
+ const headerActions=element("div","atlas-bio-header-actions");
+ const addButton=action("＋ Species","atlas-bio-header-button");
+ const viewButton=action("Ecosystems","atlas-bio-header-button");
+ const fitButton=action("Fit","atlas-bio-header-button atlas-bio-fit-button");
+ headerActions.append(addButton,viewButton,fitButton);
+ if(treeClose)rightHeading.insertBefore(headerActions,treeClose);
+ else rightHeading.append(headerActions);
+
+ const overlay=element("canvas","atlas-bio-range-overlay");
+ overlay.setAttribute("aria-hidden","true");
+ mapPane.insertBefore(overlay,mapCanvas.nextSibling);
+ const saveStatus=element("span","atlas-bio-save-status","Changes save to this world.");
+ if(detailsTitle)detailsTitle.textContent="SPECIES DETAILS";
+ if(bottomHeading)bottomHeading.append(saveStatus);
+
+ let treeSvg=null,treeGroup=null,treeTransform={x:18,y:18,scale:1},treeDrag=null;
+ let overlayObserver=null;
+
+ function speciesById(id){return data.species.find(item=>item.id===id)||null;}
+ function ecosystemById(id){return data.ecosystems.find(item=>item.id===id)||null;}
+ function populationById(species,populationId){return species?.populations?.find(item=>item.id===populationId)||null;}
+ function activeSpecies(){return speciesById(selectedSpeciesId);}
+ function save(){
+  saveQueue=saveQueue.catch(()=>{}).then(()=>saveBiosphere(world.id,data)).then(()=>{
+   lastSaveError=null;saveStatus.textContent="Saved";saveStatus.classList.remove("atlas-bio-save-error");
+  }).catch(error=>{
+   lastSaveError=error;saveStatus.textContent="Save failed · "+(error.message||"Storage error");
+   saveStatus.classList.add("atlas-bio-save-error");console.error("Could not save Biosphere data.",error);
+  });
+  return saveQueue;
+ }
+ function setDetailsTitle(value){if(detailsTitle)detailsTitle.textContent=value;}
+ function clearRangeDrawing(){
+  rangeDrawing=null;
+  drawRangeOverlay();
+  renderDetails();
+ }
+ function selectSpecies(id){
+  if(!speciesById(id))return;
+  selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;
+  editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;rangeDrawing=null;
+  treeMode="species";
+  renderTree();renderDetails();drawRangeOverlay();
+ }
+ function selectEcosystem(id){
+  if(!ecosystemById(id))return;
+  selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;
+  editorMode=null;rangeDrawing=null;
+  treeMode="ecosystems";
+  renderEcosystems();renderDetails();drawRangeOverlay();
+ }
+ function setTreeTransform(){
+  if(treeGroup)treeGroup.setAttribute("transform","translate("+treeTransform.x+" "+treeTransform.y+") scale("+treeTransform.scale+")");
+ }
+ function fitTree(){
+  treeTransform={x:18,y:18,scale:1};setTreeTransform();
+ }
+ function drawRangeOverlay(){
+  if(destroyed)return;
+  const bounds=mapCanvas.getBoundingClientRect();
+  if(!bounds.width||!bounds.height)return;
+  const ratio=Math.min(2,window.devicePixelRatio||1);
+  const width=Math.max(1,Math.round(bounds.width*ratio)),height=Math.max(1,Math.round(bounds.height*ratio));
+  if(overlay.width!==width||overlay.height!==height){overlay.width=width;overlay.height=height;}
+  const context=overlay.getContext("2d");
+  context.setTransform(ratio,0,0,ratio,0,0);
+  context.clearRect(0,0,bounds.width,bounds.height);
+
+  const chosen=activeSpecies();
+  let populations=[];
+  if(chosen){
+   populations=(chosen.populations||[]).filter(population=>!selectedPopulationId||population.id===selectedPopulationId);
+  }else if(selectedEcosystemId){
+   const ecosystem=ecosystemById(selectedEcosystemId);
+   for(const id of ecosystem?.speciesIds||[]){
+    const species=speciesById(id);
+    for(const population of species?.populations||[])populations.push(population);
+   }
+  }
+  for(const population of populations){
+   if((population.range||[]).length<3)continue;
+   drawPolygon(context,population.range,bounds.width,bounds.height);
+  }
+  if(rangeDrawing?.points.length){
+   const points=rangeDrawing.points.map(point=>projectGeographic(point.lon,point.lat,bounds.width,bounds.height)).filter(Boolean);
+   if(points.length){
+    context.beginPath();points.forEach((point,index)=>index?context.lineTo(point.x,point.y):context.moveTo(point.x,point.y));
+    context.strokeStyle="#d5edf4";context.lineWidth=2;context.setLineDash([5,4]);context.stroke();context.setLineDash([]);
+    for(const point of points){context.beginPath();context.arc(point.x,point.y,4,0,Math.PI*2);context.fillStyle="#e1f6fb";context.fill();}
+   }
+  }
+ }
+ function projectedPoint(longitude,latitude,width,height){
+  let lon=(longitude-mapView.centralMeridian)*Math.PI/180;
+  while(lon>Math.PI)lon-=Math.PI*2;
+  while(lon< -Math.PI)lon+=Math.PI*2;
+  let lat=(mapView.flipPoles?-latitude:latitude)*Math.PI/180;
+  const aspect=width/height,mapAspect=mapView.projection==="equal-earth"?2.055:2;
+  let px,py;
+  if(mapView.projection==="equal-earth"){
+   const theta=Math.asin(Math.sqrt(3)/2*Math.sin(lat));
+   const t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
+   const a1=1.340264,a2=-.081106,a3=.000893,a4=.003796;
+   const denominator=3*(a1+3*a2*t2+7*a3*t6+9*a4*t8);
+   px=(2*Math.sqrt(3)*Math.cos(theta)*lon/denominator)/2.70663;
+   py=(theta*(a1+a2*t2+a3*t6+a4*t8))/1.31736;
+  }else{
+   px=lon/Math.PI;
+   py=lat/(Math.PI/2);
+  }
+  const qx=aspect>mapAspect?px*mapAspect/aspect:px;
+  const qy=aspect>mapAspect?py:py*aspect/mapAspect;
+  return{x:(qx+1)*width/2,y:(1-qy)*height/2,inside:Math.abs(px)<=1.001&&Math.abs(py)<=1.001};
+ }
+ function projectGeographic(longitude,latitude,width,height){
+  return projectedPoint(longitude,latitude,width,height);
+ }
+ function drawPolygon(context,range,width,height){
+  if(range.length<3)return;
+  const points=[];
+  let previous=null;
+  for(const point of range){
+   let longitude=normalizeLongitude(point.lon-mapView.centralMeridian);
+   if(previous!==null){
+    while(longitude-previous>180)longitude-=360;
+    while(longitude-previous< -180)longitude+=360;
+   }
+   points.push({lon:longitude+mapView.centralMeridian,lat:point.lat});previous=longitude;
+  }
+  for(const offset of [-360,0,360]){
+   const projected=points.map(point=>projectGeographic(point.lon+offset,point.lat,width,height));
+   context.beginPath();
+   projected.forEach((point,index)=>index?context.lineTo(point.x,point.y):context.moveTo(point.x,point.y));
+   context.closePath();
+   context.fillStyle="rgba(126,190,207,.23)";
+   context.strokeStyle="#a9d8e4";
+   context.lineWidth=1.6;
+   context.fill();context.stroke();
+  }
+ }
+ function screenToGeographic(event){
+  const bounds=mapCanvas.getBoundingClientRect(),aspect=bounds.width/bounds.height;
+  let projectedX=(event.clientX-bounds.left)/bounds.width*2-1;
+  let projectedY=1-(event.clientY-bounds.top)/bounds.height*2;
+  const mapAspect=mapView.projection==="equal-earth"?2.055:2;
+  if(aspect>mapAspect)projectedX*=aspect/mapAspect;
+  else projectedY*=mapAspect/aspect;
+  if(Math.abs(projectedX)>1||Math.abs(projectedY)>1)return null;
+  let longitude,latitude;
+  if(mapView.projection==="equal-earth"){
+   const x=projectedX*2.70663,y=projectedY*1.31736;
+   let theta=y;
+   const a1=1.340264,a2=-.081106,a3=.000893,a4=.003796;
+   for(let i=0;i<6;i++){
+    const t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
+    const value=theta*(a1+a2*t2+a3*t6+a4*t8)-y;
+    const derivative=a1+3*a2*t2+7*a3*t6+9*a4*t8;
+    theta-=value/derivative;
+   }
+   const t2=theta*theta,t6=t2*t2*t2,t8=t6*t2;
+   const denominator=3*(a1+3*a2*t2+7*a3*t6+9*a4*t8);
+   latitude=Math.asin(Math.max(-1,Math.min(1,2/Math.sqrt(3)*Math.sin(theta))));
+   longitude=x*denominator/(2*Math.sqrt(3)*Math.cos(theta));
+  }else{
+   longitude=projectedX*Math.PI;
+   latitude=projectedY*Math.PI/2;
+  }
+  if(!Number.isFinite(longitude)||!Number.isFinite(latitude))return null;
+  let lon=longitude*180/Math.PI+mapView.centralMeridian;
+  lon=normalizeLongitude(lon);
+  let lat=latitude*180/Math.PI;
+  if(mapView.flipPoles)lat=-lat;
+  return{lon:Number(lon.toFixed(4)),lat:Number(lat.toFixed(4))};
+ }
+ function handleMapClick(event){
+  if(!rangeDrawing||destroyed)return;
+  const point=screenToGeographic(event);
+  if(!point)return;
+  rangeDrawing.points.push(point);
+  drawRangeOverlay();renderDetails();
+ }
+ mapCanvas.addEventListener("click",handleMapClick);
+ overlayObserver=new ResizeObserver(drawRangeOverlay);overlayObserver.observe(mapCanvas);
+
+ function emptyState(title,description,buttonLabel,callback){
+  const box=element("div","atlas-bio-empty");
+  box.append(element("strong","",title),element("p","",description));
+  if(buttonLabel&&callback){const button=action(buttonLabel,"atlas-bio-button atlas-bio-primary");button.addEventListener("click",callback);box.append(button);}
+  return box;
+ }
+ function makeFormField(label,value,tag="input",rows=3){
+  const control=tag==="textarea"?textarea(value,rows):input(value);
+  return{control,wrapper:field(label,control)};
+ }
+ function renderTree(){
+  treeBody.replaceChildren();
+  if(treeMode!=="species"){renderEcosystems();return;}
+  if(!data.species.length){
+   treeBody.append(emptyState("No species yet","Create an organism to begin building its evolutionary tree. You can add ancestral species now and connect descendants later.","Create species",()=>openEditor("species")));
+   return;
+  }
+  const svg=svgElement("svg",{class:"atlas-bio-tree-svg","aria-label":"Interactive species lineage tree",role:"group",preserveAspectRatio:"xMidYMid meet"});
+  svg.setAttribute("viewBox","0 0 640 600");
+  svg.setAttribute("tabindex","0");
+  const group=svgElement("g",{});
+  svg.append(group);treeBody.append(svg);treeSvg=svg;treeGroup=group;
+
+  const byId=new Map(data.species.map(species=>[species.id,species]));
+  const children=new Map(data.species.map(species=>[species.id,[]]));
+  for(const species of data.species){
+   const parentId=species.parentSpeciesIds?.[0];
+   if(parentId&&children.has(parentId))children.get(parentId).push(species.id);
+  }
+  const positions=new Map(),visiting=new Set();let leaf=0,maxDepth=0;
+  function place(id,depth){
+   if(positions.has(id))return positions.get(id).y;
+   if(visiting.has(id))return 72+leaf++*100;
+   visiting.add(id);maxDepth=Math.max(maxDepth,depth);
+   const childIds=children.get(id)||[];
+   const childYs=childIds.map(childId=>place(childId,depth+1));
+   const y=childYs.length?childYs.reduce((sum,value)=>sum+value,0)/childYs.length:72+leaf++*100;
+   positions.set(id,{x:80+depth*172,y});
+   visiting.delete(id);return y;
+  }
+  const roots=data.species.filter(species=>!(species.parentSpeciesIds||[]).some(parentId=>byId.has(parentId)));
+  roots.forEach(species=>place(species.id,0));
+  for(const species of data.species)if(!positions.has(species.id))place(species.id,0);
+  const width=Math.max(460,maxDepth*172+260),height=Math.max(340,leaf*100+100);
+  svg.setAttribute("viewBox","0 0 "+width+" "+height);
+
+  for(const species of data.species){
+   const child=positions.get(species.id);if(!child)continue;
+   for(const parentId of species.parentSpeciesIds||[]){
+    const parent=positions.get(parentId);if(!parent)continue;
+    const startX=parent.x+142,endX=child.x-7,mid=(startX+endX)/2;
+    group.append(svgElement("path",{d:"M "+startX+" "+parent.y+" C "+mid+" "+parent.y+", "+mid+" "+child.y+", "+endX+" "+child.y,class:"atlas-bio-tree-link"}));
+   }
+  }
+  for(const species of data.species){
+   const position=positions.get(species.id);if(!position)continue;
+   const node=svgElement("g",{transform:"translate("+position.x+" "+position.y+")",class:"atlas-bio-tree-node"+(species.id===selectedSpeciesId?" selected":""),"data-species-id":species.id,tabindex:"0",role:"button","aria-label":"Select "+species.name});
+   node.append(svgElement("rect",{x:0,y:-25,width:142,height:50,rx:4,class:"atlas-bio-node-shape"}));
+   const title=svgElement("text",{x:10,y:-5,class:"atlas-bio-node-name"});
+   title.textContent=species.name;node.append(title);
+   const groupLabel=svgElement("text",{x:10,y:13,class:"atlas-bio-node-meta"});
+   groupLabel.textContent=String(species.taxonomicGroup||"organism").toUpperCase()+" · "+(species.populations||[]).length+" POP.";
+   node.append(groupLabel);group.append(node);
+   node.addEventListener("click",event=>{event.stopPropagation();selectSpecies(species.id);});
+   node.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectSpecies(species.id);}});
+  }
+  treeTransform={x:18,y:25,scale:1};setTreeTransform();
+  svg.addEventListener("wheel",event=>{
+   event.preventDefault();
+   const rect=svg.getBoundingClientRect(),view=svg.viewBox.baseVal;
+   const px=(event.clientX-rect.left)/rect.width*view.width;
+   const py=(event.clientY-rect.top)/rect.height*view.height;
+   const old=treeTransform.scale,next=Math.max(.35,Math.min(3.5,old*Math.exp(-event.deltaY*.0012)));
+   const worldX=(px-treeTransform.x)/old,worldY=(py-treeTransform.y)/old;
+   treeTransform.scale=next;treeTransform.x=px-worldX*next;treeTransform.y=py-worldY*next;setTreeTransform();
+  },{passive:false});
+  svg.addEventListener("pointerdown",event=>{
+   if(event.target.closest?.("[data-species-id]"))return;
+   treeDrag={x:event.clientX,y:event.clientY,tx:treeTransform.x,ty:treeTransform.y};
+   svg.setPointerCapture(event.pointerId);
+   svg.classList.add("dragging");
+  });
+  svg.addEventListener("pointermove",event=>{
+   if(!treeDrag)return;
+   const rect=svg.getBoundingClientRect(),view=svg.viewBox.baseVal;
+   treeTransform.x=treeDrag.tx+(event.clientX-treeDrag.x)*view.width/rect.width;
+   treeTransform.y=treeDrag.ty+(event.clientY-treeDrag.y)*view.height/rect.height;
+   setTreeTransform();
+  });
+  const endDrag=()=>{treeDrag=null;svg.classList.remove("dragging");};
+  svg.addEventListener("pointerup",endDrag);svg.addEventListener("pointercancel",endDrag);
+ }
+ function renderEcosystems(){
+  treeBody.replaceChildren();
+  if(!data.ecosystems.length){
+   treeBody.append(emptyState("No ecosystems yet","Create a regional ecosystem and associate the species that belong to it.","Create ecosystem",()=>openEditor("ecosystem")));
+   return;
+  }
+  const list=element("div","atlas-bio-ecosystem-list");
+  for(const ecosystem of data.ecosystems){
+   const row=action("","atlas-bio-ecosystem-row"+(ecosystem.id===selectedEcosystemId?" selected":""));
+   row.append(element("strong","",ecosystem.name),element("span","",[(ecosystem.biome||"Unclassified"),(ecosystem.speciesIds||[]).length+" species"].join(" · ")));
+   row.addEventListener("click",()=>selectEcosystem(ecosystem.id));
+   list.append(row);
+  }
+  treeBody.append(list);
+ }
+ function renderPopulation(species,population){
+  const card=element("section","atlas-bio-population");
+  const heading=element("div","atlas-bio-population-heading");
+  const name=input(population.name);name.setAttribute("aria-label","Population name");
+  name.addEventListener("change",()=>{population.name=name.value.trim()||"Unnamed population";save();renderTree();});
+  const selectPopulation=action("","atlas-bio-population-select");
+  selectPopulation.append(name);
+  selectPopulation.addEventListener("click",event=>{
+   if(event.target===name)return;
+   selectedPopulationId=selectedPopulationId===population.id?null:population.id;
+   selectPopulation.classList.toggle("selected",selectedPopulationId===population.id);
+   drawRangeOverlay();
+  });
+  const remove=action("×","atlas-bio-icon-button");remove.title="Remove population";
+  remove.addEventListener("click",()=>{
+   if(!window.confirm("Remove this population and its local phenotypes?"))return;
+   species.populations=species.populations.filter(item=>item.id!==population.id);
+   if(selectedPopulationId===population.id)selectedPopulationId=null;
+   if(rangeDrawing?.populationId===population.id)rangeDrawing=null;
+   save();renderDetails();drawRangeOverlay();
+  });
+  heading.append(selectPopulation,remove);card.append(heading);
+  const description=textarea(population.description,2);description.placeholder="Population notes";
+  description.addEventListener("change",()=>{population.description=description.value;save();});
+  card.append(field("POPULATION NOTES",description));
+  const rangeRow=element("div","atlas-bio-range-row");
+  const drawing=rangeDrawing?.populationId===population.id;
+  const rangeCount=(population.range||[]).length;
+  const rangeLabel=element("span","atlas-bio-muted",drawing?"Click the map to add points ("+rangeDrawing.points.length+")":rangeCount>=3?rangeCount+" range points":"No mapped range");
+  const rangeButton=action(drawing?"Finish range":"Draw range","atlas-bio-button atlas-bio-secondary");
+  rangeButton.addEventListener("click",()=>{
+   if(drawing){finishRange();return;}
+   rangeDrawing={speciesId:species.id,populationId:population.id,points:[]};
+   renderDetails();drawRangeOverlay();
+  });
+  rangeRow.append(rangeLabel,rangeButton);
+  if(drawing){
+   const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
+   cancel.addEventListener("click",clearRangeDrawing);rangeRow.append(cancel);
+  }else if(rangeCount){
+   const clear=action("Clear","atlas-bio-button atlas-bio-subtle");
+   clear.addEventListener("click",()=>{population.range=[];selectedPopulationId=population.id;save();renderDetails();drawRangeOverlay();});
+   rangeRow.append(clear);
+  }
+  card.append(rangeRow);
+  const phenotypeHeading=element("div","atlas-bio-subsection-heading");
+  phenotypeHeading.append(element("strong","","LOCAL PHENOTYPES"));
+  const addPhenotype=action("+ Variant","atlas-bio-button atlas-bio-subtle");
+  addPhenotype.addEventListener("click",()=>{
+   editingPhenotypePopulationId=editingPhenotypePopulationId===population.id?null:population.id;
+   renderDetails();
+  });
+  phenotypeHeading.append(addPhenotype);card.append(phenotypeHeading);
+  for(const phenotype of population.phenotypes||[]){
+   const row=element("div","atlas-bio-phenotype-row");
+   const details=element("div","atlas-bio-phenotype-copy");
+   details.append(element("strong","",phenotype.name),element("span","",phenotype.description||"No description"));
+   const removeVariant=action("×","atlas-bio-icon-button");removeVariant.title="Remove phenotype";
+   removeVariant.addEventListener("click",()=>{
+    population.phenotypes=population.phenotypes.filter(item=>item.id!==phenotype.id);
+    save();renderDetails();
+   });
+   row.append(details,removeVariant);card.append(row);
+  }
+  if(editingPhenotypePopulationId===population.id){
+   const form=element("form","atlas-bio-inline-form");
+   const nameInput=input("");nameInput.placeholder="Phenotype name";nameInput.required=true;
+   const descriptionInput=input("");descriptionInput.placeholder="Distinguishing traits";
+   const saveVariant=action("Add variant","atlas-bio-button atlas-bio-primary");saveVariant.type="submit";
+   const cancelVariant=action("Cancel","atlas-bio-button atlas-bio-subtle");
+   cancelVariant.addEventListener("click",()=>{editingPhenotypePopulationId=null;renderDetails();});
+   form.append(nameInput,descriptionInput,saveVariant,cancelVariant);
+   form.addEventListener("submit",event=>{
+    event.preventDefault();
+    const nameValue=nameInput.value.trim();if(!nameValue)return;
+    population.phenotypes=population.phenotypes||[];
+    population.phenotypes.push(createPhenotypeRecord(nameValue,descriptionInput.value,descriptionInput.value.split(",").map(item=>item.trim()).filter(Boolean)));
+    editingPhenotypePopulationId=null;save();renderDetails();
+   });
+   card.append(form);
+  }
+  return card;
+ }
+ function renderSpeciesDetails(species){
+  setDetailsTitle("SPECIES DETAILS");
+  const form=element("form","atlas-bio-form");
+  const name=makeFormField(species.name);name.control.required=true;
+  const scientific=makeFormField(species.scientificName);
+  const group=field("ORGANISM GROUP",select(species.taxonomicGroup,[
+   ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
+  ]));
+  const description=makeFormField(species.description,"textarea",3);
+  const bodyPlan=makeFormField(species.bodyPlan);
+  const locomotion=makeFormField(species.locomotion);
+  const diet=makeFormField(species.diet);
+  const habitat=makeFormField(species.habitat);
+  const parents=[["","No known ancestor"],...data.species.filter(item=>item.id!==species.id&&isValidParent(data,species.id,item.id)).map(item=>[item.id,item.name])];
+  const parent=field("ANCESTOR",select(species.parentSpeciesIds?.[0]||"",parents));
+  form.append(
+   name.wrapper,scientific.wrapper,group,description.wrapper,
+   bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,parent
+  );
+  const saveSpecies=action("Save changes","atlas-bio-button atlas-bio-primary");saveSpecies.type="submit";
+  form.append(saveSpecies);
+  form.addEventListener("submit",event=>{
+   event.preventDefault();
+   species.name=name.control.value.trim()||"Unnamed species";
+   species.scientificName=scientific.control.value.trim();
+   species.taxonomicGroup=group.querySelector("select").value;
+   species.description=description.control.value;
+   species.bodyPlan=bodyPlan.control.value;
+   species.locomotion=locomotion.control.value;
+   species.diet=diet.control.value;
+   species.habitat=habitat.control.value;
+   const parentId=parent.querySelector("select").value;
+   species.parentSpeciesIds=parentId&&isValidParent(data,species.id,parentId)?[parentId]:[];
+   species.updatedAt=new Date().toISOString();
+   save();renderTree();renderDetails();
+  });
+  detailsBody.append(form);
+
+  const populationsSection=element("section","atlas-bio-detail-section");
+  populationsSection.append(labeledHeading("POPULATIONS","Local groups and geographic ranges."));
+  for(const population of species.populations||[])populationsSection.append(renderPopulation(species,population));
+  const addPopulation=action("+ Add population","atlas-bio-button atlas-bio-secondary");
+  addPopulation.addEventListener("click",()=>{
+   const population=createPopulationRecord("Population "+((species.populations||[]).length+1));
+   species.populations=species.populations||[];species.populations.push(population);
+   selectedPopulationId=population.id;save();renderDetails();
+  });
+  populationsSection.append(addPopulation);detailsBody.append(populationsSection);
+
+  const relationshipSection=element("section","atlas-bio-detail-section");
+  relationshipSection.append(labeledHeading("ECOLOGICAL RELATIONSHIPS","Food-web and other interactions."));
+  const relationships=data.relationships.filter(item=>item.sourceSpeciesId===species.id||item.targetSpeciesId===species.id);
+  if(!relationships.length)relationshipSection.append(element("p","atlas-bio-muted","No relationships recorded."));
+  for(const relationship of relationships){
+   const outgoing=relationship.sourceSpeciesId===species.id;
+   const other=speciesById(outgoing?relationship.targetSpeciesId:relationship.sourceSpeciesId);
+   const row=element("div","atlas-bio-relationship-row");
+   const copy=element("span","",relationLabel(relationship.type)+(outgoing?" → ":" ← ")+(other?.name||"Missing species"));
+   row.append(copy);
+   const remove=action("×","atlas-bio-icon-button");remove.title="Remove relationship";
+   remove.addEventListener("click",()=>{data.relationships=data.relationships.filter(item=>item.id!==relationship.id);save();renderDetails();});
+   row.append(remove);relationshipSection.append(row);
+  }
+  const addRelationship=action(relationEditorOpen?"Cancel":"Add relationship","atlas-bio-button atlas-bio-subtle");
+  addRelationship.addEventListener("click",()=>{relationEditorOpen=!relationEditorOpen;renderDetails();});
+  relationshipSection.append(addRelationship);
+  if(relationEditorOpen){
+   const candidates=data.species.filter(item=>item.id!==species.id);
+   if(!candidates.length)relationshipSection.append(element("p","atlas-bio-muted","Create another species before adding a relationship."));
+   else{
+    const relationshipForm=element("form","atlas-bio-inline-form");
+    const target=select(candidates[0].id,candidates.map(item=>[item.id,item.name]));
+    const type=select("preys-on",[
+     ["preys-on","Preys on"],["competes-with","Competes with"],["symbiotic-with","Symbiotic with"],
+     ["pollinates","Pollinates"],["parasitizes","Parasitizes"],["hosts","Hosts"],["depends-on","Depends on"]
+    ]);
+    const note=input("");note.placeholder="Optional notes";
+    const submit=action("Add","atlas-bio-button atlas-bio-primary");submit.type="submit";
+    relationshipForm.append(field("SPECIES",target),field("RELATIONSHIP",type),note,submit);
+    relationshipForm.addEventListener("submit",event=>{
+     event.preventDefault();
+     if(!target.value||!speciesById(target.value))return;
+     data.relationships.push({id:crypto.randomUUID(),sourceSpeciesId:species.id,targetSpeciesId:target.value,type:type.value,description:note.value});
+     relationEditorOpen=false;save();renderDetails();
+    });
+    relationshipSection.append(relationshipForm);
+   }
+  }
+  detailsBody.append(relationshipSection);
+  const removeSpecies=action("Delete species","atlas-bio-button atlas-bio-danger");
+  removeSpecies.addEventListener("click",()=>{
+   if(!window.confirm("Delete "+species.name+"? Relationships and ecosystem memberships referencing it will also be removed."))return;
+   data.species=data.species.filter(item=>item.id!==species.id);
+   for(const item of data.species)item.parentSpeciesIds=(item.parentSpeciesIds||[]).filter(id=>id!==species.id);
+   data.relationships=data.relationships.filter(item=>item.sourceSpeciesId!==species.id&&item.targetSpeciesId!==species.id);
+   for(const ecosystem of data.ecosystems)ecosystem.speciesIds=(ecosystem.speciesIds||[]).filter(id=>id!==species.id);
+   selectedSpeciesId=null;selectedPopulationId=null;rangeDrawing=null;save();renderAll();
+  });
+  detailsBody.append(removeSpecies);
+ }
+ function renderEcosystemDetails(ecosystem){
+  setDetailsTitle("ECOSYSTEM DETAILS");
+  const form=element("form","atlas-bio-form");
+  const name=makeFormField(ecosystem.name);name.control.required=true;
+  const biome=makeFormField(ecosystem.biome);
+  const description=makeFormField(ecosystem.description,"textarea",4);
+  form.append(name.wrapper,biome.wrapper,description.wrapper,labeledHeading("SPECIES","Select the organisms present in this ecosystem."));
+  const membership=element("div","atlas-bio-membership-list");
+  for(const species of data.species){
+   const label=element("label","atlas-bio-membership");
+   const checkbox=input("", "checkbox");checkbox.checked=(ecosystem.speciesIds||[]).includes(species.id);
+   checkbox.addEventListener("change",()=>{
+    const ids=new Set(ecosystem.speciesIds||[]);
+    if(checkbox.checked)ids.add(species.id);else ids.delete(species.id);
+    ecosystem.speciesIds=Array.from(ids);save();
+   });
+   label.append(checkbox,element("span","",species.name),element("small","",species.taxonomicGroup));
+   membership.append(label);
+  }
+  if(!data.species.length)membership.append(element("p","atlas-bio-muted","Create species before assigning them to an ecosystem."));
+  form.append(membership);
+  const saveButton=action("Save changes","atlas-bio-button atlas-bio-primary");saveButton.type="submit";form.append(saveButton);
+  form.addEventListener("submit",event=>{
+   event.preventDefault();
+   ecosystem.name=name.control.value.trim()||"Unnamed ecosystem";
+   ecosystem.biome=biome.control.value.trim();
+   ecosystem.description=description.control.value;
+   save();renderEcosystems();renderDetails();
+  });
+  const remove=action("Delete ecosystem","atlas-bio-button atlas-bio-danger");
+  remove.addEventListener("click",()=>{
+   if(!window.confirm("Delete "+ecosystem.name+"?"))return;
+   data.ecosystems=data.ecosystems.filter(item=>item.id!==ecosystem.id);
+   selectedEcosystemId=null;save();renderAll();
+  });
+  detailsBody.append(form,remove);
+ }
+ function renderSpeciesCreateForm(){
+  setDetailsTitle("NEW SPECIES");
+  const form=element("form","atlas-bio-form");
+  const name=makeFormField("");name.control.placeholder="Common or working name";name.control.required=true;
+  const scientific=makeFormField("");
+  const group=field("ORGANISM GROUP",select("animal",[
+   ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
+  ]));
+  const description=makeFormField("","textarea",4);
+  const bodyPlan=makeFormField("");
+  const locomotion=makeFormField("");
+  const diet=makeFormField("");
+  const habitat=makeFormField("");
+  const ancestor=field("ANCESTOR",select("",[["","No known ancestor"],...data.species.map(item=>[item.id,item.name])]));
+  const population=makeFormField("Initial population");
+  population.control.placeholder="Initial population";
+  form.append(name.wrapper,scientific.wrapper,group,description.wrapper,bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,ancestor,population.wrapper);
+  const actions=element("div","atlas-bio-form-actions");
+  const create=action("Create species","atlas-bio-button atlas-bio-primary");create.type="submit";
+  const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
+  cancel.addEventListener("click",()=>{editorMode=null;renderDetails();});
+  actions.append(create,cancel);form.append(actions);
+  form.addEventListener("submit",event=>{
+   event.preventDefault();
+   if(!name.control.value.trim())return;
+   const species=createSpeciesRecord({
+    name:name.control.value,
+    scientificName:scientific.control.value,
+    taxonomicGroup:group.querySelector("select").value,
+    description:description.control.value,
+    bodyPlan:bodyPlan.control.value,
+    locomotion:locomotion.control.value,
+    diet:diet.control.value,
+    habitat:habitat.control.value,
+    parentSpeciesId:ancestor.querySelector("select").value,
+    initialPopulation:population.control.value.trim()
+   });
+   data.species.push(species);selectedSpeciesId=species.id;selectedEcosystemId=null;selectedPopulationId=species.populations[0]?.id||null;
+   editorMode=null;treeMode="species";save();renderAll();
+  });
+  detailsBody.append(form);
+ }
+ function renderEcosystemCreateForm(){
+  setDetailsTitle("NEW ECOSYSTEM");
+  const form=element("form","atlas-bio-form");
+  const name=makeFormField("");name.control.placeholder="Ecosystem name";name.control.required=true;
+  const biome=makeFormField("");biome.control.placeholder="e.g. Temperate forest";
+  const description=makeFormField("","textarea",4);
+  const selectedIds=new Set();
+  const membership=element("div","atlas-bio-membership-list");
+  for(const species of data.species){
+   const label=element("label","atlas-bio-membership");
+   const checkbox=input("","checkbox");
+   checkbox.addEventListener("change",()=>checkbox.checked?selectedIds.add(species.id):selectedIds.delete(species.id));
+   label.append(checkbox,element("span","",species.name),element("small","",species.taxonomicGroup));
+   membership.append(label);
+  }
+  if(!data.species.length)membership.append(element("p","atlas-bio-muted","You can assign species after creating them."));
+  const actions=element("div","atlas-bio-form-actions");
+  const submit=action("Create ecosystem","atlas-bio-button atlas-bio-primary");submit.type="submit";
+  const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
+  cancel.addEventListener("click",()=>{editorMode=null;renderDetails();});
+  actions.append(submit,cancel);
+  form.append(name.wrapper,biome.wrapper,description.wrapper,labeledHeading("SPECIES","Optional members"),membership,actions);
+  form.addEventListener("submit",event=>{
+   event.preventDefault();if(!name.control.value.trim())return;
+   const ecosystem={id:crypto.randomUUID(),name:name.control.value.trim(),biome:biome.control.value.trim(),description:description.control.value,speciesIds:Array.from(selectedIds)};
+   data.ecosystems.push(ecosystem);selectedEcosystemId=ecosystem.id;selectedSpeciesId=null;editorMode=null;treeMode="ecosystems";save();renderAll();
+  });
+  detailsBody.append(form);
+ }
+ function renderDetails(){
+  detailsBody.replaceChildren();
+  if(editorMode==="species"){renderSpeciesCreateForm();detailsBody.append(saveStatus);return;}
+  if(editorMode==="ecosystem"){renderEcosystemCreateForm();detailsBody.append(saveStatus);return;}
+  const species=activeSpecies();
+  if(species){renderSpeciesDetails(species);detailsBody.append(saveStatus);return;}
+  const ecosystem=ecosystemById(selectedEcosystemId);
+  if(ecosystem){renderEcosystemDetails(ecosystem);detailsBody.append(saveStatus);return;}
+  setDetailsTitle("SPECIES DETAILS");
+  const empty=emptyState(
+   "Select an organism",
+   "Choose a species in the tree to inspect its description, populations, phenotypes, range and ecological relationships.",
+   "Create species",
+   ()=>openEditor("species")
+  );
+  detailsBody.append(empty);
+  const counts=element("div","atlas-bio-counts");
+  counts.append(
+   element("span","",data.species.length+" species"),
+   element("span","",data.species.reduce((sum,item)=>sum+(item.populations||[]).length,0)+" populations"),
+   element("span","",data.ecosystems.length+" ecosystems")
+  );
+  detailsBody.append(counts,saveStatus);
+ }
+ function openEditor(type){editorMode=type;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;rangeDrawing=null;renderTree();renderDetails();drawRangeOverlay();}
+ function renderAll(){
+  addButton.textContent=treeMode==="species"?"＋ Species":"＋ Ecosystem";
+  viewButton.textContent=treeMode==="species"?"Ecosystems":"Species tree";
+  if(treeTitle)treeTitle.textContent=treeMode==="species"?"SPECIES TREE":"ECOSYSTEMS";
+  renderTree();renderDetails();drawRangeOverlay();
+ }
+ function finishRange(){
+  if(!rangeDrawing)return;
+  if(rangeDrawing.points.length<3){
+   saveStatus.textContent="Add at least three map points to define a range.";
+   return;
+  }
+  const species=speciesById(rangeDrawing.speciesId);
+  const population=populationById(species,rangeDrawing.populationId);
+  if(population)population.range=rangeDrawing.points.slice();
+  selectedSpeciesId=species?.id||selectedSpeciesId;selectedPopulationId=population?.id||null;
+  rangeDrawing=null;save();renderDetails();renderTree();drawRangeOverlay();
+ }
+ function openCreateFromHeader(){
+  openEditor(treeMode==="species"?"species":"ecosystem");
+ }
+ addButton.addEventListener("click",openCreateFromHeader);
+ viewButton.addEventListener("click",()=>{
+  treeMode=treeMode==="species"?"ecosystems":"species";
+  selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;editorMode=null;
+  renderAll();
+ });
+ fitButton.addEventListener("click",fitTree);
+ function setMapOptions(next){
+  mapView=Object.assign({},mapView,next||{});
+  drawRangeOverlay();
+ }
+ renderAll();drawRangeOverlay();
+ return{
+  setMapOptions,
+  async cleanup(){
+   if(destroyed)return;
+   destroyed=true;
+   mapCanvas.removeEventListener("click",handleMapClick);
+   overlayObserver?.disconnect();
+   overlay.remove();
+   await saveQueue;
+   if(lastSaveError)throw lastSaveError;
+  }
+ };
+}
