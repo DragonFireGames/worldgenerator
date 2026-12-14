@@ -392,6 +392,7 @@ export async function mountCivilizationPanels({
         if (currentView === "Languages") selectedLanguageId = item.id;
         const target = settlement || (isRoute ? (data.settlements || []).find(s => s.id === item.fromId) : null);
         if (target) setSelection(target.id);
+        else if (currentView === "Languages") renderDetails();
         else {
           const related = visibleSettlements().find(s => currentView === "Politics" ? polityAtYear(s) === item.id :
             currentView === "Cultures" ? (cultureSharesAtYear(s)[item.id] || 0) > 0.05 :
@@ -428,11 +429,18 @@ export async function mountCivilizationPanels({
     bottomBody.replaceChildren();
     const heading = element("div", "atlas-civ-detail-header");
     heading.append(element("div", "atlas-civ-detail-name", entityName(language)));
-    heading.append(element("span", "atlas-civ-tag", language.grammar?.stage || "proto"));
-    heading.append(element("span", "atlas-civ-tag", language.status || "living"));
+    const historicState = recordAt(language.snapshots, currentYear) || language.snapshots?.[0] || null;
+    heading.append(element("span", "atlas-civ-tag", historicState?.stage || language.grammar?.stage || "proto"));
+    const estimatedSpeakers = (data.settlements || []).reduce((sum, settlement) =>
+      sum + (civilizationSnapshot(settlement, currentYear)?.population || 0) *
+      (languageSharesAtYear(settlement)[language.id] || 0), 0) +
+      (data.nomadicGroups || []).filter(group => group.languageId === language.id)
+        .reduce((sum, group) => sum + Math.max(0, Number(group.population) || 0), 0);
+    const historicStatus = estimatedSpeakers > 0 ? "living" :
+      language.extinctYear && currentYear >= language.extinctYear ? "extinct" : "dormant";
+    heading.append(element("span", "atlas-civ-tag", historicStatus));
     bottomBody.append(heading);
 
-    const historicState = recordAt(language.snapshots, currentYear) || language.snapshots?.[0] || null;
     const phonology = historicState?.phonology || language.phonology || {};
     const grammar = historicState?.grammar || language.grammar || {};
     const lexicon = (historicState?.words || Object.values(language.lexicon || {})).slice().sort((a, b) =>
@@ -502,7 +510,8 @@ export async function mountCivilizationPanels({
     ].filter(Boolean));
     const wordRows = lexicon.map(word =>
       word.spelling + "  /" + word.ipa + "/  ·  " + word.concept +
-      " · " + word.category + (word.borrowedFrom ? " · loan" : "")
+      " · " + word.category + " · sound class: " + (word.semanticClass || "neutral") +
+      (word.borrowedFrom ? " · loan" : "")
     );
     addSection("LEXICON · WORDS & MEANINGS", wordRows);
     addSection("SOUND CHANGES", (language.soundChanges || []).filter(item => item.year <= currentYear).slice(-12).reverse().map(item =>
