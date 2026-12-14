@@ -145,7 +145,7 @@ export async function mountBiospherePanels({
  function selectSpecies(id){
   if(!speciesById(id))return;
   onSelection?.();
-  selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;showPotentialHabitat=false;
+  selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;showPotentialHabitat=true;
   editorMode=null;editingPhenotypePopulationId=null;editingPopulationEcologyId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="species";
   renderTree();renderDetails();drawRangeOverlay();
@@ -153,7 +153,7 @@ export async function mountBiospherePanels({
  function selectEcosystem(id){
   if(!ecosystemById(id))return;
   onSelection?.();
-  selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;showPotentialHabitat=false;
+  selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;showPotentialHabitat=true;
   editorMode=null;editingPhenotypePopulationId=null;editingPopulationEcologyId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="ecosystems";
   renderEcosystems();renderDetails();drawRangeOverlay();
@@ -1161,7 +1161,7 @@ export async function mountBiospherePanels({
      description:"Recorded first appearance in the geological history.",speciesIds:[species.id]
     }));
    }
-   data.species.push(species);selectedSpeciesId=species.id;selectedEcosystemId=null;selectedPopulationId=species.populations[0]?.id||null;
+   data.species.push(species);selectedSpeciesId=species.id;selectedEcosystemId=null;selectedPopulationId=species.populations[0]?.id||null;showPotentialHabitat=true;
    editorMode=null;treeMode="species";climateTimelineCache.clear();save();renderAll();
   });
   detailsBody.append(form);
