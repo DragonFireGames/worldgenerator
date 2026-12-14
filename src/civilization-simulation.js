@@ -3,7 +3,7 @@ import { DEPOSITS, DEPOSIT_INDEX, METALS } from "../vendor/world-orogen/full/v2/
 import { createFarmingSampler } from "./orogen-display.js";
 import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from "./magical-resources.js";
 
-export const CIVILIZATION_START_YEAR = -3400;
+export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
 export const CIVILIZATION_SCHEMA_VERSION = 1;
@@ -363,7 +363,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
       coast: site.coast, freshwater: site.waterAccess, floodplain: site.floodplain,
       slope: site.slope, localBiology: site.localBiology, climate: site.climate
     },
-    population: foundingPopulation, populationHistory: [Math.round(foundingPopulation)],
+    population: foundingPopulation, populationHistory: [],
     populationByCulture: { ...cultureShares },
     cohorts, occupations: {}, food: {
       production: 0, demand: 0, imports: 0, exports: 0, stores: foundingPopulation * 0.45,
@@ -868,7 +868,7 @@ function diffuseTechnology(settlements, routes, settlementById, year) {
     const wealthFactor = clamp(Math.log1p(settlement.economy.wealth) / 14, 0.08, 1.35);
     const populationFactor = clamp(Math.log1p(population) / 10, 0.2, 1.25);
     const specialization = clamp((settlement.occupations.craftspeople + settlement.occupations.scholars) / Math.max(1, population) * 8, 0.1, 1.1);
-    const innovationCapacity = 0.00004 + populationFactor * wealthFactor * specialization * 0.0008;
+    const innovationCapacity = 0.00004 + populationFactor * wealthFactor * specialization * 0.004;
     const localFactors = {
       agriculture: 1.16, animalHusbandry: settlement.domesticatedAnimalIds.length ? 1.25 : 0.72,
       metallurgy: Object.keys(settlement.resources).some(id => ["porphyry", "nativeCopper", "ironstone", "bogIron", "greenstoneGold"].includes(id)) ? 1.35 : 0.55,
@@ -1235,9 +1235,6 @@ export async function generateCivilization({
         if (settlement.politicalHistory.at(-1)?.[0] !== year) settlement.politicalHistory.push([year, settlement.polityId]);
         if (settlement.religiousHistory.at(-1)?.[0] !== year) settlement.religiousHistory.push([year, settlement.dominantReligionId]);
         summarizeAnnual(settlement, year);
-        if (settlement.populationHistory.length === 1) {
-          settlement.populationHistory[0] = Math.round(settlement.population);
-        }
       } else {
         settlement.populationHistory.push(Math.round(settlement.population));
         settlement.annualHistory.push([
@@ -1300,7 +1297,7 @@ export async function generateCivilization({
 
 export function civilizationYearLabel(year) {
   const value = Math.round(safeNumber(year, CIVILIZATION_START_YEAR));
-  return value <= 0 ? (Math.abs(value) + " BC") : (value + " AD");
+  return value <= 0 ? ((1 - value) + " BC") : (value + " AD");
 }
 export function civilizationSnapshot(settlement, year) {
   if (!settlement) return null;
