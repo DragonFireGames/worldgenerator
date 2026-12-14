@@ -88,6 +88,49 @@ function nearestCell(lon, lat, cells) {
   return best;
 }
 
+function makeSpatialIndex(cells) {
+  const spacing = Math.sqrt(4 * Math.PI / cells.length) * DEG * 2;
+  const nx = Math.max(1, Math.ceil(360 / spacing)), ny = Math.max(1, Math.ceil(180 / spacing));
+  const bins = new Map();
+  const key = (x, y) => y * nx + x;
+  for (const cell of cells) {
+    const x = clamp(Math.floor((cell.lon + 180) / 360 * nx), 0, nx - 1);
+    const y = clamp(Math.floor((cell.lat + 90) / 180 * ny), 0, ny - 1);
+    const k = key(x, y);
+    if (!bins.has(k)) bins.set(k, []);
+    bins.get(k).push(cell.id);
+  }
+  return { bins, nx, ny, spacing, key };
+}
+
+function nearestMatchingCell(vector, cells, spatial, predicate) {
+  const length = Math.hypot(vector[0], vector[1], vector[2]) || 1;
+  const x = vector[0] / length, y = vector[1] / length, z = vector[2] / length;
+  const lon = Math.atan2(y, x) * DEG, lat = Math.asin(clamp(z, -1, 1)) * DEG;
+  const bx = clamp(Math.floor((lon + 180) / 360 * spatial.nx), 0, spatial.nx - 1);
+  const by = clamp(Math.floor((lat + 90) / 180 * spatial.ny), 0, spatial.ny - 1);
+  const cosLat = Math.max(0.12, Math.cos(lat * RAD));
+  const reachX = Math.min(spatial.nx, Math.max(1, Math.ceil(spatial.spacing / (360 / spatial.nx) / cosLat) + 1));
+  const reachY = Math.min(spatial.ny, Math.max(1, Math.ceil(spatial.spacing / (180 / spatial.ny)) + 1));
+  const visited = new Set();
+  let best = -1, bestDot = -Infinity;
+  for (let dy = -reachY; dy <= reachY; dy++) {
+    const row = by + dy;
+    if (row < 0 || row >= spatial.ny) continue;
+    for (let dx = -reachX; dx <= reachX; dx++) {
+      const column = (bx + dx + spatial.nx) % spatial.nx, k = spatial.key(column, row);
+      if (visited.has(k)) continue;
+      visited.add(k);
+      for (const id of spatial.bins.get(k) || []) {
+        if (!predicate(id)) continue;
+        const cell = cells[id], dot = cell.x * x + cell.y * y + cell.z * z;
+        if (dot > bestDot) { bestDot = dot; best = id; }
+      }
+    }
+  }
+  return best;
+}
+
 function traitsFor(species) {
   const stored = species?.evolutionaryTraits || {}, pref = species?.environmentalPreferences || {};
   const temperature = pref.temperatureC || {}, rain = pref.precipitationMmYr || {};
@@ -251,7 +294,7 @@ function prepareEnvironment(frame, cells, state) {
   return { fitness, carrying, productivity, temperature, logRain, surface };
 }
 
-function transportPopulation(state, fromFrame, toFrame, cells, graph, index, backwards = false) {
+function transportPopulation(state, fromFrame, toFrame, cells, spatial) {
   const n = cells.length, sourceOwner = fromFrame?.tectonicOwner, targetOwner = toFrame?.tectonicOwner;
   const sourceSurface = fromFrame?.surfaceType, targetSurface = toFrame?.surfaceType;
   if (!sourceOwner || !targetOwner || sourceOwner.length < n || targetOwner.length < n) return;
@@ -259,34 +302,35 @@ function transportPopulation(state, fromFrame, toFrame, cells, graph, index, bac
   const next = new Float32Array(n), old = state.population;
   const sums = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
   const moments = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
-  const buckets = new Map();
   for (let i = 0; i < n; i++) {
-    const plate = Number(sourceOwner[i]);
-    const isLand = Number(sourceSurface?.[i]) === 1;
+    const amount = old[i];
+    if (amount <= 0) continue;
+    const plate = Number(sourceOwner[i]), isLand = Number(sourceSurface?.[i]) === 1;
     if (plate < 0 || (state.base.surfacePreference === "land" && !isLand) ||
         (state.base.surfacePreference === "ocean" && isLand)) continue;
     const qFrom = plateQuaternion(fromFrame, plate), qTo = plateQuaternion(toFrame, plate);
-    if (!qFrom || !qTo) continue;
-    const local = rotate(qFrom, [cells[i].x, cells[i].y, cells[i].z], true);
-    const world = rotate(qTo, local);
-    const key = plate + ":" + (isLand ? 1 : 0);
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(i);
-    const vectorLength = Math.hypot(...world) || 1, x = world[0] / vectorLength, y = world[1] / vectorLength, z = world[2] / vectorLength;
-    let best = -1, dotBest = -Infinity;
-    for (const candidate of buckets.get(key)) {
-      if (targetSurface && (Number(targetSurface[candidate]) === 1) !== isLand) continue;
-      if (Number(targetOwner[candidate]) !== plate) continue;
-      const dot = cells[candidate].x * x + cells[candidate].y * y + cells[candidate].z * z;
-      if (dot > dotBest) { dotBest = dot; best = candidate; }
+    if (!qFrom || !qTo) {
+      if (Number(targetOwner[i]) === plate && (!targetSurface || (Number(targetSurface[i]) === 1) === isLand)) {
+        next[i] += amount;
+        for (const key of TRAITS) {
+          sums[key][i] += amount * state.traits[key][i];
+          moments[key][i] += amount * (state.variance[key][i] + state.traits[key][i] ** 2);
+        }
+      }
+      continue;
     }
-    // The bucket search is limited to source cells on the same plate; never snap organisms to another plate.
-    if (best < 0) continue;
-    next[best] += old[i];
-    for (const keyTrait of TRAITS) {
-      const mean = state.traits[keyTrait][i];
-      sums[keyTrait][best] += old[i] * mean;
-      moments[keyTrait][best] += old[i] * (state.variance[keyTrait][i] + mean * mean);
+    const local = rotate(qFrom, [cells[i].x, cells[i].y, cells[i].z], true);
+    const destination = rotate(qTo, local);
+    const best = nearestMatchingCell(destination, cells, spatial, candidate =>
+      Number(targetOwner[candidate]) === plate &&
+      (!targetSurface || (Number(targetSurface[candidate]) === 1) === isLand)
+    );
+    if (best < 0) continue; // Plate subduction or lost habitat can remove this population.
+    next[best] += amount;
+    for (const key of TRAITS) {
+      const mean = state.traits[key][i];
+      sums[key][best] += amount * mean;
+      moments[key][best] += amount * (state.variance[key][i] + mean * mean);
     }
   }
   for (let i = 0; i < n; i++) {
@@ -318,10 +362,12 @@ function connectedComponents(population, graph, threshold = 1) {
   return groups.sort((a, b) => b.length - a.length);
 }
 
-function weightedProfile(state, cells) {
+function weightedProfile(state, selection) {
   const result = Object.fromEntries(TRAITS.map(key => [key, 0]));
+  const ids = selection?.length && typeof selection[0] === "number"
+    ? selection : Array.from({ length: state.population.length }, (_, index) => index);
   let total = 0;
-  for (let i = 0; i < cells.length; i++) {
+  for (const i of ids) {
     const weight = state.population[i];
     if (weight <= 0) continue;
     total += weight;
@@ -537,11 +583,11 @@ function updateIsolation(state, age, dt, graph, parameters) {
   if (dt <= 0 || !state.active || state.population.reduce((sum, v) => sum + (v >= 1 ? 1 : 0), 0) < 12) return [];
   const groups = connectedComponents(state.population, graph, 1);
   if (groups.length < 2) { state.isolation.clear(); return []; }
-  const dominant = groups[0], dominantProfile = weightedProfile(state, dominant.map(id => id));
+  const dominant = groups[0], dominantProfile = weightedProfile(state, dominant);
   const children = [];
   for (const group of groups.slice(1)) {
     if (group.length < Math.max(4, Math.ceil(state.population.length * 0.0005))) continue;
-    const groupProfile = weightedProfile(state, group.map(id => id)).profile;
+    const groupProfile = weightedProfile(state, group).profile;
     const distance = traitDistance(dominantProfile.profile, groupProfile);
     const key = String(group[0]), prior = state.isolation.get(key) || { duration: 0, distance: 0 };
     prior.duration += dt; prior.distance = distance; state.isolation.set(key, prior);
@@ -577,7 +623,7 @@ export function runEvolutionSimulation(options = {}) {
   const climate = options.climate, maxTime = Math.max(0, Number(options.maxTimeMyr) || 0);
   if (!Array.isArray(climate?.frames) || climate.frames.length < 2) throw new Error("At least two saved geological climate frames are required.");
   const mesh = options.mesh, cells = makeCells(mesh), radiusKm = clamp(Number(options.planetRadiusKm) || EARTH_RADIUS_KM, 100, 100000);
-  const graph = buildGraph(mesh, cells, radiusKm), parameters = normalizeParameters(options.parameters);
+  const graph = buildGraph(mesh, cells, radiusKm), spatial = makeSpatialIndex(cells), parameters = normalizeParameters(options.parameters);
   const allSpecies = Array.isArray(options.species) ? options.species : (options.seeds || []);
   const speciesById = new Map(allSpecies.filter(item => item?.id).map(item => [item.id, item]));
   const constraints = (Array.isArray(options.constraints) ? options.constraints : []).filter(Boolean);
@@ -625,7 +671,7 @@ export function runEvolutionSimulation(options = {}) {
     // Retrodictive range reconstruction: spread only through habitat reachable on the older plate configuration.
     for (let index = anchorIndex; index > 0; index--) {
       const from = frames[index], to = frames[index - 1], dt = Math.max(0, to.ageMyr - from.ageMyr);
-      transportPopulation(state, from, to, cells, graph, null, true);
+      transportPopulation(state, from, to, cells, spatial);
       const environment = prepareEnvironment(to, cells, state);
       backcastSpread(state, environment, graph, dt, parameters, rng);
       backcast.set(index - 1, state.population.slice());
@@ -668,7 +714,7 @@ export function runEvolutionSimulation(options = {}) {
       const previous = frames[frameIndex - 1];
       for (const state of states) {
         if (!state.active) continue;
-        transportPopulation(state, previous, frame, cells, graph, null, false);
+        transportPopulation(state, previous, frame, cells, spatial);
       }
     }
     const dt = frameIndex ? Math.max(0, frames[frameIndex - 1].ageMyr - age) : 0;
@@ -706,7 +752,7 @@ export function runEvolutionSimulation(options = {}) {
     }
     const newStates = [];
     for (const state of states) {
-      if (!state.active || state.isGenerated) continue;
+      if (!state.active) continue;
       const children = updateIsolation(state, age, dt, graph, parameters);
       for (const child of children) {
         state.children.push(child.state.id); newStates.push(child.state); lineageStates.push(child.state);
