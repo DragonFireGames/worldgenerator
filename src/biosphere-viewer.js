@@ -1256,11 +1256,36 @@ function renderEvolutionaryTraitsEditor(species){
  function renderSpeciesCreateForm(){
   setDetailsTitle("NEW SPECIES");
   const form=element("form","atlas-bio-form");
+  const templates=getSpeciesTemplates();
+  const templateSelect=element("select","atlas-bio-input");
+  templateSelect.append(new Option("Choose an Earth or fantasy template…",""));
+  for(const setting of ["Earth","Fantasy"]){
+   const groupOptions=templates.filter(template=>template.setting===setting);
+   if(!groupOptions.length)continue;
+   const group=element("optgroup","");group.label=setting+" templates";
+   for(const template of groupOptions)group.append(new Option(template.localName+" · "+(template.civilizationBuilder?"intellectual":"wildlife"),template.id));
+   templateSelect.append(group);
+  }
+  const templateStatus=element("small","atlas-bio-muted","Templates create editable starting species; draw their geographic range after creation.");
+  const loadTemplate=action("Load template","atlas-bio-button atlas-bio-secondary");
+  const templateSection=element("section","atlas-bio-create-tools");
+  templateSection.append(labeledHeading("SPECIES TEMPLATES","Earth starting fauna and fantasy organisms."),field("TEMPLATE",templateSelect),loadTemplate,templateStatus);
+
+  const aiPrompt=textarea("",3);aiPrompt.placeholder="Describe the organism: anatomy, ecology, behavior, environment, diet, intelligence and any unusual adaptations…";
+  const aiStatus=element("small","atlas-bio-muted",window.__generateTextAvailable?"AI generation is available; generated fields will be filled in for review.":"No generateText provider is connected in this runtime.");
+  const generate=action("Generate species with AI","atlas-bio-button atlas-bio-secondary");
+  generate.disabled=!window.__generateTextAvailable||typeof window.generateText!=="function";
+  const aiSection=element("section","atlas-bio-create-tools");
+  aiSection.append(labeledHeading("AI SPECIES GENERATION","Describe a creature and have the model fill its species record."),field("PROMPT",aiPrompt),generate,aiStatus);
+
   const name=makeFormField("LOCAL NAME","");name.control.placeholder="Optional; blank uses the evolutionary identifier";
   const scientific=makeFormField("SCIENTIFIC NAME","");
   const group=field("ORGANISM GROUP",select("animal",[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
   ]));
+  const civilizationBuilder=input("","checkbox");civilizationBuilder.checked=false;
+  const intellectualField=field("INTELLECTUAL · CIVILIZATION BUILDER",civilizationBuilder);
+  const intellectualNote=element("small","atlas-bio-muted","Enable for a sapient species capable of language, cumulative culture and organized civilization.");
   const description=makeFormField("DESCRIPTION","","textarea",4);
   const bodyPlan=makeFormField("BODY PLAN","");
   const locomotion=makeFormField("LOCOMOTION","");
@@ -1272,11 +1297,92 @@ function renderEvolutionaryTraitsEditor(species){
   const population=makeFormField("INITIAL POPULATION","");
   population.control.placeholder="Initial population";
   form.append(
-   name.wrapper,scientific.wrapper,group,description.wrapper,bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
+   templateSection,aiSection,
+   name.wrapper,scientific.wrapper,group,intellectualField,intellectualNote,description.wrapper,
+   bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
    field("FIRST APPEARANCE · MYR AGO",originAge),
    labeledHeading("CLIMATE PREFERENCES","Leave blank for unrestricted temperatures and rainfall."),preferences.wrapper,
    ancestor,population.wrapper
   );
+  function applySpeciesDraft(draft){
+   const value=draft&&typeof draft==="object"?draft:{};
+   name.control.value=String(value.localName??value.name??"");
+   scientific.control.value=String(value.scientificName??"");
+   const taxonomicGroup=["animal","plant","fungus","microbe","other"].includes(value.taxonomicGroup)?value.taxonomicGroup:"animal";
+   group.querySelector("select").value=taxonomicGroup;
+   civilizationBuilder.checked=Boolean(value.civilizationBuilder??value.intellectualSpecies);
+   description.control.value=String(value.description??"");
+   bodyPlan.control.value=String(value.bodyPlan??"");
+   locomotion.control.value=String(value.locomotion??"");
+   diet.control.value=String(value.diet??"");
+   habitat.control.value=String(value.habitat??"");
+   const preferencesValue=value.environmentalPreferences||{};
+   preferences.set({
+    temperatureC:preferencesValue.temperatureC||{},
+    precipitationMmYr:preferencesValue.precipitationMmYr||{},
+    surface:preferencesValue.surface||"land"
+   });
+   if(value.originAgeMyr!==undefined&&value.originAgeMyr!==null&&Number.isFinite(Number(value.originAgeMyr)))
+    originAge.value=String(Math.max(0,Math.min(climateMaxTimeMyr,Number(value.originAgeMyr))));
+   if(value.initialPopulation!==undefined)population.control.value=String(value.initialPopulation||"");
+   const traits=value.evolutionaryTraits||{};
+   const traitKeys=["temperatureOptimumC","temperatureBreadthC","precipitationOptimumMmYr","precipitationBreadthLog10","bodyMassKg","dispersalKmPerMyr","growthRatePerMyr","predatorResistance","foragingEfficiency","huntingEfficiency","adaptationRatePerMyr"];
+   const cleaned={};
+   for(const key of traitKeys)if(Number.isFinite(Number(traits[key])))cleaned[key]=Number(traits[key]);
+   form.dataset.generatedTraits=JSON.stringify(cleaned);
+  }
+  loadTemplate.addEventListener("click",()=>{
+   const template=templates.find(item=>item.id===templateSelect.value);
+   if(!template){templateStatus.textContent="Choose a template first.";return;}
+   applySpeciesDraft(template);
+   templateStatus.textContent=template.localName+" loaded. Review its description, ecological preferences and traits before creating it.";
+  });
+  function parseGeneratedResult(result){
+   if(result&&typeof result==="object"&&!Array.isArray(result)){
+    if(result.species&&typeof result.species==="object")return result.species;
+    if(result.localName||result.description||result.evolutionaryTraits)return result;
+   }
+   let textValue=typeof result==="string"?result:
+    typeof result?.text==="string"?result.text:
+    typeof result?.output_text==="string"?result.output_text:
+    typeof result?.content==="string"?result.content:
+    Array.isArray(result?.content)?result.content.map(part=>part?.text||"").join("\n"):"";
+   textValue=String(textValue||"").trim().replace(/^\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}$/,"");
+   const first=textValue.indexOf("{"),last=textValue.lastIndexOf("}");
+   if(first<0||last<=first)throw new Error("The model did not return a JSON species record.");
+   return JSON.parse(textValue.slice(first,last+1));
+  }
+  generate.addEventListener("click",async()=>{
+   const prompt=aiPrompt.value.trim();
+   if(!prompt){aiStatus.textContent="Describe the organism first.";return;}
+   if(!window.__generateTextAvailable||typeof window.generateText!=="function"){
+    aiStatus.textContent="The generateText provider is unavailable. Connect it in the hosting environment first.";return;
+   }
+   generate.disabled=true;generate.textContent="Generating…";aiStatus.textContent="Generating a structured species record…";
+   try{
+    const request=[
+     "Create one biologically coherent species record for a planetary biosphere simulator.",
+     "Return only a valid JSON object. Do not wrap it in Markdown or add commentary.",
+     "Use exactly these fields: localName, scientificName, taxonomicGroup, civilizationBuilder, description, bodyPlan, locomotion, diet, habitat, environmentalPreferences, evolutionaryTraits.",
+     "taxonomicGroup must be animal, plant, fungus, microbe or other. civilizationBuilder must be true only for a sapient species capable of language, cumulative culture, tool use and organized civilization.",
+     "environmentalPreferences must contain temperatureC {min,max}, precipitationMmYr {min,max}, and surface (land, ocean or any). Use Celsius and mm/year; use null for genuinely unrestricted limits.",
+     "evolutionaryTraits must contain temperatureOptimumC, temperatureBreadthC, precipitationOptimumMmYr, precipitationBreadthLog10, bodyMassKg, dispersalKmPerMyr, growthRatePerMyr, predatorResistance, foragingEfficiency, huntingEfficiency and adaptationRatePerMyr.",
+     "Keep traits numerically plausible and internally consistent with anatomy and lifestyle. Do not give an animal human-level intellect unless the prompt explicitly asks for a sapient civilization builder.",
+     "Description should cover identifying anatomy, ecology, behavior, diet and habitat. Do not create populations or geographic ranges; those are authored separately.",
+     "User description: "+prompt
+    ].join("\n");
+    const generated=await window.generateText(request);
+    const draft=parseGeneratedResult(generated);
+    applySpeciesDraft(draft);
+    templateStatus.textContent="AI draft loaded.";
+    aiStatus.textContent="Draft generated. Review all fields below; nothing is saved until you create the species.";
+   }catch(error){
+    aiStatus.textContent="Generation failed: "+(error?.message||"Could not parse the model response.");
+   }finally{
+    generate.disabled=!window.__generateTextAvailable||typeof window.generateText!=="function";
+    generate.textContent="Generate species with AI";
+   }
+  });
   const actions=element("div","atlas-bio-form-actions");
   const create=action("Create species","atlas-bio-button atlas-bio-primary");create.type="submit";
   const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
@@ -1284,10 +1390,25 @@ function renderEvolutionaryTraitsEditor(species){
   actions.append(create,cancel);form.append(actions);
   form.addEventListener("submit",event=>{
    event.preventDefault();
+   const firstAppearance=originAge.value.trim()===""?null:Number(originAge.value);
+   if(firstAppearance!==null&&(!Number.isFinite(firstAppearance)||firstAppearance<0||firstAppearance>climateMaxTimeMyr)){
+    saveStatus.textContent="First appearance must fall within this geological history.";return;
+   }
+   const climatePreferences=preferences.read();
+   const {temperatureC,precipitationMmYr}=climatePreferences;
+   if((temperatureC.min!==null&&temperatureC.max!==null&&temperatureC.min>temperatureC.max)||
+      (precipitationMmYr.min!==null&&precipitationMmYr.max!==null&&precipitationMmYr.min>precipitationMmYr.max)||
+      [temperatureC.min,temperatureC.max,precipitationMmYr.min,precipitationMmYr.max].some(value=>value!==null&&!Number.isFinite(value))||
+      (precipitationMmYr.min!==null&&precipitationMmYr.min<0)||(precipitationMmYr.max!==null&&precipitationMmYr.max<0)){
+    saveStatus.textContent="Climate preference ranges are invalid. Check each minimum and maximum.";return;
+   }
+   let evolutionaryTraits={};
+   try{evolutionaryTraits=JSON.parse(form.dataset.generatedTraits||"{}");}catch{}
    const species=createSpeciesRecord({
     localName:name.control.value,
     scientificName:scientific.control.value,
     taxonomicGroup:group.querySelector("select").value,
+    civilizationBuilder:civilizationBuilder.checked,
     description:description.control.value,
     bodyPlan:bodyPlan.control.value,
     locomotion:locomotion.control.value,
@@ -1295,14 +1416,11 @@ function renderEvolutionaryTraitsEditor(species){
     habitat:habitat.control.value,
     parentSpeciesId:ancestor.querySelector("select").value,
     parentSpecies:speciesById(ancestor.querySelector("select").value),
-    originAgeMyr:originAge.value.trim()===""?null:Number(originAge.value),
-    environmentalPreferences:preferences.read(),
+    originAgeMyr:firstAppearance,
+    environmentalPreferences:climatePreferences,
+    evolutionaryTraits,
     initialPopulation:population.control.value.trim()
    });
-   const firstAppearance=originAge.value.trim()===""?null:Number(originAge.value);
-   if(firstAppearance!==null&&(!Number.isFinite(firstAppearance)||firstAppearance<0||firstAppearance>climateMaxTimeMyr)){
-    saveStatus.textContent="First appearance must fall within this geological history.";return;
-   }
    if(firstAppearance!==null){
     data.evolutionaryEvents.push(createEvolutionEvent({
      type:"first-appearance",ageMyr:firstAppearance,title:displaySpeciesName(species)+" first appears",
