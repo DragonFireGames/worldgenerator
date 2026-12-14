@@ -2055,9 +2055,15 @@ export async function generateCivilization({
       },
       farmingTechniques: orogenResult.settings?.farmingTechniques || null,
       geologicalDepositKinds: DEPOSITS.map(item => item.id),
-      wildSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup !== "plant" && item.domestication?.status === "wild").length,
-      domesticatedSpeciesCount: biosphere.species.filter(item => item.domestication?.status === "domesticated").length,
-      plantSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup === "plant").length,
+      wildSpeciesCount: populationState.species.filter(item =>
+        item.populations.length && item.taxonomicGroup !== "plant" && item.domestication?.status === "wild"
+      ).length,
+      domesticatedSpeciesCount: populationState.species.filter(item =>
+        item.populations.length && item.domestication?.status === "domesticated"
+      ).length,
+      plantSpeciesCount: populationState.species.filter(item =>
+        item.populations.length && item.taxonomicGroup === "plant"
+      ).length,
       speciesCatalog: populationState.species.map(item => ({
         id: item.id, name: currentSpeciesName(item), taxonomicGroup: item.taxonomicGroup,
         civilizationBuilder: item.civilizationBuilder === true,
