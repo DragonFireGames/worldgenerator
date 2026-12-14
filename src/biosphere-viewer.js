@@ -588,7 +588,8 @@ export async function mountBiospherePanels({
    node.classList.toggle("inactive",!exists);
    const meta=node.querySelector(".atlas-bio-node-meta");if(!meta)continue;
    const temporalLabel=exists?"":(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT");
-   meta.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+" · "+(species.populations||[]).length+" POP.";
+   meta.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+
+    (species.civilizationBuilder?" · SAPIENT":"")+" · "+(species.populations||[]).length+" POP.";
   }
  }
  function renderEcosystems(){
