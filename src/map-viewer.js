@@ -677,14 +677,17 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   pause();status.classList.remove("atlas-error");currentLayer=layer;
   layerButton.textContent=layer+" ▾";layerPopover.hidden=true;
   showLayerOptions(layer);
-  const token=++renderToken;status.textContent="LOADING "+layer.toUpperCase()+" MAP";
-  exportButton.disabled=true;layerSelect.disabled=true;setLegendOpen(false);legendToggle.hidden=true;mapStage.classList.remove("atlas-has-legend");legend.hidden=true;legend.replaceChildren();
+  const token=++renderToken,keepLegendOpen=legendOpen;status.textContent="LOADING "+layer.toUpperCase()+" MAP";
+  exportButton.disabled=true;layerSelect.disabled=true;
+  if(keepLegendOpen){legend.hidden=false;legend.textContent="Updating legend…";}
+  else{legend.hidden=true;legend.replaceChildren();legendToggle.hidden=true;mapStage.classList.remove("atlas-has-legend");}
 
   try{
    const historicalSatellite=!isCivilization&&layer==="Satellite"&&satelliteSource.value==="history";
    const historicalTerrain=!isCivilization&&layer==="Terrain";
    const historicalPlates=!isCivilization&&layer==="Plates"&&platesInspect.value==="none";
    timelineMode=historicalSatellite||historicalTerrain||historicalPlates;
+   if(timelineMode){setLegendOpen(false);legendToggle.hidden=true;mapStage.classList.remove("atlas-has-legend");}
    if(!timelineMode)biosphereController?.setMapTime(0);
 
    if(timelineMode){
@@ -745,6 +748,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     const hasLegend=Boolean(surface.legend);
     legend.hidden=!hasLegend;legendToggle.hidden=!hasLegend;
     mapStage.classList.toggle("atlas-has-legend",hasLegend);
+    if(hasLegend)setLegendOpen(keepLegendOpen);else setLegendOpen(false);
     slider.max=isCivilization?"5000":"0";
     await setFrame(0,token);
     if(isCivilization){
