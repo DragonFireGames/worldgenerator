@@ -214,7 +214,11 @@ export function createWritingSystem(language, year, seed, options = {}) {
   const vowelRepresentation = options.vowelRepresentation || (
     type === "abjad" ? pick(["none","selective-vowels","long-vowels"], random) :
     type === "abugida" ? "inherent-vowel-with-marks" :
-    type === "logographic" ? "not-applicable" : pick(["full","full","partial"], random)
+    type === "syllabary" ? "syllable-encoded" :
+    type === "logographic" ? "not-applicable" :
+    type === "logographic-phonetic" ? "phonetic-complements" :
+    type === "logosyllabic" ? "syllable-signs-and-word-signs" :
+    pick(["full","full","partial"], random)
   );
   const voicingRepresentation = options.voicingRepresentation || (
     language.phonology?.voicingContrast
@@ -224,9 +228,14 @@ export function createWritingSystem(language, year, seed, options = {}) {
   const vowelMergers = [];
   for (const pair of VOWEL_PAIRS) if (pair.every(v => (language.phonology?.vowels || []).includes(v)) && random() < 0.45) vowelMergers.push(pair);
   const vowelGlyphSymmetry = pick(["mirror-pairs","mirror-pairs","radial","plain"], random);
-  const omittedVowels = vowelRepresentation === "partial"
-    ? (language.phonology?.vowels || []).filter(v => ["ɪ","ɛ","ɔ","ʊ","ə"].includes(v) && random() < 0.58)
-    : [];
+  const omittedVowels = vowelRepresentation === "partial" ? (() => {
+    const available = language.phonology?.vowels || [];
+    const reduced = available.filter(v => ["ɪ","ɛ","ɔ","ʊ","ə"].includes(v));
+    const source = reduced.length ? reduced : available;
+    if (!source.length) return [];
+    const count = Math.min(source.length, 1 + Math.floor(random() * Math.min(2, source.length)));
+    return shuffle(source, random).slice(0, count);
+  })() : [];
   const depth = options.orthographicDepth || pick(["phonemic","morphophonemic","historical","etymological"], random);
   const direction = options.direction || pick(["left-to-right","right-to-left","top-to-bottom","boustrophedon"], random);
   const logograms = {};
