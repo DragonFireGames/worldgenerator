@@ -332,7 +332,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     const desiredShare = regionalPopulation / populationSites * 0.72;
     const count = Math.max(100, Math.min(desiredShare, carryingCapacity * 0.55));
     const cultureId = available.cultureId;
-    cohorts.push(makeCohort(species, population, cultureId, count));
+    const sourceCulture = cultures.find(item => item.id === cultureId);
+    cohorts.push(makeCohort(species, population, cultureId, count, sourceCulture?.languageId || null));
     cultureShares[cultureId] = (cultureShares[cultureId] || 0) + count;
     foundingPopulation += count;
     if (!settlementCultureIds.includes(cultureId)) settlementCultureIds.push(cultureId);
@@ -340,6 +341,17 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   if (foundingPopulation < 400) return null;
   for (const key of Object.keys(cultureShares)) cultureShares[key] /= foundingPopulation;
   const firstCultureId = settlementCultureIds[0] || null;
+  const firstCulture = cultures.find(item => item.id === firstCultureId);
+  const foundingLanguage = firstCulture?.languageRecord || null;
+  const localLanguageId = firstCulture?.languageId || null;
+  const languageByCulture = Object.fromEntries(settlementCultureIds.map(cultureId => [
+    cultureId, cultures.find(item => item.id === cultureId)?.languageId || null
+  ]));
+  const languageComposition = {};
+  for (const [cultureId, share] of Object.entries(cultureShares)) {
+    const languageId = languageByCulture[cultureId];
+    if (languageId) languageComposition[languageId] = (languageComposition[languageId] || 0) + share;
+  }
   const firstSpecies = availableIntellectualPopulations[0]?.species;
   const founderPopulation = availableIntellectualPopulations[0]?.population;
   const founderId = makeId("person");
@@ -347,11 +359,11 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const founderAge = Math.min(30, Math.max(16, founderLifespan * 0.42));
   const founderNameSpec = nameSpecification("personal",
     [currentSpeciesName(firstSpecies), "personal-name", "founder"], firstCultureId, id);
-  founderNameSpec.languageId = cultures.find(item => item.id === firstCultureId)?.languageId || null;
+  founderNameSpec.languageId = localLanguageId;
   const founderName = nameRecord("person", people.length, founderNameSpec, {
     worldSeed: seed, speciesId: firstSpecies?.id, populationId: founderPopulation?.id,
     cultureId: firstCultureId, settlementId: id, role: "founder"
-  });
+  }, foundingLanguage);
   const founder = {
     id: founderId, type: "person", role: "settlement-founder",
     displayName: founderName.displayName, nameRecord: founderName,
@@ -390,14 +402,14 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const polityId = makeId("polity");
   const religionId = makeId("religion");
   const namingSpec = nameSpecification(namingKind, namingConcepts, firstCultureId, id);
-  namingSpec.languageId = cultures.find(item => item.id === firstCultureId)?.languageId || null;
+  namingSpec.languageId = localLanguageId;
   namingSpec.namingMechanism = namingKind;
   namingSpec.relatedPersonId = relatedPersonId;
   const naming = nameRecord("settlement", index, namingSpec, {
     worldSeed: seed, coordinates: site, type: "settlement",
     cultureId: firstCultureId, languageId: namingSpec.languageId,
     founderId, namingMechanism: namingKind
-  });
+  }, foundingLanguage);
   const resources = {};
   for (const [resourceId, deposit] of Object.entries(site.deposits)) {
     resources[resourceId] = {
@@ -417,17 +429,16 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const agriculturalPlantPotential = localPlants.filter(item =>
     item.domesticationStatus === "wild" && (item.uses.includes("food") || item.selectionGoals.includes("food")));
   const cultureIds = [...settlementCultureIds];
-  const localLanguageId = cultures.find(item => item.id === firstCultureId)?.languageId || null;
   const polityNameSpec = nameSpecification("descriptive",
     ["community", "council", namingConcepts[0] || "settlement"], firstCultureId, id);
   polityNameSpec.languageId = localLanguageId;
   const polityNaming = nameRecord("polity", polities.length, polityNameSpec,
-    { worldSeed: seed, settlementId: id, entityType: "polity", languageId: localLanguageId });
+    { worldSeed: seed, settlementId: id, entityType: "polity", languageId: localLanguageId }, foundingLanguage);
   const religionNameSpec = nameSpecification("descriptive",
     ["sacred", namingConcepts[0] || "place", "tradition"], firstCultureId, id);
   religionNameSpec.languageId = localLanguageId;
   const religionNaming = nameRecord("religion", religions.length, religionNameSpec,
-    { worldSeed: seed, settlementId: id, entityType: "religion", languageId: localLanguageId });
+    { worldSeed: seed, settlementId: id, entityType: "religion", languageId: localLanguageId }, foundingLanguage);
   const polity = {
     id: polityId, type: "local-polity", nameRecord: polityNaming, displayName: polityNaming.displayName,
     foundedYear: CIVILIZATION_START_YEAR, endedYear: null, settlementIds: [id],
@@ -464,6 +475,9 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     },
     population: foundingPopulation, populationHistory: [],
     populationByCulture: { ...cultureShares },
+    languageByCulture, languageComposition,
+    dominantLanguageId: Object.entries(languageComposition).sort((a, b) => b[1] - a[1])[0]?.[0] || localLanguageId,
+    languageHistory: [[CIVILIZATION_START_YEAR, Object.entries(languageComposition)]],
     cohorts, occupations: {}, food: {
       production: 0, demand: 0, imports: 0, exports: 0, stores: foundingPopulation * 0.45,
       deficitYears: 0, surplusYears: 0, carryingCapacity
