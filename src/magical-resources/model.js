@@ -25,9 +25,25 @@ export const FIELD_TYPE_INFO = Object.freeze({
         name: "Magical circulation",
         description: "A spherical flow field composed from potential flow, vortices, prevailing currents, and turbulence.",
         color: [65, 190, 181]
+    },
+    derived: {
+        name: "Derived field",
+        description: "A field calculated by applying a mathematical operation to one or more existing fields.",
+        color: [190, 145, 220]
     }
 });
 export const FIELD_TYPE_LIST = Object.freeze(Object.keys(FIELD_TYPE_INFO));
+
+export const MAGICAL_DERIVED_OPERATIONS = Object.freeze({
+    gradient: { name: "Gradient", inputKinds: ["scalar"], outputKind: "vector", description: "Points toward the fastest local increase in the input scalar field." },
+    perpendicularGradient: { name: "Perpendicular gradient", inputKinds: ["scalar"], outputKind: "vector", description: "Rotates the scalar gradient by 90° in the local tangent plane." },
+    laplacian: { name: "Laplacian", inputKinds: ["scalar"], outputKind: "scalar", description: "Measures local curvature and imbalance in a scalar field." },
+    magnitude: { name: "Magnitude", inputKinds: ["vector"], outputKind: "scalar", description: "Calculates vector strength at every point." },
+    divergence: { name: "Divergence", inputKinds: ["vector"], outputKind: "scalar", description: "Measures local net outward flow per unit surface area." },
+    surfaceCurl: { name: "Surface curl", inputKinds: ["vector"], outputKind: "scalar", description: "Measures signed rotation around the planetary surface normal." },
+    rotatePerpendicular: { name: "Perpendicular vector", inputKinds: ["vector"], outputKind: "vector", description: "Rotates a tangent vector by 90° in the local tangent plane." },
+    flux: { name: "Flux density", inputKinds: ["vector", "scalar"], outputKind: "vector", description: "Multiplies a vector flow by a scalar concentration." }
+});
 
 export const MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND = Object.freeze({
     scalar: Object.freeze([
@@ -80,7 +96,8 @@ const DEFAULT_PALETTES = Object.freeze({
     biological: [[32, 109, 67], [103, 205, 130]],
     magnetic: [[68, 47, 133], [201, 160, 246]],
     nodes: [[153, 91, 38], [246, 202, 109]],
-    circulation: [[25, 105, 129], [93, 220, 197]]
+    circulation: [[25, 105, 129], [93, 220, 197]],
+    derived: [[79, 106, 180], [179, 126, 220]]
 });
 export const COMBINED_PALETTE = [[92, 99, 179], [195, 130, 227]];
 export const VECTOR_DISPLAY_DEFAULTS = Object.freeze({
@@ -232,7 +249,8 @@ function createFieldDefinition(type, name, id = null, planet = null, outputKind 
         enabled: true,
         seed: "",
         parameters: normalizeFieldSettings(type, null, planet),
-        palette: normalizePalette(DEFAULT_PALETTES[type], DEFAULT_PALETTES[type])
+        palette: normalizePalette(DEFAULT_PALETTES[type], DEFAULT_PALETTES[type]),
+        ...(type === "derived" ? { operation: "gradient", inputFieldId: "", secondaryInputFieldId: "", parameters: { multiplier: 1, normalize: false } } : {})
     };
 }
 function normalizeFieldDefinition(saved, index, planet, defaultOutputKind = "scalar") {
@@ -247,7 +265,18 @@ function normalizeFieldDefinition(saved, index, planet, defaultOutputKind = "sca
         id: String(item.id || defaults.id).trim().slice(0, 100) || defaults.id,
         name: String(item.name || defaults.name).trim().slice(0, 60) || defaults.name,
         type,
-        outputKind: item.outputKind === "vector" || item.outputKind === "scalar" ? item.outputKind : defaultOutputKind,
+        outputKind: type === "derived"
+            ? (MAGICAL_DERIVED_OPERATIONS[item.operation]?.outputKind || defaultOutputKind)
+            : (item.outputKind === "vector" || item.outputKind === "scalar" ? item.outputKind : defaultOutputKind),
+        ...(type === "derived" ? {
+            operation: MAGICAL_DERIVED_OPERATIONS[item.operation] ? item.operation : "gradient",
+            inputFieldId: String(item.inputFieldId || ""),
+            secondaryInputFieldId: String(item.secondaryInputFieldId || ""),
+            parameters: {
+                multiplier: numberValue(item.parameters?.multiplier, 1, -10, 10),
+                normalize: item.parameters?.normalize === true
+            }
+        } : {}),
         enabled: item.enabled !== false,
         seed: String(item.seed ?? "").slice(0, 80),
         parameters: normalizeFieldSettings(type, rawParameters, planet),
@@ -281,7 +310,7 @@ function normalizeMaterial(material, fields) {
 }
 export function createDefaultMagicalConfiguration() {
     return {
-        schemaVersion: 6,
+        schemaVersion: 7,
         resolution: "standard",
         vectorDisplay: { ...VECTOR_DISPLAY_DEFAULTS },
         combineMode: "additive",
@@ -382,7 +411,7 @@ export function normalizeMagicalConfiguration(saved, planet) {
 
 export const MAGICAL_FIELD_DEFINITIONS = FIELD_TYPE_INFO;
 export const MAGICAL_FIELD_DEFAULTS = FIELD_DEFAULTS;
-export const MAGICAL_FIELD_TYPES = Object.freeze(FIELD_TYPE_LIST.map(id => [id, FIELD_TYPE_INFO[id].name]));
+export const MAGICAL_FIELD_TYPES = Object.freeze(FIELD_TYPE_LIST.filter(id => id !== "derived").map(id => [id, FIELD_TYPE_INFO[id].name]));
 export const MAGICAL_MATERIAL_CATEGORIES = MATERIAL_CATEGORIES;
 export const MAGICAL_DEPOSIT_HOSTS = DEPOSIT_HOSTS;
 export const MAGICAL_BIO_COMPONENTS = BIO_COMPONENTS;
