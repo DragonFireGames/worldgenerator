@@ -652,8 +652,13 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
     const worldSeed = result?.world?.seed || result?.world?.id || "magical-world";
     const planetSeed = String(worldSeed) + ":" + String(planet?.id || "planet");
     const spec = getGridSpec(config.resolution);
+    if (options?.shouldContinue && !options.shouldContinue()) {
+        const error = new Error("Magical field calculation was superseded by a newer map request.");
+        error.name = "AbortError";
+        throw error;
+    }
     const cacheKey = JSON.stringify({
-        planetId: planet?.id || null, resolution: config.resolution,
+        worldSeed: String(worldSeed), planetId: planet?.id || null, resolution: config.resolution,
         fields: config.fields, combineMode: config.combineMode,
         axialTiltDeg: planet?.axialTiltDeg, axialTiltAzimuthDeg: planet?.axialTiltAzimuthDeg
     });
