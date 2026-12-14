@@ -215,7 +215,7 @@ function makeTraitArrays(count,traits){
 }
 const INITIAL_VARIANCE={
  temperatureOptimumC:.8,logPrecipitationOptimum:.012,temperatureBreadthC:.3,
- logPrecipitationBreadth:.008,logBodyMassKg:.025,dispersalKmPerMyr:.08,
+ logPrecipitationBreadth:.008,logBodyMassKg:.025,dispersalKmPerMyr:25,
  growthRatePerMyr:.012,predatorResistance:.018,foragingEfficiency:.025,huntingEfficiency:.025
 };
 function makeVarianceArrays(count,stored={}){
