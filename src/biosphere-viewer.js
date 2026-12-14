@@ -1462,6 +1462,7 @@ function renderEvolutionaryTraitsEditor(species){
    let textValue=typeof result==="string"?result:
     typeof result?.text==="string"?result.text:
     typeof result?.output_text==="string"?result.output_text:
+    typeof result?.generatedText==="string"?result.generatedText:
     typeof result?.content==="string"?result.content:
     Array.isArray(result?.content)?result.content.map(part=>part?.text||"").join("\n"):"";
    textValue=String(textValue||"").trim().replace(/^\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}$/,"");
@@ -1477,19 +1478,35 @@ function renderEvolutionaryTraitsEditor(species){
    }
    generate.disabled=true;generate.textContent="Generating…";aiStatus.textContent="Generating a structured species record…";
    try{
-    const request=[
+    const instruction=[
      "Create one biologically coherent species record for a planetary biosphere simulator.",
      "Return only a valid JSON object. Do not wrap it in Markdown or add commentary.",
      "Use exactly these fields: localName, scientificName, taxonomicGroup, civilizationBuilder, description, bodyPlan, locomotion, diet, habitat, environmentalPreferences, evolutionaryTraits.",
-     "taxonomicGroup must be animal, plant, fungus, microbe or other. civilizationBuilder must be true only for a sapient species capable of language, cumulative culture, tool use and organized civilization.",
+     "taxonomicGroup must be animal, plant, fungus, microbe or other. civilizationBuilder must be a boolean and true only for a sapient species capable of language, cumulative culture, tool use and organized civilization.",
      "environmentalPreferences must contain temperatureC {min,max}, precipitationMmYr {min,max}, and surface (land, ocean or any). Use Celsius and mm/year; use null for genuinely unrestricted limits.",
      "evolutionaryTraits must contain temperatureOptimumC, temperatureBreadthC, precipitationOptimumMmYr, precipitationBreadthLog10, bodyMassKg, dispersalKmPerMyr, growthRatePerMyr, predatorResistance, foragingEfficiency, huntingEfficiency and adaptationRatePerMyr.",
      "Keep traits numerically plausible and internally consistent with anatomy and lifestyle. Do not give an animal human-level intellect unless the prompt explicitly asks for a sapient civilization builder.",
-     "Description should cover identifying anatomy, ecology, behavior, diet and habitat. Do not create populations or geographic ranges; those are authored separately.",
-     "User description: "+prompt
+     "Description should cover identifying anatomy, ecology, behavior, diet and habitat. Do not create populations or geographic ranges; those are authored separately."
     ].join("\n");
-    const generated=await window.generateText(request);
-    const draft=parseGeneratedResult(generated);
+    let callbackText="";
+    const generated=await window.generateText({
+     instruction,
+     startWith:"Species concept from the user:\n"+prompt+"\n\nReturn the completed species record as JSON.",
+     stopSequences:[],
+     hideStartWith:true,
+     endButtons:"none",
+     onStart(data){if(typeof data==="string")callbackText=data;else if(typeof data?.text==="string")callbackText=data.text;},
+     onChunk(data){aiStatus.textContent="Generating species record…";if(typeof data==="string")callbackText+=data;else if(typeof data?.text==="string")callbackText+=data.text;},
+     render(data){
+      if(typeof data==="string"){callbackText=data;return data;}
+      if(typeof data?.text==="string"){callbackText=data.text;return data.text;}
+      return "";
+     },
+     onFinish(data){
+      callbackText=typeof data==="string"?data:typeof data?.text==="string"?data.text:typeof data?.generatedText==="string"?data.generatedText:callbackText;
+     }
+    });
+    const draft=parseGeneratedResult(generated||callbackText);
     applySpeciesDraft(draft);
     templateStatus.textContent="AI draft loaded.";
     aiStatus.textContent="Draft generated. Review all fields below; nothing is saved until you create the species.";
