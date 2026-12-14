@@ -1506,7 +1506,12 @@ function renderEvolutionaryTraitsEditor(species){
       callbackText=typeof data==="string"?data:typeof data?.text==="string"?data.text:typeof data?.generatedText==="string"?data.generatedText:callbackText;
      }
     });
-    const draft=parseGeneratedResult(generated||callbackText);
+    let draft;
+    try{draft=parseGeneratedResult(generated);}
+    catch(error){
+     if(!callbackText.trim())throw error;
+     draft=parseGeneratedResult(callbackText);
+    }
     applySpeciesDraft(draft);
     templateStatus.textContent="AI draft loaded.";
     aiStatus.textContent="Draft generated. Review all fields below; nothing is saved until you create the species.";
