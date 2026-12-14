@@ -211,8 +211,25 @@ export async function mountCivilizationPanels({
     return Object.values(resourceStateAtYear(settlement, currentYear)).reduce((sum, item) =>
       sum + Math.max(0, Number(item.reserve) || 0) + Math.max(0, Number(item.stock) || 0), 0);
   }
+  function historicalNameDetails(item) {
+    const record = item?.nameRecord;
+    if (!record) return {
+      displayName:item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase(),
+      ipa:null, romanized:item?.displayName || item?.name || null, nativeWritten:null
+    };
+    const nextSoundChange = (record.history || []).find(change => change.year > currentYear);
+    const nextOrthographyChange = (record.orthographyHistory || []).find(change => change.year > currentYear);
+    const displayName = nextSoundChange?.spelling || record.displayName ||
+      item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase();
+    return {
+      displayName,
+      ipa:nextSoundChange?.ipa || record.ipa || null,
+      romanized:nextSoundChange?.spelling || record.romanized || record.englishFriendly || displayName,
+      nativeWritten:nextOrthographyChange ? nextOrthographyChange.from : (record.nativeWritten || null)
+    };
+  }
   function entityName(item) {
-    return item?.nameRecord?.displayName || item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase();
+    return historicalNameDetails(item).displayName;
   }
   function setSelection(id) {
     selectedSettlementId = id;
@@ -424,7 +441,7 @@ export async function mountCivilizationPanels({
     }
   }
   function settlementName(id) {
-    return getSettlementName((data.settlements || []).find(item => item.id === id));
+    return entityName((data.settlements || []).find(item => item.id === id));
   }
   function renderLanguageDetails(language) {
     bottomBody.replaceChildren();
@@ -477,10 +494,11 @@ export async function mountCivilizationPanels({
       else for (const line of lines) section.append(element("span", "atlas-civ-detail-line", line));
       bottomBody.append(section);
     };
+    const languageNameDetails = historicalNameDetails(language);
     addSection("LANGUAGE NAME", [
-      "Story-facing romanization: " + (language.nameRecord?.romanized || language.displayName),
-      "IPA: /" + (language.nameRecord?.ipa || "not recorded") + "/",
-      language.nameRecord?.nativeWritten ? "Native script: " + language.nameRecord.nativeWritten : ""
+      "Story-facing romanization: " + (languageNameDetails.romanized || language.displayName),
+      "IPA: /" + (languageNameDetails.ipa || "not recorded") + "/",
+      languageNameDetails.nativeWritten ? "Native script: " + languageNameDetails.nativeWritten : ""
     ].filter(Boolean));
     addSection("SOUND SYMBOLISM", [
       "Rounded / fluid ideas: " + (historicState?.soundSymbolism?.roundAssociation || language.soundSymbolism?.roundAssociation || "probabilistic back-vowel association"),
@@ -518,7 +536,7 @@ export async function mountCivilizationPanels({
         ? "Borrowed from: " + ((data.languages || []).find(item => item.id === writingSystem.borrowedFromLanguageId)?.displayName || writingSystem.borrowedFromLanguageId)
         : writingSystem.status === "written" ? "Origin: locally developed" : "",
       "IPA is the pronunciation record. Romanization is the English-facing story spelling; native writing is a separate layer.",
-      ...(writingSystem.scriptHistory || []).slice(-5).map(item => civilizationYearLabel(item.year) + " · " + item.summary)
+      ...(writingSystem.scriptHistory || []).filter(item => item.year <= currentYear).slice(-5).map(item => civilizationYearLabel(item.year) + " · " + item.summary)
     ].filter(Boolean));
     addSection("GRAMMAR & SYNTAX", [
       "Basic clause order: " + (grammar.wordOrder || "—"),
@@ -626,7 +644,7 @@ export async function mountCivilizationPanels({
     }
     const snapshot = civilizationSnapshot(settlement, currentYear) || {};
     const header = element("div", "atlas-civ-detail-header");
-    header.append(element("div", "atlas-civ-detail-name", getSettlementName(settlement)));
+    header.append(element("div", "atlas-civ-detail-name", entityName(settlement)));
     header.append(element("span", "atlas-civ-tag", developmentLabel(snapshot.population ?? settlement.population)));
     if (settlement.nameRecord?.provisional) {
       header.append(element("span", "atlas-civ-tag", "NAME PROVISIONAL"));
@@ -662,18 +680,20 @@ export async function mountCivilizationPanels({
       .map(item => entityName(item));
     addSection("CULTURAL COMPOSITION", cultures);
     const founder = (data.people || []).find(item => item.id === settlement.founderPersonId);
+    const founderNameDetails = historicalNameDetails(founder);
     addSection("FOUNDING FIGURE", founder ? [
       entityName(founder) + " · " + (data.environmentalInputs.speciesCatalog || []).find(item => item.id === founder.speciesId)?.name,
-      founder.nameRecord?.ipa ? "IPA: /" + founder.nameRecord.ipa + "/" : "",
-      founder.nameRecord?.nativeWritten ? "Native script: " + founder.nameRecord.nativeWritten : "",
+      founderNameDetails.ipa ? "IPA: /" + founderNameDetails.ipa + "/" : "",
+      founderNameDetails.nativeWritten ? "Native script: " + founderNameDetails.nativeWritten : "",
       civilizationYearLabel(founder.birthYear) + " – " + civilizationYearLabel(founder.deathYear)
     ].filter(Boolean) : []);
+    const settlementNameDetails = historicalNameDetails(settlement);
     addSection("SETTLEMENT NAME ORIGIN", [
       settlement.namingMechanism || settlement.nameRecord?.specification?.kind || "unknown",
       settlement.nameRecord?.specification?.literalMeaning || "Meaning not recorded",
-      "Story-facing romanization: " + (settlement.nameRecord?.romanized || getSettlementName(settlement)),
-      settlement.nameRecord?.ipa ? "IPA: /" + settlement.nameRecord.ipa + "/" : "",
-      settlement.nameRecord?.nativeWritten ? "Native script: " + settlement.nameRecord.nativeWritten : "",
+      "Story-facing romanization: " + (settlementNameDetails.romanized || entityName(settlement)),
+      settlementNameDetails.ipa ? "IPA: /" + settlementNameDetails.ipa + "/" : "",
+      settlementNameDetails.nativeWritten ? "Native script: " + settlementNameDetails.nativeWritten : "",
       settlement.nameRecord?.specification?.relatedPersonId ? "Named in relation to " + entityName((data.people || []).find(item => item.id === settlement.nameRecord.specification.relatedPersonId)) : ""
     ].filter(Boolean));
     const presentCultureIds = Object.entries(cultureShares).filter(([, share]) => share > 0.02).map(([id]) => id);
