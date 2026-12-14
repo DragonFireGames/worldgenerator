@@ -445,7 +445,7 @@ function selectionAndMutation(state,environment,fitness,dt,parameters,rng,pressu
   growthRatePerMyr:[.005,2],predatorResistance:[0,1],foragingEfficiency:[.3,2],huntingEfficiency:[.3,2]
  };
  for(let i=0;i<state.population.length;i++){
-  if(state.population[i]<.5)continue;
+  if(state.population[i]<.5||fitness.fitness[i]<.025)continue;
   const trait=state.traits,variance=state.geneticVariance;
   const tempBreadth=Math.max(1,trait.temperatureBreadthC[i]);
   const rainBreadth=Math.max(.08,trait.logPrecipitationBreadth[i]);
@@ -686,6 +686,11 @@ export function runEvolutionSimulation(options={}){
   previousAge=age;
   for(const state of states){
    if(!state.active)continue;
+   if(mode==="forward"&&state.species.extinctionAgeMyr!=null&&age<Number(state.species.extinctionAgeMyr)-1e-6){
+    state.active=false;state.extinctionAgeMyr=Number(state.species.extinctionAgeMyr);
+    events.push({type:"extinction",ageMyr:state.extinctionAgeMyr,lineageId:state.id,population:0,recordedFromSpecies:true});
+    continue;
+   }
    if(state.pendingInitial&&(mode==="backward"||state.species.originAgeMyr==null||age<=Number(state.species.originAgeMyr)+1e-6)){
     const initial=makeLineage(state.species,cells,frame,age,mode,rng);
     state.population=initial.population;state.traits=initial.traits;
