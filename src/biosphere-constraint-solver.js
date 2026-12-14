@@ -484,7 +484,7 @@ function backcastSpread(state, environment, graph, dt, parameters, rng) {
   state.population = next;
 }
 
-function applyOccurrenceAnchors(state, anchors, cells, report, frameAgeMyr) {
+function applyOccurrenceAnchors(state, anchors, cells, report, frameAgeMyr, environment) {
   for (const anchor of anchors) {
     if (Math.abs(Number(anchor.ageMyr) - frameAgeMyr) > 1e-4) continue;
     const id = Number.isInteger(anchor.cellId) ? anchor.cellId : nearestCell(Number(anchor.lon), Number(anchor.lat), cells);
@@ -495,9 +495,18 @@ function applyOccurrenceAnchors(state, anchors, cells, report, frameAgeMyr) {
     const existing = state.population[id];
     const required = Math.max(1, Number(anchor.minimumPopulation) || Number(anchor.abundance) || state.initialAnchorPopulation);
     state.population[id] = anchor.abundance != null ? Math.max(existing, Number(anchor.abundance)) : Math.max(existing, required);
-    const fitness = state.lastFitness?.[id] ?? 0;
-    if (fitness < 0.05) report.push({ constraintId: anchor.id, status: "conflict", message: "The required occurrence is in extremely unsuitable habitat. The occurrence was retained as a hard constraint, but persistence is unlikely without adaptation or a changed niche." });
-    else report.push({ constraintId: anchor.id, status: "satisfied", message: "The species is present at the required cell and date." });
+    const fitness = environment?.fitness?.[id] ?? 0;
+    const resolution = Number(anchor.gridErrorKm);
+    const resolutionText = Number.isFinite(resolution)
+      ? " The pin resolves to the nearest geological mesh cell centre (" + Math.round(resolution).toLocaleString() + " km away)."
+      : "";
+    if (fitness < 0.05) {
+      report.push({ constraintId: anchor.id, status: "conflict", gridErrorKm: resolution,
+        message: "The required occurrence is in extremely unsuitable habitat. It is retained as a hard observation, but the model projects poor persistence without adaptation, dispersal, or a niche change." + resolutionText });
+    } else {
+      report.push({ constraintId: anchor.id, status: "satisfied", gridErrorKm: resolution,
+        message: "The species is present at the required geological date and resolved map cell." + resolutionText });
+    }
   }
 }
 
@@ -763,7 +772,13 @@ export function runEvolutionSimulation(options = {}) {
   const speciesAnchors = new Map();
   for (const anchor of occurrences) {
     if (!speciesAnchors.has(anchor.speciesId)) speciesAnchors.set(anchor.speciesId, []);
-    speciesAnchors.get(anchor.speciesId).push({ ...anchor, cellId: nearestCell(Number(anchor.lon), Number(anchor.lat), cells) });
+    const cellId = nearestCell(Number(anchor.lon), Number(anchor.lat), cells);
+    const cell = cells[cellId], lon = Number(anchor.lon) * RAD, lat = Number(anchor.lat) * RAD;
+    const pin = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+    const errorKm = Math.acos(clamp(cell.x * pin[0] + cell.y * pin[1] + cell.z * pin[2], -1, 1)) * radiusKm;
+    speciesAnchors.get(anchor.speciesId).push({
+      ...anchor, cellId, resolvedLon: cell.lon, resolvedLat: cell.lat, gridErrorKm: errorKm
+    });
   }
   const relationshipConstraints = constraints.filter(item => item.type === "relatedness" &&
     speciesById.has(item.speciesAId) && speciesById.has(item.speciesBId) && item.speciesAId !== item.speciesBId);
@@ -906,7 +921,7 @@ export function runEvolutionSimulation(options = {}) {
     for (const state of states) {
       if (!state.active || frameIndex < state.startIndex) continue;
       const anchors = speciesAnchors.get(state.speciesId) || [];
-      applyOccurrenceAnchors(state, anchors, cells, constraintReport, age);
+      applyOccurrenceAnchors(state, anchors, cells, constraintReport, age, prepared.get(state.id));
       const summary = populationSummary(state, age, frame, graph, cells);
       state.history.push(summary);
       if (summary.population < 1) {
