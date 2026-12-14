@@ -262,9 +262,16 @@ export function createProtoLanguage({
 }
 export function generateLanguageName(language, specification, context = {}) {
   if (!language) return null;
-  const contextKey = context.seedKey || context.worldSeed ||
-    (context.coordinates ? Number(context.coordinates.lon).toFixed(3) + ":" + Number(context.coordinates.lat).toFixed(3) : "") ||
-    [context.speciesId, context.populationId, context.cultureId, context.role, context.entityType].filter(Boolean).join(":");
+  const coordinateKey = context.coordinates
+    ? Number(context.coordinates.lon).toFixed(3) + ":" + Number(context.coordinates.lat).toFixed(3) : "";
+  const fromKey = context.fromCoordinates
+    ? Number(context.fromCoordinates.lon).toFixed(3) + ":" + Number(context.fromCoordinates.lat).toFixed(3) : "";
+  const toKey = context.toCoordinates
+    ? Number(context.toCoordinates.lon).toFixed(3) + ":" + Number(context.toCoordinates.lat).toFixed(3) : "";
+  const contextKey = [
+    context.seedKey, context.worldSeed, coordinateKey, fromKey, toKey,
+    context.speciesId, context.populationId, context.cultureId, context.role, context.entityType
+  ].filter(Boolean).join(":");
   const random = makeRandom((language.seedKey || language.id) + ":" +
     JSON.stringify(specification?.semanticConcepts || []) + ":" + contextKey);
   const concepts = (specification?.semanticConcepts || []).flatMap(raw => {
