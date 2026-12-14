@@ -69,6 +69,8 @@ export function archivePaleoclimateFrame(frame, mesh, forcing = {}) {
     temperatureDeciK,
     precipitationMmYr,
     surfaceType,
+    tectonicOwner:frame.owner?.slice?.()||null,
+    plateRotations:Array.isArray(frame.plates)?frame.plates.map(plate=>plate?{id:plate.id,alive:Boolean(plate.alive),quat:Array.isArray(plate.quat)?plate.quat.slice():null}:null):null,
     icePotential,
     weatheringPotential,
     summary: {
