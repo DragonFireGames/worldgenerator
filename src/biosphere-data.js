@@ -3,6 +3,14 @@ const BIOSPHERE_SCHEMA_VERSION=4;
 function makeId(){
  return crypto.randomUUID();
 }
+function codeToken(id,index){
+ return String(id||makeId()).replace(/[^a-f0-9]/gi,"").toUpperCase().padEnd(12,"0").slice(index*4,index*4+4);
+}
+function makeEvolutionaryIdentifier(id,parent=null){
+ const family=parent?.evolutionaryId?.split("-")?.[1]||codeToken(id,0);
+ const lineage=parent?codeToken(parent.id,2):codeToken(id,1);
+ return "Species-"+family+"-"+lineage+"-"+codeToken(id,2);
+}
 function normalizeRange(range){
  if(!Array.isArray(range))return [];
  return range.map(point=>({
@@ -71,11 +79,14 @@ function normalizeEnvironmentalPreferences(value){
 }
 function normalizeSpecies(species){
  const item=species&&typeof species==="object"?species:{};
+ const id=String(item.id||makeId());
  const parents=Array.isArray(item.parentSpeciesIds)?item.parentSpeciesIds:
   (item.parentSpeciesId?[item.parentSpeciesId]:[]);
  return Object.assign({},item,{
-  id:String(item.id||makeId()),
-  name:String(item.name||"Unnamed species"),
+  id,
+  name:String(item.name||item.evolutionaryId||makeEvolutionaryIdentifier(id)),
+  localName:String(item.localName??(item.name&&!/^Species-/.test(item.name)&&item.name!=="Unnamed species"?item.name:"")),
+  evolutionaryId:String(item.evolutionaryId||makeEvolutionaryIdentifier(id)),
   taxonomicGroup:String(item.taxonomicGroup||"animal"),
   scientificName:String(item.scientificName||""),
   description:String(item.description||""),
@@ -150,10 +161,13 @@ export async function saveBiosphere(worldId,data){
  return WorldStorage.savePlanetBiosphere(worldId,data.planetId,data);
 }
 export function createSpeciesRecord(fields){
- const now=new Date().toISOString(),item=fields||{};
+ const now=new Date().toISOString(),item=fields||{},id=makeId();
+ const evolutionaryId=makeEvolutionaryIdentifier(id,item.parentSpecies||null);
  return{
-  id:makeId(),
-  name:String(item.name||"Unnamed species").trim(),
+  id,
+  name:evolutionaryId,
+  localName:String(item.localName||"").trim(),
+  evolutionaryId,
   scientificName:String(item.scientificName||"").trim(),
   taxonomicGroup:String(item.taxonomicGroup||"animal"),
   description:String(item.description||"").trim(),
