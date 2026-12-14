@@ -3,7 +3,7 @@ import {
   initializeLanguageSystems, refreshLanguageOrthography, nativeWrittenForm,
   realizeNamePhrase, evolveExtendedGrammar, maybeDevelopWritingSystem
 } from "./language-systems.js";
-export const LANGUAGE_SCHEMA_VERSION = 6;
+export const LANGUAGE_SCHEMA_VERSION = 6 + LANGUAGE_SYSTEMS_VERSION;
 
 const VOWELS = ["i", "e", "a", "o", "u", "ə", "ɪ", "ɛ", "ɔ", "ʊ"];
 const CONSONANTS = ["p", "b", "t", "d", "k", "g", "m", "n", "ŋ", "s", "z", "ʃ", "h", "l", "r", "w", "j", "f", "v", "x", "ʔ"];
@@ -245,7 +245,15 @@ export function createProtoLanguage({
 }) {
   const random = makeRandom(String(seed || id) + ":proto-language");
   const consonants = chooseInventory(random, CONSONANTS, 8, 13);
-  const vowels = chooseInventory(random, VOWELS.slice(0, 8), 3, 5);
+  // Most proto-vowel inventories begin from a balanced vowel-space pattern;
+  // a minority are intentionally asymmetric or add a central vowel.
+  const vowelSystems = [
+    ["i","a","u"], ["i","a","u"], ["i","e","a","o","u"],
+    ["i","e","a","o","u"], ["i","e","ɛ","a","ɔ","o","u"],
+    ["i","ɪ","e","ɛ","a","ɔ","o","ʊ","u"],
+    ["i","e","a","ə","o","u"], ["i","a","ə","u"]
+  ];
+  const vowels = [...pick(vowelSystems, random)];
   const patterns = shuffle(["CV", "CVC", "CV.CV", "CVCV", "CV.CVC", "CVC.CV"], random).slice(0, 3 + Math.floor(random() * 2));
   const grammar = createProtoGrammar(random);
   const language = {
