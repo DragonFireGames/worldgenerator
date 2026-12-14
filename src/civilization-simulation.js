@@ -1743,6 +1743,11 @@ export async function generateCivilization({
       }
     }
     if (elapsed % 25 === 0 && elapsed > 0) {
+      for (const settlement of settlements) {
+        if (settlement.status === "inhabited" && settlement.languageHistory?.at(-1)?.[0] !== year) {
+          settlement.languageHistory.push([year, Object.entries(settlement.languageComposition || {})]);
+        }
+      }
       const largest = settlements.filter(item => item.status === "inhabited").sort((a, b) => b.population - a.population)[0];
       if (largest && largest.population > 12000) {
         const prior = events.filter(item => item.type === "urbanization" && item.settlementIds.includes(largest.id)).at(-1);
