@@ -3,6 +3,7 @@ import {
  createEvolutionEvent,populationRangeAtAge,setPopulationRangeAtAge,speciesExistsAtAge
 } from "./biosphere-data.js";
 import { analyzeClimateTimeline,climateSummaryAtAge,potentialClimateHabitat } from "./biosphere-climate.js";
+import { simulatePopulationHistory,summarizePopulationHistory } from "./biosphere-ecology.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
 function element(tag,className,text){
@@ -84,7 +85,7 @@ export async function mountBiospherePanels({
  if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
  const data=await loadBiosphere(world.id,planet.id);
  let selectedSpeciesId=null,selectedEcosystemId=null,selectedPopulationId=null;
- let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,mapAge=0;
+ let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,editingPopulationEcologyId=null,mapAge=0;
  let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
@@ -145,7 +146,7 @@ export async function mountBiospherePanels({
   if(!speciesById(id))return;
   onSelection?.();
   selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;showPotentialHabitat=false;
-  editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
+  editorMode=null;editingPhenotypePopulationId=null;editingPopulationEcologyId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="species";
   renderTree();renderDetails();drawRangeOverlay();
  }
@@ -153,7 +154,7 @@ export async function mountBiospherePanels({
   if(!ecosystemById(id))return;
   onSelection?.();
   selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;showPotentialHabitat=false;
-  editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
+  editorMode=null;editingPhenotypePopulationId=null;editingPopulationEcologyId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="ecosystems";
   renderEcosystems();renderDetails();drawRangeOverlay();
  }
@@ -473,6 +474,118 @@ export async function mountBiospherePanels({
    list.append(row);
   }
   treeBody.append(list);
+ }
+ function populationHistoryFor(species,population){
+  if(!climateArchive?.frames?.length||!climateMesh?.xyz)return[];
+  const signature=JSON.stringify({
+   ecology:population.ecology||{},preferences:species.environmentalPreferences||{},
+   origin:species.originAgeMyr,extinction:species.extinctionAgeMyr,
+   ranges:(population.rangeHistory||[]).map(record=>[record.ageMyr,record.range])
+  });
+  const key=species.id+"|"+population.id;
+  const cached=climateTimelineCache.get(key+"|population");
+  if(cached?.signature===signature)return cached.history;
+  const history=simulatePopulationHistory(species,population,climateArchive,climateMesh,climateMaxTimeMyr,data.relationships);
+  climateTimelineCache.set(key+"|population",{signature,history});
+  return history;
+ }
+ function renderPopulationEcology(species,population){
+  const section=element("section","atlas-bio-detail-section atlas-bio-population-history");
+  section.append(labeledHeading("POPULATION HISTORY","Estimated population response to the climate inside its dated range."));
+  if(!climateArchive?.frames?.length||!climateMesh?.xyz){
+   section.append(element("p","atlas-bio-muted","Population estimates require the saved geological climate archive."));
+   return section;
+  }
+  const history=populationHistoryFor(species,population);
+  if(!history.length){
+   section.append(element("p","atlas-bio-muted","No population history could be calculated."));
+   return section;
+  }
+  const current=climateSummaryAtAge(history,mapAge);
+  const summary=element("div","atlas-bio-climate-summary");
+  if(current?.status==="unmapped"){
+   summary.textContent="No geographic range is recorded for this population at "+formatBioAge(mapAge)+".";
+  }else if(current?.status==="not-yet-evolved"){
+   summary.textContent="This species had not evolved by "+formatBioAge(mapAge)+".";
+  }else if(current?.status==="species-extinct"){
+   summary.textContent="This species is extinct by "+formatBioAge(mapAge)+".";
+  }else if(current?.status==="climate-unavailable"){
+   summary.textContent="The climate archive is incomplete at this era.";
+  }else if(current?.status==="locally-extinct"){
+   summary.append(element("strong","","0 individuals · local extinction"),element("span","","No automatic recolonization is assumed."));
+  }else if(Number.isFinite(current?.population)){
+   summary.append(
+    element("strong","",current.population.toLocaleString()+" individuals"),
+    element("span","",current.status==="viable"
+     ?Math.round((current.suitabilityFraction||0)*100)+"% of the mapped region is climatically suitable"
+     :"No suitable habitat; population is declining"),
+    element("small","", "Estimated carrying capacity: "+(current.carryingCapacity||0).toLocaleString())
+   );
+  }else{
+   summary.textContent="Population is unknown at the selected era.";
+  }
+  section.append(summary);
+
+  const samples=history.filter(point=>Number.isFinite(point.population)&&point.status!=="not-yet-evolved"&&point.status!=="species-extinct");
+  if(samples.length){
+   const maximum=Math.max(1,...samples.map(point=>Math.max(point.population||0,point.carryingCapacity||0)));
+   const scale=Math.log10(maximum+1)||1;
+   const chart=element("div","atlas-bio-population-chart");
+   const bars=element("div","atlas-bio-population-bars");
+   for(const point of history){
+    const active=current===point;
+    const bar=action("","atlas-bio-population-bar"+(active?" current":"")+(point.status==="locally-extinct"?" extinct":"")+(point.status==="unsuitable"?" unsuitable":""));
+    const fill=element("span","atlas-bio-population-bar-fill");
+    const height=Number.isFinite(point.population)?Math.max(0,Math.log10(point.population+1)/scale*100):0;
+    fill.style.height=height+"%";
+    bar.append(fill);
+    bar.title=formatBioAge(point.ageMyr)+" · "+(Number.isFinite(point.population)?point.population.toLocaleString()+" individuals":point.status);
+    bar.disabled=typeof onRequestAge!=="function";
+    bar.addEventListener("click",()=>onRequestAge?.(point.ageMyr));
+    bars.append(bar);
+   }
+   chart.append(bars);
+   const axis=element("div","atlas-bio-climate-axis");
+   axis.append(element("span","","OLDEST"),element("span","","PRESENT"));
+   chart.append(axis);section.append(chart);
+  }
+  const model=summarizePopulationHistory(history);
+  if(model.peakPopulation!==null){
+   section.append(element("p","atlas-bio-muted","Peak estimate: "+model.peakPopulation.toLocaleString()+" at "+formatBioAge(model.peakAgeMyr)+". Values use a logarithmic chart scale."));
+  }
+  const interactions=history.find(point=>Number.isFinite(point.interactionModifier))?.interactionModifier??1;
+  section.append(element("p","atlas-bio-muted","Ecological relationship modifier: ×"+interactions.toFixed(2)+". Interaction effects are simplified scenario adjustments, not a solved food web."));
+  return section;
+ }
+ function renderPopulationEcologyEditor(population){
+  const ecology=population.ecology||{initialSize:5000,carryingCapacity:100000,growthRatePerMyr:.35,declineRatePerMyr:.12};
+  const section=element("section","atlas-bio-population-model-editor");
+  section.append(labeledHeading("POPULATION MODEL","Approximate values; rates are per million years."));
+  const values=[
+   ["INITIAL POPULATION","initialSize",0,1e15,1],
+   ["CARRYING CAPACITY","carryingCapacity",1,1e15,1],
+   ["GROWTH RATE · /MYR","growthRatePerMyr",0,10,.01],
+   ["DECLINE RATE · /MYR","declineRatePerMyr",0,10,.01]
+  ];
+  const grid=element("div","atlas-bio-preference-grid");
+  for(const [label,key,min,max,step] of values){
+   const control=input(ecology[key]??0,"number");control.min=String(min);control.max=String(max);control.step=String(step);
+   control.addEventListener("change",()=>{
+    const value=Number(control.value);
+    if(!Number.isFinite(value)||value<min||value>max){control.setCustomValidity("Enter a value between "+min+" and "+max+".");control.reportValidity();return;}
+    control.setCustomValidity("");
+    population.ecology=Object.assign({},ecology,{[key]:value});
+    climateTimelineCache.delete(speciesCacheKey(population));
+    save();renderDetails();
+   });
+   grid.append(field(label,control));
+  }
+  section.append(grid);
+  return section;
+ }
+ function speciesCacheKey(population){
+  const owner=data.species.find(species=>(species.populations||[]).some(item=>item.id===population.id));
+  return(owner?.id||"")+"|"+population.id+"|population";
  }
  function renderPopulation(species,population){
   const card=element("section","atlas-bio-population");
