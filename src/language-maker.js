@@ -29,14 +29,7 @@ const STARTER_WORDS = [
   ["food", "noun", ["nourishment", "life"], "round"],
   ["home", "noun", ["shelter", "place", "round"], "round"],
   ["river", "noun", ["water", "flow", "long"], "round"],
-  ["mountain", "noun", ["landform", "high", "large"], "large"],
-  ["tree", "noun", ["plant", "tall"], "neutral"],
-  ["body", "noun", ["person", "shape"], "neutral"],
-  ["hand", "noun", ["body", "tool"], "neutral"],
-  ["eye", "noun", ["body", "see"], "small"],
-  ["voice", "noun", ["sound", "speech"], "neutral"],
   ["kin", "noun", ["family", "person"], "round"],
-  ["leader", "noun", ["authority", "person"], "large"],
   ["go", "verb", ["motion", "travel"], "sharp"],
   ["come", "verb", ["motion", "approach"], "round"],
   ["eat", "verb", ["food", "action"], "neutral"],
@@ -45,23 +38,15 @@ const STARTER_WORDS = [
   ["make", "verb", ["action", "creation"], "neutral"],
   ["speak", "verb", ["voice", "communication"], "neutral"],
   ["give", "verb", ["transfer", "social"], "neutral"],
-  ["know", "verb", ["mind", "perception"], "neutral"],
-  ["sleep", "verb", ["rest", "night"], "round"],
   ["big", "modifier", ["large", "size"], "large"],
   ["small", "modifier", ["small", "size"], "small"],
   ["round", "modifier", ["shape", "curved"], "round"],
   ["sharp", "modifier", ["shape", "angular"], "sharp"],
-  ["good", "modifier", ["value", "positive"], "round"],
-  ["bad", "modifier", ["value", "negative"], "sharp"],
   ["one", "number", ["count"], "small"],
   ["many", "number", ["count", "plural"], "large"],
   ["not", "particle", ["negation"], "sharp"],
   ["and", "particle", ["coordination"], "neutral"],
   ["place", "noun", ["location"], "neutral"],
-  ["path", "noun", ["travel", "line"], "sharp"],
-  ["night", "noun", ["dark", "time"], "round"],
-  ["day", "noun", ["light", "time"], "large"],
-  ["grain", "noun", ["plant", "food"], "small"]
 ];
 const ALIASES = {
   freshwater: ["water"], riverbank: ["river", "place"], coast: ["sea", "place"],
@@ -74,7 +59,12 @@ const ALIASES = {
   "personal-name": ["person"], remembered: ["know"], ancestor: ["kin"],
   founding: ["home"], "sea-passage": ["sea", "path"], "river-road": ["river", "path"],
   "trade-path": ["path", "give"], mobile: ["go"], population: ["person", "many"],
-  speech: ["speak"], regional: ["place"], "personal-name": ["person"]
+  speech: ["speak"], regional: ["place"], "personal-name": ["person"],
+  mountain: ["big", "earth"], hill: ["earth", "big"], headland: ["earth", "big"],
+  tree: ["plant", "home"], forest: ["plant", "many"], path: ["go", "place"],
+  leader: ["person", "big"], strength: ["big", "person"], prosperity: ["many", "food"],
+  night: ["moon"], day: ["sun"], grain: ["plant", "food"], coastal: ["water", "place"],
+  bend: ["river", "water"], "fertile-ground": ["plant", "earth"]
 };
 
 function clamp(value, min = 0, max = 1) {
@@ -272,7 +262,11 @@ export function createProtoLanguage({
 }
 export function generateLanguageName(language, specification, context = {}) {
   if (!language) return null;
-  const random = makeRandom(language.id + ":" + JSON.stringify(specification?.semanticConcepts || []) + ":" + (context.settlementId || context.role || ""));
+  const contextKey = context.seedKey || context.worldSeed ||
+    (context.coordinates ? Number(context.coordinates.lon).toFixed(3) + ":" + Number(context.coordinates.lat).toFixed(3) : "") ||
+    [context.speciesId, context.populationId, context.cultureId, context.role, context.entityType].filter(Boolean).join(":");
+  const random = makeRandom((language.seedKey || language.id) + ":" +
+    JSON.stringify(specification?.semanticConcepts || []) + ":" + contextKey);
   const concepts = (specification?.semanticConcepts || []).flatMap(raw => {
     const key = normaliseWordConcept(raw);
     if (language.lexicon[key]) return [key];
@@ -443,7 +437,7 @@ function evolveSyntax(language, year, random, context) {
 }
 export function evolveLanguage(language, year, context = {}, seed = "language-change") {
   if (!language || language.status === "extinct") return [];
-  const random = makeRandom(seed + ":" + language.id + ":" + year + ":evolution");
+  const random = makeRandom(seed + ":" + (language.seedKey || language.id) + ":" + year + ":evolution");
   const population = Math.max(0, Number(context.population) || 0);
   const normalized = {
     population, isolation: clamp(context.isolation ?? language.socialProfile?.isolation ?? 0.5),
@@ -475,7 +469,7 @@ export function evolveLanguage(language, year, context = {}, seed = "language-ch
   return events;
 }
 export function addLanguageConcept(language, concept, year, seed, options = {}) {
-  const random = makeRandom(seed + ":" + language.id + ":" + concept + ":" + year);
+  const random = makeRandom(seed + ":" + (language.seedKey || language.id) + ":" + concept + ":" + year);
   return addWord(language, concept, year, random, options);
 }
 export function forkLanguage(parent, {
@@ -488,6 +482,7 @@ export function forkLanguage(parent, {
   clone.ancestorIds = [...(parent.ancestorIds || []), parent.id];
   clone.generation = (parent.generation || 0) + 1;
   clone.familyId = parent.familyId || parent.id;
+  clone.seedKey = (parent.seedKey || parent.id) + ":daughter:" + seed + ":" + year;
   clone.displayName = "Daughter language";
   clone.nameRecord = null;
   clone.settlementIds = [...settlementIds];
@@ -517,7 +512,7 @@ export function borrowLexicalItem(receiver, donor, concept, year, strength = 0.5
   const key = normaliseWordConcept(concept);
   if (!receiver || !donor || receiver.id === donor.id || receiver.lexicon[key] || !donor.lexicon?.[key]) return null;
   const source = donor.lexicon[key];
-  const random = makeRandom(receiver.id + ":" + donor.id + ":" + key + ":" + year);
+  const random = makeRandom((receiver.seedKey || receiver.id) + ":" + (donor.seedKey || donor.id) + ":" + key + ":" + year);
   const adapted = adaptFormToLanguage(source.ipa, receiver, random);
   const word = addWord(receiver, key, year, random, {
     ipa: adapted, category: source.category,
