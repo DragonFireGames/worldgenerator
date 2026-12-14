@@ -98,6 +98,7 @@ function normalizeEvolutionaryTraits(value,preferences={}){
   growthRatePerMyr:finite(item.growthRatePerMyr,.35,.005,2),
   predatorResistance:finite(item.predatorResistance,.25,0,1),
   foragingEfficiency:finite(item.foragingEfficiency,1,.3,2),
+  huntingEfficiency:finite(item.huntingEfficiency,1,.3,2),
   adaptationRatePerMyr:finite(item.adaptationRatePerMyr,.035,.001,.5)
  };
 }
