@@ -5,7 +5,8 @@ import { landPixel } from "../vendor/world-orogen/full/v2/js/evolution/climate-v
 import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from "./magical-resources.js";
 import {
   createProtoLanguage, generateLanguageName, evolveLanguage, forkLanguage,
-  borrowLexicalItem, addLanguageConcept, makeLanguageSnapshot
+  borrowLexicalItem, addLanguageConcept, makeLanguageSnapshot,
+  LANGUAGE_SCHEMA_VERSION
 } from "./language-maker.js";
 
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
@@ -1116,6 +1117,250 @@ function updatePolitics(settlements, polities, routes, year, rng, events) {
     }
   }
 }
+function recalculateLanguageComposition(settlements, cultures, year = null) {
+  const cultureById = new Map(cultures.map(item => [item.id, item]));
+  for (const settlement of settlements) {
+    const composition = {};
+    for (const [cultureId, share] of Object.entries(settlement.populationByCulture || {})) {
+      if (share <= 0.001) continue;
+      const culture = cultureById.get(cultureId);
+      const languageId = settlement.languageByCulture?.[cultureId] || culture?.languageId;
+      if (!languageId) continue;
+      composition[languageId] = (composition[languageId] || 0) + share;
+    }
+    const total = Object.values(composition).reduce((sum, value) => sum + value, 0);
+    if (total > 0) for (const id of Object.keys(composition)) composition[id] /= total;
+    settlement.languageComposition = composition;
+    settlement.dominantLanguageId = Object.entries(composition).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    if (year !== null && settlement.languageHistory?.at(-1)?.[0] !== year) {
+      settlement.languageHistory.push([year, Object.entries(composition)]);
+    }
+  }
+}
+function languagePopulationInSettlement(settlement, languageId) {
+  return Math.max(0, settlement.population * (settlement.languageComposition?.[languageId] || 0));
+}
+function languageComponents(language, settlements, routes) {
+  const members = settlements.filter(item => (item.languageComposition?.[language.id] || 0) >= 0.04);
+  const byId = new Map(members.map(item => [item.id, item]));
+  const adjacency = new Map(members.map(item => [item.id, []]));
+  for (const route of routes) {
+    if (!route.active || route.volume < 35) continue;
+    if (!byId.has(route.fromId) || !byId.has(route.toId)) continue;
+    adjacency.get(route.fromId).push(route.toId);
+    adjacency.get(route.toId).push(route.fromId);
+  }
+  const visited = new Set(), components = [];
+  for (const member of members) {
+    if (visited.has(member.id)) continue;
+    const stack = [member.id], component = [];
+    visited.add(member.id);
+    while (stack.length) {
+      const id = stack.pop();
+      component.push(byId.get(id));
+      for (const next of adjacency.get(id) || []) {
+        if (visited.has(next)) continue;
+        visited.add(next); stack.push(next);
+      }
+    }
+    components.push(component);
+  }
+  return components.sort((a, b) =>
+    b.reduce((sum, item) => languagePopulationInSettlement(item, language.id) + sum, 0) -
+    a.reduce((sum, item) => languagePopulationInSettlement(item, language.id) + sum, 0));
+}
+function addCulturalVocabulary(language, settlements, year, seed) {
+  const present = settlements.filter(item => (item.languageComposition?.[language.id] || 0) > 0.04);
+  const mean = key => present.reduce((sum, item) =>
+    sum + safeNumber(item.technology?.[key], 0) * languagePopulationInSettlement(item, language.id), 0) /
+    Math.max(1, present.reduce((sum, item) => sum + languagePopulationInSettlement(item, language.id), 0));
+  const concepts = new Set();
+  if (mean("agriculture") >= 10) concepts.add("plough");
+  if (mean("animalHusbandry") >= 12) concepts.add("herd");
+  if (mean("metallurgy") >= 10) concepts.add("metal");
+  if (mean("metallurgy") >= 30) concepts.add("iron");
+  if (mean("navigation") >= 12) concepts.add("boat");
+  if (mean("transportation") >= 22) concepts.add("wheel");
+  if (mean("writing") >= 12) concepts.add("script");
+  if (mean("writing") >= 22) concepts.add("law");
+  if (mean("military") >= 18) concepts.add("army");
+  if (present.some(item => item.institutions.includes("market"))) concepts.add("market");
+  if (present.some(item => item.institutions.includes("formal-ritual-center"))) concepts.add("temple");
+  if (present.some(item => Object.keys(item.resources || {}).some(id => /gold|silver|copper|iron/i.test(id)))) concepts.add("ore");
+  for (const concept of concepts) {
+    if (!language.lexicon[concept]) {
+      const word = addLanguageConcept(language, concept, year, seed, { category: "noun" });
+      if (word) language.innovations.push({ year, type: "lexical-innovation", concept, form: word.ipa });
+    }
+  }
+}
+function measureLanguageContext(language, settlements, routes, polities) {
+  const members = settlements.filter(item => (item.languageComposition?.[language.id] || 0) > 0.02);
+  const population = members.reduce((sum, item) => sum + languagePopulationInSettlement(item, language.id), 0);
+  let internalLinks = 0, crossLinks = 0, weightedContact = 0;
+  for (const route of routes) {
+    if (!route.active || route.volume <= 0) continue;
+    const a = settlements.find(item => item.id === route.fromId);
+    const b = settlements.find(item => item.id === route.toId);
+    if (!a || !b) continue;
+    const aShare = a.languageComposition?.[language.id] || 0;
+    const bShare = b.languageComposition?.[language.id] || 0;
+    if (aShare > 0.02 && bShare > 0.02) {
+      internalLinks++;
+      weightedContact += clamp(route.volume / Math.max(100, Math.min(a.population, b.population) * 0.16));
+    } else if ((aShare > 0.02 && b.dominantLanguageId && b.dominantLanguageId !== language.id) ||
+      (bShare > 0.02 && a.dominantLanguageId && a.dominantLanguageId !== language.id)) {
+      crossLinks++;
+    }
+  }
+  const possibleLinks = Math.max(1, members.length - 1);
+  const connected = clamp(internalLinks / possibleLinks);
+  const contact = clamp((weightedContact / Math.max(1, internalLinks)) * 0.55 + crossLinks / Math.max(1, members.length * 2) * 0.45);
+  const urbanity = members.reduce((sum, item) =>
+    sum + (item.population > 20000 ? 1 : item.population > 5000 ? 0.5 : 0.12) *
+      languagePopulationInSettlement(item, language.id), 0) / Math.max(1, population);
+  const polityPopulations = new Map();
+  for (const item of members) polityPopulations.set(item.polityId,
+    (polityPopulations.get(item.polityId) || 0) + languagePopulationInSettlement(item, language.id));
+  const largestPolityPopulation = Math.max(0, ...polityPopulations.values());
+  const administrativeReach = clamp(largestPolityPopulation / Math.max(1, population));
+  const literacy = members.reduce((sum, item) =>
+    sum + safeNumber(item.technology?.writing) * languagePopulationInSettlement(item, language.id), 0) /
+    Math.max(1, population) / 100;
+  const prestige = members.reduce((sum, item) =>
+    sum + Math.max(0, item.prestige || 0) * languagePopulationInSettlement(item, language.id), 0) /
+    Math.max(1, population);
+  return {
+    population, isolation: clamp(1 - connected * 0.82),
+    contact, urbanity: clamp(urbanity),
+    administrativeReach, literacy: clamp(literacy),
+    prestige: clamp(prestige / 18)
+  };
+}
+function perhapsForkIsolatedLanguage(language, languages, settlements, routes, year, seed, events) {
+  if (language.generation >= 4 || (language.settlementIds || []).length < 3) return null;
+  const components = languageComponents(language, settlements, routes);
+  if (components.length < 2) {
+    language.isolationGroups = {};
+    return null;
+  }
+  const totalPopulation = components.flat().reduce((sum, settlement) =>
+    sum + languagePopulationInSettlement(settlement, language.id), 0);
+  const nowPresent = new Set();
+  for (const component of components.slice(1)) {
+    const population = component.reduce((sum, item) =>
+      sum + languagePopulationInSettlement(item, language.id), 0);
+    if (population < Math.max(600, totalPopulation * 0.13)) continue;
+    const signature = component.map(item => item.id).sort().join("|");
+    nowPresent.add(signature);
+    const record = language.isolationGroups[signature] || {
+      sinceYear: year, settlementIds: component.map(item => item.id)
+    };
+    language.isolationGroups[signature] = record;
+    if (year - record.sinceYear < 400) continue;
+    const child = forkLanguage(language, {
+      id: makeId("language"), year, seed: seed + ":" + signature,
+      settlementIds: component.map(item => item.id), reason: "long-term geographic and social isolation"
+    });
+    const nameSpec = nameSpecification("descriptive", ["person", "place"], language.originatingCultureId, null);
+    nameSpec.languageId = child.id;
+    const naming = nameRecord("language", languages.length, nameSpec,
+      { parentLanguageId: language.id, settlementIds: child.settlementIds, year }, child);
+    child.nameRecord = naming;
+    child.displayName = naming.displayName;
+    child.provisionalName = naming.provisional;
+    languages.push(child);
+    for (const settlement of component) {
+      for (const [cultureId, assignedLanguage] of Object.entries(settlement.languageByCulture || {})) {
+        if (assignedLanguage === language.id) settlement.languageByCulture[cultureId] = child.id;
+      }
+    }
+    const event = {
+      id: makeId("event"), year, type: "language-divergence",
+      settlementIds: child.settlementIds, entityIds: [language.id, child.id],
+      summary: "A regional daughter language separated after centuries of limited contact.",
+      details: { parentLanguageId: language.id, childLanguageId: child.id, population: Math.round(population) }
+    };
+    events.push(event);
+    language.isolationGroups = {};
+    return child;
+  }
+  for (const signature of Object.keys(language.isolationGroups || {})) {
+    if (!nowPresent.has(signature)) delete language.isolationGroups[signature];
+  }
+  return null;
+}
+function advanceLanguageSystems(languages, cultures, settlements, routes, polities, year, seed, events) {
+  recalculateLanguageComposition(settlements, cultures);
+  const languageById = new Map(languages.map(item => [item.id, item]));
+  for (const language of [...languages]) {
+    const context = measureLanguageContext(language, settlements, routes, polities);
+    language.settlementIds = settlements.filter(item =>
+      (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
+    if (!language.settlementIds.length) {
+      language.status = context.population < 1 ? "dormant" : language.status;
+      continue;
+    }
+    addCulturalVocabulary(language, settlements, year, seed);
+    const changes = evolveLanguage(language, year, context,
+      seed + ":" + language.id + ":" + year);
+    for (const change of changes) {
+      if (change.type === "sound-change" || change.type === "grammaticalisation") {
+        events.push({
+          id: makeId("event"), year, type: "linguistic-change",
+          settlementIds: [...language.settlementIds], entityIds: [language.id],
+          summary: change.type === "sound-change" ? "A regular sound change spread through the language." :
+            "A frequently used expression developed a grammatical function.",
+          details: change
+        });
+      }
+    }
+    if (year % 100 === 0) {
+      language.snapshots ||= [];
+      language.snapshots.push(makeLanguageSnapshot(language, year));
+    }
+  }
+  // Loanwords move along actual exchange links rather than appearing uniformly.
+  for (const route of routes) {
+    if (!route.active || route.volume < 90) continue;
+    const a = settlements.find(item => item.id === route.fromId);
+    const b = settlements.find(item => item.id === route.toId);
+    if (!a || !b) continue;
+    const languageA = languageById.get(a.dominantLanguageId);
+    const languageB = languageById.get(b.dominantLanguageId);
+    if (!languageA || !languageB || languageA.id === languageB.id) continue;
+    const donor = languageA.prestige >= languageB.prestige ? languageA : languageB;
+    const receiver = donor.id === languageA.id ? languageB : languageA;
+    const donorWords = Object.values(donor.lexicon || {}).filter(word =>
+      !receiver.lexicon[word.concept] && word.source !== "starter" && word.createdYear > donor.formedYear
+    );
+    if (!donorWords.length) continue;
+    const strength = clamp(route.volume / Math.max(100, Math.min(a.population, b.population) * 0.12));
+    const random = createRandom(seed + ":loan:" + route.id + ":" + year);
+    if (random() > strength * 0.18) continue;
+    const borrowed = borrowLexicalItem(receiver, donor,
+      donorWords[Math.floor(random() * donorWords.length)].concept, year, strength);
+    if (borrowed) events.push({
+      id: makeId("event"), year, type: "language-borrowing",
+      settlementIds: [a.id, b.id], entityIds: [donor.id, receiver.id],
+      summary: "Trade contact introduced a word from a neighbouring language.",
+      details: { concept: borrowed.concept, donorLanguageId: donor.id, receiverLanguageId: receiver.id }
+    });
+  }
+  for (const language of [...languages]) {
+    perhapsForkIsolatedLanguage(language, languages, settlements, routes, year, seed, events);
+  }
+  recalculateLanguageComposition(settlements, cultures, year);
+  for (const language of languages) {
+    language.settlementIds = settlements.filter(item =>
+      (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
+    language.speakerPopulation = settlements.reduce((sum, item) =>
+      sum + languagePopulationInSettlement(item, language.id), 0);
+    if (!language.speakerPopulation && language.status === "living") language.status = "dormant";
+    else if (language.speakerPopulation > 0 && language.status === "dormant") language.status = "living";
+  }
+}
+
 function updateReligionAndInstitutions(settlements, religions, routes, year, rng) {
   const byId = new Map(settlements.map(item => [item.id, item]));
   for (const settlement of settlements) {
