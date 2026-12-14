@@ -629,6 +629,7 @@
 
 /* Magical field generator and material construction controls. */
 .atlas-magic-popover{
+ box-sizing:border-box;
  left:235px;
  width:min(660px,calc(100% - 255px));
  max-height:calc(100% - 78px);
