@@ -69,7 +69,6 @@ function summarizeFrame(species, population, ageMyr, frame, mesh) {
   if (!polygon) return { ageMyr, status: "no-range" };
 
   const preferences = preferenceState(species);
-  if (!hasAnyPreference(preferences)) return { ageMyr, status: "no-preferences" };
 
   const xyz = mesh?.xyz;
   const cells = Number(mesh?.numCells) || 0;
