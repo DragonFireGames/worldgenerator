@@ -87,7 +87,9 @@ function polygonFromCells(ids,cells){
  return lower.slice(0,-1).concat(upper.slice(0,-1));
 }
 function initialOccupancy(species,population,cells,frame,ageMyr){
- const records=population?.rangeHistory||[];\n const selected=records.filter(item=>Number(item.ageMyr)>=Number(ageMyr)-1e-6).sort((a,b)=>Number(a.ageMyr)-Number(b.ageMyr))[0]||records.slice().sort((a,b)=>Math.abs(Number(a.ageMyr)-Number(ageMyr))-Math.abs(Number(b.ageMyr)-Number(ageMyr)))[0];\n const range=selected?.range?.length?selected.range:population?.range;
+ const records=population?.rangeHistory||[];
+ const selected=records.filter(item=>Number(item.ageMyr)>=Number(ageMyr)-1e-6).sort((a,b)=>Number(a.ageMyr)-Number(b.ageMyr))[0]||records.slice().sort((a,b)=>Math.abs(Number(a.ageMyr)-Number(ageMyr))-Math.abs(Number(b.ageMyr)-Number(ageMyr)))[0];
+ const range=selected?.range?.length?selected.range:population?.range;
  const occupancy=new Uint8Array(cells.length);
  if(Array.isArray(range)&&range.length>=3){
   for(const cell of cells)if(inside(cell,range))occupancy[cell.i]=1;
