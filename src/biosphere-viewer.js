@@ -7,7 +7,6 @@ import { simulatePopulationHistory,summarizePopulationHistory } from "./biospher
 import { getSpeciesTemplates } from "./biosphere-templates.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
-const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 function element(tag,className,text){
  const node=document.createElement(tag);
  if(className)node.className=className;
@@ -257,14 +256,14 @@ export async function mountBiospherePanels({
   }
   if(maximum<=0)return;
   const angularCell=Math.sqrt(4*Math.PI/count);
-  const radius=clamp(angularCell*width/(4*Math.PI)*1.1,0.8,4.2);
+  const radius=Math.clamp(angularCell*width/(4*Math.PI)*1.1,0.8,4.2);
   for(let i=0;i<count;i++){
    const value=abundance[i];if(value<0.5)continue;
    const offset=i*3,x=climateMesh.xyz[offset],y=climateMesh.xyz[offset+1],z=climateMesh.xyz[offset+2];
-   const lon=Math.atan2(y,x)*180/Math.PI,lat=Math.asin(clamp(z,-1,1))*180/Math.PI;
+   const lon=Math.atan2(y,x)*180/Math.PI,lat=Math.asin(Math.clamp(z,-1,1))*180/Math.PI;
    const projected=projectGeographic(lon,lat,width,height);
    if(!projected.inside)continue;
-   const intensity=clamp(Math.log1p(value)/Math.log1p(maximum),0.08,1);
+   const intensity=Math.clamp(Math.log1p(value)/Math.log1p(maximum),0.08,1);
    context.beginPath();context.arc(projected.x,projected.y,radius,0,Math.PI*2);
    context.fillStyle="rgba(238,151,83,"+(0.10+0.76*intensity)+")";context.fill();
   }
@@ -473,7 +472,7 @@ export async function mountBiospherePanels({
    }
   }
   const span=Math.max(1,Number(climateMaxTimeMyr)||300),left=34,right=686,width=720;
-  const xForAge=age=>left+(span-clamp(Number(age)||0,0,span))/span*(right-left);
+  const xForAge=age=>left+(span-Math.clamp(Number(age)||0,0,span))/span*(right-left);
   // A blank first-appearance date means the species predates the oldest archived frame.
   // The oldest observation is not assumed to be the evolutionary origin.
   const firstEvidenceAge=species=>species?.originAgeMyr==null?span:Number(species.originAgeMyr);
