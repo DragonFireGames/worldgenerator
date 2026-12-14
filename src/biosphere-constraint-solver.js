@@ -1077,7 +1077,7 @@ export function runEvolutionSimulation(options = {}) {
   }
   const eventCounts = events.reduce((counts, event) => { counts[event.type] = (counts[event.type] || 0) + 1; return counts; }, {});
   return {
-    id: makeId(), model: "spatial-metapopulation-v1", mode: "constraint-reconstruction",
+    id: makeId(), model: "spatial-metapopulation-v1", modelVersion: "dated-pins-v1", mode: "constraint-reconstruction",
     createdAt: new Date().toISOString(), startAgeMyr: frames[0].ageMyr, endAgeMyr: frames.at(-1).ageMyr,
     seedSpeciesIds: [...speciesAnchors.keys()], constraints: constraints.map(item => ({ ...item })),
     constraintReport, inferredAncestors, parameters, cellCount: n, frameCount: frames.length,

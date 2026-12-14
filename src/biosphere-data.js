@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=9;
+const BIOSPHERE_SCHEMA_VERSION=10;
 
 function makeId(){
  return crypto.randomUUID();
@@ -163,7 +163,7 @@ export function normalizeBiosphere(saved,planetId){
    description:String(relationship.description||"")
   })),
   evolutionConstraints:(Array.isArray(saved.evolutionConstraints)?saved.evolutionConstraints:[]).map(normalizeEvolutionConstraint),
-  evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object")
+  evolutionarySimulations:(Array.isArray(saved.evolutionarySimulations)?saved.evolutionarySimulations:[]).filter(item=>item&&typeof item==="object"&&item.modelVersion==="dated-pins-v1")
  });
 }
 export async function loadBiosphere(worldId,planetId){
