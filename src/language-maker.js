@@ -1,5 +1,5 @@
 /* Historical language generation and change for Civilization. */
-export const LANGUAGE_SCHEMA_VERSION = 4;
+export const LANGUAGE_SCHEMA_VERSION = 5;
 
 const VOWELS = ["i", "e", "a", "o", "u", "ə", "ɪ", "ɛ", "ɔ", "ʊ"];
 const CONSONANTS = ["p", "b", "t", "d", "k", "g", "m", "n", "ŋ", "s", "z", "ʃ", "h", "l", "r", "w", "j", "f", "v", "x", "ʔ"];
@@ -36,6 +36,7 @@ const STARTER_WORDS = [
   ["drink", "verb", ["water", "action"], "round"],
   ["see", "verb", ["perception", "eye"], "small"],
   ["make", "verb", ["action", "creation"], "neutral"],
+  ["finish", "verb", ["completion", "ending", "action"], "sharp"],
   ["speak", "verb", ["voice", "communication"], "neutral"],
   ["give", "verb", ["transfer", "social"], "neutral"],
   ["big", "modifier", ["large", "size"], "large"],
