@@ -275,7 +275,7 @@ function logistic(population,capacity,growth,interval){
 function meanForGroup(arrays,population,group){return weightedTraits(arrays,population,group);}
 function traitDistance(a,b){
  const scales={temperatureOptimumC:8,logPrecipitationOptimum:.45,temperatureBreadthC:6,
-  logPrecipitationBreadth:.3,logBodyMassKg:1,dispersalKmPerMyr:.7,growthRatePerMyr:.3,predatorResistance:.25,foragingEfficiency:.4};
+  logPrecipitationBreadth:.3,logBodyMassKg:1,dispersalKmPerMyr:.7,growthRatePerMyr:.3,predatorResistance:.25,foragingEfficiency:.4,huntingEfficiency:.4};
  let sum=0,count=0;
  for(const key of TRAIT_KEYS){
   const scale=scales[key],av=key==="dispersalKmPerMyr"?Math.log1p(a[key]):a[key],bv=key==="dispersalKmPerMyr"?Math.log1p(b[key]):b[key];
@@ -330,54 +330,104 @@ function summarizeState(state,cells,age,fitness){
   range:polygonFromCells(indices,cells)
  };
 }
-function relationshipEffects(state,lineages,relationships,cell,capacity){
- let food=1,predation=1,competition=1,mutualism=1;
+function buildGuildSnapshot(lineages){
+ const guilds=new Map();
+ for(const state of lineages){
+  if(!state.active)continue;
+  let guild=guilds.get(state.seedSpeciesId);
+  if(!guild){
+   const n=state.population.length;
+   guild={abundance:new Float64Array(n),hunterMass:new Float64Array(n),huntingEfficiency:new Float32Array(n)};
+   guilds.set(state.seedSpeciesId,guild);
+  }
+  for(let i=0;i<state.population.length;i++){
+   const abundance=state.population[i];if(abundance<=0)continue;
+   guild.abundance[i]+=abundance;
+   guild.hunterMass[i]+=abundance*state.traits.huntingEfficiency[i];
+  }
+ }
+ for(const guild of guilds.values())for(let i=0;i<guild.abundance.length;i++)
+  guild.huntingEfficiency[i]=guild.abundance[i]>0?guild.hunterMass[i]/guild.abundance[i]:1;
+ return guilds;
+}
+function relationshipEffects(state,guilds,relationships,cell,capacity){
+ let food=1,predation=1,competition=1,mutualism=1,predatorPressure=0,preyAvailability=0,competitionPressure=0;
  for(const relation of relationships){
   const source=relation.sourceSpeciesId===state.seedSpeciesId;
   const target=relation.targetSpeciesId===state.seedSpeciesId;
   if(!source&&!target)continue;
   const partnerId=source?relation.targetSpeciesId:relation.sourceSpeciesId;
-  let abundance=0;
-  for(const partner of lineages){
-   if(partner.seedSpeciesId!==partnerId||!partner.active)continue;
-   abundance+=partner.population[cell];
-  }
+  const partner=guilds.get(partnerId),abundance=partner?.abundance[cell]||0;
   if(relation.type==="preys-on"&&source){
-   food*=clamp(state.traits.foragingEfficiency[cell],.3,2)*(.12+.88*(abundance/(abundance+Math.max(1,capacity*.4))));
+   const availability=abundance/(abundance+Math.max(1,capacity*.4));
+   preyAvailability=1-(1-preyAvailability)*(1-availability);
+   const hunt=clamp(state.traits.huntingEfficiency[cell],.3,2);
+   food*=clamp((.08+.92*availability)*(.55+.55*hunt),.015,1.6);
   }else if(relation.type==="preys-on"&&target){
-   const resistance=clamp(state.traits.predatorResistance[cell],0,1);
-   predation*=clamp(1-.65*(1-resistance)*(abundance/(abundance+Math.max(1,state.population[cell]))),.15,1);
+   const hunter=partner?.huntingEfficiency[cell]||1;
+   const pressure=abundance/(abundance+Math.max(1,state.population[cell]*1.5));
+   predatorPressure=1-(1-predatorPressure)*(1-pressure);
+   const defence=clamp(state.traits.predatorResistance[cell],0,1);
+   predation*=clamp(1-.78*(1-defence)*pressure*clamp(.55+.55*hunter,.3,1.6),.08,1);
   }else if(relation.type==="parasitizes"&&source){
-   food*=.25+.75*(abundance/(abundance+Math.max(1,capacity*.25)));
+   const availability=abundance/(abundance+Math.max(1,capacity*.25));
+   food*=.2+.8*availability;preyAvailability=Math.max(preyAvailability,availability*.7);
   }else if(relation.type==="parasitizes"&&target){
-   predation*=.65;
+   const pressure=abundance/(abundance+Math.max(1,state.population[cell]));
+   predatorPressure=1-(1-predatorPressure)*(1-pressure);
+   predation*=clamp(1-.4*pressure,.25,1);
   }else if(relation.type==="competes-with"){
-   competition*=1/(1+.35*abundance/(abundance+Math.max(1,capacity)));
+   const pressure=abundance/(abundance+Math.max(1,capacity));
+   competitionPressure=1-(1-competitionPressure)*(1-pressure);
+   competition*=1/(1+.55*pressure);
   }else if(["symbiotic-with","pollinates","hosts","depends-on"].includes(relation.type)){
-   mutualism*=abundance>0?1.06:1;
+   mutualism*=abundance>0?1.04:relation.type==="depends-on"?.25:1;
   }
  }
- return{food,predation,competition,mutualism};
+ return{food:clamp(food,.01,1.8),predation,competition,mutualism,
+  predatorPressure,preyAvailability,competitionPressure};
 }
-function adaptAndMutate(state,environment,fitness,dt,parameters,rng){
- const sqrtDt=Math.sqrt(Math.max(0,dt)),mutation=parameters.mutationRate;
+function selectionAndMutation(state,environment,fitness,dt,parameters,rng,pressures){
+ if(dt<=0)return;
+ const sqrtDt=Math.sqrt(dt),mutation=parameters.mutationRate,strength=parameters.selectionStrength;
+ const bounds={
+  temperatureOptimumC:[-80,65],logPrecipitationOptimum:[0,4],temperatureBreadthC:[1,40],
+  logPrecipitationBreadth:[.08,1.7],logBodyMassKg:[-4,5],dispersalKmPerMyr:[0,5000],
+  growthRatePerMyr:[.005,2],predatorResistance:[0,1],foragingEfficiency:[.3,2],huntingEfficiency:[.3,2]
+ };
  for(let i=0;i<state.population.length;i++){
-  if(state.population[i]<.5||fitness[i]<.08)continue;
-  const pressure=1-fitness[i],alpha=1-Math.exp(-clamp(state.adaptationRatePerMyr,.001,.5)*dt*pressure);
-  const blend=clamp(alpha,0,.35);
-  state.traits.temperatureOptimumC[i]+= (environment.temperature[i]-state.traits.temperatureOptimumC[i])*blend+
-   rng.normal()*mutation.temp*sqrtDt;
-  state.traits.logPrecipitationOptimum[i]+=(environment.logRain[i]-state.traits.logPrecipitationOptimum[i])*blend+
-   rng.normal()*mutation.rain*sqrtDt;
-  state.traits.temperatureBreadthC[i]=clamp(state.traits.temperatureBreadthC[i]+rng.normal()*mutation.breadth*sqrtDt,1,40);
-  state.traits.logPrecipitationBreadth[i]=clamp(state.traits.logPrecipitationBreadth[i]+rng.normal()*mutation.rainBreadth*sqrtDt,.08,1.7);
-  state.traits.logBodyMassKg[i]=clamp(state.traits.logBodyMassKg[i]+rng.normal()*mutation.mass*sqrtDt,-4,5);
-  state.traits.dispersalKmPerMyr[i]=clamp(state.traits.dispersalKmPerMyr[i]*Math.exp(rng.normal()*mutation.dispersal*sqrtDt),0,5000);
-  state.traits.growthRatePerMyr[i]=clamp(state.traits.growthRatePerMyr[i]+rng.normal()*mutation.growth*sqrtDt,.005,2);
-  state.traits.predatorResistance[i]=clamp(state.traits.predatorResistance[i]+rng.normal()*mutation.resistance*sqrtDt,0,1);
-  state.traits.foragingEfficiency[i]=clamp(state.traits.foragingEfficiency[i]+rng.normal()*mutation.foraging*sqrtDt,.3,2);
-  state.traits.temperatureOptimumC[i]=clamp(state.traits.temperatureOptimumC[i],-80,65);
-  state.traits.logPrecipitationOptimum[i]=clamp(state.traits.logPrecipitationOptimum[i],0,4);
+  if(state.population[i]<.5)continue;
+  const trait=state.traits,variance=state.geneticVariance;
+  const tempBreadth=Math.max(1,trait.temperatureBreadthC[i]);
+  const rainBreadth=Math.max(.08,trait.logPrecipitationBreadth[i]);
+  const tempZ=(environment.temperature[i]-trait.temperatureOptimumC[i])/tempBreadth;
+  const rainZ=(environment.logRain[i]-trait.logPrecipitationOptimum[i])/rainBreadth;
+  const resource=environment.productivity[i];
+  const targetMass=clamp(Math.log10(Math.max(.05,resource*40))+.006*clamp(15-environment.temperature[i],-30,30),-2,3);
+  const predatorPressure=pressures.predatorPressure[i],preyAvailability=pressures.preyAvailability[i];
+  const competitionPressure=pressures.competitionPressure[i];
+  const gradients={
+   temperatureOptimumC:(environment.temperature[i]-trait.temperatureOptimumC[i])/(tempBreadth*tempBreadth),
+   logPrecipitationOptimum:(environment.logRain[i]-trait.logPrecipitationOptimum[i])/(rainBreadth*rainBreadth),
+   temperatureBreadthC:(tempZ*tempZ-.65)/tempBreadth,
+   logPrecipitationBreadth:(rainZ*rainZ-.4)/rainBreadth,
+   logBodyMassKg:-(trait.logBodyMassKg[i]-targetMass)/3.24,
+   growthRatePerMyr:.65*Math.max(0,1-state.population[i]/Math.max(1,pressures.capacity[i]))-.24*(trait.growthRatePerMyr[i]-.25),
+   predatorResistance:predatorPressure*.95-.12*trait.predatorResistance[i],
+   huntingEfficiency:preyAvailability*.9-.16*(trait.huntingEfficiency[i]-1),
+   foragingEfficiency:clamp(1-resource,-.5,1)*.28-.12*(trait.foragingEfficiency[i]-1)-competitionPressure*.12,
+   dispersalKmPerMyr:pressures.frontier[i]*.45-.06*Math.log1p(trait.dispersalKmPerMyr[i])
+  };
+  for(const key of TRAIT_KEYS){
+   const [min,max]=bounds[key],g=clamp(gradients[key]||0,-3,3);
+   const response=variance[key][i]*g*strength*state.adaptationRatePerMyr*dt;
+   const sigma=mutation[key]||.01;
+   const drift=rng.normal()*sigma*sqrtDt*.06;
+   trait[key][i]=clamp(trait[key][i]+response+drift,min,max);
+   const mutationInput=sigma*sigma*dt*.012;
+   const selected=variance[key][i]*Math.min(.22,Math.abs(g)*strength*state.adaptationRatePerMyr*dt*.015);
+   variance[key][i]=clamp(variance[key][i]+mutationInput-selected,INITIAL_VARIANCE[key]*.03,INITIAL_VARIANCE[key]*16);
+  }
  }
 }
 function disperse(state,fitness,graph,dt,migrationRate,dispersalScale){
