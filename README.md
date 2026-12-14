@@ -150,6 +150,8 @@ The reconstruction runs a spatial metapopulation model on the same spherical mes
 
 Geography affects both habitat and movement. Populations are transported with their tectonic plates using archived plate rotations. Changing coastlines and land/ocean state, local climate, elevation and mountain ruggedness affect persistence and dispersal. High relief and steep uphill transitions reduce gene flow and can isolate populations. Isolated populations can accumulate different trait distributions and eventually form descendant lineages. Their local populations may expand, contract, retreat or disappear as environmental and geographic conditions change.
 
+Downstream Civilization does not consume hand-drawn species polygons or invent a second population map. It reads the selected reconstruction's present-day cell fields, combines all living lineages belonging to each species, and groups adjacent occupied cells into regional populations. Settlement eligibility, cultures, nomadic groups and local wildlife are derived from those same fields. Each reconstruction is fingerprinted against its geological mesh, so a population map cannot be silently reused on a regenerated mesh with the same cell count.
+
 The model is spatially explicit at the resolution of the geological simulation mesh. It is not an individual-based genetic simulator: it does not model chromosomes, alleles, recombination, explicit generations, or age/sex structure. Quantitative trait evolution is an approximation driven by heritable variance, selection and mutation. Carrying capacity and founding abundance use broad ecological priors, not species-specific calibrated measurements.
 
 ### Ecosystems
