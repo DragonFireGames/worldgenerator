@@ -717,6 +717,13 @@ export async function mountBiospherePanels({
       variantSelect.setAttribute("aria-label", "Gene variant state");
       const geneHelp = element("p", "atlas-evo-help", "Select a locus to see what it models.");
       const addGeneButton = button("+ Add gene", "atlas-evo-button");
+      const updateGeneHelp = () => {
+        const selectedGene = geneCatalog.find(item => item.id === geneSelect.value);
+        const selectedVariant = selectedGene?.variants.find(item => item.id === variantSelect.value);
+        geneHelp.textContent = selectedGene
+          ? selectedGene.function + (selectedVariant ? " " + selectedVariant.description : "")
+          : "Select a locus to see what it models.";
+      };
       const updateGeneVariants = () => {
         variantSelect.replaceChildren();
         const selectedGene = geneCatalog.find(item => item.id === geneSelect.value);
@@ -726,16 +733,13 @@ export async function mountBiospherePanels({
           option.title = variant.description;
           variantSelect.append(option);
         }
-        const selectedVariant = selectedGene?.variants.find(item => item.id === variantSelect.value);
-        geneHelp.textContent = selectedGene
-          ? selectedGene.function + (selectedVariant ? " " + selectedVariant.description : "")
-          : "Select a locus to see what it models.";
         if (!selectedGene) variantSelect.append(element("option", "", "Choose a gene first"));
         addGeneButton.disabled = !selectedGene;
+        updateGeneHelp();
       };
       addGeneButton.disabled = true;
       geneSelect.addEventListener("change", updateGeneVariants);
-      variantSelect.addEventListener("change", updateGeneVariants);
+      variantSelect.addEventListener("change", updateGeneHelp);
       addGeneButton.addEventListener("click", () => {
         if (!geneSelect.value || !variantSelect.value) return;
         const marker = { geneId: geneSelect.value, variantId: variantSelect.value };
