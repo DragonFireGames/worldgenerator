@@ -342,18 +342,7 @@ export async function mountBiospherePanels({
     redoStack.length = 0;
     updateToolbarState();
   }
-  function syncSpeciesCatalog() {
-    data.species = graph.nodes.filter(node => node.type === "species").map(node => ({
-      id: node.id, name: node.name, localName: node.name, taxonomicGroup: node.taxonomicGroup,
-      civilizationBuilder: node.civilizationBuilder === true,
-      domestication: node.domestication || { status: "wild", uses: [] },
-      description: node.phenotypeDescription || "", ecologicalRole: node.ecologicalRole || "",
-      designConstraints: node.sizeNotes || "", locomotion: node.locomotion || "",
-      diet: node.diet || "", habitat: node.habitat || "", evolutionaryId: node.id
-    }));
-  }
   function save() {
-    syncSpeciesCatalog();
     data.graph = graph;
     saveQueue = saveQueue.catch(() => {}).then(() => saveBiosphere(world.id, data)).then(() => {
       lastSaveError = null;
@@ -500,6 +489,21 @@ export async function mountBiospherePanels({
       selectedNodeIds = [terminal.id];
     }, "Extinction endpoint added. Any descendant branch ending here is extinct.");
   }
+  function addExtinctionAlongEdge(edgeId, point) {
+    const edge = graph.edges.find(item => item.id === edgeId);
+    if (!edge) throw new Error("The selected lineage no longer exists.");
+    const minimumAge = edge.to === EVOLUTION_GRAPH_PRESENT ? 0 : Number(nodeById(edge.to)?.ageMyr);
+    const maximumAge = edge.from === EVOLUTION_GRAPH_ORIGIN ? maxAgeMyr : Number(nodeById(edge.from)?.ageMyr);
+    const age = clamp(yToAge(point.y), minimumAge, maximumAge);
+    if (age >= maximumAge - 1e-6) throw new Error("Place the extinction point younger than the branch's ancestor.");
+    commitEdit(() => {
+      const terminal = createEvolutionNode(graph, "extinction", {
+        ageMyr: age, x: clamp(point.x, 75, 405), label: "Extinction"
+      });
+      connectEvolutionLineage(graph, edge.from, terminal.id);
+      selectedNodeIds = [terminal.id];
+    }, "Extinction endpoint added as a separate terminal branch.");
+  }
   function handleContextMenu(event) {
     const edgeElement = event.target.closest("[data-edge-id]");
     const nodeElement = event.target.closest("[data-node-id]");
@@ -510,7 +514,7 @@ export async function mountBiospherePanels({
       showContextMenu(event, [
         { label: "Insert species on this lineage", run: () => insertOnEdge(edgeId, "species", point) },
         { label: "Add divergence here", run: () => insertOnEdge(edgeId, "divergence", point) },
-        { label: "End lineage here (extinction)", run: () => insertOnEdge(edgeId, "extinction", point) },
+        { label: "Add terminal extinction branch here", run: () => addExtinctionAlongEdge(edgeId, point) },
         { label: "Remove lineage connection", danger: true, run: () => commitEdit(() => disconnectEvolutionLineage(graph, edgeId), "Lineage connection removed.") }
       ]);
       return;
