@@ -95,6 +95,9 @@ function normalizeEvolutionaryTraits(value,preferences={}){
   precipitationBreadthLog10:finite(item.precipitationBreadthLog10,rmin!==null&&rmax!==null?Math.max(.12,Math.log10(Math.max(1,rmax)/Math.max(1,rmin))/2):.55,.08,1.7),
   bodyMassKg:finite(item.bodyMassKg,10,.0001,1e6),
   dispersalKmPerMyr:finite(item.dispersalKmPerMyr,12,0,5000),
+  growthRatePerMyr:finite(item.growthRatePerMyr,.35,.005,2),
+  predatorResistance:finite(item.predatorResistance,.25,0,1),
+  foragingEfficiency:finite(item.foragingEfficiency,1,.3,2),
   adaptationRatePerMyr:finite(item.adaptationRatePerMyr,.035,.001,.5)
  };
 }
