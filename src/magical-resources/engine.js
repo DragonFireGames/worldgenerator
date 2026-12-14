@@ -15,6 +15,38 @@ function getGridSpec(resolution) {
 export function makeEmptyGrid(spec = getGridSpec("standard")) {
     return { w: spec.w, h: spec.h, step: spec.step, values: new Float32Array(spec.w * spec.h) };
 }
+function getAuraCalculationSpec(spec, sourceCount) {
+    const maximumWidth = sourceCount >= 5000 ? 256 : sourceCount >= 2500 ? 384 : sourceCount >= 1200 ? 512 : spec.w;
+    const width = Math.min(spec.w, maximumWidth);
+    if (width === spec.w) return spec;
+    return { w: width, h: Math.floor(width / 2), step: 360 / width };
+}
+async function resampleAuraField(generated, targetSpec, options = {}) {
+    const grid = makeEmptyGrid(targetSpec);
+    const vector = makeVectorGrid(grid);
+    for (let y = 0; y < targetSpec.h; y++) {
+        const latitude = 90 - (y + 0.5) * targetSpec.step;
+        for (let x = 0; x < targetSpec.w; x++) {
+            const longitude = -180 + (x + 0.5) * targetSpec.step;
+            const index = y * targetSpec.w + x;
+            grid.values[index] = sampleGrid(generated.grid, latitude, longitude);
+            const components = sampleVector(generated.vector, latitude, longitude);
+            vector.vectors[index * 3] = components[0];
+            vector.vectors[index * 3 + 1] = components[1];
+            vector.vectors[index * 3 + 2] = components[2];
+        }
+        if ((y & 7) === 7) {
+            if (options?.shouldContinue && !options.shouldContinue()) {
+                const error = new Error("Aura field interpolation was superseded by a newer map request.");
+                error.name = "AbortError";
+                throw error;
+            }
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+    }
+    return { ...generated, grid, vector };
+}
+
 function makeVectorGrid(grid) {
     return { w: grid.w, h: grid.h, step: grid.step, vectors: new Float32Array(grid.w * grid.h * 3) };
 }
@@ -236,7 +268,7 @@ function makeAuraTreeLeaf(sources) {
             moment[axis] += charge * source.direction[axis];
         }
     }
-    const center = normalizeVector(absoluteCenter);
+    const center = normalizeVector(Math.hypot(...absoluteCenter) > 1e-10 ? absoluteCenter : sources[0].direction);
     const projection = moment[0] * center[0] + moment[1] * center[1] + moment[2] * center[2];
     for (let axis = 0; axis < 3; axis++) moment[axis] -= projection * center[axis];
     let radius = 0;
@@ -265,8 +297,11 @@ function buildAuraSourceTree(sources) {
     const right = buildAuraSourceTree(ordered.slice(middle));
     const totalCharge = left.totalCharge + right.totalCharge;
     const totalAbsCharge = left.totalAbsCharge + right.totalAbsCharge;
-    const center = normalizeVector(left.center.map((value, index) =>
-        value * left.totalAbsCharge + right.center[index] * right.totalAbsCharge));
+    const combinedCenter = left.center.map((value, index) =>
+        value * left.totalAbsCharge + right.center[index] * right.totalAbsCharge);
+    const center = normalizeVector(Math.hypot(...combinedCenter) > 1e-10
+        ? combinedCenter
+        : (left.totalAbsCharge >= right.totalAbsCharge ? left.center : right.center));
     const rebaseMoment = child => {
         const alignment = child.center[0] * center[0] + child.center[1] * center[1] + child.center[2] * center[2];
         const projection = child.moment[0] * center[0] + child.moment[1] * center[1] + child.moment[2] * center[2];
@@ -323,21 +358,73 @@ function addAuraAggregate(node, point, alignment, angle, coreRadius, result) {
     result.vy += baseScale * tangent[1] + momentScale * tangentMoment[1] + gradientScale * tangent[1];
     result.vz += baseScale * tangent[2] + momentScale * tangentMoment[2] + gradientScale * tangent[2];
 }
-function accumulateAuraTree(node, point, coreRadius, result) {
+const AURA_TREE_OPENING_RATIO = 0.25;
+function buildAuraFalloffTable(coreRadius) {
+    const size = 65536;
+    const values = new Float32Array(size + 1);
+    const coreSquared = coreRadius * coreRadius;
+    for (let index = 0; index <= size; index++) {
+        const alignment = -1 + 2 * index / size;
+        const angle = Math.acos(alignment);
+        values[index] = coreSquared / (angle * angle + coreSquared);
+    }
+    return { values, size, coreSquared };
+}
+function sampleAuraFalloff(alignment, table) {
+    if (alignment > 0.95) {
+        const delta = 1 - alignment;
+        const chord = Math.sqrt(2 * delta);
+        const angle = chord * (1 + delta / 12 + 3 * delta * delta / 160 + 5 * delta * delta * delta / 896);
+        return table.coreSquared / (angle * angle + table.coreSquared);
+    }
+    const position = (alignment + 1) * 0.5 * table.size;
+    const index = Math.min(table.size - 1, Math.max(0, Math.floor(position)));
+    const fraction = position - index;
+    return table.values[index] * (1 - fraction) + table.values[index + 1] * fraction;
+}
+function prepareAuraTree(node, coreRadius) {
     if (!node) return;
-    const alignment = clamp(point[0] * node.center[0] + point[1] * node.center[1] + point[2] * node.center[2], -1, 1);
-    const angle = Math.acos(alignment);
-    if (node.left && Math.sin(angle) > 0.05 && angle > 1e-3 &&
-        node.radius <= 0.12 * Math.max(angle, coreRadius)) {
-        addAuraAggregate(node, point, alignment, angle, coreRadius, result);
-        return;
+    const openingAngle = Math.min(Math.PI, Math.max(coreRadius, node.radius / AURA_TREE_OPENING_RATIO));
+    node.openCos = Math.cos(openingAngle);
+    prepareAuraTree(node.left, coreRadius);
+    prepareAuraTree(node.right, coreRadius);
+}
+
+function accumulateAuraTree(root, point, coreRadius, result, stack, falloffTable) {
+    let stackSize = 0;
+    stack[stackSize++] = root;
+    while (stackSize > 0) {
+        const node = stack[--stackSize];
+        const alignment = clamp(
+            point[0] * node.center[0] + point[1] * node.center[1] + point[2] * node.center[2],
+            -1, 1
+        );
+        const sineSquared = Math.max(0, 1 - alignment * alignment);
+        if (node.left && alignment <= node.openCos && sineSquared > 0.0025 && alignment < 0.9999995) {
+            addAuraAggregate(node, point, alignment, Math.acos(alignment), coreRadius, result);
+            continue;
+        }
+        if (node.sources) {
+            for (const source of node.sources) {
+                const direction = source.direction;
+                const sourceAlignment = clamp(
+                    point[0] * direction[0] + point[1] * direction[1] + point[2] * direction[2],
+                    -1, 1
+                );
+                const sourceSineSquared = Math.max(0, 1 - sourceAlignment * sourceAlignment);
+                if (sourceSineSquared < 1e-16) continue;
+                const contribution = source.charge * sampleAuraFalloff(sourceAlignment, falloffTable);
+                const scale = contribution / Math.sqrt(sourceSineSquared);
+                result.potential += contribution;
+                result.vx += (sourceAlignment * point[0] - direction[0]) * scale;
+                result.vy += (sourceAlignment * point[1] - direction[1]) * scale;
+                result.vz += (sourceAlignment * point[2] - direction[2]) * scale;
+            }
+            continue;
+        }
+        stack[stackSize++] = node.right;
+        stack[stackSize++] = node.left;
     }
-    if (node.sources) {
-        for (const source of node.sources) addAuraExact(source, point, coreRadius, result);
-        return;
-    }
-    accumulateAuraTree(node.left, point, coreRadius, result);
-    accumulateAuraTree(node.right, point, coreRadius, result);
 }
 async function generateAuraNodes(seed, settings, spec, options = {}) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
@@ -398,14 +485,18 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
         }
     }
     const tree = buildAuraSourceTree(sources), coreRadius = settings.coreRadiusDeg * Math.PI / 180;
+    prepareAuraTree(tree, coreRadius);
+    const falloffTable = buildAuraFalloffTable(coreRadius);
+    const treeStack = new Array(64);
+    const point = [0, 0, 0], field = { potential: 0, vx: 0, vy: 0, vz: 0 };
     for (let y = 0; y < grid.h; y++) {
         const latitude = 90 - (y + 0.5) * grid.step;
         const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
         for (let x = 0; x < grid.w; x++) {
             const longitude = -180 + (x + 0.5) * grid.step, lon = longitude * Math.PI / 180;
-            const point = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
-            const field = { potential: 0, vx: 0, vy: 0, vz: 0 };
-            accumulateAuraTree(tree, point, coreRadius, field);
+            point[0] = cosLat * Math.cos(lon); point[1] = cosLat * Math.sin(lon); point[2] = sinLat;
+            field.potential = 0; field.vx = 0; field.vy = 0; field.vz = 0;
+            accumulateAuraTree(tree, point, coreRadius, field, treeStack, falloffTable);
             const cell = gridCellIndex(x, y, grid);
             grid.values[cell] = clamp(Math.abs(field.potential), 0, 1);
             vector.vectors[cell * 3] = field.vx;
@@ -573,7 +664,11 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
             generated = generateBiological(result?.finished, definition.settings, spec);
             fieldComponents[definition.id] = generated.components;
         } else if (definition.type === "magnetic") generated = generateMagnetic(seed, definition.settings, planet, spec);
-        else if (definition.type === "nodes") generated = await generateAuraNodes(seed, definition.settings, spec, options);
+        else if (definition.type === "nodes") {
+            const auraSpec = getAuraCalculationSpec(spec, definition.settings.count);
+            generated = await generateAuraNodes(seed, definition.settings, auraSpec, options);
+            if (auraSpec.w !== spec.w) generated = await resampleAuraField(generated, spec, options);
+        }
         else if (definition.type === "circulation") generated = generateCirculation(seed, definition.settings, spec);
         else throw new Error("Unsupported magical field source: " + definition.type);
         fieldGrids[definition.id] = generated.grid;
