@@ -1,0 +1,319 @@
+import { DEPOSITS, DEPOSIT_INDEX } from "../../vendor/world-orogen/full/v2/js/geology/deposits.js";
+
+export const FIELD_TYPE_INFO = Object.freeze({
+    ambient: {
+        name: "Ambient fractal field",
+        description: "A seamless, planet-wide field generated from spherical fractal noise.",
+        color: [83, 177, 226]
+    },
+    biological: {
+        name: "Ecosystem biomass",
+        description: "Forest canopy on land and coral reefs, kelp forests, seagrass, and productive waters at sea.",
+        color: [73, 180, 112]
+    },
+    magnetic: {
+        name: "Planetary magnetic field",
+        description: "A tilted dipole field with procedural crustal magnetic anomalies.",
+        color: [157, 119, 232]
+    },
+    nodes: {
+        name: "Aura sources",
+        description: "Positive and negative monopoles and dipoles with an unbounded inverse-square falloff.",
+        color: [224, 161, 77]
+    },
+    circulation: {
+        name: "Magical circulation",
+        description: "A spherical flow field composed from potential flow, vortices, prevailing currents, and turbulence.",
+        color: [65, 190, 181]
+    }
+});
+export const FIELD_TYPE_LIST = Object.freeze(Object.keys(FIELD_TYPE_INFO));
+export const FIELD_DEFAULTS = Object.freeze({
+    ambient: {
+        intensity: 1, scale: 2.2, octaves: 5,
+        persistence: 0.55, lacunarity: 2, distortion: 0.22
+    },
+    biological: {
+        intensity: 1,
+        forestStrength: 1,
+        coralReefStrength: 1,
+        kelpForestStrength: 0.8,
+        seagrassStrength: 0.55,
+        productiveWaterStrength: 0.7
+    },
+    magnetic: {
+        intensity: 1, dipoleStrength: 1,
+        dipoleTiltDeg: null, poleLongitudeDeg: null,
+        anomalyStrength: 0.45, anomalyScale: 2.8, anomalyOctaves: 3
+    },
+    nodes: {
+        intensity: 1, count: 18, coreRadiusDeg: 3,
+        clustering: 0.45, clusterCount: 4, strengthVariation: 0.3,
+        negativeRatio: 0.5, dipoleRatio: 0.35, dipoleSeparationDeg: 7
+    },
+    circulation: {
+        intensity: 1, scale: 2.4, octaves: 4, persistence: 0.55,
+        potentialStrength: 0.35, rotationalStrength: 1,
+        prevailingBearingDeg: 90, prevailingStrength: 0.18, turbulence: 0.22
+    }
+});
+const DEFAULT_PALETTES = Object.freeze({
+    ambient: [[39, 96, 172], [87, 202, 220]],
+    biological: [[32, 109, 67], [103, 205, 130]],
+    magnetic: [[68, 47, 133], [201, 160, 246]],
+    nodes: [[153, 91, 38], [246, 202, 109]],
+    circulation: [[25, 105, 129], [93, 220, 197]]
+});
+export const COMBINED_PALETTE = [[92, 99, 179], [195, 130, 227]];
+export const MATERIAL_CATEGORIES = Object.freeze([
+    ["metal", "Magical metal"],
+    ["crystal", "Crystal"],
+    ["gem", "Gemstone"],
+    ["salt", "Salt or evaporite"],
+    ["organic", "Biogenic material"],
+    ["other", "Other material"]
+]);
+export const DEPOSIT_HOSTS = Object.freeze(DEPOSITS.map(item => ({
+    id: item.id,
+    name: item.name,
+    group: item.group
+})));
+export const BIOME_FOREST_FALLBACK = Object.freeze([
+    0, 0, 0, 0.08, 0.72, 0.8, 0.88, 0.93, 1, 0.72, 0.28, 0.22, 0.45, 0.05, 0.02, 0, 0
+]);
+export const BIO_COMPONENTS = Object.freeze([
+    ["forest", "Forest canopy"],
+    ["coralReef", "Coral reef"],
+    ["kelpForest", "Kelp forest"],
+    ["seagrass", "Seagrass beds"],
+    ["productiveWater", "Productive upwelling waters"]
+]);
+
+export function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+}
+export function smooth(start, end, value) {
+    const t = clamp((value - start) / (end - start), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+export function numberValue(value, fallback, min, max) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? clamp(parsed, min, max) : fallback;
+}
+export function hashSeed(value) {
+    let hash = 2166136261;
+    for (const character of String(value)) {
+        hash ^= character.charCodeAt(0);
+        hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+}
+export function makeRandom(seed) {
+    let state = hashSeed(seed) || 1;
+    return () => {
+        state += 0x6D2B79F5;
+        let value = state;
+        value = Math.imul(value ^ (value >>> 15), value | 1);
+        value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+}
+export function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+}
+function normalizedRgb(value, fallback) {
+    return Array.isArray(value) && value.length === 3
+        ? value.map(channel => Math.round(numberValue(channel, 0, 0, 255)))
+        : [...fallback];
+}
+export function normalizePalette(value, fallback) {
+    if (!Array.isArray(value) || !value.length) return fallback.map(color => [...color]);
+    return value.slice(0, 5).map(color => normalizedRgb(color, fallback[0]));
+}
+
+function normalizeFieldSettings(type, saved, planet) {
+    const defaults = FIELD_DEFAULTS[type];
+    const value = saved && typeof saved === "object" ? saved : {};
+    const output = { ...defaults };
+    if (type === "ambient") {
+        output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
+        output.scale = numberValue(value.scale, defaults.scale, 0.25, 8);
+        output.octaves = Math.round(numberValue(value.octaves, defaults.octaves, 1, 8));
+        output.persistence = numberValue(value.persistence, defaults.persistence, 0.1, 0.95);
+        output.lacunarity = numberValue(value.lacunarity, defaults.lacunarity, 1.25, 3.5);
+        output.distortion = numberValue(value.distortion, defaults.distortion, 0, 1);
+    } else if (type === "biological") {
+        output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
+        output.forestStrength = numberValue(value.forestStrength, defaults.forestStrength, 0, 2);
+        output.coralReefStrength = numberValue(value.coralReefStrength, defaults.coralReefStrength, 0, 2);
+        output.kelpForestStrength = numberValue(value.kelpForestStrength, defaults.kelpForestStrength, 0, 2);
+        output.seagrassStrength = numberValue(value.seagrassStrength, defaults.seagrassStrength, 0, 2);
+        output.productiveWaterStrength = numberValue(value.productiveWaterStrength, defaults.productiveWaterStrength, 0, 2);
+    } else if (type === "magnetic") {
+        output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
+        output.dipoleStrength = numberValue(value.dipoleStrength, defaults.dipoleStrength, 0, 2);
+        output.dipoleTiltDeg = numberValue(value.dipoleTiltDeg, planet?.axialTiltDeg ?? 12, 0, 80);
+        output.poleLongitudeDeg = numberValue(value.poleLongitudeDeg, planet?.axialTiltAzimuthDeg ?? 0, -180, 180);
+        output.anomalyStrength = numberValue(value.anomalyStrength, defaults.anomalyStrength, 0, 2);
+        output.anomalyScale = numberValue(value.anomalyScale, defaults.anomalyScale, 0.25, 8);
+        output.anomalyOctaves = Math.round(numberValue(value.anomalyOctaves, defaults.anomalyOctaves, 1, 7));
+    } else if (type === "nodes") {
+        output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
+        output.count = Math.round(numberValue(value.count, defaults.count, 1, 120));
+        output.coreRadiusDeg = numberValue(value.coreRadiusDeg ?? value.radiusDeg, defaults.coreRadiusDeg, 0.25, 20);
+        output.clustering = numberValue(value.clustering, defaults.clustering, 0, 1);
+        output.clusterCount = Math.round(numberValue(value.clusterCount, defaults.clusterCount, 1, 20));
+        output.strengthVariation = numberValue(value.strengthVariation, defaults.strengthVariation, 0, 0.9);
+        output.negativeRatio = numberValue(value.negativeRatio, defaults.negativeRatio, 0, 1);
+        output.dipoleRatio = numberValue(value.dipoleRatio, defaults.dipoleRatio, 0, 1);
+        output.dipoleSeparationDeg = numberValue(value.dipoleSeparationDeg, defaults.dipoleSeparationDeg, 1, 35);
+    } else if (type === "circulation") {
+        output.intensity = numberValue(value.intensity, defaults.intensity, 0, 2);
+        output.scale = numberValue(value.scale, defaults.scale, 0.25, 10);
+        output.octaves = Math.round(numberValue(value.octaves, defaults.octaves, 1, 8));
+        output.persistence = numberValue(value.persistence, defaults.persistence, 0.1, 0.95);
+        output.potentialStrength = numberValue(value.potentialStrength, defaults.potentialStrength, 0, 2);
+        output.rotationalStrength = numberValue(value.rotationalStrength, defaults.rotationalStrength, 0, 2);
+        output.prevailingBearingDeg = numberValue(value.prevailingBearingDeg, defaults.prevailingBearingDeg, -180, 180);
+        output.prevailingStrength = numberValue(value.prevailingStrength, defaults.prevailingStrength, 0, 2);
+        output.turbulence = numberValue(value.turbulence, defaults.turbulence, 0, 1);
+    }
+    return output;
+}
+function createFieldDefinition(type, name, id = null, planet = null) {
+    if (!FIELD_TYPE_LIST.includes(type)) throw new Error("Unknown magical field source: " + type);
+    return {
+        id: id || type + "-" + makeRandom(type + ":" + Date.now())().toString(36).slice(2, 10),
+        name: String(name || FIELD_TYPE_INFO[type].name).trim().slice(0, 60),
+        type,
+        enabled: true,
+        seed: "",
+        settings: normalizeFieldSettings(type, null, planet),
+        colors: normalizePalette(DEFAULT_PALETTES[type], DEFAULT_PALETTES[type])
+    };
+}
+function normalizeFieldDefinition(saved, index, planet) {
+    const item = saved && typeof saved === "object" ? saved : {};
+    const type = FIELD_TYPE_LIST.includes(item.type) ? item.type :
+        FIELD_TYPE_LIST.includes(item.generator) ? item.generator :
+        FIELD_TYPE_LIST.includes(item.id) ? item.id : "ambient";
+    const defaults = createFieldDefinition(type, FIELD_TYPE_INFO[type].name, type + "-field-" + (index + 1), planet);
+    const rawSettings = item.settings && typeof item.settings === "object" ? item.settings : item;
+    return {
+        id: String(item.id || defaults.id).trim().slice(0, 100) || defaults.id,
+        name: String(item.name || defaults.name).trim().slice(0, 60) || defaults.name,
+        type,
+        enabled: item.enabled !== false,
+        seed: String(item.seed ?? "").slice(0, 80),
+        settings: normalizeFieldSettings(type, rawSettings, planet),
+        colors: normalizePalette(item.colors || item.colorStops, DEFAULT_PALETTES[type])
+    };
+}
+function normalizeMaterial(material, fields) {
+    const item = material && typeof material === "object" ? material : {};
+    const legacyInputs = Array.isArray(item.fieldInputs) ? item.fieldInputs : [];
+    const requestedIds = Array.isArray(item.fieldIds) ? item.fieldIds : legacyInputs;
+    const fieldIds = [...new Set(requestedIds.map(id => {
+        if (fields.some(field => field.id === id)) return id;
+        const legacy = fields.find(field => field.type === id);
+        return legacy?.id || null;
+    }).filter(Boolean))];
+    return {
+        id: String(item.id || ""),
+        name: String(item.name || "Unnamed magical material").trim().slice(0, 60),
+        category: MATERIAL_CATEGORIES.some(([id]) => id === item.category) ? item.category : "crystal",
+        rgb: normalizedRgb(item.rgb, [83, 181, 226]),
+        formation: ["field", "geological", "biological", "transport"].includes(item.formation) ? item.formation : "field",
+        fieldIds,
+        combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "maximum",
+        threshold: numberValue(item.threshold, 0.2, 0.01, 0.99),
+        enrichment: numberValue(item.enrichment, 1, 0.1, 2),
+        hostDeposits: Array.isArray(item.hostDeposits)
+            ? [...new Set(item.hostDeposits.filter(id => Object.prototype.hasOwnProperty.call(DEPOSIT_INDEX, id)))]
+            : []
+    };
+}
+export function createDefaultMagicalConfiguration() {
+    return {
+        schemaVersion: 3,
+        resolution: "standard",
+        combineMode: "additive",
+        fields: [],
+        materials: [],
+        selectedView: "field:combined"
+    };
+}
+export function normalizeMagicalConfiguration(saved, planet) {
+    const base = createDefaultMagicalConfiguration(planet);
+    const item = saved && typeof saved === "object" ? saved : {};
+    let fields = [];
+    if (Array.isArray(item.fields)) {
+        fields = item.fields.map((field, index) => normalizeFieldDefinition(field, index, planet));
+    } else if (item.fields && typeof item.fields === "object") {
+        for (const type of FIELD_TYPE_LIST) {
+            const legacy = item.fields[type];
+            if (!legacy || legacy.enabled !== true) continue;
+            fields.push(normalizeFieldDefinition({
+                id: "migrated-" + type,
+                name: FIELD_TYPE_INFO[type].name,
+                type,
+                enabled: true,
+                settings: legacy,
+                colors: DEFAULT_PALETTES[type]
+            }, fields.length, planet));
+        }
+    }
+    if (!fields.length) fields = base.fields;
+    const usedIds = new Set();
+    fields = fields.map((field, index) => {
+        let id = field.id;
+        while (usedIds.has(id)) id = field.id + "-" + (index + 1);
+        usedIds.add(id);
+        return { ...field, id };
+    });
+    const defaultFieldView = "field:" + (fields.find(field => field.enabled)?.id || "combined");
+    const materials = Array.isArray(item.materials)
+        ? item.materials.map(material => normalizeMaterial(material, fields)).filter(material => material.id && material.name)
+        : [];
+    let selectedView = String(item.selectedView || base.selectedView);
+    if (selectedView === "field:ambient" || selectedView === "field:biological" ||
+        selectedView === "field:magnetic" || selectedView === "field:nodes" || selectedView === "field:circulation") {
+        const type = selectedView.slice(6);
+        selectedView = "field:" + (fields.find(field => field.type === type && field.enabled)?.id || fields.find(field => field.type === type)?.id || defaultFieldView.slice(6));
+    }
+    if (selectedView.startsWith("material:")) {
+        if (!materials.some(material => "material:" + material.id === selectedView)) selectedView = defaultFieldView;
+    } else if (selectedView.startsWith("field:")) {
+        const id = selectedView.slice(6);
+        if (id !== "combined" && !fields.some(field => field.id === id)) selectedView = defaultFieldView;
+    } else if (selectedView.startsWith("vector:")) {
+        const id = selectedView.slice(7);
+        if (id !== "combined" && !fields.some(field => field.id === id && ["magnetic", "nodes", "circulation"].includes(field.type))) {
+            selectedView = defaultFieldView;
+        }
+    } else if (selectedView.startsWith("derived:")) {
+        if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8))) selectedView = defaultFieldView;
+    } else if (selectedView.startsWith("component:")) {
+        const [, id, component] = selectedView.split(":");
+        if (!fields.some(field => field.id === id && field.type === "biological") ||
+            !BIO_COMPONENTS.some(([key]) => key === component)) selectedView = defaultFieldView;
+    } else selectedView = defaultFieldView;
+    return {
+        schemaVersion: 3,
+        resolution: ["preview", "standard", "high"].includes(item.resolution) ? item.resolution : "standard",
+        combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "additive",
+        fields,
+        materials,
+        selectedView
+    };
+}
+
+export const MAGICAL_FIELD_DEFINITIONS = FIELD_TYPE_INFO;
+export const MAGICAL_FIELD_DEFAULTS = FIELD_DEFAULTS;
+export const MAGICAL_FIELD_TYPES = Object.freeze(FIELD_TYPE_LIST.map(id => [id, FIELD_TYPE_INFO[id].name]));
+export const MAGICAL_MATERIAL_CATEGORIES = MATERIAL_CATEGORIES;
+export const MAGICAL_DEPOSIT_HOSTS = DEPOSIT_HOSTS;
+export const MAGICAL_BIO_COMPONENTS = BIO_COMPONENTS;
+export { createFieldDefinition as createMagicalField };
