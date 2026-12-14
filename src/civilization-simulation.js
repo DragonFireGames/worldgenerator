@@ -1912,12 +1912,15 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
     domestication: item.domestication || {},
     name: item.name || null, localName: item.localName || null,
     evolutionaryId: item.evolutionaryId || null, scientificName: item.scientificName || null,
-    description: item.description || null, bodyPlan: item.bodyPlan || null,
+    description: item.description || null, bodyPlanId: item.bodyPlanId || null,
+    bodyPlan: item.bodyPlan || null, ecologicalRole: item.ecologicalRole || null,
+    designConstraints: item.designConstraints || null,
     locomotion: item.locomotion || null, diet: item.diet || null, habitat: item.habitat || null,
     environmentalPreferences: item.environmentalPreferences || {},
     evolutionaryTraits: item.evolutionaryTraits || {},
     evolutionaryTraitVariation: item.evolutionaryTraitVariation || {},
-    parentSpeciesIds: item.parentSpeciesIds || [], originAgeMyr: item.originAgeMyr ?? null
+    parentSpeciesIds: item.parentSpeciesIds || [], ancestryMode: item.ancestryMode || "observed",
+    originAgeMyr: item.originAgeMyr ?? null
   }));
   const simulationSnapshot = currentSnapshot ? {
     ageMyr: currentSnapshot.ageMyr,
@@ -2067,6 +2070,13 @@ export async function generateCivilization({
       speciesCatalog: populationState.species.map(item => ({
         id: item.id, name: currentSpeciesName(item), taxonomicGroup: item.taxonomicGroup,
         civilizationBuilder: item.civilizationBuilder === true,
+        phenotypeDescription: item.description || null,
+        bodyPlanId: item.bodyPlanId || null,
+        bodyPlan: item.bodyPlan || null,
+        ecologicalRole: item.ecologicalRole || null,
+        locomotion: item.locomotion || null, diet: item.diet || null, habitat: item.habitat || null,
+        parentSpeciesIds: item.parentSpeciesIds || [],
+        ancestryMode: item.ancestryMode || "observed",
         currentPopulation: item.populations.reduce((sum, population) => sum + population.population, 0),
         reconstructedRegions: item.populations.length,
         domestication: item.domestication || {}

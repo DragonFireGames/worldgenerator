@@ -751,6 +751,7 @@ function normalizeParameters(source = {}) {
     mutationScale: read("mutationScale", 1, 0.05, 5),
     speciationIsolationMyr: read("speciationIsolationMyr", 12, 1, 10000),
     divergenceThreshold: read("divergenceThreshold", 0.72, 0.1, 3),
+    descendantFounderFraction: read("descendantFounderFraction", 0.08, 0.01, 0.5),
     maxLineages: Math.round(read("maxLineages", 64, 1, 256)),
     randomSeed: String(source.randomSeed ?? "world-evolution")
   };
@@ -928,9 +929,54 @@ export function runEvolutionSimulation(options = {}) {
       explicit: hasExplicitAge
     };
   });
-  // Extinction events are global hard barriers, so their exact dates are simulation steps.
+  // Explicit descendants, domesticated stock, and materialized naturally speciated
+  // lineages branch at their recorded origin. Morphology itself never triggers speciation.
+  const directDescendants = allSpecies.filter(item => ["explicit-descendant", "simulated-speciation", "domestication"].includes(item.ancestryMode));
+  const directChildIds = new Set();
+  const ancestryDepth = new Map();
+  function depthOf(speciesId, stack = new Set()) {
+    if (ancestryDepth.has(speciesId)) return ancestryDepth.get(speciesId);
+    if (stack.has(speciesId)) throw new Error("The species ancestry contains a cycle. Correct the parent relationships before reconstructing evolution.");
+    const species = speciesById.get(speciesId);
+    if (!species) throw new Error("A species ancestry relationship refers to a missing species record.");
+    const parents = ["explicit-descendant", "simulated-speciation", "domestication"].includes(species.ancestryMode) && Array.isArray(species.parentSpeciesIds)
+      ? species.parentSpeciesIds : [];
+    if (parents.length > 1) throw new Error("Multiple-parent or hybrid ancestry is recorded for " + (species.localName || species.name || speciesId) + ", but the current population solver supports one direct ancestor per explicitly founded descendant.");
+    const depth = parents.length ? depthOf(parents[0], new Set([...stack, speciesId])) + 1 : 0;
+    ancestryDepth.set(speciesId, depth);
+    return depth;
+  }
+  for (const child of directDescendants) {
+    const parents = child.parentSpeciesIds || [];
+    if (parents.length !== 1 || !speciesById.has(parents[0])) {
+      throw new Error("The descendant " + (child.localName || child.name || child.id) + " needs one existing ancestor species.");
+    }
+    const parent = speciesById.get(parents[0]);
+    const originAge = Number(child.originAgeMyr);
+    if (!Number.isFinite(originAge) || originAge < 0 || originAge > maxTime) {
+      throw new Error("The descendant " + (child.localName || child.name || child.id) + " needs a recorded origin date inside the geological archive.");
+    }
+    const parentOccurrences = occurrences.filter(item => item.speciesId === parent.id);
+    const oldestParentOccurrence = parentOccurrences.length
+      ? Math.max(...parentOccurrences.map(item => Number(item.ageMyr))) : NaN;
+    const parentOrigin = Number(parent.originAgeMyr);
+    const parentFirstAppearance = Number.isFinite(parentOrigin)
+      ? Math.max(parentOrigin, Number.isFinite(oldestParentOccurrence) ? oldestParentOccurrence : parentOrigin)
+      : oldestParentOccurrence;
+    if (!Number.isFinite(parentFirstAppearance) || parentFirstAppearance < originAge - 1e-4) {
+      throw new Error("The ancestor " + (parent.localName || parent.name || parent.id) + " is not established in the reconstruction before " +
+        (child.localName || child.name || child.id) + " originates. Add an older dated occurrence for the ancestor or correct the origin dates.");
+    }
+    if (!["explicit-descendant", "simulated-speciation", "domestication"].includes(parent.ancestryMode) && !parentOccurrences.length) {
+      throw new Error("Add at least one dated occurrence for the ancestor " + (parent.localName || parent.name || parent.id) + " before reconstructing its descendants.");
+    }
+    directChildIds.add(child.id);
+    depthOf(child.id);
+  }
+  // Extinction and explicit ancestry dates are exact simulation steps.
   const eventDates = extinctionEvents.map(event => ({ ageMyr: event.ageMyr }));
-  const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates, ...eventDates]), n = cells.length;
+  const ancestryDates = directDescendants.map(item => ({ ageMyr: Number(item.originAgeMyr) }));
+  const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates, ...eventDates, ...ancestryDates]), n = cells.length;
   const areaPerCellKm2 = 4 * Math.PI * radiusKm * radiusKm / n;
   const rng = randomFor(parameters.randomSeed), constraintReport = [], events = [], states = [], backcasts = new Map();
   const speciesAnchors = new Map();
@@ -945,6 +991,9 @@ export function runEvolutionSimulation(options = {}) {
     });
   }
   for (const [speciesId, anchors] of speciesAnchors) {
+    // Explicit descendants are founded from their ancestor's population at the
+    // recorded split date, rather than being backcast as unrelated root species.
+    if (directChildIds.has(speciesId)) continue;
     const species = speciesById.get(speciesId), base = traitsFor(species);
     // One pin establishes a small founding population. Its magnitude is a
     // broad abundance prior from body mass and cell area, not a hand-entered range.
@@ -1078,6 +1127,98 @@ export function runEvolutionSimulation(options = {}) {
         if (state.active && frameIndex > state.startIndex && environment) demographicStep(state, environment, dt, graph, parameters, options.relationships || [], guildStates, state.seedSpeciesId);
       }
     }
+
+    // Explicit descendant lineages branch from the actual modeled population
+    // of their recorded ancestor. A small founder share is reassigned in cells
+    // where the descendant's inherited niche is viable; it is not duplicated.
+    const births = directDescendants.filter(item =>
+      Math.abs(Number(item.originAgeMyr) - age) < 1e-4
+    ).sort((a, b) => ancestryDepth.get(a.id) - ancestryDepth.get(b.id) || String(a.id).localeCompare(String(b.id)));
+    for (const childSpecies of births) {
+      const parentId = childSpecies.parentSpeciesIds[0];
+      const parentStates = states.filter(item =>
+        item.active && item.speciesId === parentId && frameIndex >= item.startIndex
+      );
+      if (!parentStates.length) {
+        throw new Error("The ancestor population for " + (childSpecies.localName || childSpecies.name || childSpecies.id) +
+          " is absent at its recorded origin (" + age.toFixed(2) + " Ma). Check the ancestor's dated occurrences and prior lineage history.");
+      }
+      const parentSource = parentStates.slice().sort((a, b) => populationTotal(b) - populationTotal(a))[0];
+      const base = traitsFor(childSpecies);
+      const childState = {
+        id: makeId(), speciesId: childSpecies.id, seedSpeciesId: childSpecies.id,
+        name: childSpecies.localName || childSpecies.name || "Unnamed descendant",
+        parentLineageId: parentSource.id, parentSpeciesId: parentId,
+        originAgeMyr: age, startIndex: frameIndex, startAgeMyr: age, species: childSpecies, base,
+        traits: makeTraitArrays(n, base), variance: makeVarianceArrays(n),
+        population: new Float32Array(n),
+        initialAnchorPopulation: clamp(Math.round(densityPrior(childSpecies, base) * areaPerCellKm2 * 0.0005), 5, 300),
+        densityPerKm2: densityPrior(childSpecies, base), cellAreaKm2: areaPerCellKm2,
+        capacityScale: 1, history: [], children: [], active: true,
+        isolation: new Map(), step: 0,
+        seed: parameters.randomSeed + ":descendant:" + childSpecies.id + ":" + age.toFixed(6),
+        isExplicitDescendant: true
+      };
+      const childEnvironment = prepareEnvironment(frame, cells, childState);
+      const parentAbundance = new Float64Array(n);
+      for (const parentState of parentStates) {
+        for (let i = 0; i < n; i++) parentAbundance[i] += Math.max(0, parentState.population[i]);
+      }
+      const candidateCells = [];
+      let suitableAncestorPopulation = 0;
+      for (let i = 0; i < n; i++) {
+        const total = parentAbundance[i];
+        if (total < 1 || childEnvironment.fitness[i] < 0.12 || childEnvironment.carrying[i] <= 0) continue;
+        candidateCells.push({ id: i, total, fitness: childEnvironment.fitness[i] });
+        suitableAncestorPopulation += total;
+      }
+      candidateCells.sort((a, b) =>
+        b.fitness - a.fitness || b.total - a.total || a.id - b.id
+      );
+      const founderTarget = Math.max(1, suitableAncestorPopulation * parameters.descendantFounderFraction);
+      let remainingFounders = founderTarget;
+      let founderTotal = 0, founderCells = 0;
+      for (const candidate of candidateCells) {
+        if (remainingFounders < 1) break;
+        const founders = Math.min(candidate.total,
+          Math.max(1, Math.min(candidate.total * parameters.descendantFounderFraction, remainingFounders)));
+        if (founders < 1) continue;
+        const i = candidate.id, total = candidate.total;
+        childState.population[i] = founders;
+        founderTotal += founders; founderCells++;
+        remainingFounders -= founders;
+        for (const parentState of parentStates) {
+          const sourceAmount = Math.max(0, parentState.population[i]);
+          if (sourceAmount <= 0) continue;
+          parentState.population[i] = Math.max(0, sourceAmount - founders * sourceAmount / total);
+        }
+      }
+      if (!founderCells || founderTotal < 1) {
+        throw new Error("The descendant " + (childSpecies.localName || childSpecies.name || childSpecies.id) +
+          " has no viable founding population within its ancestor's modeled range at " + age.toFixed(2) +
+          " Ma. Check the ancestor's occurrences and the descendant's climate preferences.");
+      }
+      parentSource.children.push(childState.id);
+      states.push(childState);
+      lineageStates.push(childState);
+      prepared.set(childState.id, childEnvironment);
+      constraintReport.push({
+        speciesId: childSpecies.id, status: "applied",
+        parentSpeciesId: parentId, originAgeMyr: age,
+        message: "Established as a reproductively isolated descendant of " +
+          (parentSource.name || parentId) + " at " + age.toFixed(2) +
+          " Ma. Its founder population was split from the ancestor across " + founderCells +
+          " suitable occupied cells; no population was duplicated."
+      });
+      const splitEvent = {
+        type: "ancestry-split", ageMyr: age, parentLineageId: parentSource.id,
+        childLineageId: childState.id, parentSpeciesId: parentId, childSpeciesId: childSpecies.id,
+        founderPopulation: Math.round(founderTotal), founderCells
+      };
+      lineageEvents.push(splitEvent);
+      events.push(splitEvent);
+    }
+
     for (const event of extinctionEvents) {
       if (Math.abs(Number(event.ageMyr) - age) < 1e-4) {
         applyMassExtinctionBarrier(event, age, frameIndex, states, speciesAnchors, events, constraintReport, n);
@@ -1190,6 +1331,7 @@ export function runEvolutionSimulation(options = {}) {
       "Forward intervals calculate local logistic population growth toward cell-specific carrying capacity, density-dependent dispersal, habitat stress and simplified interaction effects.",
       "Cell carrying capacity uses a body-mass abundance prior and a climate-derived productivity proxy. Marine productivity is especially uncertain because nutrients and ocean circulation are not archived.",
       "Trait adaptation is a quantitative-trait approximation with spatial variation, heritable variance and mutation; it does not simulate chromosomes, alleles, age structure or individual organisms.",
+      "Explicit descendants, domesticated lineages, and materialized naturally speciated lineages are replayed as splits at their recorded origin. A small founder share is split from the ancestor's modeled population in suitable occupied cells. This is a simplified lineage-founding rule, not a simulated mating or gene-flow process; phenotypic differences alone never trigger a species split.",
       "Older-than-observed distributions are retrodictive dispersal reconstructions, not reverse birth/death trajectories. Their confidence is lower and they should not be read as known fossil ranges.",
       "Planet-wide extinction events are explicit time barriers. At each barrier, a severity-controlled share of vulnerable unprotected lineages is removed, and surviving populations undergo a demographic bottleneck. Younger dated occurrences protect their lineage from complete removal; this is a simplified scenario mechanism, not a calibrated extinction forecast.",
       "Geological maps are coupled through archived land/ocean state and plate rotations. A population is transported with its own plate; it is never snapped onto a neighbouring unrelated plate.",

@@ -283,3 +283,82 @@ test("global extinction event severity is clamped and event dates are retained i
   assert.ok(result.extinctionEvents.some(item => item.id === event.id && item.severity === 0.95));
   assert.ok(result.events.some(item => item.type === "mass-extinction" && item.id === event.id));
 });
+
+test("a user-created descendant branches from its ancestor population at the recorded origin date", () => {
+  const mesh = makeMesh();
+  const parent = makeSpecies("ancestor");
+  const child = makeSpecies("descendant");
+  child.parentSpeciesIds = [parent.id];
+  child.ancestryMode = "explicit-descendant";
+  child.originAgeMyr = 5;
+
+  const result = run(
+    [parent, child],
+    [occurrence(parent.id, 10, 0, 0), occurrence(child.id, 0, 0, 0)],
+    makeClimate(mesh),
+    mesh
+  );
+
+  const childLineage = result.lineages.find(item => item.speciesId === child.id && !item.generated);
+  assert.ok(childLineage);
+  assert.equal(childLineage.parentSpeciesId, parent.id);
+  assert.ok(childLineage.parentLineageId);
+  assert.equal(childLineage.originAgeMyr, 5);
+
+  const birthFrame = result.snapshots.find(frame => Math.abs(frame.ageMyr - 5) < 1e-4);
+  const childAtBirth = birthFrame?.lineages.find(item => item.speciesId === child.id);
+  assert.ok(childAtBirth);
+  assert.ok(childAtBirth.population > 0);
+  const split = result.events.find(item => item.type === "ancestry-split" && item.childSpeciesId === child.id);
+  assert.ok(split);
+  assert.ok(split.founderPopulation > 0);
+});
+
+test("a descendant cannot originate before its recorded ancestor exists", () => {
+  const mesh = makeMesh();
+  const parent = makeSpecies("late-ancestor");
+  const child = makeSpecies("too-early-descendant");
+  child.parentSpeciesIds = [parent.id];
+  child.ancestryMode = "explicit-descendant";
+  child.originAgeMyr = 5;
+
+  assert.throws(
+    () => run(
+      [parent, child],
+      [occurrence(parent.id, 1, 0, 0), occurrence(child.id, 0, 0, 0)],
+      makeClimate(mesh),
+      mesh
+    ),
+    /not established in the reconstruction before/
+  );
+});
+
+test("a materialized naturally speciated ancestor can seed a later descendant on reconstruction", () => {
+  const mesh = makeMesh();
+  const root = makeSpecies("root-ancestor");
+  const middle = makeSpecies("materialized-speciation");
+  middle.parentSpeciesIds = [root.id];
+  middle.ancestryMode = "simulated-speciation";
+  middle.originAgeMyr = 6;
+  const child = makeSpecies("later-descendant");
+  child.parentSpeciesIds = [middle.id];
+  child.ancestryMode = "explicit-descendant";
+  child.originAgeMyr = 5;
+
+  const result = run(
+    [root, middle, child],
+    [occurrence(root.id, 10, 0, 0), occurrence(child.id, 0, 0, 0)],
+    makeClimate(mesh),
+    mesh
+  );
+
+  const middleLineage = result.lineages.find(item => item.speciesId === middle.id && !item.generated);
+  const childLineage = result.lineages.find(item => item.speciesId === child.id && !item.generated);
+  assert.ok(middleLineage);
+  assert.ok(childLineage);
+  assert.equal(middleLineage.parentSpeciesId, root.id);
+  assert.equal(childLineage.parentSpeciesId, middle.id);
+  assert.equal(childLineage.originAgeMyr, 5);
+  assert.ok(result.events.some(item => item.type === "ancestry-split" && item.childSpeciesId === middle.id));
+  assert.ok(result.events.some(item => item.type === "ancestry-split" && item.childSpeciesId === child.id));
+});

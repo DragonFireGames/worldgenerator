@@ -10,6 +10,7 @@
     "src/app.js",
     "src/biosphere-climate.js",
     "src/biosphere-data.js",
+    "src/biosphere-phenotypes.js",
     "src/biosphere-constraint-solver.js",
     "src/biosphere-evolution-worker.js",
     "src/biosphere-populations.js",

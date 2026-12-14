@@ -1428,7 +1428,7 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
   renderer=createEqualEarthRenderer(canvas);
   if(mode==="biosphere"){
    biosphereController=await mountBiospherePanels({
-    rightPanel,bottomPanel,mapPane:mapStage,mapCanvas:canvas,world,planet,
+    rightPanel,bottomPanel,mapPane:mapStage,mapCanvas:canvas,world,planet,magicalConfiguration,
     mapOptions:{
      projection:projectionSelect.value,
      centralMeridian:Number(meridianInput.value),

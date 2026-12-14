@@ -2,6 +2,8 @@ import { loadBiosphere,saveBiosphere,createSpeciesRecord,createExtinctionEvent,s
 import { hasPresentCivilizationSpecies, fingerprintGeologicalMesh, getActiveEvolutionSimulation } from "./biosphere-populations.js";
 import { potentialClimateHabitat, findClimateHabitabilityWindows } from "./biosphere-climate.js";
 import { getSpeciesTemplates } from "./biosphere-templates.js";
+import { getBodyPlans,getBodyPlan,inferBodyPlanId } from "./biosphere-phenotypes.js";
+import { MAGICAL_FIELD_DEFINITIONS } from "./magical-resources.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
 function element(tag,className,text){
@@ -72,11 +74,11 @@ function relationLabel(type){
 
 
 export async function mountBiospherePanels({
- rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions,onSelection,onRequestAge,onIntellectualSpeciesChange
+ rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,magicalConfiguration,mapOptions,onSelection,onRequestAge,onIntellectualSpeciesChange
 }){
  if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
  const data=await loadBiosphere(world.id,planet.id);
- let selectedSpeciesId=null;
+ let selectedSpeciesId=null,pendingAncestorSpeciesId=null;
  let editorMode=null,editingEvolutionTraitsId=null,mapAge=0;
  let relationEditorOpen=false,destroyed=false,editingDomesticationId=null;
  let constraintCapture=null,activeEvolutionResultId=data.evolutionaryHistoryStale?null:(data.activeEvolutionSimulationId||data.evolutionarySimulations?.at(-1)?.id||null),evolutionOverlaySpeciesId=null,habitatPreviewSpeciesId=null;
@@ -420,6 +422,144 @@ export async function mountBiospherePanels({
   const control=tag==="textarea"?textarea(value,rows):input(value);
   return{control,wrapper:field(label,control)};
  }
+ function makeBodyPlanField(groupValue,selectedId){
+  const control=element("select","atlas-bio-input");
+  const summary=element("small","atlas-bio-muted");
+  function refresh(group=groupValue,id=selectedId){
+   const options=getBodyPlans(group);
+   control.replaceChildren();
+   for(const plan of options)control.append(new Option(plan.name,plan.id));
+   const chosen=options.find(plan=>plan.id===id)||options[0]||null;
+   control.value=chosen?.id||"";
+   summary.textContent=chosen?chosen.architecture+" "+chosen.fixedFeatures:"No hardcoded body plan is available for this organism group.";
+   selectedId=chosen?.id||"";
+  }
+  refresh(groupValue,selectedId);
+  control.addEventListener("change",()=>{
+   const plan=getBodyPlan(control.value);
+   summary.textContent=plan?plan.architecture+" "+plan.fixedFeatures:"";
+   selectedId=control.value;
+  });
+  return{control,wrapper:field("BODY PLAN",control),summary,refresh,value:()=>control.value,definition:()=>getBodyPlan(control.value)};
+ }
+ function buildPhenotypePrompt(species,values={}){
+  const parentIds=Array.isArray(species.parentSpeciesIds)?species.parentSpeciesIds:[];
+  const parents=parentIds.map(speciesById).filter(Boolean);
+  const parentContext=parents.length?parents.map(parent=>[
+   displaySpeciesName(parent),
+   "Phenotype: "+(parent.description||"No phenotype description recorded."),
+   "Body architecture: "+(getBodyPlan(parent.bodyPlanId)?.name||parent.bodyPlan||"unspecified"),
+   parent.bodyPlan||"",
+   "Locomotion: "+(parent.locomotion||"unspecified"),
+   "Diet: "+(parent.diet||"unspecified"),
+   "Habitat: "+(parent.habitat||"unspecified")
+  ].filter(Boolean).join("\n")).join("\n\n"):"No direct ancestor is recorded. Use the selected hardcoded body architecture as the starting structure.";
+  const plan=getBodyPlan(values.bodyPlanId||species.bodyPlanId)||getBodyPlan(inferBodyPlanId(species));
+  const relationships=(data.relationships||[]).filter(item=>
+   item.sourceSpeciesId===species.id||item.targetSpeciesId===species.id
+  ).map(item=>{
+   const outgoing=item.sourceSpeciesId===species.id;
+   const other=speciesById(outgoing?item.targetSpeciesId:item.sourceSpeciesId);
+   if(!other)return"";
+   return relationLabel(item.type)+(outgoing?" this species → ":" this species ← ")+displaySpeciesName(other)+
+    (other.description?"\nOther species phenotype: "+other.description:"")+
+    (item.description?"\nRelationship notes: "+item.description:"");
+  }).filter(Boolean);
+  const magicRules=String(world?.metaphysics||"").trim();
+  const enabledFields=(magicalConfiguration?.fields||[]).filter(item=>item.enabled!==false);
+  const fieldContext=enabledFields.map(item=>{
+   const definition=MAGICAL_FIELD_DEFINITIONS[item.type];
+   return"- "+item.name+" · "+(definition?.name||item.type)+": "+(definition?.description||"No further field description is available.");
+  });
+  const materials=(magicalConfiguration?.materials||[]).map(item=>{
+   const affinity=(item.fieldIds||[]).map(id=>(magicalConfiguration?.fields||[]).find(field=>field.id===id)?.name).filter(Boolean);
+   return"- "+item.name+" ("+item.category+", "+item.formation+" formation)"+(affinity.length?"; associated fields: "+affinity.join(", "):"");
+  });
+  const environment=values.environmentalPreferences||species.environmentalPreferences||{};
+  const range=(min,max,suffix)=>{
+   if(min==null&&max==null)return"unrestricted";
+   if(min==null)return"at most "+max+" "+suffix;
+   if(max==null)return"at least "+min+" "+suffix;
+   return min+" to "+max+" "+suffix;
+  };
+  return[
+   "WORLD MAGIC SYSTEM AND METAPHYSICS",
+   magicRules||"No written magic rules have been supplied. Do not invent magical rules or assume magic is present.",
+   "",
+   "MAGICAL GEOGRAPHY AND MATERIALS ALREADY CONFIGURED FOR THIS PLANET",
+   fieldContext.length?fieldContext.join("\n"):"No enabled magical fields are configured.",
+   materials.length?materials.join("\n"):"No magical materials are configured.",
+   "These fields and materials describe the existing planetary magical environment. They do not define new spell rules. Follow the written metaphysics for what magic can do.",
+   "",
+   "BIOLOGICAL DESIGN TASK",
+   "Species: "+displaySpeciesName(species),
+   "Organism group: "+String(values.taxonomicGroup||species.taxonomicGroup||"animal"),
+   "Hardcoded body architecture: "+(plan?.name||"unspecified"),
+   plan?plan.architecture+" "+plan.fixedFeatures+" Variable features: "+plan.variableFeatures:"",
+   "Ancestor species and inherited phenotype:",
+   parentContext,
+   "Ecological role: "+(values.ecologicalRole??species.ecologicalRole??"not specified"),
+   "Diet: "+(values.diet??species.diet??"not specified"),
+   "Habitat: "+(values.habitat??species.habitat??"not specified"),
+   "Locomotion: "+(values.locomotion??species.locomotion??"not specified"),
+   "Climate tolerance: temperature "+range(environment.temperatureC?.min,environment.temperatureC?.max,"°C")+
+    "; annual precipitation "+range(environment.precipitationMmYr?.min,environment.precipitationMmYr?.max,"mm/year")+
+    "; surface "+(environment.surface||"any"),
+   "Size and other design constraints: "+(values.designConstraints??species.designConstraints??"none supplied"),
+   "Existing ecological relationships:",
+   relationships.length?relationships.join("\n\n"):"No ecological relationships have been recorded yet. Do not invent specific prey or partners.",
+   "Dated occurrence evidence: "+((data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id)
+    .map(item=>formatBioAge(item.ageMyr)+" at "+Number(item.lat).toFixed(2)+"°, "+Number(item.lon).toFixed(2)+"°").join("; ")||"No occurrence pins recorded yet."),
+   "",
+   "DESIGN PRINCIPLES",
+   "Make the minimum possible changes to the ancestor's phenotype while meeting the descendant's ecological requirements. Preserve the selected hardcoded body architecture. Do not invent a different limb arrangement, symmetry, skeleton, or body organization. Adapt proportions, limb lengths, size, muscle distribution, feeding structures, senses, covering, physiology, and behavior within that architecture.",
+   "Some species in this universe evolve to use magic, but most do not. Magical adaptations should be uncommon and only included when a convincing ecological advantage exists and the established rules permit them. Do not invent new magical laws, powers, or materials.",
+   "",
+   "OUTPUT",
+   "Write one coherent, detailed natural-language biological phenotype description for this species. Cover appearance, proportions, anatomy, locomotion, feeding and hunting adaptations, senses, defenses, physiology, behavior, and magical adaptations only if present. Explain how distinctive features serve its ecological role.",
+   "The consumer is another AI that will portray this organism in an RPG setting. Give it concrete, observable visual and behavioral details, not game mechanics, lore, a scene, or an encounter.",
+   "Return continuous descriptive prose only. Do not return JSON, tables, field labels, bullet-point stat blocks, numerical measurements, body-mass figures, or simulation parameters. Use qualitative descriptions of size and proportions.",
+   values.currentDescription?.trim()?"Existing description to preserve and refine without contradicting: "+values.currentDescription.trim():"No phenotype description has been written yet."
+  ].filter(Boolean).join("\n");
+ }
+ async function requestPhenotypeDescription(species,values){
+  if(!window.__generateTextAvailable||typeof window.generateText!=="function")
+   throw new Error("AI text generation is not imported. Write the phenotype description manually.");
+  const prompt=buildPhenotypePrompt(species,values);
+  let callbackText="";
+  const generated=await window.generateText({
+   instruction:"Continue the supplied biological design brief by writing only the phenotype description. This is text completion, not a conversation. Do not return structured data or discuss the prompt.",
+   startWith:prompt+"\n\nPhenotype description:\n",
+   stopSequences:[],hideStartWith:true,endButtons:"none",
+   onStart(value){if(typeof value==="string")callbackText=value;else if(typeof value?.text==="string")callbackText=value.text;},
+   onChunk(value){if(typeof value==="string")callbackText+=value;else if(typeof value?.text==="string")callbackText+=value.text;},
+   render(value){
+    if(typeof value==="string"){callbackText=value;return value;}
+    if(typeof value?.text==="string"){callbackText=value.text;return value.text;}
+    return"";
+   },
+   onFinish(value){
+    if(typeof value==="string")callbackText=value;
+    else if(typeof value?.text==="string")callbackText=value.text;
+    else if(typeof value?.generatedText==="string")callbackText=value.generatedText;
+   }
+  });
+  let result=typeof generated==="string"?generated:
+   typeof generated?.text==="string"?generated.text:
+   typeof generated?.output_text==="string"?generated.output_text:
+   typeof generated?.generatedText==="string"?generated.generatedText:
+   typeof generated?.content==="string"?generated.content:
+   Array.isArray(generated?.content)?generated.content.map(part=>part?.text||"").join("\n"):"";
+  if(!String(result||"").trim())result=callbackText;
+  result=String(result||"").trim();
+  if(result.startsWith(prompt))result=result.slice(prompt.length).trim();
+  const marker=result.lastIndexOf("Phenotype description:");
+  if(marker>=0)result=result.slice(marker+"Phenotype description:".length).trim();
+  if(!result)throw new Error("The model returned an empty phenotype description.");
+  if(/^\s*[\[{]/.test(result))throw new Error("The model returned structured data instead of descriptive prose. Try again or write the description manually.");
+  return result;
+ }
+
  function renderTree(){
   treeBody.replaceChildren();
    if(!data.species.length){
@@ -838,23 +978,52 @@ function renderSpeciesDetails(species){
   });
   const name=makeFormField("LOCAL NAME",species.localName||"");name.control.placeholder="Leave blank to use the evolutionary identifier";
   const scientific=makeFormField("SCIENTIFIC NAME",species.scientificName);
-  const group=field("ORGANISM GROUP",select(species.taxonomicGroup,[
+  const groupControl=select(species.taxonomicGroup,[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
-  ]));
+  ]);
+  const group=field("ORGANISM GROUP",groupControl);
+  const bodyPlan=makeBodyPlanField(groupControl.value,inferBodyPlanId(species));
+  groupControl.addEventListener("change",()=>bodyPlan.refresh(groupControl.value,bodyPlan.value()));
   const civilizationBuilder=input("","checkbox");civilizationBuilder.checked=Boolean(species.civilizationBuilder);
   const civilizationField=field("INTELLECTUAL · CIVILIZATION BUILDER",civilizationBuilder);
   const civilizationNote=element("small","atlas-bio-muted","A sapient species capable of language, cumulative culture, tool use and organized civilization.");
   const description=makeFormField("PHENOTYPE DESCRIPTION",species.description,"textarea",7);
+  const descriptionTools=element("div","atlas-bio-description-tools");
+  const generateDescription=action("Generate phenotype description","atlas-bio-button atlas-bio-secondary");
+  generateDescription.disabled=!window.__generateTextAvailable||typeof window.generateText!=="function";
+  const descriptionStatus=element("small","atlas-bio-muted",
+   generateDescription.disabled
+    ?"AI text generation is not imported. Leave this blank or write the description manually."
+    :"Uses this species' ancestor, hardcoded body architecture, recorded ecological relationships, world magic rules, and planetary magical fields.");
+  generateDescription.addEventListener("click",async()=>{
+   generateDescription.disabled=true;generateDescription.textContent="Generating…";
+   descriptionStatus.textContent="Writing a biological phenotype description…";
+   try{
+    description.control.value=await requestPhenotypeDescription(species,{
+     taxonomicGroup:groupControl.value,bodyPlanId:bodyPlan.value(),
+     ecologicalRole:role.control.value,designConstraints:designConstraints.control.value,
+     locomotion:locomotion.control.value,diet:diet.control.value,habitat:habitat.control.value,
+     environmentalPreferences:preferences.read(),currentDescription:description.control.value
+    });
+    descriptionStatus.textContent="Description generated. Review it and save the species record.";
+   }catch(error){
+    descriptionStatus.textContent="Generation failed: "+(error?.message||"Could not generate a phenotype description.");
+   }finally{
+    generateDescription.disabled=!window.__generateTextAvailable||typeof window.generateText!=="function";
+    generateDescription.textContent="Generate phenotype description";
+   }
+  });
+  descriptionTools.append(generateDescription,descriptionStatus);
   const role=makeFormField("ECOSYSTEM ROLE",species.ecologicalRole||"");
   const designConstraints=makeFormField("SIZE / DESIGN NOTES",species.designConstraints||"","textarea",2);
-  const bodyPlan=makeFormField("BODY PLAN",species.bodyPlan);
   const locomotion=makeFormField("LOCOMOTION",species.locomotion);
   const diet=makeFormField("DIET",species.diet);
   const habitat=makeFormField("HABITAT",species.habitat);
   const preferences=climatePreferenceEditor(species.environmentalPreferences);
   form.append(
-   name.wrapper,scientific.wrapper,group,civilizationField,civilizationNote,description.wrapper,
-   role.wrapper,designConstraints.wrapper,bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
+   name.wrapper,scientific.wrapper,group,civilizationField,civilizationNote,
+   bodyPlan.wrapper,bodyPlan.summary,description.wrapper,descriptionTools,
+   role.wrapper,designConstraints.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
    labeledHeading("CLIMATE PREFERENCES","Conditions this species can tolerate; blank limits are unrestricted."),preferences.wrapper
   );
   const saveSpecies=action("Save changes","atlas-bio-button atlas-bio-primary");saveSpecies.type="submit";
@@ -869,7 +1038,10 @@ function renderSpeciesDetails(species){
    species.description=description.control.value;
    species.ecologicalRole=role.control.value.trim();
    species.designConstraints=designConstraints.control.value.trim();
-   species.bodyPlan=bodyPlan.control.value;
+   const selectedBodyPlan=bodyPlan.definition();
+   if(!selectedBodyPlan){saveStatus.textContent="Choose a valid hardcoded body plan.";return;}
+   species.bodyPlanId=selectedBodyPlan.id;
+   species.bodyPlan=selectedBodyPlan.architecture+" "+selectedBodyPlan.fixedFeatures;
    species.locomotion=locomotion.control.value;
    species.diet=diet.control.value;
    species.habitat=habitat.control.value;
@@ -975,8 +1147,8 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
      const domesticSpecies=createSpeciesRecord({
       localName,taxonomicGroup:species.taxonomicGroup,
       description:"Domesticated descendant of "+displaySpeciesName(species)+". "+explanation,
-      bodyPlan:species.bodyPlan,locomotion:species.locomotion,diet:species.diet,habitat:species.habitat,
-      parentSpeciesId:species.id,parentSpecies:species,originAgeMyr:mapAge,
+      bodyPlanId:species.bodyPlanId,bodyPlan:species.bodyPlan,locomotion:species.locomotion,diet:species.diet,habitat:species.habitat,
+      parentSpeciesId:species.id,parentSpecies:species,ancestryMode:"domestication",originAgeMyr:mapAge,
       environmentalPreferences:species.environmentalPreferences,
       evolutionaryTraits:Object.assign({},species.evolutionaryTraits),
       domestication:{status:"domesticated",wildAncestorSpeciesId:species.id,domesticatedBySpeciesId:domesticatingSpecies.id,
@@ -1052,6 +1224,26 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
   }
   detailsBody.append(relationshipSection);
   detailsBody.append(renderClimateNiche(species),renderOccurrenceConstraints(species));
+  const createDescendant=action("＋ Create descendant","atlas-bio-button atlas-bio-secondary");
+  const ancestorPins=(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id);
+  const oldestAncestorPin=ancestorPins.length?Math.max(...ancestorPins.map(item=>Number(item.ageMyr))):NaN;
+  const recordedAncestorOrigin=species.originAgeMyr==null?NaN:Number(species.originAgeMyr);
+  const ancestorStartAge=Number.isFinite(recordedAncestorOrigin)
+   ?Math.max(recordedAncestorOrigin,Number.isFinite(oldestAncestorPin)?oldestAncestorPin:recordedAncestorOrigin)
+   :oldestAncestorPin;
+  const hasModeledAncestorPopulation=["explicit-descendant","simulated-speciation","domestication"].includes(species.ancestryMode)
+   ?Number.isFinite(recordedAncestorOrigin):ancestorPins.length>0;
+  const canFoundDescendant=speciesExistsAtAge(species,mapAge)&&hasModeledAncestorPopulation&&
+   Number.isFinite(ancestorStartAge)&&mapAge<=ancestorStartAge+1e-4;
+  createDescendant.disabled=!canFoundDescendant;
+  createDescendant.title=canFoundDescendant
+   ?"Create a reproductively isolated descendant from this species' modeled population."
+   :"A modeled ancestor population must exist at or before the selected geological date. Add an older occurrence pin or choose a younger divergence date.";
+  createDescendant.addEventListener("click",()=>{
+   if(!canFoundDescendant){saveStatus.textContent="The ancestor has no modeled population at "+formatBioAge(mapAge)+". Add an older occurrence or choose a younger divergence date.";return;}
+   openEditor(species.id);
+  });
+  detailsBody.append(createDescendant);
   const removeSpecies=action("Delete species","atlas-bio-button atlas-bio-danger");
   removeSpecies.addEventListener("click",()=>{
    if(!window.confirm("Delete "+displaySpeciesName(species)+" and its location constraints?"))return;
@@ -1063,7 +1255,8 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
   detailsBody.append(removeSpecies);
  }
  function renderSpeciesCreateForm(){
-  setDetailsTitle("NEW SPECIES");
+  const ancestor=speciesById(pendingAncestorSpeciesId);
+  setDetailsTitle(ancestor?"NEW DESCENDANT":"NEW SPECIES");
   const form=element("form","atlas-bio-form");
   const templates=getSpeciesTemplates();
   const templateSelect=element("select","atlas-bio-input");
@@ -1075,242 +1268,84 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
    for(const template of groupOptions)optionGroup.append(new Option(template.localName+" · "+(template.civilizationBuilder?"intellectual":"wildlife"),template.id));
    templateSelect.append(optionGroup);
   }
-  const templateStatus=element("small","atlas-bio-muted","Templates provide starting organisms. Add dated locations with map pins after creation.");
+  const templateStatus=element("small","atlas-bio-muted","Templates are starting examples. The body architecture is selected from the hardcoded phenotype catalogue.");
   const loadTemplate=action("Load template","atlas-bio-button atlas-bio-secondary");
+  templateSelect.disabled=Boolean(ancestor);
+  loadTemplate.disabled=Boolean(ancestor);
   const templateSection=element("section","atlas-bio-create-tools");
-  templateSection.append(labeledHeading("SPECIES TEMPLATES","Start from an existing organism, or create a new lineage."),field("TEMPLATE",templateSelect),loadTemplate,templateStatus);
+  templateSection.append(labeledHeading("STARTING ORGANISM","Choose an existing organism as a template, or inherit from the selected ancestor."),field("TEMPLATE",templateSelect),loadTemplate,templateStatus);
 
-  const ancestors=[["","No specified ancestor"],...data.species.map(item=>[item.id,displaySpeciesName(item)])];
-  const ancestorSelect=select("",ancestors);
-  const ancestorField=field("ANCESTOR SPECIES",ancestorSelect);
-  const role=makeFormField("ECOSYSTEM ROLE","");
-  role.control.placeholder="Predator, grazer, scavenger, parasite…";
-  const preySelect=element("select","atlas-bio-input");
-  preySelect.multiple=true;preySelect.size=Math.max(2,Math.min(5,data.species.length||2));
-  for(const species of data.species){
-   const option=element("option","",displaySpeciesName(species));option.value=species.id;preySelect.append(option);
+  const ancestorSection=element("section","atlas-bio-create-tools");
+  if(ancestor){
+   ancestorSection.append(
+    labeledHeading("DESCENDANT LINEAGE","This creates an explicit parent → descendant relationship in the existing species tree."),
+    element("strong","",displaySpeciesName(ancestor)),
+    element("p","atlas-bio-muted","The descendant inherits its ancestor's hardcoded body architecture, organism group and quantitative starting traits. Its phenotype description is authored separately.")
+   );
   }
-  preySelect.disabled=!data.species.length;
-  const preyField=field("PREY SPECIES · SELECT ANY",preySelect);
-  preyField.append(element("small","atlas-bio-muted","Selected organisms are also recorded as prey relationships."));
-  const otherConstraints=makeFormField("SIZE / OTHER DESIGN CONSTRAINTS","","textarea",2);
-  otherConstraints.control.placeholder="For example: relatively massive; unusually long limbs; mostly nocturnal…";
-  const ecologySection=element("section","atlas-bio-create-tools");
-  ecologySection.append(
-   labeledHeading("EVOLUTIONARY CONTEXT","The selected ancestor supplies the inherited starting anatomy. Describe the niche the descendant must occupy."),
-   ancestorField,field("ECOLOGICAL ROLE",role.control),preyField,otherConstraints.wrapper
-  );
 
   const name=makeFormField("LOCAL NAME","");name.control.placeholder="Optional; blank uses the evolutionary identifier";
   const scientific=makeFormField("SCIENTIFIC NAME","");
-  const group=field("ORGANISM GROUP",select("animal",[
+  const groupControl=select(ancestor?.taxonomicGroup||"animal",[
    ["animal","Animal"],["plant","Plant"],["fungus","Fungus"],["microbe","Microbe"],["other","Other"]
-  ]));
-  const civilizationBuilder=input("","checkbox");civilizationBuilder.checked=false;
+  ]);
+  const group=field("ORGANISM GROUP",groupControl);
+  const initialPlanId=ancestor?inferBodyPlanId(ancestor):"vertebrate-quadruped";
+  const bodyPlan=makeBodyPlanField(groupControl.value,initialPlanId);
+  groupControl.addEventListener("change",()=>bodyPlan.refresh(groupControl.value,bodyPlan.value()));
+  const civilizationBuilder=input("","checkbox");civilizationBuilder.checked=Boolean(ancestor?.civilizationBuilder);
   const intellectualField=field("INTELLECTUAL · CIVILIZATION BUILDER",civilizationBuilder);
-  const intellectualNote=element("small","atlas-bio-muted","Enable for a sapient species capable of language, cumulative culture and organized civilization.");
-  const description=makeFormField("PHENOTYPE DESCRIPTION","","textarea",7);
-  description.control.placeholder="Describe the organism's appearance, anatomy, proportions, capabilities and adaptations. This can be written manually.";
-  const bodyPlan=makeFormField("BODY PLAN","");
-  const locomotion=makeFormField("LOCOMOTION","");
-  const diet=makeFormField("DIET","");
-  const habitat=makeFormField("HABITAT","");
-  const preferences=climatePreferenceEditor({surface:"land"});
-
-  const aiStatus=element("small","atlas-bio-muted",
-   window.__generateTextAvailable&&typeof window.generateText==="function"
-    ?"AI text generation is available. It will write only the phenotype description."
-    :"AI text generation is not imported here. The description is left blank for you to write manually.");
-  const generate=action("Generate phenotype description","atlas-bio-button atlas-bio-secondary");
-  generate.disabled=!window.__generateTextAvailable||typeof window.generateText!=="function";
-  const aiSection=element("section","atlas-bio-create-tools");
-  aiSection.append(
-   labeledHeading("PHENOTYPE DESCRIPTION","AI output is natural-language biology, not a numerical stat block. You can edit it freely."),
-   generate,aiStatus
-  );
+  const intellectualNote=element("small","atlas-bio-muted","Enable for a sapient species capable of language, cumulative culture, tool use and organized civilization.");
+  const role=makeFormField("ECOSYSTEM ROLE",ancestor?.ecologicalRole||"");
+  role.control.placeholder="Predator, grazer, scavenger, parasite…";
+  const designConstraints=makeFormField("SIZE / DESIGN NOTES","","textarea",2);
+  designConstraints.control.placeholder="For example: relatively massive; unusually long forelimbs; mostly nocturnal…";
+  const description=makeFormField("PHENOTYPE DESCRIPTION","","textarea",6);
+  description.control.placeholder="Leave blank to write this manually later, or use the phenotype generator after recording ecological relationships.";
+  const locomotion=makeFormField("LOCOMOTION",ancestor?.locomotion||"");
+  const diet=makeFormField("DIET",ancestor?.diet||"");
+  const habitat=makeFormField("HABITAT",ancestor?.habitat||"");
+  const preferences=climatePreferenceEditor(ancestor?.environmentalPreferences||{surface:"land"});
 
   form.append(
-   templateSection,ecologySection,aiSection,
-   name.wrapper,scientific.wrapper,group,intellectualField,intellectualNote,description.wrapper,
-   bodyPlan.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
+   templateSection,ancestorSection,
+   name.wrapper,scientific.wrapper,group,intellectualField,intellectualNote,
+   bodyPlan.wrapper,bodyPlan.summary,role.wrapper,designConstraints.wrapper,
+   description.wrapper,locomotion.wrapper,diet.wrapper,habitat.wrapper,
    labeledHeading("CLIMATE PREFERENCES","Conditions this species can tolerate; blank limits are unrestricted."),preferences.wrapper
   );
-
-  function applySpeciesDraft(draft){
-   const value=draft&&typeof draft==="object"?draft:{};
-   name.control.value=String(value.localName??value.name??"");
-   scientific.control.value=String(value.scientificName??"");
-   const taxonomicGroup=["animal","plant","fungus","microbe","other"].includes(value.taxonomicGroup)?value.taxonomicGroup:"animal";
-   group.querySelector("select").value=taxonomicGroup;
-   civilizationBuilder.checked=value.civilizationBuilder===true||String(value.civilizationBuilder??value.intellectualSpecies??"").toLowerCase()==="true";
-   description.control.value=String(value.description??"");
-   bodyPlan.control.value=String(value.bodyPlan??"");
-   locomotion.control.value=String(value.locomotion??"");
-   diet.control.value=String(value.diet??"");
-   habitat.control.value=String(value.habitat??"");
-   role.control.value=String(value.ecologicalRole??"");
-   otherConstraints.control.value=String(value.designConstraints??"");
-   const preferencesValue=value.environmentalPreferences||{};
-   preferences.set({
-    temperatureC:preferencesValue.temperatureC||{},
-    precipitationMmYr:preferencesValue.precipitationMmYr||{},
-    surface:preferencesValue.surface||"land"
-   });
-   const traits=value.evolutionaryTraits||{};
-   const traitKeys=["temperatureOptimumC","temperatureBreadthC","precipitationOptimumMmYr","precipitationBreadthLog10","bodyMassKg","dispersalKmPerMyr","growthRatePerMyr","predatorResistance","foragingEfficiency","huntingEfficiency","adaptationRatePerMyr"];
-   const cleaned={};
-   for(const key of traitKeys)if(Number.isFinite(Number(traits[key])))cleaned[key]=Number(traits[key]);
-   form.dataset.generatedTraits=JSON.stringify(cleaned);
-   form.dataset.inheritedVariation=JSON.stringify(value.evolutionaryTraitVariation||{});
-  }
-
-  function inheritAncestor(ancestor){
-   if(!ancestor)return;
-   group.querySelector("select").value=["animal","plant","fungus","microbe","other"].includes(ancestor.taxonomicGroup)?ancestor.taxonomicGroup:"animal";
-   bodyPlan.control.value=String(ancestor.bodyPlan||"");
-   locomotion.control.value=String(ancestor.locomotion||"");
-   diet.control.value=String(ancestor.diet||"");
-   habitat.control.value=String(ancestor.habitat||"");
-   preferences.set(ancestor.environmentalPreferences||{});
-   form.dataset.generatedTraits=JSON.stringify(ancestor.evolutionaryTraits||{});
+  if(ancestor){
+   form.dataset.inheritedTraits=JSON.stringify(ancestor.evolutionaryTraits||{});
    form.dataset.inheritedVariation=JSON.stringify(ancestor.evolutionaryTraitVariation||{});
-   templateStatus.textContent="Inherited starting anatomy and simulation traits from "+displaySpeciesName(ancestor)+". The descendant's description remains separate.";
+   form.dataset.templateId="";
+   templateStatus.textContent="Starting from "+displaySpeciesName(ancestor)+". Change the ecological role and constraints; add prey and other relationships in the species detail panel after creation.";
   }
-  ancestorSelect.addEventListener("change",()=>{
-   const ancestor=speciesById(ancestorSelect.value);
-   if(ancestor)inheritAncestor(ancestor);
-   else{
-    form.dataset.generatedTraits="{}";
-    form.dataset.inheritedVariation="{}";
-    templateStatus.textContent="No ancestor selected. The description and starting anatomy can be authored manually.";
-   }
-  });
 
   loadTemplate.addEventListener("click",()=>{
    const template=templates.find(item=>item.id===templateSelect.value);
    if(!template){templateStatus.textContent="Choose a template first.";return;}
-   ancestorSelect.value="";
-   applySpeciesDraft(template);
-   templateStatus.textContent=template.localName+" loaded. Review its description and ecological context before creating it.";
-  });
-
-  function climateDescription(value){
-   const range=(min,max,suffix)=>{
-    if(min==null&&max==null)return"unrestricted";
-    if(min==null)return"at most "+max+" "+suffix;
-    if(max==null)return"at least "+min+" "+suffix;
-    return min+" to "+max+" "+suffix;
-   };
-   return[
-    "Temperature range: "+range(value.temperatureC?.min,value.temperatureC?.max,"°C"),
-    "Annual precipitation: "+range(value.precipitationMmYr?.min,value.precipitationMmYr?.max,"mm/year"),
-    "Surface: "+(value.surface||"any")
-   ].join("; ");
-  }
-
-  generate.addEventListener("click",async()=>{
-   if(!window.__generateTextAvailable||typeof window.generateText!=="function"){
-    aiStatus.textContent="AI text generation is unavailable. Write the phenotype description manually.";
-    return;
-   }
-   const ancestor=speciesById(ancestorSelect.value);
-   const prey=data.species.filter(item=>Array.from(preySelect.selectedOptions).some(option=>option.value===item.id));
-   const metaphysics=String(world?.metaphysics||"").trim();
-   const climate=preferences.read();
-   const ancestorDescription=ancestor?[
-    "Name: "+displaySpeciesName(ancestor),
-    "Description: "+(ancestor.description||"No detailed description recorded."),
-    "Body plan: "+(ancestor.bodyPlan||"unspecified"),
-    "Locomotion: "+(ancestor.locomotion||"unspecified"),
-    "Diet: "+(ancestor.diet||"unspecified"),
-    "Habitat: "+(ancestor.habitat||"unspecified")
-   ].join("\n"):"No ancestor was specified. Use the body plan and anatomy supplied in the species form as the starting architecture.";
-   const preyDescriptions=prey.length?prey.map(item=>
-    displaySpeciesName(item)+": "+(item.description||"No detailed description recorded.")+
-    (item.bodyPlan?" Body plan: "+item.bodyPlan+".":"")
-   ).join("\n\n"):"No particular prey species specified.";
-   const startingDescription=description.control.value.trim();
-   const prompt=[
-    "Here is the world's magic system and metaphysical foundation:",
-    metaphysics||"No magic-system description has been supplied. Do not invent magical rules or assume that magic is present.",
-    "",
-    "Some species evolve to use magic, but most do not. Treat magical adaptations as uncommon. Only give this species magical senses or abilities when they provide a convincing advantage in its niche and can operate within the rules above. Do not invent new magic rules.",
-    "",
-    "We are creating a new species which evolves from:",
-    ancestorDescription,
-    "",
-    "Its role in the ecosystem is: "+(role.control.value.trim()||"not specified")+".",
-    "It hunts or otherwise interacts with these species:",
-    preyDescriptions,
-    "It lives in: "+(habitat.control.value.trim()||"an environment not yet specified")+".",
-    "Its diet is: "+(diet.control.value.trim()||"not yet specified")+".",
-    "Environmental constraints: "+climateDescription(climate)+".",
-    "Additional size and design constraints: "+(otherConstraints.control.value.trim()||"none supplied")+".",
-    "",
-    "Organism group: "+group.querySelector("select").value+".",
-    "Sapience: "+(civilizationBuilder.checked?"This species is intended to be sapient and capable of language and cumulative culture.":"Do not make this species sapient or human-like in cognition unless the context explicitly supports it.") ,
-    "Existing body plan: "+(bodyPlan.control.value.trim()||ancestor?.bodyPlan||"not specified")+".",
-    "Existing locomotion: "+(locomotion.control.value.trim()||ancestor?.locomotion||"not specified")+".",
-    startingDescription?"Existing phenotype description to preserve and refine: "+startingDescription:"No separate starting phenotype description has been supplied.",
-    "",
-    "Making the minimum possible changes to the ancestor's fundamental anatomy and body plan, design a descendant species that can occupy this ecological niche.",
-    "Preserve inherited structures and characteristics wherever possible. Modify proportions, appendages, sensory systems, feeding structures, covering, physiology and behavior only as needed to make the organism coherent and suited to its niche. Do not redesign its basic body architecture without a compelling reason.",
-    "",
-    "Write only a detailed, objective natural-language biological phenotype description. Describe its overall appearance and proportions, distinctive anatomy, movement, feeding and hunting adaptations, senses, defenses, physiology, behavior, and magical adaptations if it has any. Make the animal feel like one coherent descendant rather than a collection of unrelated features.",
-    "This description will be consumed by another AI system to portray the organism in an RPG setting. Give that system concrete visual and behavioral details, but do not write an RPG scene, lore, encounter, or stat block.",
-    "Do not return JSON, structured fields, tables, numerical measurements, body-mass values, or simulation parameters. Express size and proportions qualitatively. Do not invent ecological relationships or capabilities beyond the supplied context."
-   ].join("\n");
-
-   generate.disabled=true;generate.textContent="Generating…";aiStatus.textContent="Writing the phenotype description…";
-   try{
-    let callbackText="";
-    const generated=await window.generateText({
-     instruction:"Continue the supplied design brief by writing only the requested biological phenotype description. This is text completion, not a conversation. Do not answer the prompt, discuss the design process, or return structured data.",
-     startWith:prompt+"\n\nBiological phenotype description:\n",
-     stopSequences:[],
-     hideStartWith:true,
-     endButtons:"none",
-     onStart(value){if(typeof value==="string")callbackText=value;else if(typeof value?.text==="string")callbackText=value.text;},
-     onChunk(value){if(typeof value==="string")callbackText+=value;else if(typeof value?.text==="string")callbackText+=value.text;},
-     render(value){
-      if(typeof value==="string"){callbackText=value;return value;}
-      if(typeof value?.text==="string"){callbackText=value.text;return value.text;}
-      return"";
-     },
-     onFinish(value){
-      if(typeof value==="string")callbackText=value;
-      else if(typeof value?.text==="string")callbackText=value.text;
-      else if(typeof value?.generatedText==="string")callbackText=value.generatedText;
-     }
-    });
-    let resultText=typeof generated==="string"?generated:
-     typeof generated?.text==="string"?generated.text:
-     typeof generated?.output_text==="string"?generated.output_text:
-     typeof generated?.generatedText==="string"?generated.generatedText:
-     typeof generated?.content==="string"?generated.content:
-     Array.isArray(generated?.content)?generated.content.map(part=>part?.text||"").join("\n"):"";
-    if(!String(resultText||"").trim())resultText=callbackText;
-    resultText=String(resultText||"").trim();
-    if(resultText.startsWith(prompt))resultText=resultText.slice(prompt.length).trim();
-    const descriptionMarker=resultText.lastIndexOf("Biological phenotype description:");
-    if(descriptionMarker>=0)resultText=resultText.slice(descriptionMarker+"Biological phenotype description:".length).trim();
-    resultText=resultText.replace(/^Biological phenotype description:\s*/i,"").trim();
-    if(!resultText)throw new Error("The model returned an empty description.");
-    if(/^\s*[\[{]/.test(resultText))throw new Error("The model returned structured data instead of a natural-language description. Try generating again or write the description manually.");
-    description.control.value=resultText;
-    aiStatus.textContent="Description generated. Review and edit it before creating the species.";
-   }catch(error){
-    aiStatus.textContent="Generation failed: "+(error?.message||"Could not generate a phenotype description.");
-   }finally{
-    generate.disabled=!window.__generateTextAvailable||typeof window.generateText!=="function";
-    generate.textContent="Generate phenotype description";
-   }
+   pendingAncestorSpeciesId=null;
+   name.control.value=String(template.localName||"");
+   scientific.control.value=String(template.scientificName||"");
+   groupControl.value=["animal","plant","fungus","microbe","other"].includes(template.taxonomicGroup)?template.taxonomicGroup:"animal";
+   bodyPlan.refresh(groupControl.value,inferBodyPlanId({...template,templateId:template.id}));
+   civilizationBuilder.checked=Boolean(template.civilizationBuilder);
+   role.control.value="";
+   description.control.value=String(template.description||"");
+   locomotion.control.value=String(template.locomotion||"");
+   diet.control.value=String(template.diet||"");
+   habitat.control.value=String(template.habitat||"");
+   preferences.set(template.environmentalPreferences||{});
+   form.dataset.inheritedTraits=JSON.stringify(template.evolutionaryTraits||{});
+   form.dataset.inheritedVariation=JSON.stringify(template.evolutionaryTraitVariation||{});
+   form.dataset.templateId=template.id;
+   templateStatus.textContent=template.localName+" loaded. Its starting phenotype is editable; the body architecture comes from the hardcoded catalogue.";
   });
 
   const actions=element("div","atlas-bio-form-actions");
-  const create=action("Create species","atlas-bio-button atlas-bio-primary");create.type="submit";
+  const create=action(ancestor?"Create descendant":"Create species","atlas-bio-button atlas-bio-primary");create.type="submit";
   const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
-  cancel.addEventListener("click",()=>{editorMode=null;renderDetails();});
+  cancel.addEventListener("click",()=>{pendingAncestorSpeciesId=null;editorMode=null;renderDetails();});
   actions.append(create,cancel);form.append(actions);
   form.addEventListener("submit",event=>{
    event.preventDefault();
@@ -1322,39 +1357,30 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
       (precipitationMmYr.min!==null&&precipitationMmYr.min<0)||(precipitationMmYr.max!==null&&precipitationMmYr.max<0)){
     saveStatus.textContent="Climate preference ranges are invalid. Check each minimum and maximum.";return;
    }
-   let evolutionaryTraits={};
-   let evolutionaryTraitVariation={};
-   try{evolutionaryTraits=JSON.parse(form.dataset.generatedTraits||"{}");}catch{}
+   const parent=speciesById(pendingAncestorSpeciesId);
+   if(pendingAncestorSpeciesId&&!parent){
+    saveStatus.textContent="The selected ancestor no longer exists. Reopen the descendant form from the species detail panel.";return;
+   }
+   const plan=bodyPlan.definition();
+   if(!plan){saveStatus.textContent="Choose a valid hardcoded body plan before creating the species.";return;}
+   let evolutionaryTraits={},evolutionaryTraitVariation={};
+   try{evolutionaryTraits=JSON.parse(form.dataset.inheritedTraits||"{}");}catch{}
    try{evolutionaryTraitVariation=JSON.parse(form.dataset.inheritedVariation||"{}");}catch{}
-   const ancestor=speciesById(ancestorSelect.value);
-   const selectedPrey=Array.from(preySelect.selectedOptions).map(option=>option.value).filter(id=>speciesById(id));
    const species=createSpeciesRecord({
-    localName:name.control.value,
-    scientificName:scientific.control.value,
-    taxonomicGroup:group.querySelector("select").value,
-    civilizationBuilder:civilizationBuilder.checked,
+    localName:name.control.value,scientificName:scientific.control.value,
+    taxonomicGroup:groupControl.value,civilizationBuilder:civilizationBuilder.checked,
     description:description.control.value,
-    bodyPlan:bodyPlan.control.value,
-    locomotion:locomotion.control.value,
-    diet:diet.control.value,
-    habitat:habitat.control.value,
-    ecologicalRole:role.control.value.trim(),
-    designConstraints:otherConstraints.control.value.trim(),
-    environmentalPreferences:climatePreferences,
-    evolutionaryTraits,
-    evolutionaryTraitVariation,
-    parentSpeciesId:ancestor?.id||null,
-    parentSpecies:ancestor||null,
-    originAgeMyr:ancestor?mapAge:null
+    bodyPlanId:plan.id,bodyPlan:plan.architecture+" "+plan.fixedFeatures,
+    locomotion:locomotion.control.value,diet:diet.control.value,habitat:habitat.control.value,
+    ecologicalRole:role.control.value.trim(),designConstraints:designConstraints.control.value.trim(),
+    environmentalPreferences:climatePreferences,evolutionaryTraits,evolutionaryTraitVariation,
+    parentSpeciesId:parent?.id||null,parentSpecies:parent||null,
+     ancestryMode:parent?"explicit-descendant":"observed",
+     originAgeMyr:parent?mapAge:null
    });
    data.species.push(species);
-   for(const preyId of selectedPrey){
-    data.relationships.push({
-     id:crypto.randomUUID(),sourceSpeciesId:species.id,targetSpeciesId:preyId,
-     type:"preys-on",description:"Recorded during descendant species design."
-    });
-   }
-   selectedSpeciesId=species.id;showPotentialHabitat=false;habitatPreviewSpeciesId=null;
+   selectedSpeciesId=species.id;pendingAncestorSpeciesId=null;
+   showPotentialHabitat=false;habitatPreviewSpeciesId=null;
    editorMode=null;save();renderAll();
   });
   detailsBody.append(form);
@@ -1458,8 +1484,9 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
        localName:"Common ancestor of "+displaySpeciesName(a)+" and "+displaySpeciesName(b),
        taxonomicGroup:a.taxonomicGroup===b.taxonomicGroup?a.taxonomicGroup:"other",
        description:"Inferred ancestral lineage required by a user-defined relatedness constraint. Its existence and divergence date are reconstructed, not directly observed.",
-       civilizationBuilder:false,
-       environmentalPreferences:{
+       civilizationBuilder:false,ancestryMode:"inferred-ancestor",
+        bodyPlanId:a.bodyPlanId||inferBodyPlanId(a),bodyPlan:a.bodyPlan||"",
+        environmentalPreferences:{
         temperatureC:{min:Math.min(Number(a.environmentalPreferences?.temperatureC?.min??0),Number(b.environmentalPreferences?.temperatureC?.min??0)),
          max:Math.max(Number(a.environmentalPreferences?.temperatureC?.max??0),Number(b.environmentalPreferences?.temperatureC?.max??0))},
         precipitationMmYr:{min:Math.min(Number(a.environmentalPreferences?.precipitationMmYr?.min??0),Number(b.environmentalPreferences?.precipitationMmYr?.min??0)),
@@ -1492,7 +1519,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
      const relations=(result.inferredAncestors||[]).filter(item=>item.speciesAId===species.id||item.speciesBId===species.id)
       .sort((a,b)=>a.divergenceAgeMyr-b.divergenceAgeMyr);
      const nearest=relations[0]&&ancestorRecords.get(relations[0].id);
-     if(nearest){
+     if(nearest&&!(species.parentSpeciesIds||[]).length){
       species.parentSpeciesIds=[nearest.id];
       if(species.originAgeMyr==null)species.originAgeMyr=relations[0].divergenceAgeMyr;
      }
@@ -1526,9 +1553,9 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
       localName:displaySpeciesName(parent)+" descendant "+generatedIndex++,
       taxonomicGroup:parent.taxonomicGroup,
       description:"Descendant lineage generated by spatial isolation, local adaptation and population divergence in the evolutionary reconstruction.",
-      bodyPlan:parent.bodyPlan,locomotion:parent.locomotion,diet:parent.diet,habitat:parent.habitat,
+      bodyPlanId:parent.bodyPlanId,bodyPlan:parent.bodyPlan,locomotion:parent.locomotion,diet:parent.diet,habitat:parent.habitat,
       civilizationBuilder:Boolean(parent.civilizationBuilder),
-      parentSpeciesId:parent.id,parentSpecies:parent,
+      parentSpeciesId:parent.id,parentSpecies:parent,ancestryMode:"simulated-speciation",
       environmentalPreferences:preferencesFromTraitProfile(profile,parent.environmentalPreferences?.surface||"any"),
       evolutionaryTraits:speciesTraitProfile(profile,parent.evolutionaryTraits||{}),
       originAgeMyr:lineage.originAgeMyr
@@ -1721,7 +1748,8 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
   );
   detailsBody.append(counts,saveStatus);
  }
- function openEditor(){
+ function openEditor(ancestorSpeciesId=null){
+  pendingAncestorSpeciesId=ancestorSpeciesId&&speciesById(ancestorSpeciesId)?ancestorSpeciesId:null;
   onSelection?.();editorMode="species";selectedSpeciesId=null;constraintCapture=null;
   habitatPreviewSpeciesId=null;showPotentialHabitat=false;relationEditorOpen=false;
   renderTree();renderDetails();drawBiosphereOverlay();
