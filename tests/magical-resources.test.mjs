@@ -9,6 +9,7 @@ import {
     magicalFieldFalloff,
     makeEmptyGrid
 } from "../src/magical-resources/engine.js";
+import { getMagicalFieldPalette } from "../src/magical-resources/model.js";
 
 test("magical configuration starts with no sources and a versioned source schema", () => {
     const configuration = createDefaultMagicalConfiguration();
@@ -131,4 +132,21 @@ test("standard magical field grids use the raised engine resolution", () => {
     assert.equal(grid.w, 2048);
     assert.equal(grid.h, 1024);
     assert.equal(grid.values.length, 2048 * 1024);
+});
+
+
+test("custom magical field palettes are resolved from the current palette schema", () => {
+    const palette = [[12, 34, 56], [120, 140, 160], [220, 210, 200]];
+
+    assert.deepEqual(
+        getMagicalFieldPalette({ type: "ambient", palette }),
+        palette
+    );
+});
+
+test("magical field palettes fall back to their generator's own colors", () => {
+    assert.deepEqual(
+        getMagicalFieldPalette({ type: "biological" }),
+        [[32, 109, 67], [103, 205, 130]]
+    );
 });
