@@ -3,7 +3,7 @@ import {
   EVOLUTION_GRAPH_SCHEMA_VERSION
 } from "./evolution-graph.js";
 
-export const BIOSPHERE_SCHEMA_VERSION = 14;
+export const BIOSPHERE_SCHEMA_VERSION = 15;
 
 export function createBiosphere(planetId, maxAgeMyr = 300) {
   const now = new Date().toISOString();
@@ -13,7 +13,11 @@ export function createBiosphere(planetId, maxAgeMyr = 300) {
     planetId: String(planetId || ""),
     createdAt: now,
     updatedAt: now,
-    graph: createEvolutionGraph(planetId, maxAgeMyr)
+    graph: createEvolutionGraph(planetId, maxAgeMyr),
+    evolutionarySimulations: [],
+    activeEvolutionSimulationId: null,
+    evolutionaryHistoryStale: false,
+    lastEvolutionDiagnostics: null
   };
 }
 
@@ -26,7 +30,13 @@ export function normalizeBiosphere(saved, planetId, maxAgeMyr = 300) {
     planetId: String(planetId || ""),
     createdAt: String(saved?.createdAt || now),
     updatedAt: String(saved?.updatedAt || now),
-    graph
+    graph,
+    evolutionarySimulations: Array.isArray(saved?.evolutionarySimulations)
+      ? saved.evolutionarySimulations.filter(item => item?.modelVersion && Array.isArray(item.snapshots)).slice(-3)
+      : [],
+    activeEvolutionSimulationId: String(saved?.activeEvolutionSimulationId || "") || null,
+    evolutionaryHistoryStale: saved?.evolutionaryHistoryStale === true,
+    lastEvolutionDiagnostics: saved?.lastEvolutionDiagnostics || null
   };
 }
 

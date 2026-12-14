@@ -1,5 +1,7 @@
 const DEG = 180 / Math.PI;
-const SUPPORTED_MODEL_VERSIONS = new Set(["dated-pins-extinctions-v2","dated-pins-speciation-v3"]);
+const SUPPORTED_MODEL_VERSIONS = new Set([
+  "dated-pins-extinctions-v2", "dated-pins-speciation-v3", "eco-spatial-evolution-v1"
+]);
 
 export function fingerprintGeologicalMesh(mesh) {
   const arrays = [
@@ -94,7 +96,8 @@ export function hasPresentCivilizationSpecies(biosphere) {
   if (!snapshot) return false;
   const cellCount = Number(simulation.cellCount);
   if (!Number.isInteger(cellCount) || cellCount < 1 || !simulation.meshFingerprint) return false;
-  const builders = new Set((biosphere.species || [])
+  const speciesRecords = simulation.species || biosphere.species || [];
+  const builders = new Set(speciesRecords
     .filter(species => species.civilizationBuilder === true).map(species => species.id));
   if (!builders.size) return false;
   const abundance = new Map();
@@ -269,7 +272,8 @@ export function createCurrentPopulationState(biosphere, mesh, ageMyr = 0) {
   const spatial = createCellSpatialIndex(mesh, count);
   const species = [];
   const bySpeciesId = new Map();
-  for (const record of biosphere.species || []) {
+  const speciesRecords = simulation.species || biosphere.species || [];
+  for (const record of speciesRecords) {
     const field = abundanceBySpecies.get(record.id) || { values: new Float32Array(count), occupied: new Uint8Array(count) };
     const abundance = field.values;
     const regions = deriveRegionalPopulations(record, abundance, field.occupied, offsets, adjacent, spatial.cells, simulation.id);

@@ -468,7 +468,7 @@ function seedDistribution(profile, frame, meshData, random, options, preferredPi
       candidates.push({ id: i, score: suitability[i] * (0.65 + random.next() * 0.7), x: cell.x, y: cell.y, z: cell.z });
     }
     candidates.sort((a, b) => b.score - a.score);
-    const wanted = Math.min(Math.max(1, Number(options.founderPatches) || 3), Math.max(1, Math.floor(suitable / 5)));
+    const wanted = Math.min(Math.max(1, Number(options.founderPatches) || 3), Math.max(1, Math.ceil(suitable / 3)));
     for (const candidate of candidates) {
       if (centers.every(id => {
         const cell = meshData.cells[id];

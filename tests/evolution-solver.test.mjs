@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createEvolutionGraph, createEvolutionNode, addEvolutionLocationPin
+} from "../src/evolution-graph.js";
+import {
+  runEvolutionaryReconstruction, EVOLUTION_SIMULATION_MODEL_VERSION
+} from "../src/evolution-solver.js";
+
+function fixture(maxAgeMyr = 100, cellCount = 4) {
+  const graph = createEvolutionGraph("solver-test", maxAgeMyr);
+  const species = createEvolutionNode(graph, "species", {
+    id: "species-a", name: "Test grazer", ageMyr: 0, x: 900,
+    taxonomicGroup: "animal",
+    phenotype: {
+      ecologicalRole: "grazer",
+      feeding: "herbivore",
+      locomotion: "quadrupedal",
+      bodySize: "medium",
+      habitat: "terrestrial"
+    },
+    environmentalPreferences: {
+      temperatureC: { min: -20, max: 40 },
+      precipitationMmYr: { min: 0, max: 3000 },
+      surface: "land"
+    }
+  });
+  const positions = [
+    [1, 0, 0], [0.98, 0.2, 0], [-1, 0, 0], [-0.98, -0.2, 0]
+  ].slice(0, cellCount);
+  const xyz = new Float32Array(positions.flat());
+  const offsets = new Uint32Array(cellCount + 1);
+  const adjacent = [];
+  for (let i = 0; i < cellCount; i++) {
+    offsets[i] = adjacent.length;
+    if (cellCount === 4) adjacent.push(i % 2 === 0 ? i + 1 : i - 1);
+    else adjacent.push((i + 1) % cellCount);
+  }
+  offsets[cellCount] = adjacent.length;
+  const mesh = {
+    numCells: cellCount, xyz,
+    adjOffset: offsets, adjList: new Uint32Array(adjacent)
+  };
+  const frame = time => ({
+    time,
+    temperatureDeciK: new Int16Array(cellCount).fill(2880),
+    precipitationMmYr: new Uint16Array(cellCount).fill(900),
+    surfaceType: new Uint8Array(cellCount).fill(1),
+    elevationMeters: new Int16Array(cellCount).fill(120),
+    ruggednessMeters: new Uint16Array(cellCount).fill(80)
+  });
+  const climate = { frames: [frame(0), frame(maxAgeMyr / 2), frame(maxAgeMyr)] };
+  return { graph, species, mesh, climate };
+}
+
+test("reconstruction builds ancestral populations, dated snapshots, and a lineage catalog", () => {
+  const { graph, mesh, climate } = fixture();
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "reproducible-test" });
+  assert.deepEqual(result.diagnostics.errors, []);
+  assert.ok(result.simulation);
+  assert.equal(result.simulation.modelVersion, EVOLUTION_SIMULATION_MODEL_VERSION);
+  assert.ok(result.simulation.snapshots.length >= climate.frames.length);
+  assert.ok(result.simulation.species.some(item => item.id === "species-a" && item.constrained));
+  assert.ok(result.simulation.species.some(item => item.id.startsWith("inferred-root-")));
+  assert.ok(result.simulation.snapshots.at(-1).lineages.some(item => item.speciesId === "species-a"));
+  assert.ok(result.simulation.snapshots.every(item => item.lineages.every(lineage =>
+    lineage.cellPopulation.values.length === mesh.numCells
+  )));
+});
+
+test("hard location pins are represented at their exact time and geographic cell", () => {
+  const { graph, mesh, climate } = fixture();
+  addEvolutionLocationPin(graph, {
+    speciesNodeId: "species-a", ageMyr: 50, lon: 0, lat: 0
+  });
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "pin-test" });
+  assert.deepEqual(result.diagnostics.errors, []);
+  const snapshot = result.simulation.snapshots.find(item => Math.abs(item.ageMyr - 50) < 1e-6);
+  assert.ok(snapshot);
+  const lineage = snapshot.lineages.find(item => item.speciesId === "species-a");
+  assert.ok(lineage);
+  assert.ok(result.simulation.events.some(event => event.type === "hard-occurrence" && event.ageMyr === 50));
+});
+
+test("a pin that contradicts explicit surface constraints is reported, not silently forced", () => {
+  const { graph, mesh, climate } = fixture();
+  climate.frames.forEach(frame => frame.surfaceType.fill(0));
+  addEvolutionLocationPin(graph, {
+    speciesNodeId: "species-a", ageMyr: 50, lon: 0, lat: 0
+  });
+  const result = runEvolutionaryReconstruction(graph, climate, mesh);
+  assert.equal(result.simulation, null);
+  assert.ok(result.diagnostics.errors.some(error => error.code === "environmental-pin-conflict"));
+});
+
+test("isolated populations can branch and mutate as the environment advances", () => {
+  const { graph, mesh, climate } = fixture();
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, {
+    seed: "branch-test", speciationIsolationMyr: 1,
+    mutationRatePerMyr: 0.02, geneMutationRatePerMyr: 0.02,
+    founderPatches: 3, maxGeneratedBranches: 6
+  });
+  assert.deepEqual(result.diagnostics.errors, []);
+  assert.ok(result.simulation.summary.generatedBranches >= 1);
+  assert.ok(result.simulation.events.some(event => event.type === "geographic-speciation"));
+  assert.ok(result.simulation.events.some(event =>
+    event.type === "phenotypic-variation" || event.type === "genetic-variation" || event.type === "niche-adaptation"
+  ));
+});
+
+test("reconstruction is deterministic for a fixed graph, climate archive, and seed", () => {
+  const { graph, mesh, climate } = fixture();
+  const first = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "fixed-seed" });
+  const second = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "fixed-seed" });
+  assert.equal(first.simulation.inputFingerprint, second.simulation.inputFingerprint);
+  assert.deepEqual(first.simulation.summary, second.simulation.summary);
+  assert.deepEqual(
+    first.simulation.events.map(event => [event.type, event.ageMyr, event.lineageId, event.trait, event.to]),
+    second.simulation.events.map(event => [event.type, event.ageMyr, event.lineageId, event.trait, event.to])
+  );
+});
