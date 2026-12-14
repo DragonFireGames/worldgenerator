@@ -673,7 +673,7 @@ function computeOccupations(settlement) {
 }
 function annualCohortStep(cohort, foodStress, techMedicine) {
   const bands = cohort.ageBands, old = { ...bands };
-  const fertility = clamp(0.0415 * bands.fertility * (1 - foodStress * 0.32), 0.006, 0.06);
+  const fertility = clamp(0.042 * bands.fertility * (1 - foodStress * 0.32), 0.006, 0.06);
   const childMortality = clamp(0.021 + foodStress * 0.08 - techMedicine * 0.0001, 0.006, 0.24);
   const adultMortality = clamp(0.011 + foodStress * 0.035 - techMedicine * 0.00008, 0.004, 0.12);
   const elderMortality = clamp(0.075 + foodStress * 0.12 - techMedicine * 0.00012, 0.025, 0.35);
@@ -932,7 +932,7 @@ function diffuseTechnology(settlements, routes, settlementById, year) {
     const wealthFactor = clamp(Math.log1p(settlement.economy.wealth) / 14, 0.08, 1.35);
     const populationFactor = clamp(Math.log1p(population) / 10, 0.2, 1.25);
     const specialization = clamp((settlement.occupations.craftspeople + settlement.occupations.scholars) / Math.max(1, population) * 8, 0.1, 1.1);
-    const innovationCapacity = 0.00004 + populationFactor * wealthFactor * specialization * 0.004;
+    const innovationCapacity = 0.00012 + populationFactor * wealthFactor * specialization * 0.22;
     const localFactors = {
       agriculture: 1.16, animalHusbandry: settlement.domesticatedAnimalIds.length ? 1.25 : 0.72,
       metallurgy: Object.keys(settlement.resources).some(id => ["porphyry", "nativeCopper", "ironstone", "bogIron", "greenstoneGold"].includes(id)) ? 1.35 : 0.55,
