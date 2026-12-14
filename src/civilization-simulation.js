@@ -290,7 +290,11 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     const populationSites = Math.max(1, available.siteCount || 1);
     const regionalPopulation = Math.max(0, safeNumber(population.population, 0));
     const desiredShare = regionalPopulation / populationSites * 0.72;
-    const count = Math.max(100, Math.min(desiredShare, carryingCapacity * 0.55));
+    // A regional population may support many small founding communities.
+    // Do not impose a 100-person floor per site or a 400-person settlement
+    // minimum: both can exceed the share actually available at each site.
+    const count = Math.max(0, Math.min(desiredShare, carryingCapacity * 0.55));
+    if (count < 1) continue;
     const cultureId = available.cultureId;
     const sourceCulture = cultures.find(item => item.id === cultureId);
     cohorts.push(makeCohort(species, population, cultureId, count, sourceCulture?.languageId || null));
@@ -298,7 +302,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     foundingPopulation += count;
     if (!settlementCultureIds.includes(cultureId)) settlementCultureIds.push(cultureId);
   }
-  if (foundingPopulation < 400) return null;
+  if (foundingPopulation < 100) return null;
   for (const key of Object.keys(cultureShares)) cultureShares[key] /= foundingPopulation;
   const firstCultureId = settlementCultureIds[0] || null;
   const firstCulture = cultures.find(item => item.id === firstCultureId);
