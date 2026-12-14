@@ -940,7 +940,7 @@ function diffuseTechnology(settlements, routes, settlementById, year) {
     const wealthFactor = clamp(Math.log1p(settlement.economy.wealth) / 14, 0.08, 1.35);
     const populationFactor = clamp(Math.log1p(population) / 10, 0.2, 1.25);
     const specialization = clamp((settlement.occupations.craftspeople + settlement.occupations.scholars) / Math.max(1, population) * 8, 0.1, 1.1);
-    const innovationCapacity = 0.00012 + populationFactor * wealthFactor * specialization * 0.22;
+    const innovationCapacity = 0.00012 + populationFactor * wealthFactor * specialization * 0.15;
     const localFactors = {
       agriculture: 1.16, animalHusbandry: settlement.domesticatedAnimalIds.length ? 1.25 : 0.72,
       metallurgy: Object.keys(settlement.resources).some(id => ["porphyry", "nativeCopper", "ironstone", "bogIron", "greenstoneGold"].includes(id)) ? 1.35 : 0.55,
