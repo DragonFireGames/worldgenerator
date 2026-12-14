@@ -3,8 +3,9 @@ import { AGES } from "../vendor/world-orogen/full/v2/js/geology/ages.js";
 import { RESOURCE_SOURCES, paintCustomResource } from "./resource-catalog.js";
 import { mountBiospherePanels } from "./biosphere-viewer.js";
 import {
- normalizeMagicalConfiguration,paintMagicalResource,
- MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_IDS,MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS
+ normalizeMagicalConfiguration,paintMagicalResource,createMagicalField,
+ MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES,MAGICAL_BIO_COMPONENTS,
+ MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS
 } from "./magical-resources.js";
 
 const MAP_WIDTH=2048;
@@ -208,7 +209,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const hasSidePanels=mode==="biosphere"||isCivilization;
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  const savedResourceData=await WorldStorage.getPlanetResources(world.id,planet.id);
- const savedBiosphereData=mode==="resources"?await WorldStorage.getPlanetBiosphere(world.id,planet.id):null;
+ 
  const magicalConfiguration=normalizeMagicalConfiguration(savedResourceData?.magical,planet);
  const customResources=(Array.isArray(savedResourceData?.definitions)?savedResourceData.definitions:[]).filter(definition=>
   definition&&typeof definition.id==="string"&&typeof definition.name==="string"&&definition.name.trim()&&
@@ -347,12 +348,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const magicPopover=createElement("div","atlas-popover atlas-magic-popover");magicPopover.hidden=true;
  magicPopover.append(
   createElement("div","atlas-popover-title","MAGICAL GEOGRAPHY"),
-  createElement("p","atlas-resource-description","Generate magical fields, then define materials that form from those fields and the planet’s geology or biosphere.")
+  createElement("p","atlas-resource-description","Each field is an independent named source with its own parameters, seed offset, and color ramp. Fields can be combined or used as affinities for magical materials.")
  );
- const magicLayerViewSelect=createSelectControl(magicPopover,"Magical map",[]);
+ const magicLayerViewSelect=createSelectControl(magicPopover,"Map view",[]);
  const magicCombineField=createElement("div","atlas-resource-editor-field");
  const magicCombineSelect=createSelectControl(magicCombineField,"Combine enabled fields",[
-  ["additive","Reinforcing / additive"],["maximum","Strongest field"],["intersection","Intersection only"]
+  ["additive","Reinforce one another"],["maximum","Use strongest field"],["intersection","Require overlap"]
  ]);
  magicCombineSelect.value=magicalConfiguration.combineMode;
  const magicResolutionField=createElement("div","atlas-resource-editor-field");
@@ -360,13 +361,55 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   ["preview","Preview · 512 × 256"],["standard","Standard · 1024 × 512"],["high","High quality · 2048 × 1024"]
  ]);
  magicResolutionSelect.value=magicalConfiguration.resolution;
- const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution preserves smaller features but increases calculation time and memory use.");
- const magicFieldList=createElement("div","atlas-magic-fields");
+ const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution retains finer patterns, at greater memory and calculation cost.");
+ const magicFieldSection=createElement("section","atlas-magic-field-section");
+ magicFieldSection.append(createElement("strong","atlas-resource-editor-title","NAMED FIELDS"));
+ const magicFieldList=createElement("div","atlas-magic-field-list");
+ const magicFieldActions=createElement("div","atlas-resource-actions");
+ const newMagicFieldButton=makeButton("Create field","atlas-toolbar-button");
+ const editMagicFieldButton=makeButton("Edit","atlas-toolbar-button");editMagicFieldButton.disabled=true;
+ const deleteMagicFieldButton=makeButton("Delete","atlas-toolbar-button");deleteMagicFieldButton.disabled=true;
+ magicFieldActions.append(newMagicFieldButton,editMagicFieldButton,deleteMagicFieldButton);
+ const magicFieldEditor=createElement("div","atlas-resource-editor atlas-magic-field-editor");magicFieldEditor.hidden=true;
+ const magicFieldEditorTitle=createElement("strong","atlas-resource-editor-title","Create magical field");
+ const magicFieldNameInput=createElement("input","atlas-resource-input");
+ magicFieldNameInput.type="text";magicFieldNameInput.maxLength=60;magicFieldNameInput.placeholder="Field name";
+ magicFieldNameInput.setAttribute("aria-label","Magical field name");
+ const magicFieldTypeField=createElement("div","atlas-resource-editor-field");
+ const magicFieldTypeSelect=createSelectControl(magicFieldTypeField,"Source model",MAGICAL_FIELD_TYPES);
+ const magicFieldEnabledInput=createElement("input");magicFieldEnabledInput.type="checkbox";magicFieldEnabledInput.checked=true;
+ const magicFieldEnabledLabel=createElement("label","atlas-magic-enabled-toggle");
+ magicFieldEnabledLabel.append(magicFieldEnabledInput,createElement("span","","Enabled"));
+ const magicFieldSeedInput=createElement("input","atlas-resource-input");
+ magicFieldSeedInput.type="text";magicFieldSeedInput.maxLength=80;magicFieldSeedInput.placeholder="Optional seed offset";
+ magicFieldSeedInput.setAttribute("aria-label","Field seed offset");
+ const magicFieldDescription=createElement("p","atlas-resource-description","");
+ const magicFieldSettings=createElement("div","atlas-magic-field-controls");
+ const magicFieldPalette=createElement("div","atlas-magic-palette");
+ const magicFieldPaletteHeading=createElement("div","atlas-magic-palette-heading");
+ magicFieldPaletteHeading.append(
+  createElement("strong","atlas-resource-editor-title","COLOR RAMP"),
+  createElement("span","","One stop makes a solid color; add stops for a gradient.")
+ );
+ const magicFieldPaletteRows=createElement("div","atlas-magic-palette-rows");
+ const addMagicColorButton=makeButton("Add color stop","atlas-toolbar-button");
+ magicFieldPalette.append(magicFieldPaletteHeading,magicFieldPaletteRows,addMagicColorButton);
+ const magicFieldEditorStatus=createElement("p","atlas-resource-editor-status","");
+ const magicFieldEditorActions=createElement("div","atlas-resource-actions");
+ const saveMagicFieldButton=makeButton("Save field","atlas-toolbar-button");
+ const cancelMagicFieldButton=makeButton("Cancel","atlas-toolbar-button");
+ magicFieldEditorActions.append(saveMagicFieldButton,cancelMagicFieldButton);
+ magicFieldEditor.append(
+  magicFieldEditorTitle,magicFieldNameInput,magicFieldTypeField,magicFieldEnabledLabel,
+  magicFieldSeedInput,magicFieldDescription,magicFieldSettings,magicFieldPalette,
+  magicFieldEditorStatus,magicFieldEditorActions
+ );
+ magicFieldSection.append(magicFieldList,magicFieldActions,magicFieldEditor);
  const magicMaterialSection=createElement("section","atlas-magic-material-section");
  magicMaterialSection.append(createElement("strong","atlas-resource-editor-title","MAGICAL MATERIALS"));
  const magicMaterialSelect=createElement("select","atlas-layer-select");
  magicMaterialSelect.setAttribute("aria-label","Select magical material");
- const magicMaterialDescription=createElement("p","atlas-resource-description","Create a material to turn magical fields into a recoverable deposit.");
+ const magicMaterialDescription=createElement("p","atlas-resource-description","Create materials that crystallize directly, form around geological deposits, accumulate in ecosystems, or collect in transport convergence zones.");
  const magicMaterialActions=createElement("div","atlas-resource-actions");
  const newMagicMaterialButton=makeButton("Create material","atlas-toolbar-button");
  const editMagicMaterialButton=makeButton("Edit","atlas-toolbar-button");editMagicMaterialButton.disabled=true;
@@ -381,10 +424,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const magicMaterialCategorySelect=createSelectControl(magicMaterialCategoryField,"Material type",MAGICAL_MATERIAL_CATEGORIES);
  const magicMaterialFormationField=createElement("div","atlas-resource-editor-field");
  const magicMaterialFormationSelect=createSelectControl(magicMaterialFormationField,"Formation mechanism",[
-  ["field","Direct magical crystallization"],["geological","Geological concentration"],["biological","Biological accumulation"],["transport","Transport convergence / accumulation"]
+  ["field","Direct magical crystallization"],["geological","Geological concentration"],["biological","Ecosystem accumulation"],["transport","Transport convergence / accumulation"]
  ]);
  const magicMaterialColorField=createElement("label","atlas-resource-color-field");
- magicMaterialColorField.append(createElement("span","atlas-control-label","Map color"));
+ magicMaterialColorField.append(createElement("span","atlas-control-label","Material map color"));
  const magicMaterialColorInput=createElement("input");magicMaterialColorInput.type="color";magicMaterialColorInput.value="#53b5e2";
  magicMaterialColorField.append(magicMaterialColorInput);
  const magicMaterialCombineField=createElement("div","atlas-resource-editor-field");
@@ -402,17 +445,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  magicMaterialEnrichmentInput.min="0.1";magicMaterialEnrichmentInput.max="2";magicMaterialEnrichmentInput.step="0.05";
  magicMaterialEnrichmentField.append(magicMaterialEnrichmentInput);
  const magicMaterialFieldGroup=createElement("fieldset","atlas-magic-choice-group");
- magicMaterialFieldGroup.append(createElement("legend","","Magical field affinities"));
+ magicMaterialFieldGroup.append(createElement("legend","","Named field affinities"));
  const magicMaterialFieldList=createElement("div","atlas-magic-choice-list");
  magicMaterialFieldGroup.append(magicMaterialFieldList);
  const magicMaterialHostGroup=createElement("fieldset","atlas-magic-choice-group");
  magicMaterialHostGroup.append(createElement("legend","","Geological host deposits"));
  const magicMaterialHostList=createElement("div","atlas-magic-host-list");
  magicMaterialHostGroup.append(magicMaterialHostList);
- const magicMaterialBioField=createElement("div","atlas-resource-editor-field");
- const magicMaterialBioSelect=createSelectControl(magicMaterialBioField,"Biological source",[
-  ["living","Living populations"],["fossil","Extinct populations / fossil residue"],["both","Living and fossil residue"]
- ]);
  const magicMaterialStatus=createElement("p","atlas-resource-editor-status","");
  const magicMaterialEditorActions=createElement("div","atlas-resource-actions");
  const saveMagicMaterialButton=makeButton("Save material","atlas-toolbar-button");
@@ -421,12 +460,11 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  magicMaterialEditor.append(
   magicMaterialEditorTitle,magicMaterialNameInput,magicMaterialCategoryField,magicMaterialFormationField,
   magicMaterialColorField,magicMaterialCombineField,magicMaterialThresholdField,magicMaterialEnrichmentField,
-  magicMaterialFieldGroup,magicMaterialHostGroup,magicMaterialBioField,magicMaterialStatus,magicMaterialEditorActions
+  magicMaterialFieldGroup,magicMaterialHostGroup,magicMaterialStatus,magicMaterialEditorActions
  );
  magicMaterialSection.append(magicMaterialSelect,magicMaterialDescription,magicMaterialActions,magicMaterialEditor);
  const showMagicButton=makeButton("Show selected map","atlas-toolbar-button");
- magicPopover.append(magicCombineField,magicResolutionField,magicResolutionNote,magicFieldList,magicMaterialSection,showMagicButton);
-
+ magicPopover.append(magicCombineField,magicResolutionField,magicResolutionNote,magicFieldSection,magicMaterialSection,showMagicButton);
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
  const foodLayer=createSelectControl(foodOptions,"Food layer",[
   ["farmLand","Farmland potential"],["farmStaple","Staple foods"],["farmLife","Lifestyle"],
@@ -556,7 +594,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let biosphereController=null;
  let resourceSaveTimer=null,resourceSaveQueue=Promise.resolve(),editingResourceId=null,resourceSourceControls=[];
- let editingMagicalMaterialId=null,magicalFieldControlInputs=[],magicalMaterialFieldInputs=[],magicalHostControls=[];
+ let editingMagicalMaterialId=null,editingMagicalFieldId=null,editingMagicalFieldDraft=null;
+  let selectedMagicalFieldId=magicalConfiguration.fields[0]?.id||null,magicalMaterialFieldInputs=[],magicalHostControls=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5000;
  let mapPreferencesSave=Promise.resolve();
  function reportMapPreferenceError(error){
@@ -1099,7 +1138,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     };
     let surface;
     if(layer==="Magic"){
-     surface=await paintMagicalResource(orogenResult,savedBiosphereData,magicalConfiguration,planet,magicalConfiguration.selectedView);
+     surface=await paintMagicalResource(orogenResult,magicalConfiguration,planet,magicalConfiguration.selectedView);
     }else if(layer==="Geology"&&geologyLayer.value==="geoDeposits"&&selectedResourceId.startsWith("custom:")){
      const definition=customResources.find(item=>"custom:"+item.id===selectedResourceId);
      if(!definition)throw new Error("The selected custom resource definition could not be found.");
