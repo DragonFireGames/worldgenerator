@@ -1335,8 +1335,10 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
     record.generatedName = form.spelling;
     record.romanized = form.romanized || form.spelling;
     record.englishFriendly = form.englishFriendly || form.spelling;
-    record.nativeWritten = nativeWrittenForm(language, form.ipa,
-      (record.specification?.semanticConcepts || []).join("-"));
+    if (!record.nativeWritten || language.writingSystem?.orthographicDepth === "phonemic") {
+      record.nativeWritten = nativeWrittenForm(language, form.ipa,
+        (record.specification?.semanticConcepts || []).join("-"));
+    }
     record.displayName = form.spelling;
     record.provisional = false;
     if (record.specification) {
@@ -1356,6 +1358,31 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
     if (typeof entity.displayName === "string") entity.displayName = form.spelling;
     entity.nameHistory ||= [];
     entity.nameHistory.push({ year, languageId: language.id, from: before, to: form.ipa, spelling: form.spelling });
+    changed++;
+  }
+  return changed;
+}
+
+function synchronizeProperNameWriting(language, namedEntities) {
+  if (language?.writingSystem?.status !== "written") return 0;
+  let changed = 0;
+  for (const entity of namedEntities || []) {
+    const record = entity?.nameRecord;
+    if (!record || record.languageId !== language.id || !record.ipa) continue;
+    if (record.nativeWritten && language.writingSystem.orthographicDepth !== "phonemic") continue;
+    const nativeWritten = nativeWrittenForm(language, record.ipa,
+      (record.specification?.semanticConcepts || []).join("-"));
+    if (!nativeWritten || nativeWritten === record.nativeWritten) continue;
+    record.nativeWritten = nativeWritten;
+    record.specification ||= {};
+    record.specification.forms ||= [];
+    let form = record.specification.forms.find(item => item.languageId === language.id);
+    if (!form) {
+      form = { languageId:language.id, ipa:record.ipa, romanized:record.romanized || record.displayName,
+        spelling:record.romanized || record.displayName, kind:record.specification.kind || "descriptive" };
+      record.specification.forms.push(form);
+    }
+    form.nativeWritten = nativeWritten;
     changed++;
   }
   return changed;
@@ -1465,6 +1492,8 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
   for (const language of [...languages]) {
     perhapsForkIsolatedLanguage(language, languages, settlements, routes, year, seed, events);
   }
+  // When a script is invented or borrowed, it is also used to write existing place and personal names.
+  for (const language of languages) synchronizeProperNameWriting(language, namedEntities);
   recalculateLanguageComposition(settlements, cultures, year);
   for (const language of languages) {
     language.settlementIds = settlements.filter(item =>
