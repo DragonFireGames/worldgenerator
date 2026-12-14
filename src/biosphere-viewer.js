@@ -1206,7 +1206,8 @@ function renderEvolutionaryTraitsEditor(species){
    domesticate.title=intellectuals.length?"Create a selected descendant stock.":"A living intellectual species is required before domestication.";
    domesticate.addEventListener("click",()=>{
     if(!intellectuals.length)return;
-    const suggestedNames={"Wild boar":"Pig","Wild horse":"Horse","Aurochs":"Cattle","Wild goat":"Goat","Mouflon":"Sheep","Red junglefowl":"Chicken","African wildcat":"Domestic cat","Gray wolf":"Dog","Wild Bactrian camel":"Camel","Asian elephant":"Working elephant"};\n    const domesticName=input(suggestedNames[species.localName]||(species.localName?"Domestic "+species.localName:""));
+    const suggestedNames={"Wild boar":"Pig","Wild horse":"Horse","Aurochs":"Cattle","Wild goat":"Goat","Mouflon":"Sheep","Red junglefowl":"Chicken","African wildcat":"Domestic cat","Gray wolf":"Dog","Wild Bactrian camel":"Camel","Asian elephant":"Working elephant"};
+    const domesticName=input(suggestedNames[species.localName]||(species.localName?"Domestic "+species.localName:""));
     domesticName.placeholder="e.g. Pig, Horse, Sheep";
     const domesticator=select(intellectuals[0].id,intellectuals.map(item=>[item.id,displaySpeciesName(item)]));
     const useEditor=makeDomesticationUseEditor(["food"]);
