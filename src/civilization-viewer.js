@@ -381,7 +381,7 @@ export async function mountCivilizationPanels({
         const dominant = Object.entries(shares).sort((a, b) => b[1] - a[1])[0]?.[0] || settlement.dominantCultureId;
         fill = cultureColour(dominant);
       } else if (currentView === "Languages") {
-        const languageShares = languagePresenceAtYear(settlement);
+        const languageShares = languageSharesAtYear(settlement);
         const dominant = Object.entries(languageShares).sort((a, b) => b[1] - a[1])[0]?.[0];
         fill = dominant ? colourForId(dominant) : "#71838a";
       } else if (currentView === "Religion") fill = religionColour(religionAtYear(settlement));
@@ -398,7 +398,26 @@ export async function mountCivilizationPanels({
         const hue = 32 + Math.max(0, Math.min(1, tech / 75)) * 150;
         fill = "hsl(" + hue + " 53% 55%)";
       } else if (currentView === "Trade") fill = "#d9bb83";
-      drawCircle(context, point, markerRadius(population), fill, undefined, settlement.id === selectedSettlementId);
+      const radius = markerRadius(population);
+      drawCircle(context, point, radius, fill, undefined, settlement.id === selectedSettlementId);
+      if (currentView === "Languages") {
+        const native = languageSharesAtYear(settlement);
+        const secondary = Object.entries(languageUseAtYear(settlement)).map(([id, use]) => ({
+          id,
+          strength: Math.max(0, Number(use.trade) || 0, Number(use.administrative) || 0,
+            Number(use.imperial) || 0, Number(use.scholarly) || 0) * (1 - (native[id] || 0))
+        })).filter(item => item.strength > 0.09)
+          .sort((a, b) => b.strength - a.strength)[0];
+        if (secondary) {
+          context.beginPath();
+          context.arc(point.x, point.y, Math.max(1.7, radius * 0.42), 0, Math.PI * 2);
+          context.fillStyle = colourForId(secondary.id);
+          context.fill();
+          context.lineWidth = 1;
+          context.strokeStyle = "rgba(8,15,19,.9)";
+          context.stroke();
+        }
+      }
     }
     if (currentView === "Trade") {
       for (const settlement of settlements) {
@@ -631,6 +650,29 @@ export async function mountCivilizationPanels({
       "Phonation: " + (phonology.phonation || "none"),
       "Syllable patterns: " + ((historicState?.phonotactics?.syllablePatterns || language.phonotactics?.syllablePatterns || []).join(", ") || "—")
     ]);
+    const writtenVowels = (phonology.vowels || []).filter(vowel =>
+      !(writingSystem.omittedVowels || []).includes(vowel));
+    const vowelGlyphCount = new Set(writtenVowels.map(vowel =>
+      writingSystem.graphemeMap?.[vowel] || vowel
+    )).size;
+    const vowelWritingSummary = writingSystem.status !== "written" ? "" :
+      writingSystem.type === "logographic"
+        ? "This script writes meanings directly; it does not encode vowel phonemes." :
+      writingSystem.type === "logographic-phonetic"
+        ? "Word signs carry meaning; phonetic complements provide pronunciation clues." :
+      writingSystem.type === "logosyllabic"
+        ? "The script combines word signs with syllable signs; vowels are encoded inside syllabic readings." :
+      writingSystem.type === "syllabary"
+        ? "Vowels are bundled into syllable signs rather than written as independent vowel letters." :
+      writingSystem.type === "abjad"
+        ? writingSystem.vowelRepresentation === "none"
+          ? "Vowels are normally omitted; readers infer them from consonants and context."
+          : "Vowels are selectively marked rather than represented consistently as full letters." :
+      writingSystem.type === "abugida"
+        ? "Consonant signs carry the inherent vowel /" + (writingSystem.inherentVowel || "a") +
+          "/; other vowel qualities use marks." :
+        "Vowel inventory: " + (phonology.vowels || []).length + " IPA sounds · " +
+          vowelGlyphCount + " distinct vowel signs; mergers and omissions can make these counts differ.";
     addSection("WRITING SYSTEM & ORTHOGRAPHY", [
       writingSystem.status === "written" ? "Type: " + writingSystem.type : "No indigenous writing system yet; language is transmitted orally.",
       writingSystem.status === "written" ? "Style: " + (writingSystem.style || "—") : "",
@@ -683,29 +725,6 @@ export async function mountCivilizationPanels({
       item.feature + " · " + item.attachment + " · " + item.ipa +
       " · from “" + (item.derivedFromConcept || "unknown") + "”"
     ));
-    const writtenVowels = (phonology.vowels || []).filter(vowel =>
-      !(writingSystem.omittedVowels || []).includes(vowel));
-    const vowelGlyphCount = new Set(writtenVowels.map(vowel =>
-      writingSystem.graphemeMap?.[vowel] || vowel
-    )).size;
-    const vowelWritingSummary = writingSystem.status !== "written" ? "" :
-      writingSystem.type === "logographic"
-        ? "This script writes meanings directly; it does not encode vowel phonemes." :
-      writingSystem.type === "logographic-phonetic"
-        ? "Word signs carry meaning; phonetic complements provide pronunciation clues." :
-      writingSystem.type === "logosyllabic"
-        ? "The script combines word signs with syllable signs; vowels are encoded inside syllabic readings." :
-      writingSystem.type === "syllabary"
-        ? "Vowels are bundled into syllable signs rather than written as independent vowel letters." :
-      writingSystem.type === "abjad"
-        ? writingSystem.vowelRepresentation === "none"
-          ? "Vowels are normally omitted; readers infer them from consonants and context."
-          : "Vowels are selectively marked rather than represented consistently as full letters." :
-      writingSystem.type === "abugida"
-        ? "Consonant signs carry the inherent vowel /" + (writingSystem.inherentVowel || "a") +
-          "/; other vowel qualities use marks." :
-        "Vowel inventory: " + (phonology.vowels || []).length + " IPA sounds · " +
-          vowelGlyphCount + " distinct vowel signs; mergers and omissions can make these counts differ.";
     const exampleLanguage = historicState ? {
       ...language, phonology, grammar,
       writingSystem,
