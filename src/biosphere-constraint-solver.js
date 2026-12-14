@@ -493,8 +493,8 @@ function applyOccurrenceAnchors(state, anchors, cells, report, frameAgeMyr, envi
       continue;
     }
     const existing = state.population[id];
-    const required = Math.max(1, Number(anchor.minimumPopulation) || Number(anchor.abundance) || state.initialAnchorPopulation);
-    state.population[id] = anchor.abundance != null ? Math.max(existing, Number(anchor.abundance)) : Math.max(existing, required);
+    // A pin asserts presence at this location and date; abundance is inferred.
+    state.population[id] = Math.max(existing, state.initialAnchorPopulation);
     const fitness = environment?.fitness?.[id] ?? 0;
     const resolution = Number(anchor.gridErrorKm);
     const resolutionText = Number.isFinite(resolution)
@@ -580,7 +580,7 @@ function evolveTraits(state, environment, dt, parameters, rng) {
 function demographicStep(state, environment, dt, graph, parameters, relationships, guildStates, speciesId) {
   const n = state.population.length, pop = state.population, next = new Float32Array(n);
   const growth = state.base.growthRatePerMyr;
-  const decline = Math.max(0.01, Number(state.species.populations?.[0]?.ecology?.declineRatePerMyr) || 0.12);
+  const decline = 0.12;
   const changes = new Float64Array(n), migrationIn = new Float64Array(n);
   const migrationTraitSums = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
   const migrationTraitMoments = Object.fromEntries(TRAITS.map(key => [key, new Float64Array(n)]));
@@ -774,6 +774,17 @@ export function runEvolutionSimulation(options = {}) {
         Math.abs(Number(anchor.lat)) > 90) {
       throw new Error("Every occurrence needs a date inside the geological archive and a valid longitude/latitude pin.");
     }
+    const species = speciesById.get(anchor.speciesId);
+    const origin = species?.originAgeMyr == null ? null : Number(species.originAgeMyr);
+    const extinction = species?.extinctionAgeMyr == null ? null : Number(species.extinctionAgeMyr);
+    if (Number.isFinite(origin) && Number(anchor.ageMyr) > origin + 1e-4) {
+      throw new Error("The pin for " + (species.localName || species.name || "this species") +
+        " is older than its recorded origin. Move the pin to a younger date or revise its ancestry.");
+    }
+    if (Number.isFinite(extinction) && Number(anchor.ageMyr) < extinction - 1e-4) {
+      throw new Error("The pin for " + (species.localName || species.name || "this species") +
+        " occurs after its specified extinction. Move the pin to an older date or revise the extinction date.");
+    }
   }
   for (const relation of relationshipConstraints) {
     if (!occurrences.some(item => item.speciesId === relation.speciesAId) ||
@@ -813,7 +824,10 @@ export function runEvolutionSimulation(options = {}) {
     };
   });
   // Insert inferred divergence dates as real model steps, not just labels on the tree.
-  const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates]), n = cells.length;
+  const extinctionDates = [...speciesById.values()]
+    .filter(species => species.extinctionAgeMyr != null && Number.isFinite(Number(species.extinctionAgeMyr)))
+    .map(species => ({ ageMyr: clamp(Number(species.extinctionAgeMyr), 0, maxTime) }));
+  const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates, ...extinctionDates]), n = cells.length;
   const areaPerCellKm2 = 4 * Math.PI * radiusKm * radiusKm / n;
   const rng = randomFor(parameters.randomSeed), constraintReport = [], events = [], states = [], backcasts = new Map();
   const speciesAnchors = new Map();
@@ -829,15 +843,18 @@ export function runEvolutionSimulation(options = {}) {
   }
   for (const [speciesId, anchors] of speciesAnchors) {
     const species = speciesById.get(speciesId), base = traitsFor(species);
-    const ecology = species.populations?.[0]?.ecology || {};
-    const initialAnchorPopulation = Math.max(1, Number(ecology.initialSize) || 5000);
+    // One pin establishes a small founding population. Its magnitude is a
+    // broad abundance prior from body mass and cell area, not a hand-entered range.
+    const initialAnchorPopulation = clamp(
+      Math.round(densityPrior(species, base) * areaPerCellKm2 * 0.0005), 5, 300
+    );
     const state = {
       id: makeId(), speciesId, seedSpeciesId: speciesId, name: species.localName || species.name || "Unnamed species",
       parentLineageId: null, parentSpeciesId: speciesId, originAgeMyr: species.originAgeMyr,
       species, base, traits: makeTraitArrays(n, base), variance: makeVarianceArrays(n),
       population: new Float32Array(n), initialAnchorPopulation,
       densityPerKm2: densityPrior(species, base), cellAreaKm2: areaPerCellKm2,
-      capacityScale: Math.max(0.05, Number(ecology.capacityScale) || 1),
+      capacityScale: 1,
       history: [], children: [], active: true, isolation: new Map(), step: 0, seed: parameters.randomSeed + ":" + speciesId
     };
     anchors.sort((a, b) => Number(b.ageMyr) - Number(a.ageMyr));
@@ -854,7 +871,8 @@ export function runEvolutionSimulation(options = {}) {
     const backcastFloorIndex = species.originAgeMyr == null ? 0 : recordedOriginIndex;
     const backcast = new Map();
     for (const anchor of anchors.filter(item => Math.abs(Number(item.ageMyr) - frames[anchorIndex].ageMyr) < 1e-4)) {
-      const abundance = Math.max(1, Number(anchor.abundance) || initialAnchorPopulation / Math.max(1, anchors.length));
+      const sameDatePins = anchors.filter(item => Math.abs(Number(item.ageMyr) - Number(oldestAnchor.ageMyr)) < 1e-4).length;
+      const abundance = initialAnchorPopulation / Math.max(1, sameDatePins);
       state.population[anchor.cellId] += abundance;
     }
     const backcastState = {
@@ -963,7 +981,12 @@ export function runEvolutionSimulation(options = {}) {
       applyOccurrenceAnchors(state, anchors, cells, constraintReport, age, prepared.get(state.id));
       const summary = populationSummary(state, age, frame, graph, cells);
       state.history.push(summary);
-      if (summary.population < 1) {
+      const specifiedExtinction=state.species?.extinctionAgeMyr==null?null:Number(state.species.extinctionAgeMyr);
+      if(Number.isFinite(specifiedExtinction)&&Math.abs(age-specifiedExtinction)<1e-4){
+        state.extinctionAgeMyr=specifiedExtinction;state.active=false;
+        events.push({type:"extinction",ageMyr:specifiedExtinction,lineageId:state.id,population:summary.population,source:"user-constraint"});
+        constraintReport.push({speciesId:state.speciesId,status:"satisfied",message:"The lineage ends at the specified extinction date."});
+      }else if (summary.population < 1) {
         const futureRequiredOccurrence=(speciesAnchors.get(state.speciesId)||[]).some(anchor=>Number(anchor.ageMyr)<age-1e-4);
         if (!futureRequiredOccurrence && state._everPopulated) {
           state.extinctionAgeMyr=age;state.active=false;

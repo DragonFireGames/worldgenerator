@@ -60,16 +60,6 @@ function makeSpecies(id = "species-a", traits = {}) {
       adaptationRatePerMyr: 0.035,
       ...traits
     },
-    populations: [{
-      id: id + "-population",
-      name: "Observed population",
-      ecology: {
-        initialSize: 5000,
-        carryingCapacity: 100000,
-        growthRatePerMyr: 0.35,
-        declineRatePerMyr: 0.12
-      }
-    }]
   };
 }
 
@@ -81,7 +71,6 @@ function occurrence(speciesId, ageMyr = 10, lon = 0, lat = 0) {
     ageMyr,
     lon,
     lat,
-    minimumPopulation: 100,
     hard: true
   };
 }
@@ -114,7 +103,7 @@ test("dated occurrence is resolved to a mesh cell and its grid error is reported
   assert.ok(report.gridErrorKm >= 0);
   const first = result.snapshots[0].lineages.find(item => item.speciesId === species.id);
   assert.ok(first);
-  assert.ok(first.population >= 100);
+  assert.ok(first.population > 0);
 });
 
 test("the same constraints and seed produce the same cell abundance history", () => {
@@ -237,4 +226,20 @@ test("an explicit MRCA date younger than a dated descendant occurrence is reject
     () => run([speciesA, speciesB], constraints, makeClimate(mesh), mesh),
     /younger than the oldest known occurrence or first appearance/i
   );
+});
+
+
+test("an explicit extinction constraint becomes a dated model event and terminates the lineage", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies("extinction-test");
+  species.extinctionAgeMyr = 5;
+  const result = run(species, [occurrence(species.id, 10)], makeClimate(mesh), mesh);
+  const event = result.events.find(item =>
+    item.type === "extinction" && item.source === "user-constraint" &&
+    item.lineageId === result.lineages.find(lineage => lineage.speciesId === species.id)?.id
+  );
+  assert.ok(event);
+  assert.equal(event.ageMyr, 5);
+  const lineage = result.lineages.find(item => item.speciesId === species.id);
+  assert.equal(lineage.extinctionAgeMyr, 5);
 });
