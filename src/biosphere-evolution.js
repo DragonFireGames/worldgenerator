@@ -86,8 +86,8 @@ function polygonFromCells(ids,cells){
  for(const p of sorted.slice().reverse()){while(upper.length>=2&&cross(upper.at(-2),upper.at(-1),p)<=0)upper.pop();upper.push(p);}
  return lower.slice(0,-1).concat(upper.slice(0,-1));
 }
-function initialOccupancy(species,population,cells,frame){
- const range=population?.rangeHistory?.length?population.rangeHistory[0]?.range:population?.range;
+function initialOccupancy(species,population,cells,frame,ageMyr){
+ const records=population?.rangeHistory||[];\n const selected=records.filter(item=>Number(item.ageMyr)>=Number(ageMyr)-1e-6).sort((a,b)=>Number(a.ageMyr)-Number(b.ageMyr))[0]||records.slice().sort((a,b)=>Math.abs(Number(a.ageMyr)-Number(ageMyr))-Math.abs(Number(b.ageMyr)-Number(ageMyr)))[0];\n const range=selected?.range?.length?selected.range:population?.range;
  const occupancy=new Uint8Array(cells.length);
  if(Array.isArray(range)&&range.length>=3){
   for(const cell of cells)if(inside(cell,range))occupancy[cell.i]=1;
@@ -110,7 +110,7 @@ export function runEvolutionSimulation({mode="forward",seeds=[],climate,mesh,max
  const lineages=seeds.map(seed=>{
   const population=(seed.populations||[])[0]||null;
   return {id:crypto.randomUUID(),seedSpeciesId:seed.id,name:seed.localName||seed.name||seed.evolutionaryId,
-   parentLineageId:null,originAgeMyr:firstAge,extinctionAgeMyr:null,occupancy:initialOccupancy(seed,population,cells,first),
+   parentLineageId:null,originAgeMyr:firstAge,extinctionAgeMyr:null,occupancy:initialOccupancy(seed,population,cells,first,firstAge),
    species:seed,isolatedFrames:0,history:[],children:[]};
  });
  const events=[],snapshots=[];
