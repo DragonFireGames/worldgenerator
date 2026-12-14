@@ -13,7 +13,7 @@ import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.j
 export const CIVILIZATION_START_YEAR = -5200; // Years relative to the present; negative values are years before present.
 export const CIVILIZATION_END_YEAR = 0;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 22;
+export const CIVILIZATION_SCHEMA_VERSION = 23;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1347,14 +1347,24 @@ function updateLanguageFunctionalReach(languages, settlements, routes, polities,
     if (!a || !b || a.status !== "inhabited" || b.status !== "inhabited") continue;
     const sourceA = strongestLanguageAtSettlement(a, languages);
     const sourceB = strongestLanguageAtSettlement(b, languages);
-    if (!sourceA || !sourceB || sourceA.language.id === sourceB.language.id) continue;
+    if (!sourceA || !sourceB) continue;
+    const contact = clamp(route.volume / Math.max(140, Math.min(a.population, b.population) * 0.075));
+    if (sourceA.language.id === sourceB.language.id) {
+      const sharedLanguage = sourceA.language;
+      const adoption = clamp((0.008 + contact * 0.034 + clamp(sharedLanguage.prestige) * 0.018) *
+        clamp(Math.max(sourceA.support, sourceB.support) * 1.15), 0.004, 0.075);
+      for (const settlement of [a, b]) {
+        const use = settlementLanguageUse(settlement, sharedLanguage.id);
+        use.trade = clamp(use.trade + (1 - use.trade) * adoption);
+      }
+      continue;
+    }
     const scoreA = sourceA.score * (0.9 + Math.min(0.2, Math.log1p(a.population) * 0.012));
     const scoreB = sourceB.score * (0.9 + Math.min(0.2, Math.log1p(b.population) * 0.012));
     if (Math.abs(scoreA - scoreB) < 0.035) continue;
     const donorAtA = scoreA > scoreB;
     const donor = donorAtA ? sourceA : sourceB;
     const receiver = donorAtA ? b : a;
-    const contact = clamp(route.volume / Math.max(140, Math.min(a.population, b.population) * 0.075));
     const adoption = clamp((0.008 + contact * 0.034 + clamp(donor.language.prestige) * 0.018) *
       clamp(donor.support * 1.15), 0.004, 0.075);
     const use = settlementLanguageUse(receiver, donor.language.id);
@@ -1470,7 +1480,11 @@ function updateLanguageFunctionalReach(languages, settlements, routes, polities,
         ? uniqueSettlements.length >= 1 && stats.population >= 80
         : role === "imperial"
           ? uniqueSettlements.length >= 1 && stats.population >= 150
-          : uniqueSettlements.length >= 2 && stats.population >= 180;
+          : role === "colonial"
+            ? uniqueSettlements.length >= 1 && stats.population >= 150
+            : role === "administrative"
+              ? uniqueSettlements.length >= 1 && stats.population >= 300
+              : uniqueSettlements.length >= 2 && stats.population >= 180;
       const active = hasEnoughReach && strength >= 0.0005;
       const previousStatus = state.status || "inactive";
       state.strength = strength;
@@ -2292,7 +2306,7 @@ export async function generateCivilization({
     throw new Error("The selected Biosphere reconstruction has no living intellectual population at the present day. Add a present-day occurrence constraint and reconstruct evolutionary history.");
   }
   const inputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v22");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v23");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, populationState, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
