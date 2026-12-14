@@ -296,7 +296,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
 
  const resourcePopover=createElement("div","atlas-popover atlas-resource-popover");resourcePopover.hidden=true;
  resourcePopover.append(createElement("div","atlas-popover-title","RESOURCE CATALOG"));
- const resourceSelect=createElement("select","atlas-layer-select");
+ const resourceSelect=createElement("select","atlas-layer-select");resourceSelect.setAttribute("aria-label","Select resource map");
  const resourceDescription=createElement("p","atlas-resource-description","");
  const resourceActions=createElement("div","atlas-resource-actions");
  const showResourceButton=makeButton("Show on map","atlas-toolbar-button");
@@ -308,7 +308,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const resourceEditor=createElement("div","atlas-resource-editor");resourceEditor.hidden=true;
  const resourceEditorTitle=createElement("strong","atlas-resource-editor-title","Create a derived resource");
  const resourceNameInput=createElement("input","atlas-resource-input");
- resourceNameInput.type="text";resourceNameInput.maxLength=60;resourceNameInput.placeholder="Resource name";
+ resourceNameInput.type="text";resourceNameInput.maxLength=60;resourceNameInput.placeholder="Resource name";resourceNameInput.setAttribute("aria-label","Resource name");
  const resourceCategoryField=createElement("div","atlas-resource-editor-field");
  const resourceCategorySelect=createSelectControl(resourceCategoryField,"Category",[
   ["metal","Metals"],["fuel","Fuels"],["mineral","Industrial minerals"],["gem","Gemstones"],["building","Construction materials"],["other","Other"]
@@ -500,7 +500,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  function buildResourceOptions(){
   resourceSelect.replaceChildren();
-  const allOption=createElement("option","","All metal and fuel commodities");allOption.value="builtin:all";resourceSelect.append(allOption);
+  const allOption=createElement("option","","All metal commodities");allOption.value="builtin:all";resourceSelect.append(allOption);
   const groups=new Map();
   for(const source of RESOURCE_SOURCES){
    if(!groups.has(source.groupLabel)){
@@ -520,7 +520,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  function updateResourceDetails(){
   const custom=selectedCustomResource(),source=RESOURCE_SOURCES.find(item=>item.key===selectedResourceId);
   if(selectedResourceId==="builtin:all"){
-   resourceDescription.textContent="Shows the strongest modeled metal or fuel commodity at each location. Choose an individual commodity or deposit system for a dedicated map.";
+   resourceDescription.textContent="Shows the strongest modeled metal commodity at each location. Choose an individual metal, fuel, mineral, or deposit system for a dedicated map.";
   }else if(custom){
    const names=custom.sources.map(item=>RESOURCE_SOURCES.find(sourceItem=>sourceItem.key===item.key)?.label||item.key);
    const rule=custom.combineMode==="weighted-sum"?"weighted sum":custom.combineMode==="weighted-average"?"weighted average":"strongest source";
