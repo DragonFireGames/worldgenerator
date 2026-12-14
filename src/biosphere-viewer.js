@@ -434,11 +434,22 @@ export async function mountBiospherePanels({
   function createCommonAncestor() {
     const descendants = selectedSpecies();
     if (descendants.length < 2) return;
+    const blocked = descendants.filter(node =>
+      graph.edges.some(edge => edge.to === node.id && edge.from !== EVOLUTION_GRAPH_ORIGIN)
+    );
+    if (blocked.length) {
+      setStatus("Some selected species already have explicit ancestral nodes. Connect a new divergence above those ancestors instead of replacing them.", true);
+      return;
+    }
     const age = Math.min(maxAgeMyr, Math.max(...descendants.map(node => Number(node.ageMyr) || 0)) +
       Math.max(1, maxAgeMyr * 0.025));
     const x = descendants.reduce((sum, node) => sum + node.x, 0) / descendants.length;
     let ancestorId = null;
     commitEdit(() => {
+      const descendantIds = new Set(descendants.map(node => node.id));
+      graph.edges = graph.edges.filter(edge =>
+        !(edge.to && descendantIds.has(edge.to) && edge.from === EVOLUTION_GRAPH_ORIGIN)
+      );
       const ancestor = createEvolutionNode(graph, "divergence", { ageMyr: age, x, label: "Common ancestry" });
       ancestorId = ancestor.id;
       for (const descendant of descendants) connectEvolutionLineage(graph, ancestor.id, descendant.id);
