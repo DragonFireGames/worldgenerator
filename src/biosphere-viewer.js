@@ -461,8 +461,12 @@ export async function mountBiospherePanels({
    treeBody.append(emptyState("No species yet","Create an organism to begin building its evolutionary tree.","Create species",()=>openEditor("species")));
    return;
   }
-  const svg=svgElement("svg",{class:"atlas-bio-tree-svg","aria-label":"Chronological evolutionary lineage history",role:"group",preserveAspectRatio:"xMinYMin meet"});
-  svg.setAttribute("viewBox","0 0 720 600");svg.setAttribute("tabindex","0");
+  const svg=svgElement("svg",{
+   class:"atlas-bio-tree-svg",
+   "aria-label":"Evolutionary lineage history, oldest at the top and present at the bottom",
+   role:"group",preserveAspectRatio:"xMinYMin meet"
+  });
+  svg.setAttribute("tabindex","0");
   const group=svgElement("g",{});svg.append(group);treeBody.append(svg);treeSvg=svg;treeGroup=group;
   const byId=new Map(data.species.map(item=>[item.id,item]));
   const children=new Map(data.species.map(item=>[item.id,[]]));
@@ -471,83 +475,120 @@ export async function mountBiospherePanels({
     if(children.has(parentId))children.get(parentId).push(species.id);
    }
   }
-  const span=Math.max(1,Number(climateMaxTimeMyr)||300),left=34,right=686,width=720;
-  const xForAge=age=>left+(span-Math.clamp(Number(age)||0,0,span))/span*(right-left);
-  // A blank first-appearance date means the species predates the oldest archived frame.
-  // The oldest observation is not assumed to be the evolutionary origin.
-  const firstEvidenceAge=species=>species?.originAgeMyr==null?span:Number(species.originAgeMyr);
+
+  const span=Math.max(1,Number(climateMaxTimeMyr)||300);
+  const top=48,bottom=940,axisX=45,laneStart=88,laneSpacing=174,labelWidth=148;
+  const yForAge=age=>top+(span-clamp(Number(age)||0,0,span))/span*(bottom-top);
+  // A blank origin date means the lineage predates the oldest archived frame.
+  const firstAppearance=species=>species?.originAgeMyr==null?span:clamp(Number(species.originAgeMyr),0,span);
   const positions=new Map(),visiting=new Set();let leaf=0;
   function place(id){
-   if(positions.has(id))return positions.get(id).y;
-   if(visiting.has(id))return 48+leaf++*76;
+   if(positions.has(id))return positions.get(id).x;
+   if(visiting.has(id))return laneStart+leaf++*laneSpacing;
    visiting.add(id);
    const childIds=(children.get(id)||[]).slice().sort((a,b)=>
-    Number(byId.get(a)?.originAgeMyr??0)-Number(byId.get(b)?.originAgeMyr??0));
-   const childYs=childIds.map(place);
-   const y=childYs.length?childYs.reduce((sum,value)=>sum+value,0)/childYs.length:48+leaf++*76;
-   const species=byId.get(id),birth=species?.originAgeMyr==null?firstEvidenceAge(species):Number(species.originAgeMyr);
-   const death=species?.extinctionAgeMyr==null?0:Number(species.extinctionAgeMyr);
-   const startX=xForAge(birth),endX=Math.max(startX+10,xForAge(death));
-   positions.set(id,{startX,endX,y,birth,death});
-   visiting.delete(id);return y;
+    firstAppearance(byId.get(b))-firstAppearance(byId.get(a)));
+   const childXs=childIds.map(place);
+   const x=childXs.length?childXs.reduce((sum,value)=>sum+value,0)/childXs.length:laneStart+leaf++*laneSpacing;
+   const species=byId.get(id);
+   const birth=firstAppearance(species);
+   const death=species?.extinctionAgeMyr==null?0:clamp(Number(species.extinctionAgeMyr),0,span);
+   positions.set(id,{x,birth,death,yBirth:yForAge(birth),yDeath:yForAge(death)});
+   visiting.delete(id);return x;
   }
   const roots=data.species.filter(item=>!(item.parentSpeciesIds||[]).some(id=>byId.has(id)));
-  roots.sort((a,b)=>Number(b.originAgeMyr??span)-Number(a.originAgeMyr??span)).forEach(item=>place(item.id));
+  roots.sort((a,b)=>firstAppearance(b)-firstAppearance(a)).forEach(item=>place(item.id));
   for(const species of data.species)if(!positions.has(species.id))place(species.id);
-  const height=Math.max(210,leaf*76+92);
+
+  const width=Math.max(720,laneStart+Math.max(1,leaf)*laneSpacing+labelWidth+26);
+  const height=990;
   svg.setAttribute("viewBox","0 0 "+width+" "+height);
-  // Geological time axis: old at left, present at right.
-  const axisY=height-34;
-  group.append(svgElement("path",{d:"M "+left+" "+axisY+" H "+right,class:"atlas-bio-tree-axis"}));
+  svg.setAttribute("width",String(width));svg.setAttribute("height",String(height));
+  svg.style.width=width+"px";svg.style.height=height+"px";
+  const axisBottom=bottom+8;
+
+  // Time runs down the vertical axis: deep past at the top, present at the bottom.
+  group.append(svgElement("path",{
+   d:"M "+axisX+" "+top+" V "+axisBottom,class:"atlas-bio-tree-axis"
+  }));
   for(const fraction of [0,.25,.5,.75,1]){
-   const x=left+(right-left)*fraction,age=span*(1-fraction);
-   group.append(svgElement("path",{d:"M "+x+" "+(axisY-4)+" V "+(axisY+4),class:"atlas-bio-tree-tick"}));
+   const y=top+(bottom-top)*fraction,age=span*(1-fraction);
+   group.append(svgElement("path",{
+    d:"M "+(axisX-4)+" "+y+" H "+(axisX+4),class:"atlas-bio-tree-tick"
+   }));
    const label=age>=1000?(age/1000).toFixed(1)+" Ga":Math.round(age)+" Ma";
-   const text=svgElement("text",{x,y:axisY+17,class:"atlas-bio-tree-axis-label","text-anchor":fraction===0?"start":fraction===1?"end":"middle"});
+   const text=svgElement("text",{
+    x:axisX-8,y:y+3,class:"atlas-bio-tree-axis-label","text-anchor":"end"
+   });
    text.textContent=fraction===1?"Present":label;group.append(text);
   }
-  // A descendant branches from the ancestral interval at the descendant's first-appearance date.
+  // A movable horizontal guide keeps the tree aligned with the map's selected era.
+  group.append(svgElement("path",{
+   d:"M "+axisX+" "+yForAge(mapAge)+" H "+(width-16),
+   class:"atlas-bio-tree-current-age","data-current-age":"true"
+  }));
+
+  // Parent lifelines continue through time; each descendant branches sideways at its first appearance.
   for(const species of data.species){
    const child=positions.get(species.id);if(!child)continue;
    for(const parentId of species.parentSpeciesIds||[]){
     const parent=positions.get(parentId);if(!parent)continue;
-    const branchAge=child.birth,branchX=xForAge(branchAge);
+    const branchAge=child.birth,branchY=yForAge(branchAge);
     const invalid=branchAge>parent.birth+1e-4||branchAge<parent.death-1e-4;
-    const endX=child.startX+7,mid=(branchX+endX)/2;
+    const mid=(parent.x+child.x)/2;
     group.append(svgElement("path",{
-     d:"M "+branchX+" "+parent.y+" C "+mid+" "+parent.y+", "+mid+" "+child.y+", "+endX+" "+child.y,
+     d:"M "+parent.x+" "+branchY+" C "+mid+" "+branchY+", "+mid+" "+branchY+", "+child.x+" "+branchY,
      class:"atlas-bio-tree-link"+(invalid?" inconsistent":"")
     }));
-    group.append(svgElement("circle",{cx:branchX,cy:parent.y,r:2.6,class:"atlas-bio-tree-branch-point"}));
+    group.append(svgElement("circle",{
+     cx:parent.x,cy:branchY,r:2.8,class:"atlas-bio-tree-branch-point"
+    }));
    }
   }
+
   for(const species of data.species){
    const pos=positions.get(species.id);if(!pos)continue;
    const exists=speciesExistsAtAge(species,mapAge);
    const node=svgElement("g",{
-    transform:"translate(0 "+pos.y+")",
     class:"atlas-bio-tree-node"+(species.id===selectedSpeciesId?" selected":"")+(exists?"":" inactive"),
-    "data-species-id":species.id,tabindex:"0",role:"button","aria-label":"Select "+displaySpeciesName(species)
+    "data-species-id":species.id,tabindex:"0",role:"button",
+    "aria-label":"Select "+displaySpeciesName(species)
    });
-   const lifeWidth=Math.max(8,pos.endX-pos.startX);
-   node.append(svgElement("rect",{x:pos.startX,y:-15,width:lifeWidth,height:30,rx:3,class:"atlas-bio-life-line"}));
-   node.append(svgElement("circle",{cx:pos.startX,cy:0,r:3.2,class:"atlas-bio-tree-origin-point"}));
-   const labelWidth=Math.max(54,Math.min(158,lifeWidth-7,right-pos.startX-4));
-   node.append(svgElement("rect",{x:pos.startX+7,y:-18,width:labelWidth,height:36,rx:3,class:"atlas-bio-node-shape"}));
-   const name=svgElement("text",{x:pos.startX+13,y:-3,class:"atlas-bio-node-name"});
+   // The vertical stem is the species' lifespan; labels sit just below its first appearance.
+   node.append(svgElement("path",{
+    d:"M "+pos.x+" "+pos.yBirth+" V "+Math.max(pos.yBirth+5,pos.yDeath),
+    class:"atlas-bio-life-line"
+   }));
+   node.append(svgElement("circle",{
+    cx:pos.x,cy:pos.yBirth,r:3.2,class:"atlas-bio-tree-origin-point"
+   }));
+   const labelY=clamp(pos.yBirth+7,top+4,bottom-35);
+   node.append(svgElement("rect",{
+    x:pos.x+8,y:labelY,width:labelWidth,height:34,rx:3,class:"atlas-bio-node-shape"
+   }));
+   const name=svgElement("text",{
+    x:pos.x+14,y:labelY+13,class:"atlas-bio-node-name"
+   });
    name.textContent=displaySpeciesName(species);node.append(name);
-   const meta=svgElement("text",{x:pos.startX+13,y:10,class:"atlas-bio-node-meta"});
-   const temporal=!exists?(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT"):
-    String(species.taxonomicGroup||"organism").toUpperCase()+(species.civilizationBuilder?" · SAPIENT":"");
-   meta.textContent=temporal;node.append(meta);
-   group.append(node);
+   const meta=svgElement("text",{
+    x:pos.x+14,y:labelY+25,class:"atlas-bio-node-meta"
+   });
+   meta.textContent=String(species.taxonomicGroup||"organism").toUpperCase()+
+    (species.civilizationBuilder?" · SAPIENT":"");
+   node.append(meta);group.append(node);
    node.addEventListener("click",event=>{event.stopPropagation();selectSpecies(species.id);});
-   node.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectSpecies(species.id);}});
+   node.addEventListener("keydown",event=>{
+    if(event.key==="Enter"||event.key===" "){event.preventDefault();selectSpecies(species.id);}
+   });
   }
   setTreeTransform();
+
   const svgPointFromClient=(clientX,clientY)=>{
    const matrix=svg.getScreenCTM();
-   if(matrix){const point=svg.createSVGPoint();point.x=clientX;point.y=clientY;return point.matrixTransform(matrix.inverse());}
+   if(matrix){
+    const point=svg.createSVGPoint();point.x=clientX;point.y=clientY;
+    return point.matrixTransform(matrix.inverse());
+   }
    const rect=svg.getBoundingClientRect(),view=svg.viewBox.baseVal;
    const scale=Math.min(rect.width/view.width,rect.height/view.height);
    const offsetX=(rect.width-view.width*scale)/2,offsetY=(rect.height-view.height*scale)/2;
@@ -556,9 +597,10 @@ export async function mountBiospherePanels({
   svg.addEventListener("wheel",event=>{
    event.preventDefault();
    const point=svgPointFromClient(event.clientX,event.clientY);
-   const old=treeTransform.scale,next=Math.max(.3,Math.min(4,old*Math.exp(-event.deltaY*.0012)));
+   const old=treeTransform.scale,next=clamp(old*Math.exp(-event.deltaY*.0012),.3,4);
    const worldX=(point.x-treeTransform.x)/old,worldY=(point.y-treeTransform.y)/old;
-   treeTransform.scale=next;treeTransform.x=point.x-worldX*next;treeTransform.y=point.y-worldY*next;setTreeTransform();
+   treeTransform.scale=next;treeTransform.x=point.x-worldX*next;
+   treeTransform.y=point.y-worldY*next;setTreeTransform();
   },{passive:false});
   svg.addEventListener("pointerdown",event=>{
    if(event.button!==0||event.target.closest?.("[data-species-id]"))return;
@@ -572,7 +614,10 @@ export async function mountBiospherePanels({
    treeTransform.x=treeDrag.tx+point.x-treeDrag.start.x;
    treeTransform.y=treeDrag.ty+point.y-treeDrag.start.y;setTreeTransform();
   });
-  const endDrag=event=>{if(!treeDrag||event.pointerId!==treeDrag.pointerId)return;treeDrag=null;svg.classList.remove("dragging");};
+  const endDrag=event=>{
+   if(!treeDrag||event.pointerId!==treeDrag.pointerId)return;
+   treeDrag=null;svg.classList.remove("dragging");
+  };
   svg.addEventListener("pointerup",endDrag);svg.addEventListener("pointercancel",endDrag);
  }
  function updateTreeTemporalState(){
