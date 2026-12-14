@@ -751,3 +751,24 @@
  .atlas-magic-fields,.atlas-magic-field-controls,
  .atlas-magic-choice-list,.atlas-magic-host-list{grid-template-columns:minmax(0,1fr)}
 }
+
+
+.atlas-magic-field-group.disabled .atlas-magic-field-controls{opacity:.42}
+.atlas-magic-number:disabled{cursor:not-allowed}
+.evo-magical-scale{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ margin-top:8px;
+ color:#9eafb6;
+ font-size:9px;
+ font-variant-numeric:tabular-nums;
+}
+.evo-magical-gradient{
+ flex:1;
+ min-width:50px;
+ height:8px;
+ border:1px solid #83949c66;
+ border-radius:99px;
+ box-shadow:inset 0 0 0 1px #0002;
+}
