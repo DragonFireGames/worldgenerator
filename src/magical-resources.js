@@ -636,8 +636,8 @@ export async function paintMagicalResource(result, biosphere, config, planet, vi
     const fields = await buildMagicalFields(result, biosphere, config, planet);
     if (viewId.startsWith("field:")) {
         const fieldId = viewId.slice(6);
-        if (fieldId !== "combined" && fieldId !== "ambient" && fieldId !== "magnetic" && fieldId !== "nodes" &&
-            (fieldId !== "biological" && fieldId !== "living" && fieldId !== "fossil" || !config.fields.biological.enabled)) {
+        const generatorId = fieldId === "living" || fieldId === "fossil" ? "biological" : fieldId;
+        if (fieldId !== "combined" && (!FIELD_IDS.includes(generatorId) || !config.fields[generatorId]?.enabled)) {
             throw new Error("Enable the selected magical field generator before displaying this map.");
         }
     }
