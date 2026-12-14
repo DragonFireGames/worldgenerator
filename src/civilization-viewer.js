@@ -614,7 +614,7 @@ export async function mountCivilizationPanels({
         imperial:"Imperial language", colonial:"Colonial language", scholarly:"Scholarly / scientific language"
       })[role] || role;
       return label + " · " + (state?.status || "inactive") +
-        " · " + formatNumber(state?.population || 0) + " second-language users" +
+        " · " + formatNumber(state?.population || 0) + " functional users" +
         " · " + formatNumber((state?.settlementIds || []).length) + " settlements" +
         (state?.formedYear != null ? " · since " + civilizationYearLabel(state.formedYear) : "");
     });
