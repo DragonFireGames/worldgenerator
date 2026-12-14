@@ -620,7 +620,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  };
  function saveResourceConfiguration(){
   const snapshot={
-   schemaVersion:2,planetId:planet.id,selectedResourceId,
+   schemaVersion:3,planetId:planet.id,selectedResourceId,
    definitions:customResources.map(definition=>({
     id:definition.id,name:definition.name,category:definition.category,rgb:[...definition.rgb],
     combineMode:definition.combineMode,sources:definition.sources.map(source=>({key:source.key,weight:source.weight}))
