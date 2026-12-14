@@ -424,20 +424,6 @@ function buildConstraintPlan(graph, maxAgeMyr, random, diagnostics) {
   const divergenceGroups = new Map();
   for (const divergence of divergenceNodes) {
     const descendants = summarizeDescendantGroups(graph, divergence.id);
-    const parentId = incoming.get(divergence.id);
-    const parentSpecies = speciesNodes.find(node => node.id === parentId);
-    if (parentSpecies && descendants.groups.some(group =>
-      normalizeGroup(group) !== normalizeGroup(parentSpecies.taxonomicGroup)
-    )) {
-      diagnostics.errors.push({
-        code: "incompatible-ancestor-group",
-        constraintNodeId: divergence.id,
-        parentConstraintNodeId: parentSpecies.id,
-        message: "The lineage entering this divergence is " + normalizeGroup(parentSpecies.taxonomicGroup) +
-          ", but its descendants require " + descendants.groups.join(", ") +
-          ". Major taxonomic transitions cannot be inferred across unrelated kingdoms or domains."
-      });
-    }
     if (descendants.groups.length > 1) {
       diagnostics.errors.push({
         code: "incompatible-common-ancestor",
@@ -1321,6 +1307,35 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
   const diagnostics = { errors: [], warnings: [], notes: [] };
   const validation = validateEvolutionGraph(graph);
   for (const message of validation.errors) diagnostics.errors.push({ code: "invalid-lineage-graph", message });
+
+  // Validate the taxonomy on both sides of every explicit divergence before any
+  // later early-return. This is a hard ancestry constraint, not a profile prior.
+  const speciesById = new Map((graph?.nodes || [])
+    .filter(node => node.type === "species")
+    .map(node => [node.id, node]));
+  const divergences = (graph?.nodes || []).filter(node => node.type === "divergence");
+  for (const divergence of divergences) {
+    const incomingEdge = (graph.edges || []).find(edge => edge.to === divergence.id);
+    const parentSpecies = speciesById.get(incomingEdge?.from);
+    if (!parentSpecies) continue;
+    const descendants = summarizeDescendantGroups(graph, divergence.id);
+    const incompatibleGroups = descendants.groups.filter(group =>
+      normalizeGroup(group) !== normalizeGroup(parentSpecies.taxonomicGroup)
+    );
+    if (incompatibleGroups.length && !diagnostics.errors.some(error =>
+      error.code === "incompatible-ancestor-group" && error.constraintNodeId === divergence.id
+    )) {
+      diagnostics.errors.push({
+        code: "incompatible-ancestor-group",
+        constraintNodeId: divergence.id,
+        parentConstraintNodeId: parentSpecies.id,
+        message: "The lineage entering this divergence is " + normalizeGroup(parentSpecies.taxonomicGroup) +
+          ", but its descendants require " + incompatibleGroups.join(", ") +
+          ". Major taxonomic transitions cannot be inferred across unrelated kingdoms or domains."
+      });
+    }
+  }
+
   if (!graph || !Array.isArray(graph.nodes) || !graph.nodes.some(node => node.type === "species")) {
     diagnostics.errors.push({ code: "no-species-constraints", message: "Add at least one constrained species before reconstructing evolution." });
   }
