@@ -233,7 +233,7 @@ export function createSpeciesRecord(fields){
   evolutionaryId,
   scientificName:String(item.scientificName||"").trim(),
   taxonomicGroup:String(item.taxonomicGroup||"animal"),
-  civilizationBuilder:Boolean(item.civilizationBuilder),
+  civilizationBuilder:item.civilizationBuilder===true||String(item.civilizationBuilder).toLowerCase()==="true",
   domestication:normalizeDomestication(item.domestication),
   description:String(item.description||"").trim(),
   bodyPlan:String(item.bodyPlan||"").trim(),
