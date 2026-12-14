@@ -1194,14 +1194,14 @@ function addCulturalVocabulary(language, settlements, year, seed) {
     }
   }
 }
-function measureLanguageContext(language, settlements, routes, polities) {
+function measureLanguageContext(language, settlements, routes, polities, settlementById) {
   const members = settlements.filter(item => (item.languageComposition?.[language.id] || 0) > 0.02);
   const population = members.reduce((sum, item) => sum + languagePopulationInSettlement(item, language.id), 0);
   let internalLinks = 0, crossLinks = 0, weightedContact = 0;
   for (const route of routes) {
     if (!route.active || route.volume <= 0) continue;
-    const a = settlements.find(item => item.id === route.fromId);
-    const b = settlements.find(item => item.id === route.toId);
+    const a = settlementById.get(route.fromId);
+    const b = settlementById.get(route.toId);
     if (!a || !b) continue;
     const aShare = a.languageComposition?.[language.id] || 0;
     const bShare = b.languageComposition?.[language.id] || 0;
@@ -1293,8 +1293,9 @@ function perhapsForkIsolatedLanguage(language, languages, settlements, routes, y
 function advanceLanguageSystems(languages, cultures, settlements, routes, polities, year, seed, events) {
   recalculateLanguageComposition(settlements, cultures);
   const languageById = new Map(languages.map(item => [item.id, item]));
+  const settlementById = new Map(settlements.map(item => [item.id, item]));
   for (const language of [...languages]) {
-    const context = measureLanguageContext(language, settlements, routes, polities);
+    const context = measureLanguageContext(language, settlements, routes, polities, settlementById);
     language.settlementIds = settlements.filter(item =>
       (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
     if (!language.settlementIds.length) {
@@ -1323,8 +1324,8 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
   // Loanwords move along actual exchange links rather than appearing uniformly.
   for (const route of routes) {
     if (!route.active || route.volume < 90) continue;
-    const a = settlements.find(item => item.id === route.fromId);
-    const b = settlements.find(item => item.id === route.toId);
+    const a = settlementById.get(route.fromId);
+    const b = settlementById.get(route.toId);
     if (!a || !b) continue;
     const languageA = languageById.get(a.dominantLanguageId);
     const languageB = languageById.get(b.dominantLanguageId);
