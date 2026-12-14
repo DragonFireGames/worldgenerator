@@ -473,14 +473,9 @@ export async function mountBiospherePanels({
   }
   const span=Math.max(1,Number(climateMaxTimeMyr)||300),left=34,right=686,width=720;
   const xForAge=age=>left+(span-clamp(Number(age)||0,0,span))/span*(right-left);
-  const firstEvidenceAge=species=>{
-   const observed=(data.evolutionConstraints||[]).filter(item=>item.type==="occurrence"&&item.speciesId===species.id)
-    .map(item=>Number(item.ageMyr)).filter(Number.isFinite);
-   for(const population of species.populations||[])for(const record of population.rangeHistory||[]){
-    if(Number.isFinite(Number(record.ageMyr)))observed.push(Number(record.ageMyr));
-   }
-   return observed.length?Math.max(...observed):span;
-  };
+  // A blank first-appearance date means the species predates the oldest archived frame.
+  // The oldest observation is not assumed to be the evolutionary origin.
+  const firstEvidenceAge=species=>species?.originAgeMyr==null?span:Number(species.originAgeMyr);
   const positions=new Map(),visiting=new Set();let leaf=0;
   function place(id){
    if(positions.has(id))return positions.get(id).y;
