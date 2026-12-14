@@ -162,7 +162,9 @@ function chooseSound(language, role, meaning, random) {
 function generateSyllable(language, semanticClass, random) {
   const pattern = pick(language.phonotactics?.syllablePatterns || ["CV", "CVC", "CV.CV"], random);
   return pattern.split(".").map(syllable => Array.from(syllable).map(role =>
-    chooseSound(language, role, semanticClass, random)
+    role === "D"
+      ? pick(language.phonology?.diphthongs || [], random) || chooseSound(language, "V", semanticClass, random)
+      : chooseSound(language, role, semanticClass, random)
   ).join("")).join("");
 }
 function generateForm(language, semanticClass = "neutral", random = makeRandom(language.id + ":" + semanticClass)) {
@@ -493,7 +495,10 @@ function grammaticalise(language, year, random, context) {
   }
   if (innovation.category === "aspect") language.grammar.aspectSystem = "grammaticalised";
   if (innovation.category === "polarity") language.grammar.negation = attachment === "particle" ? "grammatical-particle" : "affix";
-  if (language.grammar.markers.filter(item => item.attachment !== "particle").length >= 3) language.grammar.morphologyType = "agglutinative-leaning";
+  if (language.grammar.markers.filter(item => item.attachment !== "particle" && item.attachment !== "clitic").length >= 3 &&
+      ["analytic","analytic-leaning"].includes(language.grammar.morphologyType)) {
+    language.grammar.morphologyType = "agglutinative-leaning";
+  }
   language.grammar.history.push({ year, feature: innovation.feature, attachment, source: innovation.source });
   language.history.push({ year, type: "grammaticalisation", feature: innovation.feature, summary: innovation.label });
   return innovation;
@@ -622,7 +627,23 @@ export function borrowLexicalItem(receiver, donor, concept, year, strength = 0.5
   });
   if (!word) return null;
   word.borrowedFrom = donor.id;
-  receiver.loans.push({ year, concept: key, donorLanguageId: donor.id, originalForm: source.ipa, adaptedForm: adapted });
+  const spellingPolicy = receiver.writingSystem?.borrowedSpellingPolicy || "phoneticize";
+  const preserveForeign = source.nativeWritten && (
+    spellingPolicy === "preserve-source" ||
+    (spellingPolicy === "mixed" && random() < 0.42)
+  );
+  if (preserveForeign) {
+    word.foreignSpelling = source.nativeWritten;
+    word.orthographicSource = donor.id;
+    word.nativeWritten = source.nativeWritten;
+    word.orthographyMode = "foreign-etymological";
+  } else {
+    word.orthographyMode = "phoneticized-loan";
+    word.nativeWritten = nativeWrittenForm(receiver, adapted, key, word);
+  }
+  receiver.loans.push({ year, concept: key, donorLanguageId: donor.id, originalForm: source.ipa, adaptedForm: adapted,
+    originalRomanized: source.romanized || source.spelling, originalNativeWritten: source.nativeWritten || null,
+    orthographyMode: word.orthographyMode });
   receiver.history.push({ year, type: "lexical-borrowing", concept: key, donorLanguageId: donor.id, summary: "Borrowed a word for " + key + "." });
   return word;
 }
