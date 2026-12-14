@@ -678,6 +678,85 @@ async function computeFluxDiagnostics(velocity, concentration, spec, options = {
     }
     return { flux, fluxMagnitude, divergence, vorticity };
 }
+function vectorMagnitudeGrid(vector) {
+    const grid = makeEmptyGrid(vector);
+    for (let index = 0; index < grid.values.length; index++) {
+        const offset = index * 3;
+        grid.values[index] = Math.hypot(vector.vectors[offset], vector.vectors[offset + 1], vector.vectors[offset + 2]);
+    }
+    return grid;
+}
+function rotateTangentVector(vector, spec) {
+    const output = makeVectorGrid(makeEmptyGrid(spec));
+    for (let y = 0; y < spec.h; y++) {
+        const latitude = (90 - (y + 0.5) * spec.step) * Math.PI / 180;
+        const sinLatitude = Math.sin(latitude), cosLatitude = Math.cos(latitude);
+        for (let x = 0; x < spec.w; x++) {
+            const longitude = (-180 + (x + 0.5) * spec.step) * Math.PI / 180;
+            const sinLongitude = Math.sin(longitude), cosLongitude = Math.cos(longitude);
+            const offset = (y * spec.w + x) * 3;
+            const vx = vector.vectors[offset], vy = vector.vectors[offset + 1], vz = vector.vectors[offset + 2];
+            const east = -sinLongitude * vx + cosLongitude * vy;
+            const north = -sinLatitude * cosLongitude * vx - sinLatitude * sinLongitude * vy + cosLatitude * vz;
+            const rotatedEast = -north, rotatedNorth = east;
+            output.vectors[offset] = -sinLongitude * rotatedEast - sinLatitude * cosLongitude * rotatedNorth;
+            output.vectors[offset + 1] = cosLongitude * rotatedEast - sinLatitude * sinLongitude * rotatedNorth;
+            output.vectors[offset + 2] = cosLatitude * rotatedNorth;
+        }
+    }
+    return output;
+}
+async function evaluateDerivedField(definition, fields, spec, options = {}) {
+    const input = fields.get(definition.inputFieldId);
+    if (!input) throw new Error("Derived field '" + definition.name + "' references a missing or disabled input field.");
+    const operation = definition.operation, multiplier = Number(definition.parameters?.multiplier ?? 1);
+    let outputGrid = null, outputVector = null;
+    if (operation === "gradient" || operation === "perpendicularGradient" || operation === "laplacian") {
+        if (!input.grid || input.kind !== "scalar") throw new Error("Operation '" + operation + "' requires a scalar input field.");
+        const gradient = await deriveScalarGradient(input.grid, options);
+        if (operation === "gradient") {
+            outputVector = gradient;
+            if (definition.parameters?.normalize) {
+                for (let index = 0; index < spec.w * spec.h; index++) {
+                    const offset = index * 3, magnitude = Math.hypot(gradient.vectors[offset], gradient.vectors[offset + 1], gradient.vectors[offset + 2]);
+                    if (magnitude > 1e-12) for (let axis = 0; axis < 3; axis++) gradient.vectors[offset + axis] /= magnitude;
+                }
+            }
+        } else if (operation === "perpendicularGradient") outputVector = rotateTangentVector(gradient, spec);
+        else {
+            const unit = makeEmptyGrid(spec); unit.values.fill(1);
+            outputGrid = (await computeFluxDiagnostics(gradient, unit, spec, options)).divergence;
+        }
+    } else if (operation === "magnitude") {
+        if (!input.vector || input.kind !== "vector") throw new Error("Magnitude requires a vector input field.");
+        outputGrid = vectorMagnitudeGrid(input.vector);
+    } else if (operation === "divergence" || operation === "surfaceCurl") {
+        if (!input.vector || input.kind !== "vector") throw new Error("Divergence and surface curl require a vector input field.");
+        const unit = makeEmptyGrid(spec); unit.values.fill(1);
+        const diagnostics = await computeFluxDiagnostics(input.vector, unit, spec, options);
+        outputGrid = operation === "divergence" ? diagnostics.divergence : diagnostics.vorticity;
+    } else if (operation === "rotatePerpendicular") {
+        if (!input.vector || input.kind !== "vector") throw new Error("Perpendicular vector requires a vector input field.");
+        outputVector = rotateTangentVector(input.vector, spec);
+    } else if (operation === "flux") {
+        const concentration = fields.get(definition.secondaryInputFieldId);
+        if (!input.vector || input.kind !== "vector" || !concentration?.grid || concentration.kind !== "scalar") {
+            throw new Error("Flux density requires a vector flow input and a scalar concentration input.");
+        }
+        outputVector = makeVectorGrid(makeEmptyGrid(spec));
+        for (let index = 0; index < spec.w * spec.h; index++) {
+            const offset = index * 3, amount = concentration.grid.values[index];
+            for (let axis = 0; axis < 3; axis++) outputVector.vectors[offset + axis] = input.vector.vectors[offset + axis] * amount;
+            if (index % spec.w === spec.w - 1) await yieldMagicalRow(Math.floor(index / spec.w), options);
+        }
+    } else throw new Error("Unsupported derived-field operation: " + operation);
+    if (outputGrid) for (let index = 0; index < outputGrid.values.length; index++) outputGrid.values[index] *= multiplier;
+    if (outputVector) {
+        for (let index = 0; index < outputVector.vectors.length; index++) outputVector.vectors[index] *= multiplier;
+        outputGrid = vectorMagnitudeGrid(outputVector);
+    }
+    return { grid: outputGrid, vector: outputVector };
+}
 export async function buildMagicalFields(result, config, planet, options = {}) {
     const worldSeed = result?.world?.seed || result?.world?.id || "magical-world";
     const planetSeed = String(worldSeed) + ":" + String(planet?.id || "planet");
@@ -696,37 +775,57 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
     if (!cache) FIELD_CACHE.set(result, cache = new Map());
     if (cache.has(cacheKey)) return cache.get(cacheKey);
     const fieldGrids = {}, fieldVectors = {}, fieldComponents = {}, fieldById = new Map();
-    const scalarEntries = [], vectorEntries = [];
+    const scalarEntries = [], vectorEntries = [], calculated = new Map(), calculating = new Set();
+    for (const definition of config.sources) fieldById.set(definition.id, definition);
+    const ensureField = async definition => {
+        if (!definition?.enabled) throw new Error("A derived field cannot use a missing or disabled input.");
+        if (calculated.has(definition.id)) return calculated.get(definition.id);
+        if (calculating.has(definition.id)) throw new Error("Magical derived fields contain a circular dependency involving '" + definition.name + "'.");
+        calculating.add(definition.id);
+        let generated;
+        if (definition.type === "derived") {
+            const operation = definition.operation, firstDependency = fieldById.get(definition.inputFieldId);
+            if (!firstDependency) throw new Error("Derived field '" + definition.name + "' has no valid input field.");
+            await ensureField(firstDependency);
+            if (operation === "flux") {
+                const secondDependency = fieldById.get(definition.secondaryInputFieldId);
+                if (!secondDependency) throw new Error("Flux density requires a scalar concentration input.");
+                await ensureField(secondDependency);
+            }
+            generated = await evaluateDerivedField(definition, { get: id => calculated.get(id) }, spec, options);
+        } else {
+            const seed = planetSeed + ":" + definition.id + ":" + definition.seed;
+            if (definition.type === "ambient") generated = { grid: await generateAmbient(seed, definition.parameters, spec, options) };
+            else if (definition.type === "biological") {
+                generated = await generateBiological(result?.finished, definition.parameters, spec, options);
+                fieldComponents[definition.id] = generated.components;
+            } else if (definition.type === "magnetic") generated = await generateMagnetic(seed, definition.parameters, planet, spec, options);
+            else if (definition.type === "nodes") {
+                const auraSpec = getAuraCalculationSpec(spec, definition.parameters.count);
+                generated = await generateAuraNodes(seed, definition.parameters, auraSpec, options);
+                if (auraSpec.w !== spec.w) generated = await resampleAuraField(generated, spec, options);
+            } else if (definition.type === "circulation") generated = await generateCirculation(seed, definition.parameters, spec, options);
+            else throw new Error("Unsupported magical field source: " + definition.type);
+            if (definition.outputKind === "vector" && !generated.vector) generated.vector = await deriveScalarGradient(generated.grid, options);
+        }
+        calculating.delete(definition.id);
+        const field = { kind: definition.outputKind, grid: generated.grid, vector: generated.vector || null };
+        calculated.set(definition.id, field);
+        fieldGrids[definition.id] = field.grid;
+        if (field.vector) fieldVectors[definition.id] = field.vector;
+        if (fieldComponents[definition.id]) field.components = fieldComponents[definition.id];
+        if (definition.outputKind === "vector") vectorEntries.push({ id: definition.id, enabled: true, vector: field.vector });
+        else scalarEntries.push({ id: definition.id, enabled: true, grid: field.grid });
+        return field;
+    };
     for (const definition of config.sources) {
+        if (!definition.enabled) continue;
         if (options?.shouldContinue && !options.shouldContinue()) {
             const error = new Error("Magical field calculation was superseded by a newer map request.");
             error.name = "AbortError";
             throw error;
         }
-        fieldById.set(definition.id, definition);
-        if (!definition.enabled) continue;
-        const seed = planetSeed + ":" + definition.id + ":" + definition.seed;
-        let generated;
-        if (definition.type === "ambient") generated = { grid: await generateAmbient(seed, definition.parameters, spec, options) };
-        else if (definition.type === "biological") {
-            generated = await generateBiological(result?.finished, definition.parameters, spec, options);
-            fieldComponents[definition.id] = generated.components;
-        } else if (definition.type === "magnetic") generated = await generateMagnetic(seed, definition.parameters, planet, spec, options);
-        else if (definition.type === "nodes") {
-            const auraSpec = getAuraCalculationSpec(spec, definition.parameters.count);
-            generated = await generateAuraNodes(seed, definition.parameters, auraSpec, options);
-            if (auraSpec.w !== spec.w) generated = await resampleAuraField(generated, spec, options);
-        }
-        else if (definition.type === "circulation") generated = await generateCirculation(seed, definition.parameters, spec, options);
-        else throw new Error("Unsupported magical field source: " + definition.type);
-        fieldGrids[definition.id] = generated.grid;
-        if (definition.outputKind === "vector") {
-            const vector = generated.vector || await deriveScalarGradient(generated.grid, options);
-            fieldVectors[definition.id] = vector;
-            vectorEntries.push({ id: definition.id, enabled: true, vector });
-        } else {
-            scalarEntries.push({ id: definition.id, enabled: true, grid: generated.grid });
-        }
+        await ensureField(definition);
     }
     const combined = combineScalarGrids(scalarEntries, config.combineMode, spec);
     const vectorCombined = combineVectorGrids(vectorEntries, spec);
@@ -736,10 +835,7 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
     const diagnostics = hasCirculation && scalarEntries.length
         ? await computeFluxDiagnostics(vectorCombined, combined, spec, options)
         : null;
-    const data = {
-        grid: spec, fieldById, fieldGrids, fieldVectors, fieldComponents,
-        combined, vectorCombined, diagnostics
-    };
+    const data = { grid: spec, fieldById, fieldGrids, fieldVectors, fieldComponents, combined, vectorCombined, diagnostics };
     cache.set(cacheKey, data);
     while (cache.size > 1) cache.delete(cache.keys().next().value);
     return data;
