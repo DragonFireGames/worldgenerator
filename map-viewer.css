@@ -138,3 +138,131 @@
 }
 
 .atlas-control[hidden]{display:none}
+
+/* Resource catalog and derived resource editor. */
+.atlas-resource-popover{
+ left:170px;
+ width:min(430px,calc(100% - 32px));
+ max-height:calc(100% - 82px);
+ overflow:auto;
+ display:flex;
+ flex-direction:column;
+ gap:10px;
+}
+.atlas-resource-popover[hidden]{display:none}
+.atlas-resource-description{
+ margin:0;
+ color:#aebfc5;
+ font-size:11px;
+ line-height:1.5;
+}
+.atlas-resource-actions{
+ display:flex;
+ flex-wrap:wrap;
+ gap:6px;
+}
+.atlas-resource-actions .atlas-toolbar-button{
+ flex:1 1 100px;
+ min-width:0;
+ max-width:none;
+ padding:0 9px;
+}
+.atlas-resource-editor{
+ display:flex;
+ flex-direction:column;
+ gap:10px;
+ margin-top:4px;
+ padding-top:12px;
+ border-top:1px solid #405058;
+}
+.atlas-resource-editor[hidden]{display:none}
+.atlas-resource-editor-title{
+ color:#e1eaed;
+ font-size:12px;
+}
+.atlas-resource-input{
+ width:100%;
+ min-height:34px;
+ padding:7px 9px;
+ border:1px solid #465861;
+ border-radius:3px;
+ background:#17242b;
+ color:#e1eaed;
+ font-size:12px;
+}
+.atlas-resource-editor-field .atlas-control{margin:0}
+.atlas-resource-color-field{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ color:#a9bbc2;
+ font-size:10px;
+}
+.atlas-resource-color-field input{
+ width:54px;
+ height:30px;
+ padding:2px;
+ border:1px solid #465861;
+ border-radius:3px;
+ background:#17242b;
+}
+.atlas-resource-source-list{
+ display:flex;
+ flex-direction:column;
+ gap:8px;
+ max-height:260px;
+ overflow:auto;
+ padding:2px 5px 2px 0;
+}
+.atlas-resource-source-group{
+ min-width:0;
+ margin:0;
+ padding:6px 8px 8px;
+ border:1px solid #405058;
+ border-radius:4px;
+}
+.atlas-resource-source-group legend{
+ padding:0 5px;
+ color:#a9bbc2;
+ font-size:10px;
+}
+.atlas-resource-source-row{
+ display:grid;
+ grid-template-columns:16px minmax(0,1fr) 66px;
+ align-items:center;
+ gap:7px;
+ min-height:27px;
+ color:#d3dfe3;
+ font-size:10px;
+ cursor:pointer;
+}
+.atlas-resource-source-row input[type="checkbox"]{
+ width:14px;
+ height:14px;
+ min-height:0;
+ margin:0;
+ accent-color:#b4cbd3;
+}
+.atlas-resource-source-name{overflow-wrap:anywhere}
+.atlas-resource-source-weight{
+ width:66px;
+ min-height:25px;
+ padding:3px 5px;
+ border:1px solid #405058;
+ border-radius:3px;
+ background:#17242b;
+ color:#dbe6e9;
+ font-size:10px;
+}
+.atlas-resource-source-weight:disabled{opacity:.35}
+.atlas-resource-editor-status{
+ margin:0;
+ color:#a9bbc2;
+ font-size:10px;
+ line-height:1.4;
+}
+@media(max-width:680px){
+ .atlas-resource-popover{left:9px;top:49px;width:calc(100% - 18px);max-height:calc(100% - 65px)}
+ .atlas-resource-source-list{max-height:210px}
+}
