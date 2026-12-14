@@ -1937,6 +1937,7 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
     evolutionarySimulation: simulation ? {
       id: simulation.id, modelVersion: simulation.modelVersion,
       createdAt: simulation.createdAt || null, cellCount: simulation.cellCount,
+      meshFingerprint: simulation.meshFingerprint || null,
       snapshot: simulationSnapshot
     } : null,
     planet: {
@@ -2037,6 +2038,7 @@ export async function generateCivilization({
       speciesIds: intelligentSpecies.map(item => item.id),
       allSpeciesIds: biosphere.species.map(item => item.id),
       evolutionarySimulationId: populationState.simulationId,
+      evolutionaryMeshFingerprint: populationState.meshFingerprint,
       evolutionarySnapshotAgeMyr: populationState.snapshotAgeMyr
     },
     environmentalInputs: {
