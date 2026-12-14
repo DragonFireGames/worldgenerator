@@ -16,6 +16,22 @@ const makeId = () => globalThis.crypto?.randomUUID?.() ||
 function colourFor(index) {
   return SPECIES_COLOURS[((index % SPECIES_COLOURS.length) + SPECIES_COLOURS.length) % SPECIES_COLOURS.length];
 }
+function optionalBound(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+function normalizeEnvironmentalPreferences(value) {
+  const item = value && typeof value === "object" ? value : {};
+  const temperature = item.temperatureC && typeof item.temperatureC === "object" ? item.temperatureC : {};
+  const precipitation = item.precipitationMmYr && typeof item.precipitationMmYr === "object" ? item.precipitationMmYr : {};
+  const surface = ["land", "ocean"].includes(item.surface) ? item.surface : "any";
+  return {
+    temperatureC: { min: optionalBound(temperature.min), max: optionalBound(temperature.max) },
+    precipitationMmYr: { min: optionalBound(precipitation.min), max: optionalBound(precipitation.max) },
+    surface
+  };
+}
 
 export function createEvolutionGraph(planetId, maxAgeMyr = 300) {
   const now = new Date().toISOString();
@@ -53,6 +69,7 @@ export function createEvolutionNode(graph, type, fields = {}) {
     node.locomotion = String(fields.locomotion || "");
     node.diet = String(fields.diet || "");
     node.habitat = String(fields.habitat || "");
+    node.environmentalPreferences = normalizeEnvironmentalPreferences(fields.environmentalPreferences);
     node.civilizationBuilder = fields.civilizationBuilder === true;
     node.domestication = fields.domestication && typeof fields.domestication === "object"
       ? structuredClone(fields.domestication) : null;
@@ -249,6 +266,7 @@ export function normalizeEvolutionGraph(saved, planetId, maxAgeMyr = 300) {
       node.colour = /^#[0-9a-f]{6}$/i.test(raw.colour || "") ? raw.colour : colourFor(index);
       node.name = String(raw.name || "New species").slice(0, 100);
       node.domestication = raw.domestication && typeof raw.domestication === "object" ? structuredClone(raw.domestication) : null;
+      node.environmentalPreferences = normalizeEnvironmentalPreferences(raw.environmentalPreferences);
     }
   }
   const incoming = new Set(), edgeIds = new Set();
