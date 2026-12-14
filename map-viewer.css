@@ -942,3 +942,9 @@
  .atlas-civ-detail-section{padding:8px 10px}
  .atlas-civ-entity{padding:8px 10px}
 }
+
+.atlas-civ-naming-note{
+ padding:9px 12px;border-bottom:1px solid #554c37;
+ background:#211f19;color:#c6b58e;
+ font:8px/1.5 var(--mono);letter-spacing:.04em;
+}
