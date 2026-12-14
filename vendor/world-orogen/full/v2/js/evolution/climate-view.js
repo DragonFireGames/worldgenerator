@@ -298,9 +298,9 @@ export function drawLegend(el, layer, season, C, terrain) {
             for (let c = 0; c < k.length; c++) if (h[c] > 0) { count[k[c]]++; land++; }
         }
         const rows = [...count.keys()].filter(i => i > 0 && count[i] / land >= 0.005).sort((a, b) => count[b] - count[a]);
-        el.innerHTML = `<div class="evo-koppen">${rows.map(i => {
+        el.innerHTML = `<div class="evo-koppen evo-climate-legend">${rows.map(i => {
             const K = KOPPEN_CLASSES[i], [r, g, b] = KOPPEN_RGB[i];
-            return `<span title="${K.name}"><i style="background:rgb(${r},${g},${b})"></i>${K.code} <em>${Math.round(100 * count[i] / land)}%</em></span>`;
+            return `<span class="evo-climate-class" title="${K.name}"><i style="background:rgb(${r},${g},${b})"></i><strong>${K.code}</strong><span>${K.name}</span><em>${Math.round(100 * count[i] / land)}%</em></span>`;
         }).join('')}</div>`;
         return;
     }
