@@ -221,23 +221,57 @@ function initialMask(species,cells,frame,age,mode){
 }
 function makeLineage(species,cells,frame,age,mode,seededRandom){
  const traits=seedTraits(species),populations=(species.populations||[]).filter(Boolean);
- const firstPop=populations[0]||{},ecology=firstPop.ecology||{};
+ const defaults={initialSize:5000,carryingCapacity:100000,growthRatePerMyr:.35,declineRatePerMyr:.12};
+ const totals={initialSize:0,carryingCapacity:0,growthWeighted:0,declineWeighted:0,weight:0};
  const state={
   id:stableId(),seedSpeciesId:species.id,name:species.localName||species.name||species.evolutionaryId||"Ancestral lineage",
   parentLineageId:null,parentSpeciesId:species.id,originAgeMyr:age,extinctionAgeMyr:null,
   species,dietGuild:traits.dietGuild,surfacePreference:traits.surfacePreference,
-  ecology:{initialSize:Math.max(1,Number(ecology.initialSize)||5000),carryingCapacity:Math.max(1,Number(ecology.carryingCapacity)||100000),
-   growthRatePerMyr:clamp(Number(ecology.growthRatePerMyr)||.35,0,5),declineRatePerMyr:clamp(Number(ecology.declineRatePerMyr)||.12,0,5)},
-  population:new Float32Array(cells.length),traits:makeTraitArrays(cells.length,traits),geneticVariance:makeVarianceArrays(cells.length),baseTraits:traits,
-  isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false,adaptationRatePerMyr:traits.adaptationRatePerMyr
+  ecology:{...defaults},population:new Float32Array(cells.length),
+  traits:makeTraitArrays(cells.length,traits),geneticVariance:makeVarianceArrays(cells.length),baseTraits:traits,
+  isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false,
+  adaptationRatePerMyr:traits.adaptationRatePerMyr
  };
- const mask=initialMask(species,cells,frame,age,mode);
- const indices=[];for(let i=0;i<mask.length;i++)if(mask[i])indices.push(i);
- const totalInitial=populations.reduce((sum,item)=>sum+Math.max(0,Number(item.ecology?.initialSize)||0),0)||state.ecology.initialSize;
- const totalWeight=indices.reduce((sum,id)=>sum+1,0);
- if(totalWeight){
-  const perCell=totalInitial/totalWeight;
-  for(const id of indices)state.population[id]=perCell;
+ const fallbackMask=initialMask(species,cells,frame,age,mode);
+ const fallbackCells=[];
+ for(const cell of cells)if(fallbackMask[cell.i])fallbackCells.push(cell.i);
+ const recordsFor=(population)=>{
+  const records=population.rangeHistory||[];
+  const explicit=mode==="backward"
+   ?records.some(record=>Math.abs(Number(record.ageMyr)-age)<1e-4)
+   :records.some(record=>Number(record.ageMyr)>=age-1e-6);
+  const range=rangeAtAge(population,age,mode);
+  const polygon=preparePolygon(range);
+  return{explicit,polygon};
+ };
+ if(populations.length){
+  for(const population of populations){
+   const {explicit,polygon}=recordsFor(population);
+   const indices=polygon?cells.filter(cell=>pointInPolygon(cell,polygon)).map(cell=>cell.i):explicit?[]:fallbackCells;
+   if(!indices.length)continue;
+   const ecology=population.ecology||{};
+   const initial=Math.max(0,Number(ecology.initialSize)||defaults.initialSize);
+   const capacity=Math.max(1,Number(ecology.carryingCapacity)||defaults.carryingCapacity);
+   const growth=clamp(Number(ecology.growthRatePerMyr)||defaults.growthRatePerMyr,0,5);
+   const decline=clamp(Number(ecology.declineRatePerMyr)||defaults.declineRatePerMyr,0,5);
+   totals.initialSize+=initial;totals.carryingCapacity+=capacity;
+   totals.growthWeighted+=growth*initial;totals.declineWeighted+=decline*initial;totals.weight+=initial;
+   const perCell=initial/indices.length;
+   for(const id of indices)state.population[id]+=perCell;
+  }
+ }else if(fallbackCells.length){
+  totals.initialSize=defaults.initialSize;totals.carryingCapacity=defaults.carryingCapacity;
+  totals.growthWeighted=defaults.growthRatePerMyr*defaults.initialSize;
+  totals.declineWeighted=defaults.declineRatePerMyr*defaults.initialSize;
+  totals.weight=defaults.initialSize;
+  const perCell=defaults.initialSize/fallbackCells.length;
+  for(const id of fallbackCells)state.population[id]=perCell;
+ }
+ if(totals.weight){
+  state.ecology.initialSize=totals.initialSize;
+  state.ecology.carryingCapacity=totals.carryingCapacity;
+  state.ecology.growthRatePerMyr=totals.growthWeighted/totals.weight;
+  state.ecology.declineRatePerMyr=totals.declineWeighted/totals.weight;
  }else state.pendingInitial=true;
  return state;
 }
