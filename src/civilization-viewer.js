@@ -318,10 +318,12 @@ export async function mountCivilizationPanels({
     else if (currentView === "Trade") items = (data.tradeRoutes || []).filter(item => routeActiveAtYear(item, currentYear));
     else if (currentView === "Technology") items = visibleSettlements().slice().sort((a, b) =>
       (civilizationSnapshot(b, currentYear)?.technologyAverage || 0) - (civilizationSnapshot(a, currentYear)?.technologyAverage || 0));
-    else items = visibleSettlements().slice().sort((a, b) => b.population - a.population);
+    else items = visibleSettlements().slice().sort((a, b) =>
+      (civilizationSnapshot(b, currentYear)?.population || 0) -
+      (civilizationSnapshot(a, currentYear)?.population || 0));
 
     const heading = element("div", "atlas-civ-list-heading");
-    const count = currentView === "Trade" ? items.length : items.length;
+    const count = items.length;
     heading.append(element("strong", "", currentView === "Settlements" ? "SETTLEMENTS" : currentView.toUpperCase()));
     heading.append(element("span", "", formatNumber(count)));
     rightBody.append(heading);
