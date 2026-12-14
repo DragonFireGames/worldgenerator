@@ -1,5 +1,5 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 7;
+export const LANGUAGE_SYSTEMS_VERSION = 8;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
@@ -236,9 +236,10 @@ export function createWritingSystem(language, year, seed, options = {}) {
     "logographic","logographic-phonetic","logosyllabic","syllabary","abjad",
     "abugida","alphabet","alphabet","featural","mixed"
   ], random);
-  const style = options.style || pick([
-    "pictorial-hieroglyphic","angular-carved","rounded-brush","woven-linear","geometric-tablet"
-  ], random);
+  const pictorialCompatible = ["logographic","logographic-phonetic","logosyllabic","mixed"].includes(type);
+  const style = options.style || pick(pictorialCompatible
+    ? ["pictorial-hieroglyphic","pictorial-hieroglyphic","angular-carved","rounded-brush","woven-linear","geometric-tablet"]
+    : ["angular-carved","rounded-brush","woven-linear","geometric-tablet"], random);
   const vowelRepresentation = options.vowelRepresentation || (
     type === "abjad" ? pick(["none","selective-vowels"], random) :
     type === "abugida" ? "inherent-vowel-with-marks" :
