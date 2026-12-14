@@ -773,3 +773,14 @@
  border-radius:99px;
  box-shadow:inset 0 0 0 1px #0002;
 }
+
+
+/* Compact inspection of evolutionary simulation lineage outcomes. */
+.atlas-bio-evolution-lineage-details{
+ margin-top:7px;padding-top:7px;border-top:1px solid #34464e;
+}
+.atlas-bio-evolution-lineage-details>summary{
+ color:#a9bbc2;font:8px var(--mono);letter-spacing:.08em;cursor:pointer;
+}
+.atlas-bio-evolution-lineage-details[open]>summary{margin-bottom:5px;color:#d2e0e5}
+.atlas-bio-evolution-lineage-details .atlas-bio-evolution-event{padding:6px 0}
