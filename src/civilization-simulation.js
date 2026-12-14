@@ -292,7 +292,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     const population = available.population;
     const populationSites = Math.max(1, available.siteCount || 1);
     const regionalPopulation = Math.max(0, safeNumber(population.ecology?.initialSize, 5000));
-    const count = Math.max(360, Math.min(7000, regionalPopulation / populationSites * 0.72));
+    const count = Math.max(500, Math.min(7000, regionalPopulation / populationSites * 0.72));
     const cultureId = available.cultureId;
     cohorts.push(makeCohort(species, population, cultureId, count));
     cultureShares[cultureId] = (cultureShares[cultureId] || 0) + count;
@@ -320,14 +320,20 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
   const domesticatedAnimals = localAnimals.filter(item => item.domesticationStatus === "domesticated");
   const husbandryPotential = localAnimals.filter(item => item.domesticationStatus === "wild" && item.uses.length);
   const cultureIds = [...settlementCultureIds];
+  const polityNaming = nameRecord("polity", polities.length,
+    nameSpecification("descriptive", ["community", "council", concepts[0] || "settlement"], firstCultureId, id),
+    { worldSeed: seed, settlementId: id, entityType: "polity" });
+  const religionNaming = nameRecord("religion", religions.length,
+    nameSpecification("descriptive", ["sacred", concepts[0] || "place", "tradition"], firstCultureId, id),
+    { worldSeed: seed, settlementId: id, entityType: "religion" });
   const polity = {
-    id: polityId, type: "local-polity", nameRecord: null, displayName: displayNameFor("polity", polities.length),
+    id: polityId, type: "local-polity", nameRecord: polityNaming, displayName: polityNaming.displayName,
     foundedYear: CIVILIZATION_START_YEAR, endedYear: null, settlementIds: [id],
     memberSettlementIds: [id], parentId: null, successorId: null,
     authority: "local communal authority", power: foundingPopulation, history: []
   };
   const religion = {
-    id: religionId, type: "local-tradition", nameRecord: null, displayName: displayNameFor("religion", religions.length),
+    id: religionId, type: "local-tradition", nameRecord: religionNaming, displayName: religionNaming.displayName,
     foundedYear: CIVILIZATION_START_YEAR, endedYear: null, originSettlementId: id,
     settlementIds: [id], cultureIds, practices: ["ancestor-veneration", "place-based-ritual"],
     institutions: [], influence: 0.12, history: []
@@ -765,7 +771,9 @@ function runTrade(routes, settlementById, year, cultureById, rng) {
   for (const route of routes) {
     const a = settlementById.get(route.fromId), b = settlementById.get(route.toId);
     if (!a || !b || a.status !== "inhabited" || b.status !== "inhabited") {
-      route.volume = 0; route.active = false; continue;
+      route.volume = 0; route.active = false;
+      route.history.push([year, 0, Math.round(route.security * 1000) / 1000, false]);
+      continue;
     }
     route.active = true;
     const capacity = routeCapacity(route, a, b);
@@ -787,8 +795,8 @@ function runTrade(routes, settlementById, year, cultureById, rng) {
     }
     const resourceFlow = tradeResources(a, b, capacity, rng);
     route.volume = foodFlow + resourceFlow;
-    route.history.push([year, Math.round(route.volume), Math.round(route.security * 1000) / 1000]);
     route.security = clamp(route.security + (a.polityId === b.polityId ? 0.0007 : -0.00015), 0.18, 1);
+    route.history.push([year, Math.round(route.volume), Math.round(route.security * 1000) / 1000, true]);
     flows.set(route.id, route.volume);
     a.economy.tradeVolume += route.volume;
     b.economy.tradeVolume += route.volume;
@@ -1094,7 +1102,7 @@ export async function generateCivilization({
     if (settlement) settlements.push(settlement);
   }
   if (!settlements.length) throw new Error("Settlement founding failed: no founding population could be allocated to the suitable sites.");
-  const magicalPoints = selectedSites.map(site => ({ lon: site.lon, lat: site.lat }));
+  const magicalPoints = settlements.map(settlement => ({ lon: settlement.lon, lat: settlement.lat }));
   if (magical && magical.materials.length) {
     try {
       const results = await sampleMagicalMaterialStrengths(orogenResult, magical, planet, magicalPoints);
@@ -1294,7 +1302,8 @@ export function civilizationSummaryAtYear(data, year) {
     population: Math.round(settlements.reduce((sum, item) => sum + item.snapshot.population, 0)),
     inhabitedSettlements: settlements.filter(item => item.settlement.status === "inhabited").length,
     averageTechnology: settlements.length ? settlements.reduce((sum, item) => sum + item.snapshot.technologyAverage, 0) / settlements.length : 0,
-    tradeRoutes: data?.tradeRoutes?.filter(item => item.foundedYear <= year && item.active).length || 0,
+    tradeRoutes: data?.tradeRoutes?.filter(item => item.foundedYear <= year && (item.history || []).some(record => record[0] <= year && record[3] !== false) &&
+      (() => { const record = [...(item.history || [])].reverse().find(entry => entry[0] <= year); return record ? record[3] !== false : true; })()).length || 0,
     settlements
   };
 }
