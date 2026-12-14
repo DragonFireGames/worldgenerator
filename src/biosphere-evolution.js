@@ -434,6 +434,7 @@ function disperse(state,fitness,graph,dt,migrationRate,dispersalScale){
  if(dt<=0||migrationRate<=0)return;
  const changes=new Float64Array(state.population.length),incoming=new Float64Array(state.population.length);
  const incomingTraits=Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float64Array(state.population.length)]));
+ const incomingMoments=Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float64Array(state.population.length)]));
  for(let i=0;i<state.population.length;i++){
   const amount=state.population[i];if(amount<1)continue;
   const neighbours=graph.neighbors[i],distances=graph.distances[i];
@@ -453,35 +454,62 @@ function disperse(state,fitness,graph,dt,migrationRate,dispersalScale){
   changes[i]-=moved;
   for(const [id,w] of targets){
    const immigrants=moved*w/weight;changes[id]+=immigrants;incoming[id]+=immigrants;
-   for(const key of TRAIT_KEYS)incomingTraits[key][id]+=immigrants*state.traits[key][i];
+   for(const key of TRAIT_KEYS){
+    const mean=state.traits[key][i];
+    incomingTraits[key][id]+=immigrants*mean;
+    incomingMoments[key][id]+=immigrants*(state.geneticVariance[key][i]+mean*mean);
+   }
   }
  }
  for(let i=0;i<state.population.length;i++){
   const old=state.population[i],next=Math.max(0,old+changes[i]);
   if(incoming[i]>0&&next>0){
    const resident=Math.max(0,old+changes[i]-incoming[i]);
-   for(const key of TRAIT_KEYS)state.traits[key][i]=(state.traits[key][i]*resident+incomingTraits[key][i])/Math.max(1e-12,next);
+   for(const key of TRAIT_KEYS){
+    const mean=(state.traits[key][i]*resident+incomingTraits[key][i])/Math.max(1e-12,next);
+    const second=(state.geneticVariance[key][i]+state.traits[key][i]*state.traits[key][i])*resident+incomingMoments[key][i];
+    state.traits[key][i]=mean;
+    state.geneticVariance[key][i]=clamp(second/Math.max(1e-12,next)-mean*mean,INITIAL_VARIANCE[key]*.03,INITIAL_VARIANCE[key]*16);
+   }
   }
   state.population[i]=next;
  }
 }
-function applySelection(state,frameFitness,environment,dt,parameters,lineages,relationships,rng,graph){
+function applySelection(state,frameFitness,dt,parameters,guilds,relationships,rng,graph){
  const n=state.population.length,pop=state.population,fitness=frameFitness.fitness,cap=state.ecology.carryingCapacity;
+ const pressures={
+  predatorPressure:new Float32Array(n),preyAvailability:new Float32Array(n),
+  competitionPressure:new Float32Array(n),capacity:new Float32Array(n),frontier:new Float32Array(n)
+ };
  for(let i=0;i<n;i++){
   const old=pop[i];
+  const effects=relationshipEffects(state,guilds,relationships,i,cap/n);
+  pressures.predatorPressure[i]=effects.predatorPressure;
+  pressures.preyAvailability[i]=effects.preyAvailability;
+  pressures.competitionPressure[i]=effects.competitionPressure;
   if(old<=0)continue;
-  const effects=relationshipEffects(state,lineages,relationships,i,cap/n);
   const fit=clamp(fitness[i]*effects.food*effects.predation*effects.competition*effects.mutualism,0,1);
   const reproductiveRate=state.traits.growthRatePerMyr[i];
   const lifeHistoryCost=1/(1+.12*Math.max(0,reproductiveRate-.5));
   const localCapacity=cap/n*frameFitness.productivity[i]*fit*lifeHistoryCost*clamp(state.traits.foragingEfficiency[i],.3,1.6);
+  pressures.capacity[i]=localCapacity;
   let next=logistic(old,localCapacity,reproductiveRate*Math.max(.02,fit)*effects.food,dt);
   if(fit<.08)next=old*Math.exp(-state.ecology.declineRatePerMyr*dt*(.5+1-fit));
   else next*=Math.exp(-state.ecology.declineRatePerMyr*dt*Math.pow(1-fit,2)*.12);
   pop[i]=clamp(next,0,1e18);
   frameFitness.fitness[i]=fit;
  }
- adaptAndMutate(state,environment,frameFitness.fitness,dt,parameters,rng);
+ for(let i=0;i<n;i++){
+  if(pop[i]<.5)continue;
+  const neighbors=graph.neighbors[i];let opportunity=0,total=0;
+  for(const id of neighbors){
+   if(pop[id]>=.5)continue;
+   total++;
+   if(fitness[id]>.12)opportunity+=fitness[id];
+  }
+  pressures.frontier[i]=total?clamp(opportunity/total,0,1):0;
+ }
+ selectionAndMutation(state,frameFitness,frameFitness,dt,parameters,rng,pressures);
  disperse(state,frameFitness.fitness,graph,dt,parameters.migrationRate,parameters.dispersalScale);
 }
 function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCount){
@@ -610,7 +638,7 @@ export function runEvolutionSimulation(options={}){
    if(!state.active)continue;
    if(state.pendingInitial&&(mode==="backward"||state.species.originAgeMyr==null||age<=Number(state.species.originAgeMyr)+1e-6)){
     const initial=makeLineage(state.species,cells,frame,age,mode,rng);
-    state.population=initial.population;state.traits=initial.traits;state.geneticVariance=initial.geneticVariance;state.pendingInitial=false;
+    state.population=initial.population;state.traits=initial.traits;state.geneticVariance=initial.geneticVariance;state.baseTraits=initial.baseTraits;state.pendingInitial=false;
    }
    if(state.pendingInitial)continue;
    const prepared=getFitness(state,frame,cells);
