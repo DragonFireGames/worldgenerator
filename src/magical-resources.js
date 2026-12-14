@@ -151,7 +151,7 @@ function normalizeMaterial(material) {
         name: String(item.name || "Unnamed magical material").trim().slice(0, 60),
         category: MATERIAL_CATEGORIES.some(([id]) => id === item.category) ? item.category : "crystal",
         rgb: normalizedRgb(item.rgb, [83, 181, 226]),
-        formation: ["field", "geological", "biological"].includes(item.formation) ? item.formation : "field",
+        formation:["field","geological","biological","transport"].includes(item.formation)?item.formation:"field",
         fieldInputs: [...new Set(fieldInputs)],
         combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "maximum",
         threshold: numberValue(item.threshold, 0.2, 0.01, 0.99),
@@ -491,10 +491,14 @@ function buildMaterialGrid(finished,fields,material){
  if(disabled.length)throw new Error("Enable these magical field generators before mapping this material: "+disabled.map(id=>FIELD_INFO[id]?.name||id).join(", ")+".");
  if(material.formation==="geological"&&(!finished?.raster?.geology?.deposits?.data||!finished.raster.geology.deposits.cells?.length))throw new Error("This material requires finished geological deposit data. Refinish the planet with geological deposits enabled.");
  if(material.formation==="biological"&&!fields.enabled?.biological?.enabled)throw new Error("Enable the Biological field generator before mapping a biologically accumulated material.");
+ if(material.formation==="transport"&&(!fields.enabled?.circulation?.enabled||!fields.diagnostics))throw new Error("Enable Magical circulation before mapping a transport-accumulated material.");
  const combined=combineMaterialFields(fields,material),deposits=finished?.raster?.geology?.deposits,lookup=material.formation==="geological"?buildDepositLookup(deposits):null,out=makeEmptyGrid(fields.grid);
+ let maximumConvergence=0;
+ if(material.formation==="transport")for(const value of fields.diagnostics.divergence.values)maximumConvergence=Math.max(maximumConvergence,-value);
  for(let i=0;i<out.values.length;i++){const {latitude,longitude}=gridCoordinates(i,out);let value=combined.values[i];
   if(material.formation==="geological")value*=sampleDepositStrength(finished,material.hostDeposits,latitude,longitude,lookup);
   else if(material.formation==="biological"){const living=fields.living?.values[i]||0,fossil=fields.fossil?.values[i]||0;value*=material.biologicalSource==="living"?living:material.biologicalSource==="fossil"?fossil:clamp(living+fossil,0,1);}
+  else if(material.formation==="transport")value*=maximumConvergence>1e-9?clamp(-fields.diagnostics.divergence.values[i]/maximumConvergence,0,1):0;
   value=clamp(value*material.enrichment,0,1);out.values[i]=value<material.threshold?0:(value-material.threshold)/(1-material.threshold);
  }return out;
 }
@@ -569,8 +573,9 @@ export async function paintMagicalResource(result,biosphere,config,planet,viewId
   const material=config.materials.find(item=>"material:"+item.id===viewId);if(!material)throw new Error("The selected magical material definition no longer exists.");
   if(material.formation==="geological"&&!material.hostDeposits.length)throw new Error("This geological magical material has no host deposit systems selected.");
   if(material.formation==="biological"&&!config.fields.biological.enabled)throw new Error("Enable the Biological field generator before mapping this material.");
+  if(material.formation==="transport"&&!config.fields.circulation.enabled)throw new Error("Enable Magical circulation before mapping this transport-accumulated material.");
   const grid=buildMaterialGrid(result.finished,fields,material),hosts=material.hostDeposits.map(id=>DEPOSITS[DEPOSIT_INDEX[id]]?.name).filter(Boolean),sources=material.fieldInputs.map(id=>FIELD_INFO[id]?.name||id);
-  const category=MATERIAL_CATEGORIES.find(([id])=>id===material.category)?.[1]||"Magical material",formation=material.formation==="geological"?"Geological host: "+hosts.join(", "):material.formation==="biological"?"Biological accumulation · "+material.biologicalSource+" organisms":"Direct magical-field crystallization";
+  const category=MATERIAL_CATEGORIES.find(([id])=>id===material.category)?.[1]||"Magical material",formation=material.formation==="geological"?"Geological host: "+hosts.join(", "):material.formation==="biological"?"Biological accumulation · "+material.biologicalSource+" organisms":material.formation==="transport"?"Magical transport convergence":"Direct magical-field crystallization";
   return paintGrid(result,grid,material.rgb,material.name,category+" · "+formation+" · Field affinity: "+sources.join(", ")+" · Threshold "+material.threshold.toFixed(2)+" · Enrichment "+material.enrichment.toFixed(2)+".");
  }
  const id=viewId.startsWith("field:")?viewId.slice(6):"combined",selected=id==="combined"?fields.combined:id==="fossil"?(fields.fossil||makeEmptyGrid(fields.grid)):(fields[id]||makeEmptyGrid(fields.grid));
