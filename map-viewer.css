@@ -784,3 +784,42 @@
 }
 .atlas-bio-evolution-lineage-details[open]>summary{margin-bottom:5px;color:#d2e0e5}
 .atlas-bio-evolution-lineage-details .atlas-bio-evolution-event{padding:6px 0}
+
+
+/* Independent named magical fields, their source settings, and color ramps. */
+.atlas-magic-field-section{display:flex;flex-direction:column;gap:8px;padding-top:9px;border-top:1px solid #405058}
+.atlas-magic-field-list{display:flex;flex-direction:column;gap:6px;max-height:245px;overflow:auto}
+.atlas-magic-field-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;border:1px solid #40535c;border-radius:4px;background:#142129}
+.atlas-magic-field-card.selected{border-color:#87aab8;background:#1b3038;box-shadow:inset 2px 0 0 #90c0cf}
+.atlas-magic-field-card.disabled{opacity:.65}
+.atlas-magic-field-card-top{display:flex;align-items:center;gap:8px;min-width:0}
+.atlas-magic-field-select{flex:1;min-width:0;padding:0;border:0;background:transparent;color:#e4edf0;text-align:left;font-size:11px;font-weight:650;overflow-wrap:anywhere;cursor:pointer}
+.atlas-magic-field-meta{flex:0 0 auto;color:#8fa5ae;font-size:9px}
+.atlas-magic-field-swatches{display:flex;align-items:center;gap:3px;flex:0 0 auto}
+.atlas-magic-field-swatch{display:block;width:13px;height:13px;border:1px solid #dbe5e866;border-radius:3px}
+.atlas-magic-field-description{margin:0;color:#93a8b0;font-size:9px;line-height:1.4}
+.atlas-magic-field-card-actions{display:flex;align-items:center;justify-content:flex-end}
+.atlas-magic-field-toggle{display:flex;align-items:center;gap:5px;color:#aebfc5;font-size:9px;cursor:pointer}
+.atlas-magic-field-toggle input{width:14px;height:14px;min-height:0;margin:0;accent-color:#b4cbd3}
+.atlas-magic-field-editor{display:flex;flex-direction:column;gap:8px}
+.atlas-magic-field-editor[hidden]{display:none}
+.atlas-magic-enabled-toggle{display:flex;align-items:center;gap:7px;color:#b5c5cb;font-size:10px;cursor:pointer}
+.atlas-magic-enabled-toggle input{width:14px;height:14px;min-height:0;margin:0;accent-color:#b4cbd3}
+.atlas-magic-palette{display:flex;flex-direction:column;gap:7px;padding-top:9px;border-top:1px solid #405058}
+.atlas-magic-palette-heading{display:flex;flex-direction:column;gap:3px}
+.atlas-magic-palette-heading span{color:#8fa5ae;font-size:9px;line-height:1.4}
+.atlas-magic-palette-rows{display:flex;flex-direction:column;gap:5px}
+.atlas-magic-palette-row{display:flex;align-items:center;gap:8px}
+.atlas-magic-palette-color{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:1;min-width:0;color:#a9bbc2;font-size:10px}
+.atlas-magic-palette-color input{width:52px;height:28px;padding:2px;border:1px solid #465861;border-radius:3px;background:#17242b}
+.atlas-magic-remove-color{min-height:25px;padding:3px 7px;border:1px solid #465861;border-radius:3px;background:#17242b;color:#bac8cd;font-size:9px;cursor:pointer}
+.atlas-magic-remove-color:disabled{opacity:.3;cursor:not-allowed}
+.atlas-magic-choice-swatch{display:block;flex:0 0 12px;width:12px;height:12px;border:1px solid #dbe5e866;border-radius:3px}
+.atlas-magic-choice-row input:disabled{opacity:.35}
+.atlas-magic-field-section .atlas-resource-actions{margin-top:2px}
+@media(max-width:680px){
+ .atlas-magic-fields{grid-template-columns:minmax(0,1fr)}
+ .atlas-magic-field-card-top{flex-wrap:wrap}
+ .atlas-magic-field-meta{order:3}
+ .atlas-magic-field-swatches{margin-left:auto}
+}
