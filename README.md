@@ -120,3 +120,14 @@ The system-view renderer now assigns seeded procedural materials to bodies rathe
 The crater profile approach is adapted to the existing spherical path tracer from [moon-surface](https://github.com/TarasShyn/moon-surface); gas-giant band and storm techniques are adapted from [Cosmos Explorer](https://github.com/beevr-labs/Cosmos). Both upstream projects are MIT licensed; notices and full license texts are in `THIRD_PARTY_NOTICES.md`. The standalone exporter embeds the same notices in the exported HTML.
 
 These are screen-space procedural material and normal effects over the existing sphere intersections, not a new high-resolution displaced terrain mesh or a solved atmospheric fluid simulation. The new bulk-composition and atmosphere values are seeded scenario priors; there is no coupled interior-structure, equilibrium-chemistry, cloud-microphysics, atmospheric-escape, ocean/ice phase, or climate solver behind them. They are designed to provide detailed, deterministic system-view appearances at low memory cost, not to claim the scientific accuracy of an observed exoplanet characterization or validated formation/climate model.
+
+## Biosphere and evolutionary history
+
+The Biosphere viewer uses the planet's shared geological timeline and map. Species records can be connected into an ancestry tree, assigned populations and local phenotypes, and grouped into ecosystems with ecological relationships. Each species can have a first-appearance age, an extinction age, and dated evolutionary events.
+
+Population ranges are stored as snapshots at geological ages in millions of years before present. A range recorded at one point in time remains in effect toward the present until a later snapshot changes or clears it. This allows ranges to expand, contract, or disappear without rewriting their earlier distributions. Scrubbing geological time updates the tree's temporal state and the range polygons shown on the map.
+
+Species can also have climate preferences for temperature, annual precipitation, and land or ocean habitat. The viewer compares those preferences with the cell-resolved paleoclimate archive saved alongside tectonic history and plots the fraction of a population's mapped range that meets the preferences at each archived time. Selecting a point in that timeline jumps to the corresponding geological map era.
+
+The archived paleoclimate is a transparent latitudinal energy-balance proxy sampled on the tectonic simulation mesh. It is useful for consistent worldbuilding comparisons, but it is not a general-circulation model, a forecast, or an observation of a real planet. A climate match indicates environmental compatibility under the chosen tolerances; it does not by itself simulate survival, population growth, adaptation, or extinction.
+
