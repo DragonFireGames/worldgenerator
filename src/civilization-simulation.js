@@ -1257,6 +1257,7 @@ function perhapsForkIsolatedLanguage(language, languages, settlements, routes, y
       sum + languagePopulationInSettlement(item, language.id), 0);
     if (population < Math.max(600, totalPopulation * 0.13)) continue;
     const signature = component.map(item => item.id).sort().join("|");
+    const stableSignature = component.map(item => Number(item.lon).toFixed(3) + ":" + Number(item.lat).toFixed(3)).sort().join("|");
     nowPresent.add(signature);
     const record = language.isolationGroups[signature] || {
       sinceYear: year, settlementIds: component.map(item => item.id)
@@ -1264,7 +1265,7 @@ function perhapsForkIsolatedLanguage(language, languages, settlements, routes, y
     language.isolationGroups[signature] = record;
     if (year - record.sinceYear < 400) continue;
     const child = forkLanguage(language, {
-      id: makeId("language"), year, seed: seed + ":" + signature,
+      id: makeId("language"), year, seed: seed + ":" + stableSignature,
       settlementIds: component.map(item => item.id), reason: "long-term geographic and social isolation"
     });
     const nameSpec = nameSpecification("descriptive", ["person", "place"], language.originatingCultureId, null);
@@ -1310,8 +1311,7 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
       continue;
     }
     addCulturalVocabulary(language, settlements, year, seed);
-    const changes = evolveLanguage(language, year, context,
-      seed + ":" + language.id + ":" + year);
+    const changes = evolveLanguage(language, year, context, seed + ":" + (language.seedKey || language.id));
     for (const change of changes) {
       if (change.type === "sound-change" || change.type === "grammaticalisation") {
         events.push({
