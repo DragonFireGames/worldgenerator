@@ -1242,6 +1242,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      workspace.classList.add("atlas-bottom-panel-open");
      syncPanelButtons();
     },
+    onIntellectualSpeciesChange:ready=>onIntellectualSpeciesChange?.(Boolean(ready)),
     onRequestAge:age=>{
      const jump=()=>{
       if(!frames.length||!timelineMode)return;
