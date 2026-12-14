@@ -1093,6 +1093,64 @@ function finalizeCivilization(data) {
   return data;
 }
 
+function sampleArraySignature(array) {
+  if (!array || !Number.isFinite(array.length)) return null;
+  const length = array.length;
+  if (!length) return [0, 0, 0];
+  let sum = 0, weighted = 0;
+  const samples = Math.min(96, length);
+  for (let index = 0; index < samples; index++) {
+    const offset = Math.min(length - 1, Math.floor(index * (length - 1) / Math.max(1, samples - 1)));
+    const value = safeNumber(array[offset], 0);
+    sum += value;
+    weighted += value * (index + 1);
+  }
+  return [length, Math.round(sum * 1000), Math.round(weighted * 1000)];
+}
+export function civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData }) {
+  const farming = orogenResult?.finished?.raster?.farming || {};
+  const deposits = orogenResult?.finished?.raster?.geology?.deposits || {};
+  const climate = orogenResult?.finished?.climate?.raster || {};
+  const species = (biosphere?.species || []).map(item => ({
+    id: item.id, taxonomicGroup: item.taxonomicGroup,
+    civilizationBuilder: item.civilizationBuilder === true,
+    domestication: item.domestication || {},
+    ecology: item.ecology || {},
+    populations: (item.populations || []).map(population => ({
+      id: population.id, ecology: population.ecology || {},
+      currentRange: currentPopulationRange(population)
+    }))
+  }));
+  const source = {
+    planet: {
+      id: planet?.id, massEarths: planet?.massEarths, radiusKm: planet?.radiusKm,
+      gravityMS2: planet?.gravityMS2, axialTiltDeg: planet?.axialTiltDeg,
+      rotationPeriodHours: planet?.rotationPeriodHours, surfacePressureBar: planet?.surfacePressureBar
+    },
+    worldSeed: orogenResult?.world?.seed || null,
+    farming: {
+      w: farming.w, h: farming.h,
+      soil: sampleArraySignature(farming.soil), rain: sampleArraySignature(farming.rain),
+      warm: sampleArraySignature(farming.warm), flood: sampleArraySignature(farming.flood),
+      slope: sampleArraySignature(farming.slope), wetland: sampleArraySignature(farming.wetland),
+      pasture: sampleArraySignature(farming.pasture)
+    },
+    deposits: {
+      w: deposits.w, h: deposits.h, step: deposits.step,
+      cells: sampleArraySignature(deposits.cells), data: sampleArraySignature(deposits.data)
+    },
+    climate: {
+      w: climate.w, h: climate.h,
+      koppen: sampleArraySignature(climate.koppen),
+      aridity: sampleArraySignature(climate.aridity)
+    },
+    species,
+    customResources: resourceData?.definitions || [],
+    magicalResources: resourceData?.magical || null
+  };
+  return hashString(JSON.stringify(source)).toString(16).padStart(8, "0");
+}
+
 export async function generateCivilization({
   world, planet, orogenResult, historyData, biosphere, resourceData,
   onProgress = null, maximumSettlements = 28
@@ -1101,6 +1159,7 @@ export async function generateCivilization({
   if (!orogenResult?.finished?.raster || !biosphere?.species?.length) {
     throw new Error("Civilization needs the finished planet surface and the saved Biosphere.");
   }
+  const inputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
   const intelligentSpecies = biosphere.species.filter(item =>
     item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
   );
@@ -1157,6 +1216,7 @@ export async function generateCivilization({
   const nomadicGroups = buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures, prepared.candidates);
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
+    inputFingerprint,
     seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v1",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
