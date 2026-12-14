@@ -674,6 +674,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   };
   renderer?.setOptions(options);
   biosphereController?.setMapOptions(options);
+  civilizationController?.setMapOptions(options);
  }
  function selectedResourcePick(){
   if(selectedResourceId==="builtin:all")return "all";
@@ -1132,10 +1133,16 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   currentFrameIndex=selected;slider.value=String(selected);
   const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
   biosphereController?.setMapTime(age);
-  civilizationController?.setYear(-3400+civilizationTime);
   const ageLabel=age<=1e-3?"Present day":formatGeologicTime(age);
-  timeValue.textContent=timelineMode?ageLabel:"At "+ageLabel.toLowerCase();
-  status.textContent=timelineMode?ageLabel.toUpperCase():ageLabel.toUpperCase()+" · "+currentLayer.toUpperCase();
+  if(isCivilization){
+   const calendarYear=-3400+civilizationTime;
+   civilizationController?.setYear(calendarYear);
+   timeValue.textContent=calendarYear<=0?(Math.abs(calendarYear)+" BC"):(calendarYear+" AD");
+   status.textContent=timeValue.textContent.toUpperCase()+" · CIVILIZATION STATE";
+  }else{
+   timeValue.textContent=timelineMode?ageLabel:"At "+ageLabel.toLowerCase();
+   status.textContent=timelineMode?ageLabel.toUpperCase():ageLabel.toUpperCase()+" · "+currentLayer.toUpperCase();
+  }
   await renderer.setSource(frame.blob,()=>token===renderToken&&!disposed);
   if(token!==renderToken||disposed)return;
   exportButton.disabled=false;
