@@ -1497,7 +1497,7 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
         id: makeId("nomadic"), type: "nomadic-population",
         displayName: nomadicNaming.displayName, nameRecord: nomadicNaming,
         speciesId: species.id, sourcePopulationId: population.id,
-        cultureId: culture.id, range, population: nomadicCount,
+        cultureId: culture.id, languageId: culture.languageId, range, population: nomadicCount,
         populationHistory: [nomadicCount], subsistence: ["foraging", "hunting", "pastoralism"],
         associatedSettlementIds: settlements.filter(settlement =>
           pointInPolygon(settlement.lon, settlement.lat, range))
