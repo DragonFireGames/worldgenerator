@@ -149,7 +149,7 @@ function generateSyllable(language, semanticClass, random) {
     chooseSound(language, role, semanticClass, random)
   ).join("")).join("");
 }
-function generateForm(language, semanticClass = "neutral", random = makeRandom(language.id + ":" + Date.now())) {
+function generateForm(language, semanticClass = "neutral", random = makeRandom(language.id + ":" + semanticClass)) {
   const syllables = 1 + (random() < 0.28 ? 1 : 0);
   const pattern = language.phonotactics?.syllablePatterns || ["CV", "CVC", "CV.CV"];
   let form = "";
@@ -321,7 +321,7 @@ const SOUND_RULES = [
   { id: "coda-simplification", label: "Coda clusters simplified", detail: "Complex final consonant sequences were reduced.", probability: 0.7 },
   { id: "rhotic-weakening", label: "Rhotic weakened", detail: "The rhotic became a tap or approximant.", probability: 0.55 }
 ];
-function applySoundRuleToForm(ipa, ruleId, language) {
+function applySoundRuleToForm(ipa, ruleId, language, random) {
   const symbols = Array.from(String(ipa || ""));
   const vowels = new Set(language.phonology.vowels);
   if (ruleId === "intervocalic-lenition") {
@@ -337,7 +337,7 @@ function applySoundRuleToForm(ipa, ruleId, language) {
     }
   } else if (ruleId === "unstressed-vowel-loss") {
     for (let i = 1; i < symbols.length - 1; i++) {
-      if (vowels.has(symbols[i]) && !vowels.has(symbols[i - 1]) && !vowels.has(symbols[i + 1]) && Math.random() < 0.22) symbols[i] = "";
+      if (vowels.has(symbols[i]) && !vowels.has(symbols[i - 1]) && !vowels.has(symbols[i + 1]) && random() < 0.22) symbols[i] = "";
     }
   } else if (ruleId === "vowel-chain-shift") {
     const shift = { i: "e", e: "ɛ", a: "ɔ", o: "u", u: "ʊ" };
@@ -361,14 +361,14 @@ function applySoundChange(language, year, random, context) {
   for (const item of weights) { roll -= item.weight; if (roll <= 0) { selected = item.rule; break; } }
   let changed = 0;
   for (const word of Object.values(language.lexicon)) {
-    const next = applySoundRuleToForm(word.ipa, selected.id, language);
+    const next = applySoundRuleToForm(word.ipa, selected.id, language, random);
     if (next !== word.ipa) {
       word.history.push({ year, ipa: word.ipa, spelling: word.spelling });
       word.ipa = next; word.spelling = romanize(next); changed++;
     }
   }
   for (const marker of Object.values(language.grammaticalWords || {})) {
-    marker.ipa = applySoundRuleToForm(marker.ipa, selected.id, language);
+    marker.ipa = applySoundRuleToForm(marker.ipa, selected.id, language, random);
   }
   if (changed) {
     language.soundChanges.push({ year, id: selected.id, label: selected.label, detail: selected.detail, affectedWords: changed });
