@@ -11,6 +11,7 @@
     "src/biosphere-climate.js",
     "src/biosphere-data.js",
     "src/biosphere-ecology.js",
+    "src/biosphere-constraint-solver.js",
     "src/biosphere-evolution-worker.js",
     "src/biosphere-evolution.js",
     "src/biosphere-viewer.js",
