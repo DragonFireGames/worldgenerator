@@ -119,6 +119,8 @@ export async function mountCivilizationPanels({
   const bottomBody = bottomPanel.querySelector(".atlas-side-panel-body");
   const rightTitle = rightPanel.querySelector(".atlas-side-panel-title");
   const bottomTitle = bottomPanel.querySelector(".atlas-side-panel-title");
+  rightBody?.classList.add("atlas-civ-body");
+  bottomBody?.classList.add("atlas-civ-body");
   if (!rightBody || !bottomBody) throw new Error("The Civilization viewer panels could not be initialized.");
 
   let destroyed = false, selectedSettlementId = null, currentView = "Settlements";
@@ -477,6 +479,10 @@ export async function mountCivilizationPanels({
   return {
     data,
     setView,
+    setMapOptions(options) {
+      Object.assign(mapView, options || {});
+      renderMap();
+    },
     setYear(year) {
       currentYear = safeYear(year);
       renderAll();
