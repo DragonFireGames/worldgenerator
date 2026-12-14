@@ -362,10 +362,25 @@ export function generateLanguageName(language, specification, context = {}) {
     ipa = forms[0] + generateForm(language, "neutral", random) + forms[1];
   }
   let phrase = null;
-  if (kind !== "personal" && !((kind === "founder" || kind === "commemorative") && context.relatedPersonIPA)) {
+  if (kind === "founder" || kind === "commemorative") {
+    const personIPA = context.relatedPersonIPA ||
+      (kind === "commemorative" ? language.lexicon.kin?.ipa : null);
+    if (personIPA) {
+      const headConcept = concepts.at(-1) || "home";
+      const possessorRomanized = properCase(romanize(personIPA));
+      phrase = realizeNamePhrase(language, [], { structure: {
+        type: "genitive",
+        possessorForm: {
+          concept: "personal-name", ipa: personIPA, romanized: possessorRomanized,
+          nativeWritten: nativeWrittenForm(language, personIPA, "personal-name")
+        },
+        head: headConcept
+      }});
+    }
+  } else if (kind !== "personal") {
     phrase = realizeNamePhrase(language, concepts, specification);
-    if (phrase?.ipa) ipa = phrase.ipa;
   }
+  if (phrase?.ipa) ipa = phrase.ipa;
   let spelling = properCase(phrase?.romanized || romanize(ipa));
   if (!spelling || spelling === "Unnamed") spelling = "Name " + hashString(ipa).toString(36).slice(0, 4);
   const nativeWritten = phrase?.nativeWritten || nativeWrittenForm(language, ipa, null);
