@@ -194,7 +194,7 @@ function makeLineage(species,cells,frame,age,mode,seededRandom){
   species,dietGuild:traits.dietGuild,surfacePreference:traits.surfacePreference,
   ecology:{initialSize:Math.max(1,Number(ecology.initialSize)||5000),carryingCapacity:Math.max(1,Number(ecology.carryingCapacity)||100000),
    growthRatePerMyr:clamp(Number(ecology.growthRatePerMyr)||.35,0,5),declineRatePerMyr:clamp(Number(ecology.declineRatePerMyr)||.12,0,5)},
-  population:new Float32Array(cells.length),traits:makeTraitArrays(cells.length,traits),
+  population:new Float32Array(cells.length),traits:makeTraitArrays(cells.length,traits),baseTraits:traits,
   isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false,adaptationRatePerMyr:traits.adaptationRatePerMyr
  };
  const mask=initialMask(species,cells,frame,age,mode);
@@ -289,7 +289,8 @@ function summarizeState(state,cells,age,fitness){
   indices.push(i);total+=amount;
   weightedFitness+=amount*(fitness?.[i]??0);
  }
- const traitProfile=indices.length?weightedTraits(state.traits,state.population,indices):(state.baseTraits||state.history[state.history.length-1]?.traitProfile||{});\n if(indices.length)state.baseTraits=traitProfile;
+ const traitProfile=indices.length?weightedTraits(state.traits,state.population,indices):(state.baseTraits||state.history[state.history.length-1]?.traitProfile||{});
+ if(indices.length)state.baseTraits=traitProfile;
  return{
   ageMyr:age,population:Math.round(total),occupiedCells:indices.length,
   meanFitness:total?weightedFitness/total:0,traitProfile,
@@ -446,21 +447,23 @@ function inferCommonAncestor(states,cells,age){
 function normalizedParameters(options){
  const source=options.parameters||{};
  const number=(value,fallback,min,max)=>{const n=Number(value);return Number.isFinite(n)?clamp(n,min,max):fallback;};
+ const mutationMultiplier=number(source.mutationRate??1,1,.1,5);
  return{
   mutationRate:{
-   temp:number(source.mutationTemp,.12,.001,4),
-   rain:number(source.mutationRain,.012,.0001,.3),
-   breadth:number(source.mutationBreadth,.025,.0001,.5),
-   rainBreadth:number(source.mutationRainBreadth,.006,.0001,.2),
-   mass:number(source.mutationMass,.012,.0001,.3),
-   dispersal:number(source.mutationDispersal,.025,.0001,.5)
+   temp:number(source.mutationTemp,.12,.001,4)*mutationMultiplier,
+   rain:number(source.mutationRain,.012,.0001,.3)*mutationMultiplier,
+   breadth:number(source.mutationBreadth,.025,.0001,.5)*mutationMultiplier,
+   rainBreadth:number(source.mutationRainBreadth,.006,.0001,.2)*mutationMultiplier,
+   mass:number(source.mutationMass,.012,.0001,.3)*mutationMultiplier,
+   dispersal:number(source.mutationDispersal,.025,.0001,.5)*mutationMultiplier
   },
-  migrationRate:clamp(Number(source.migrationRate??.025),0,1),\n  dispersalScale:clamp(Number(source.dispersalScale??1),0,20),
+  migrationRate:clamp(Number(source.migrationRate??.025),0,1),
+  dispersalScale:clamp(Number(source.dispersalScale??1),0,20),
   speciationIsolationMyr:number(source.speciationIsolationMyr??12),
   divergenceThreshold:number(source.divergenceThreshold??.72),
   maxLineages:number(source.maxLineages??32),
   randomSeed:String(source.randomSeed??"world-evolution"),
-  mutationRateValue:number(source.mutationRate??1,1,.1,5)
+  mutationRateValue:mutationMultiplier
  };
 }
 export function runEvolutionSimulation(options={}){
