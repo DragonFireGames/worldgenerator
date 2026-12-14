@@ -151,6 +151,8 @@ export async function mountBiospherePanels({
   if(!speciesById(id))return;
   onSelection?.();
   selectedSpeciesId=id;editorMode=null;relationEditorOpen=false;constraintCapture=null;
+  const result=activeEvolutionResult();
+  evolutionOverlaySpeciesId=result?.lineages?.some(lineage=>lineage.speciesId===id)?id:null;
   habitatPreviewSpeciesId=null;showPotentialHabitat=false;editingEvolutionTraitsId=null;
   renderTree();renderDetails();drawBiosphereOverlay();
  }
@@ -226,7 +228,7 @@ export async function mountBiospherePanels({
  function drawEvolutionPopulation(context,width,height){
   const result=activeEvolutionResult();
   if(!result||!climateMesh?.xyz||result.meshFingerprint!==climateMeshFingerprint)return;
-  const targetSpeciesId=evolutionOverlaySpeciesId||selectedSpeciesId||
+  const targetSpeciesId=selectedSpeciesId||evolutionOverlaySpeciesId||
    (result.constraints||[]).find(item=>item.type==="occurrence")?.speciesId;
   if(!targetSpeciesId)return;
   const snapshot=evolutionSnapshotAtAge(result,mapAge);if(!snapshot)return;
@@ -235,15 +237,19 @@ export async function mountBiospherePanels({
   const count=Number(climateMesh.numCells)||0;
   if(!count||climateMesh.xyz.length<count*3)return;
   const abundance=new Float32Array(count);let maximum=0;
+  let reconstructedOnly=true;
   for(const record of records){
+   if(record.reconstruction!=="backcast")reconstructedOnly=false;
    const packed=record.cellPopulation.values,scale=Number(record.cellPopulation.scale)||1;
    if(!packed||packed.length<count)continue;
    for(let i=0;i<count;i++){const value=packed[i]*scale;abundance[i]+=value;if(value>maximum)maximum=value;}
   }
   if(maximum<=0)return;
   const intensity=new Float32Array(count);
-  for(let i=0;i<count;i++)if(abundance[i]>0)intensity[i]=Math.max(.04,Math.min(1,Math.log1p(abundance[i])/Math.log1p(maximum)));
-  drawContinuousMeshField(context,intensity,width,height,[237,146,79],.48);
+  for(let i=0;i<count;i++)if(abundance[i]>0)intensity[i]=Math.max(.08,Math.min(1,Math.log1p(abundance[i])/Math.log1p(maximum)));
+  // Keep the range legible without obscuring the underlying geological terrain.
+  // Retrodictive backcasts are deliberately fainter than forward demographic output.
+  drawContinuousMeshField(context,intensity,width,height,[237,146,79],reconstructedOnly?.22:.36,{radiusScale:1.12,blur:0});
  }
  function drawLocationPin(context,x,y,color="#e8c16d"){
   context.save();context.translate(x,y);
