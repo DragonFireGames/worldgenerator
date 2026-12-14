@@ -1095,7 +1095,7 @@ export function runEvolutionSimulation(options = {}) {
     state.oldestObservedAgeMyr = oldestAnchorAge;
     if (originOverriddenByOccurrence) {
       constraintReport.push({
-        speciesId, status: "conflict",
+        speciesId: state.speciesId, status: "conflict",
         message: "A dated occurrence predates the recorded origin. The pin is retained and the conflicting origin is treated as unknown unless a relatedness constraint supplies an earlier origin."
       });
     }
