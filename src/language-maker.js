@@ -1,5 +1,5 @@
 /* Historical language generation and change for Civilization. */
-export const LANGUAGE_SCHEMA_VERSION = 2;
+export const LANGUAGE_SCHEMA_VERSION = 3;
 
 const VOWELS = ["i", "e", "a", "o", "u", "ə", "ɪ", "ɛ", "ɔ", "ʊ"];
 const CONSONANTS = ["p", "b", "t", "d", "k", "g", "m", "n", "ŋ", "s", "z", "ʃ", "h", "l", "r", "w", "j", "f", "v", "x", "ʔ"];
