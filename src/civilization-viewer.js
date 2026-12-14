@@ -5,6 +5,7 @@ import {
   CIVILIZATION_START_YEAR, CIVILIZATION_END_YEAR,
   CIVILIZATION_YEARS
 } from "./civilization-simulation.js";
+import { makeLanguageExample } from "./language-maker.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const VIEWS = ["Settlements", "Politics", "Cultures", "Languages", "Economy", "Resources", "Trade", "Technology", "Religion", "People"];
@@ -166,7 +167,7 @@ export async function mountCivilizationPanels({
   bottomBody?.classList.add("atlas-civ-body");
   if (!rightBody || !bottomBody) throw new Error("The Civilization viewer panels could not be initialized.");
 
-  let destroyed = false, selectedSettlementId = null, currentView = "Settlements";
+  let destroyed = false, selectedSettlementId = null, selectedLanguageId = null, currentView = "Settlements";
   let currentYear = CIVILIZATION_END_YEAR, data = null, renderFrame = 0;
   const mapView = Object.assign({ projection: "equal-earth", centralMeridian: 0, flipPoles: false }, mapOptions || {});
   const overlay = element("canvas", "atlas-civilization-overlay");
@@ -201,13 +202,9 @@ export async function mountCivilizationPanels({
     return Array.isArray(history) ? Object.fromEntries(history) : (settlement?.populationByCulture || {});
   }
   function languageSharesAtYear(settlement) {
-    const output = {};
-    for (const [cultureId, share] of Object.entries(cultureSharesAtYear(settlement))) {
-      const culture = (data?.cultures || []).find(item => item.id === cultureId);
-      if (!culture?.languageId || share <= 0) continue;
-      output[culture.languageId] = (output[culture.languageId] || 0) + share;
-    }
-    return output;
+    const record = recordAt(settlement?.languageHistory, currentYear);
+    if (record && Array.isArray(record[1])) return Object.fromEntries(record[1]);
+    return settlement?.languageComposition || {};
   }
   function resourceTotalAtYear(settlement) {
     return Object.values(resourceStateAtYear(settlement, currentYear)).reduce((sum, item) =>
@@ -389,6 +386,7 @@ export async function mountCivilizationPanels({
           labelFor(item.type);
       row.append(element("strong", "", label), element("span", "atlas-civ-entity-meta", sub));
       row.addEventListener("click", () => {
+        if (currentView === "Languages") selectedLanguageId = item.id;
         const target = settlement || (isRoute ? (data.settlements || []).find(s => s.id === item.fromId) : null);
         if (target) setSelection(target.id);
         else {
@@ -423,8 +421,109 @@ export async function mountCivilizationPanels({
   function settlementName(id) {
     return getSettlementName((data.settlements || []).find(item => item.id === id));
   }
+  function renderLanguageDetails(language) {
+    bottomBody.replaceChildren();
+    const heading = element("div", "atlas-civ-detail-header");
+    heading.append(element("div", "atlas-civ-detail-name", entityName(language)));
+    heading.append(element("span", "atlas-civ-tag", language.grammar?.stage || "proto"));
+    heading.append(element("span", "atlas-civ-tag", language.status || "living"));
+    bottomBody.append(heading);
+
+    const phonology = language.phonology || {};
+    const grammar = language.grammar || {};
+    const lexicon = Object.values(language.lexicon || {}).sort((a, b) =>
+      String(a.category).localeCompare(String(b.category)) || a.concept.localeCompare(b.concept));
+    const summary = new Map((data.settlements || []).map(item => [item.id, languageSharesAtYear(item)[language.id] || 0]));
+    const speakers = (data.settlements || []).reduce((sum, item) =>
+      sum + (civilizationSnapshot(item, currentYear)?.population || 0) * (summary.get(item.id) || 0), 0);
+    const overview = element("div", "atlas-civ-detail-grid");
+    overview.append(
+      createMeta("Speakers", formatNumber(language.speakerPopulation || speakers)),
+      createMeta("Language family", language.familyId || language.id),
+      createMeta("Generation", String(language.generation || 0)),
+      createMeta("Lexicon", formatNumber(lexicon.length) + " roots"),
+      createMeta("Consonants", String((phonology.consonants || []).length)),
+      createMeta("Vowels", String((phonology.vowels || []).length)),
+      createMeta("Word order", grammar.wordOrder || "—"),
+      createMeta("Morphology", grammar.morphologyType || "—")
+    );
+    bottomBody.append(overview);
+
+    const addSection = (title, lines) => {
+      const section = element("section", "atlas-civ-detail-section");
+      section.append(element("strong", "atlas-civ-section-title", title));
+      if (!lines.length) section.append(element("span", "atlas-civ-muted", "None recorded."));
+      else for (const line of lines) section.append(element("span", "atlas-civ-detail-line", line));
+      bottomBody.append(section);
+    };
+    addSection("PHONOLOGICAL INVENTORY", [
+      "Consonants: " + (phonology.consonants || []).join("  "),
+      "Vowels: " + (phonology.vowels || []).join("  "),
+      "Tones: " + ((phonology.tones || []).join(" / ") || "No lexical tone recorded"),
+      "Stress: " + (phonology.stress || "unfixed"),
+      "Syllable patterns: " + ((language.phonotactics?.syllablePatterns || []).join(", ") || "—")
+    ]);
+    addSection("GRAMMAR & SYNTAX", [
+      "Basic clause order: " + (grammar.wordOrder || "—"),
+      "Adpositions: " + (grammar.adposition || "—"),
+      "Adjective order: " + (grammar.adjectiveOrder || "—"),
+      "Genitive order: " + (grammar.genitiveOrder || "—"),
+      "Alignment: " + (grammar.alignment || "—"),
+      "Case system: " + (grammar.caseSystem || "—"),
+      "Number: " + (grammar.numberSystem || "—"),
+      "Tense: " + (grammar.tenseSystem || "—"),
+      "Aspect: " + (grammar.aspectSystem || "—"),
+      "Agreement: " + (grammar.agreement || "—"),
+      "Negation: " + (grammar.negation || "—"),
+      "Questions: " + (grammar.questionStrategy || "—"),
+      "Clause linking: " + (grammar.clauseLinking || "—")
+    ]);
+    addSection("GRAMMATICAL MARKERS", (grammar.markers || []).map(item =>
+      item.feature + " · " + item.attachment + " · " + item.ipa +
+      " · from “" + (item.derivedFromConcept || "unknown") + "”"
+    ));
+    const example = makeLanguageExample(language, ["person", "go", "place"]);
+    addSection("EXAMPLE CLAUSE", [
+      example.spelling || "—",
+      "/" + (example.ipa || "") + "/",
+      example.gloss || "",
+      "Word order: " + (example.wordOrder || "—")
+    ].filter(Boolean));
+    const wordRows = lexicon.map(word =>
+      word.spelling + "  /" + word.ipa + "/  ·  " + word.concept +
+      " · " + word.category + (word.borrowedFrom ? " · loan" : "")
+    );
+    addSection("LEXICON · WORDS & MEANINGS", wordRows);
+    addSection("SOUND CHANGES", (language.soundChanges || []).slice(-12).reverse().map(item =>
+      civilizationYearLabel(item.year) + " · " + item.label + " · " + item.affectedWords + " words"
+    ));
+    addSection("LANGUAGE CONTACT", (language.loans || []).slice(-10).reverse().map(item =>
+      civilizationYearLabel(item.year) + " · “" + item.concept + "” borrowed from " +
+      ((data.languages || []).find(other => other.id === item.donorLanguageId)?.displayName || item.donorLanguageId)
+    ));
+    const parent = (data.languages || []).find(item => item.id === language.parentId);
+    addSection("LANGUAGE FAMILY", [
+      parent ? "Descended from: " + entityName(parent) : "Root language",
+      "Descendants: " + (language.dialectIds || []).map(id =>
+        entityName((data.languages || []).find(item => item.id === id)).join(", "),
+      "Ancestors: " + (language.ancestorIds || []).map(id =>
+        entityName((data.languages || []).find(item => item.id === id)).join(", ")
+    ].filter(Boolean));
+    addSection("HISTORICAL DEVELOPMENT", (language.history || []).slice(-14).reverse().map(item =>
+      civilizationYearLabel(item.year) + " · " + (item.summary || item.type || "Language change")
+    ));
+  }
   function renderDetails() {
     if (!data || destroyed) return;
+    if (currentView === "Languages" && selectedLanguageId) {
+      const language = (data.languages || []).find(item => item.id === selectedLanguageId);
+      if (language) {
+        if (bottomTitle) bottomTitle.textContent = "LANGUAGE DETAILS";
+        renderLanguageDetails(language);
+        return;
+      }
+    }
+    if (bottomTitle) bottomTitle.textContent = "SETTLEMENT DETAILS";
     bottomBody.replaceChildren();
     const settlement = selectedSettlement();
     if (!settlement) {
@@ -551,7 +650,8 @@ export async function mountCivilizationPanels({
     if (!VIEWS.includes(view)) return;
     currentView = view;
     if (rightTitle) rightTitle.textContent = view.toUpperCase();
-    if (bottomTitle) bottomTitle.textContent = "SETTLEMENT DETAILS";
+    if (bottomTitle) bottomTitle.textContent = view === "Languages" ? "LANGUAGE DETAILS" : "SETTLEMENT DETAILS";
+    if (view !== "Languages") selectedLanguageId = null;
     renderMap();
     renderStructure();
     renderDetails();
