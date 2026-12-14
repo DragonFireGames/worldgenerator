@@ -243,7 +243,7 @@ function logistic(population,capacity,growth,interval){
 function meanForGroup(arrays,population,group){return weightedTraits(arrays,population,group);}
 function traitDistance(a,b){
  const scales={temperatureOptimumC:8,logPrecipitationOptimum:.45,temperatureBreadthC:6,
-  logPrecipitationBreadth:.3,logBodyMassKg:1,dispersalKmPerMyr:Math.max(12,(a.dispersalKmPerMyr+b.dispersalKmPerMyr)/2)};
+  logPrecipitationBreadth:.3,logBodyMassKg:1,dispersalKmPerMyr:0.7};
  let sum=0,count=0;
  for(const key of TRAIT_KEYS){
   const scale=scales[key],av=key==="dispersalKmPerMyr"?Math.log1p(a[key]):a[key],bv=key==="dispersalKmPerMyr"?Math.log1p(b[key]):b[key];
@@ -328,7 +328,7 @@ function adaptAndMutate(state,environment,fitness,dt,parameters,rng){
  const sqrtDt=Math.sqrt(Math.max(0,dt)),mutation=parameters.mutationRate;
  for(let i=0;i<state.population.length;i++){
   if(state.population[i]<.5||fitness[i]<=0)continue;
-  const pressure=1-fitness[i],alpha=1-Math.exp(-state.species.evolutionaryTraits?.adaptationRatePerMyr*dt*pressure||-0.01);
+  const pressure=1-fitness[i],alpha=1-Math.exp(-clamp(state.adaptationRatePerMyr,.001,.5)*dt*pressure);
   const blend=clamp(alpha,0,.35);
   state.traits.temperatureOptimumC[i]+= (environment.temperature[i]-state.traits.temperatureOptimumC[i])*blend+
    rng.normal()*mutation.temp*sqrtDt;
@@ -490,7 +490,7 @@ export function runEvolutionSimulation(options={}){
   previousAge=age;
   for(const state of states){
    if(!state.active)continue;
-   if(state.pendingInitial&&(mode==="backward"||age<=(Number(state.species.originAgeMyr)??age)+1e-6)){
+   if(state.pendingInitial&&(mode==="backward"||state.species.originAgeMyr==null||age<=Number(state.species.originAgeMyr)+1e-6)){
     const initial=makeLineage(state.species,cells,frame,age,mode,rng);
     state.population=initial.population;state.traits=initial.traits;state.pendingInitial=false;
    }
