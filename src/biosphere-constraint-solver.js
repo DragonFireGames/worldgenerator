@@ -696,9 +696,14 @@ function traitDistance(a, b) {
   return Math.sqrt(total / TRAITS.length);
 }
 
-function cloneComponent(parent, group) {
+function cloneComponent(parent, group, ageMyr) {
+  // Derive a stable substream from the source lineage, divergence date and spatial
+  // component. Sibling branches should be independently stochastic but replayable.
+  const componentKey = group.slice().sort((a, b) => a - b).slice(0, 16).join(",");
+  const branchSeed = parent.seed + ":branch:" + Number(ageMyr).toFixed(6) + ":" + componentKey;
   const child = {
     ...parent, id: makeId(), name: parent.name + " descendant", parentLineageId: parent.id,
+    seed: branchSeed,
     population: new Float32Array(parent.population.length),
     traits: Object.fromEntries(TRAITS.map(key => [key, new Float32Array(parent.population.length)])),
     variance: Object.fromEntries(TRAITS.map(key => [key, new Float32Array(parent.population.length)])),
@@ -724,7 +729,7 @@ function updateIsolation(state, age, dt, graph, parameters) {
     const key = String(group[0]), prior = state.isolation.get(key) || { duration: 0, distance: 0 };
     prior.duration += dt; prior.distance = distance; state.isolation.set(key, prior);
     if (distance < parameters.divergenceThreshold || prior.duration < parameters.speciationIsolationMyr) continue;
-    const child = cloneComponent(state, group);
+    const child = cloneComponent(state, group, age);
     child.originAgeMyr = age; child.isolation.clear();
     children.push({ state: child, event: { type: "speciation", ageMyr: age, parentLineageId: state.id, childLineageId: child.id, isolatedMyr: prior.duration, traitDistance: distance } });
     state.isolation.delete(key);
