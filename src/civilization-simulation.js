@@ -3,11 +3,15 @@ import { DEPOSITS, DEPOSIT_INDEX, METALS } from "../vendor/world-orogen/full/v2/
 import { createFarmingSampler } from "./orogen-display.js";
 import { landPixel } from "../vendor/world-orogen/full/v2/js/evolution/climate-view.js";
 import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from "./magical-resources.js";
+import {
+  createProtoLanguage, generateLanguageName, evolveLanguage, forkLanguage,
+  borrowLexicalItem, addLanguageConcept, makeLanguageSnapshot
+} from "./language-maker.js";
 
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 4;
+export const CIVILIZATION_SCHEMA_VERSION = 5;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -255,11 +259,15 @@ function resolvePhoneticName(specification, context) {
     return null;
   }
 }
-function nameRecord(type, index, specification, context) {
-  const generated = resolvePhoneticName(specification, context);
+function nameRecord(type, index, specification, context, language = null) {
+  const languageForm = language ? generateLanguageName(language, specification, context) : null;
+  const externalName = !languageForm ? resolvePhoneticName(specification, context) : null;
+  const generated = languageForm?.romanized || externalName || null;
   return {
     displayName: generated || displayNameFor(type, index),
     generatedName: generated,
+    ipa: languageForm?.ipa || null,
+    languageId: language?.id || specification.languageId || null,
     provisional: !generated,
     specification
   };
@@ -290,10 +298,10 @@ function createAgeCohorts(count, species) {
     fertility: clamp(safeNumber(traits.growthRatePerMyr, 0.25) / 0.25, 0.65, 1.35)
   };
 }
-function makeCohort(species, population, cultureId, count) {
+function makeCohort(species, population, cultureId, count, languageId = null) {
   return {
     id: makeId("cohort"), speciesId: species.id, speciesName: currentSpeciesName(species),
-    sourcePopulationId: population.id, cultureId,
+    sourcePopulationId: population.id, cultureId, languageId,
     count: Math.max(0, Math.round(count)),
     ageBands: createAgeCohorts(count, species),
     bodyMassKg: safeNumber(species.evolutionaryTraits?.bodyMassKg, 60),
@@ -505,33 +513,36 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     migrationPressure: 0, instability: 0, prestige: 0
   };
 }
-function makeCulture(species, population, index) {
+function makeCulture(species, population, index, worldSeed = "world") {
   const id = makeId("culture");
   const label = currentSpeciesName(species) + " · " + (population.name || "regional population");
   const languageId = makeId("language");
-  const cultureNameSpec = nameSpecification("descriptive",
-    [species.localName || species.name || "people", population.name || "population"], id, null);
+  const languageRecord = createProtoLanguage({
+    id: languageId,
+    seed: String(worldSeed) + ":" + species.id + ":" + population.id,
+    cultureId: id,
+    sourcePopulationId: population.id,
+    formedYear: CIVILIZATION_START_YEAR,
+    speciesName: currentSpeciesName(species),
+    populationName: population.name || "regional population"
+  });
+  const cultureNameSpec = nameSpecification("descriptive", ["person", "home"], id, null);
   cultureNameSpec.languageId = languageId;
   const naming = nameRecord("culture", index, cultureNameSpec,
-    { speciesId: species.id, populationId: population.id, kind: "culture", languageId });
-  const languageNameSpec = nameSpecification("descriptive",
-    [species.localName || species.name || "people", population.name || "regional", "speech"], id, null);
+    { speciesId: species.id, populationId: population.id, kind: "culture", languageId }, languageRecord);
+  const languageNameSpec = nameSpecification("descriptive", ["speech", "person"], id, null);
   languageNameSpec.languageId = languageId;
   const languageNaming = nameRecord("language", index, languageNameSpec,
-    { speciesId: species.id, populationId: population.id, cultureId: id, kind: "language", languageId });
-  const languageRecord = {
-    id: languageId, type: "language", displayName: languageNaming.displayName,
-    nameRecord: languageNaming, originatingCultureId: id, sourcePopulationId: population.id,
-    phoneticProfile: null, writingSystemId: null, dialectIds: [],
-    status: "awaiting-phonetic-builder", formedYear: CIVILIZATION_START_YEAR,
-    history: []
-  };
+    { speciesId: species.id, populationId: population.id, cultureId: id, kind: "language", languageId }, languageRecord);
+  languageRecord.nameRecord = languageNaming;
+  languageRecord.displayName = languageNaming.displayName;
+  languageRecord.provisionalName = languageNaming.provisional;
   return {
     id, type: "ethnocultural-group", displayName: naming.displayName, nameRecord: naming,
     speciesIds: [species.id], sourcePopulationIds: [population.id], settlementIds: [],
     diasporaSettlementIds: [], nomadicGroupIds: [], originSpeciesId: species.id,
     originPopulationId: population.id, originLabel: label, languageId, languageRecord,
-    languageStatus: "awaiting-phonetic-builder", languageHistory: [],
+    languageStatus: "living", languageHistory: [],
     traits: [], traditions: [], prestige: 0, history: []
   };
 }
@@ -543,7 +554,7 @@ function candidateConcepts(site) {
     localAnimals: site.localBiology.animals.map(item => item.speciesId)
   };
 }
-function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceConfig, planet) {
+function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceConfig, planet, worldSeed) {
   const finished = orogenResult?.finished;
   const raster = finished?.raster;
   if (!raster?.farming || !raster?.geology?.deposits || !finished?.climate) {
@@ -563,7 +574,7 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
   for (const species of intelligentSpecies) {
     for (const population of species.populations || []) {
       if (currentPopulationRange(population).length < 3) continue;
-      const culture = makeCulture(species, population, cultures.length);
+      const culture = makeCulture(species, population, cultures.length, worldSeed);
       cultures.push(culture);
       cultureByPopulation.set(population.id, culture.id);
     }
