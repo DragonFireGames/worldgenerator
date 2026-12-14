@@ -614,23 +614,32 @@ function overlapEvidence(states){
 function inferCommonAncestor(states,cells,age){
  const overlap=overlapEvidence(states);if(!overlap)return null;
  const totalTrait=Object.fromEntries(TRAIT_KEYS.map(key=>[key,0]));
+ const secondMoment=Object.fromEntries(TRAIT_KEYS.map(key=>[key,0]));
  let weight=0,population=0;
  for(const id of overlap.cellIds){
   let cellWeight=0;
   for(const root of overlap.states){
    const amount=root.population[id];if(amount<.5)continue;
    cellWeight+=amount;
-   for(const key of TRAIT_KEYS)totalTrait[key]+=root.traits[key][id]*amount;
+   for(const key of TRAIT_KEYS){
+    const mean=root.traits[key][id];
+    totalTrait[key]+=mean*amount;
+    secondMoment[key]+=(root.geneticVariance[key][id]+mean*mean)*amount;
+   }
   }
   weight+=cellWeight;population+=cellWeight;
  }
  if(!weight)return null;
- for(const key of TRAIT_KEYS)totalTrait[key]/=weight;
+ const traitVariation={};
+ for(const key of TRAIT_KEYS){
+  totalTrait[key]/=weight;
+  traitVariation[key]=Math.max(0,secondMoment[key]/weight-totalTrait[key]*totalTrait[key]);
+ }
  const lineage={id:stableId(),seedSpeciesId:null,name:"Inferred common ancestor",parentLineageId:null,
-  originAgeMyr:age,extinctionAgeMyr:null,traitProfile:totalTrait,
+  originAgeMyr:age,extinctionAgeMyr:null,traitProfile:totalTrait,traitVariation,
   children:overlap.states.map(state=>state.id),
   history:[{ageMyr:age,population:Math.round(population),occupiedCells:overlap.cellIds.length,meanFitness:null,
-   traitProfile:totalTrait,range:polygonFromCells(overlap.cellIds,cells)}]};
+   traitProfile:totalTrait,traitVariation,range:polygonFromCells(overlap.cellIds,cells)}]};
  return{lineage,children:overlap.states.map(state=>state.id),sharedCells:overlap.cellIds.length};
 }
 function inferSingleAncestor(state){
