@@ -187,6 +187,7 @@ test("a constrained descendant cannot emerge after its explicit ancestor has gon
 });
 test("a divergence cannot change its ancestral major taxonomic group", () => {
   const { graph, mesh, climate } = fixture();
+  graph.nodes.find(node => node.id === "species-a").ageMyr = 100;
   const divergence = createEvolutionNode(graph, "divergence", {
     id: "cross-group-divergence", ageMyr: 50
   });
