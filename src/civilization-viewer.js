@@ -40,7 +40,8 @@ function labelFor(type) {
   })[type] || "Entity";
 }
 function safeYear(year) {
-  return Math.max(CIVILIZATION_START_YEAR, Math.min(CIVILIZATION_END_YEAR, Math.round(Number(year) || CIVILIZATION_START_YEAR)));
+  const numericYear = Number(year);
+  return Math.max(CIVILIZATION_START_YEAR, Math.min(CIVILIZATION_END_YEAR, Math.round(Number.isFinite(numericYear) ? numericYear : CIVILIZATION_END_YEAR)));
 }
 function getSettlementName(settlement) {
   return settlement?.nameRecord?.displayName || settlement?.displayName || "Unnamed settlement";
