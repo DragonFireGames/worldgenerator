@@ -158,7 +158,9 @@ export function createBiosphere(planetId){
   relationships:[] ,
   evolutionConstraints:[],
   extinctionEvents:[],
-  evolutionarySimulations:[]
+  evolutionarySimulations:[],
+  activeEvolutionSimulationId:null,
+  evolutionaryHistoryStale:false
  };
 }
 export function normalizeBiosphere(saved,planetId){
