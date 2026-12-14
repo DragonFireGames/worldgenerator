@@ -1,5 +1,9 @@
 /* Historical language generation and change for Civilization. */
-export const LANGUAGE_SCHEMA_VERSION = 5;
+import {
+  initializeLanguageSystems, refreshLanguageOrthography, nativeWrittenForm,
+  realizeNamePhrase, evolveExtendedGrammar, maybeDevelopWritingSystem
+} from "./language-systems.js";
+export const LANGUAGE_SCHEMA_VERSION = 6;
 
 const VOWELS = ["i", "e", "a", "o", "u", "ə", "ɪ", "ɛ", "ɔ", "ʊ"];
 const CONSONANTS = ["p", "b", "t", "d", "k", "g", "m", "n", "ŋ", "s", "z", "ʃ", "h", "l", "r", "w", "j", "f", "v", "x", "ʔ"];
@@ -17,6 +21,24 @@ const ROMAN = {
 };
 const STARTER_WORDS = [
   ["person", "noun", ["human", "social"], "neutral"],
+  ["giant", "noun", ["large", "person", "mythic"], "large"],
+  ["foot", "noun", ["body", "base", "below"], "neutral"],
+  ["village", "noun", ["home", "community", "place"], "round"],
+  ["mountain", "noun", ["landform", "large"], "large"],
+  ["two", "number", ["count"], "neutral"],
+  ["ancestor", "noun", ["kin", "past"], "round"],
+  ["stay", "verb", ["position", "duration"], "round"],
+  ["always", "adverb", ["habitual", "time"], "neutral"],
+  ["begin", "verb", ["start", "time"], "sharp"],
+  ["if", "particle", ["conditional"], "neutral"],
+  ["at", "adposition", ["locative"], "neutral"],
+  ["of", "particle", ["genitive"], "neutral"],
+  ["with", "adposition", ["instrumental", "comitative"], "neutral"],
+  ["from", "adposition", ["ablative"], "sharp"],
+  ["before", "adverb", ["time"], "neutral"],
+  ["after", "adverb", ["time"], "neutral"],
+  ["inside", "adverb", ["locative"], "round"],
+  ["outside", "adverb", ["locative"], "sharp"],
   ["water", "noun", ["liquid", "fluid", "round"], "round"],
   ["fire", "noun", ["heat", "light", "danger"], "sharp"],
   ["earth", "noun", ["ground", "place", "large"], "large"],
@@ -165,7 +187,8 @@ function addWord(language, concept, year, random, options = {}) {
   for (let attempt = 0; existing.has(ipa) && attempt < 8; attempt++) ipa = generateForm(language, semanticClass, random);
   const word = {
     id: "lex-" + hashString(language.id + ":" + key).toString(16),
-    concept: key, ipa, spelling: romanize(ipa), category: options.category || template?.[1] || "noun",
+    concept: key, ipa, spelling: romanize(ipa), romanized: romanize(ipa), englishFriendly: romanize(ipa),
+    nativeWritten: nativeWrittenForm(language, ipa, key), category: options.category || template?.[1] || "noun",
     semanticTags: [...(options.semanticTags || template?.[2] || [])],
     semanticClass, cognateId: options.cognateId || null,
     source: options.source || "native", borrowedFrom: options.borrowedFrom || null,
@@ -225,6 +248,7 @@ export function createProtoLanguage({
   const grammar = createProtoGrammar(random);
   const language = {
     id: id || "language-" + hashString(seed || "proto").toString(16),
+    seedKey: String(seed || id || "proto"),
     type: "language", schemaVersion: LANGUAGE_SCHEMA_VERSION,
     displayName: "Proto-language", nameRecord: null,
     familyId: id || "family-" + hashString(seed || "proto").toString(16),
@@ -259,6 +283,8 @@ export function createProtoLanguage({
   for (const [concept, category, tags, semanticClass] of STARTER_WORDS) {
     addWord(language, concept, formedYear, random, { category, semanticTags: tags, semanticClass });
   }
+  initializeLanguageSystems(language, seed || id || "proto");
+  refreshLanguageOrthography(language);
   language.snapshots = [makeLanguageSnapshot(language, formedYear)];
   language.phonology.inventoryHistory.push({
     year: formedYear, consonants: [...consonants], vowels: [...vowels], tones: [...language.phonology.tones]
@@ -307,12 +333,22 @@ export function generateLanguageName(language, specification, context = {}) {
       !(context.relatedPersonIPA && (kind === "founder" || kind === "commemorative"))) {
     ipa = forms[0] + generateForm(language, "neutral", random) + forms[1];
   }
-  let spelling = properCase(romanize(ipa));
+  let phrase = null;
+  if (kind !== "personal" && !((kind === "founder" || kind === "commemorative") && context.relatedPersonIPA)) {
+    phrase = realizeNamePhrase(language, concepts, specification);
+    if (phrase?.ipa) ipa = phrase.ipa;
+  }
+  let spelling = properCase(phrase?.romanized || romanize(ipa));
   if (!spelling || spelling === "Unnamed") spelling = "Name " + hashString(ipa).toString(36).slice(0, 4);
-  const form = { languageId: language.id, ipa, spelling, kind: specification?.kind || "descriptive", formedYear: context.year ?? specification?.formedYear ?? null };
+  const nativeWritten = phrase?.nativeWritten || nativeWrittenForm(language, ipa, null);
+  const form = {
+    languageId: language.id, ipa, spelling, romanized: spelling, englishFriendly: spelling,
+    nativeWritten, kind: specification?.kind || "descriptive",
+    formedYear: context.year ?? specification?.formedYear ?? null
+  };
   specification.forms = [...(specification.forms || []).filter(item => item.languageId !== language.id), form];
   specification.status = "realised";
-  return { ipa, romanized: spelling, form };
+  return { ipa, romanized: spelling, englishFriendly: spelling, nativeWritten, form };
 }
 export function adaptFormToLanguage(ipa, language, random = makeRandom(language.id + ":" + ipa)) {
   const allowed = new Set([...(language.phonology?.consonants || []), ...(language.phonology?.vowels || [])]);
@@ -369,7 +405,8 @@ function applySoundRuleToForm(ipa, ruleId, language, random) {
 export function applySoundChangeToForm(ipa, changeId, language, seed = "") {
   const random = makeRandom((language?.seedKey || language?.id || "language") + ":" + changeId + ":" + seed);
   const changed = applySoundRuleToForm(ipa, changeId, language, random);
-  return { ipa: changed, spelling: properCase(romanize(changed)) };
+  const spelling = properCase(romanize(changed));
+  return { ipa: changed, spelling, romanized: spelling, englishFriendly: spelling };
 }
 function applySoundChange(language, year, random, context) {
   const weights = SOUND_RULES.map(rule => {
@@ -405,23 +442,39 @@ function applySoundChange(language, year, random, context) {
   return null;
 }
 const GRAMMAR_INNOVATIONS = [
-  { feature: "past", source: "finish", category: "tense", label: "Past tense marker developed" },
-  { feature: "future", source: "go", category: "tense", label: "Future marker developed" },
-  { feature: "plural", source: "many", category: "number", label: "Plural marking developed" },
-  { feature: "locative", source: "place", category: "case", label: "Locative marking developed" },
-  { feature: "possessive", source: "kin", category: "case", label: "Possessive marking developed" },
+  { feature: "past", source: "finish", category: "tense", label: "Past tense marking developed" },
+  { feature: "future", source: "go", category: "tense", label: "Future marking developed" },
+  { feature: "remote-past", source: "ancestor", category: "tense", label: "A remote-past distinction developed" },
+  { feature: "progressive", source: "stay", category: "aspect", label: "Progressive aspect developed" },
+  { feature: "habitual", source: "always", category: "aspect", label: "Habitual aspect developed" },
+  { feature: "perfective", source: "finish", category: "aspect", label: "Perfective aspect developed" },
+  { feature: "inceptive", source: "begin", category: "aspect", label: "Inceptive aspect developed" },
   { feature: "completive", source: "finish", category: "aspect", label: "Completive aspect developed" },
-  { feature: "negation", source: "not", category: "polarity", label: "Negation became more grammaticalised" },
-  { feature: "question", source: "speak", category: "clause", label: "A dedicated question particle developed" },
-  { feature: "evidential", source: "see", category: "evidentiality", label: "An evidential distinction developed" }
+  { feature: "plural", source: "many", category: "number", label: "Plural marking developed" },
+  { feature: "dual", source: "two", category: "number", label: "Dual marking developed" },
+  { feature: "locative", source: "place", category: "case", label: "Locative marking developed" },
+  { feature: "genitive", source: "kin", category: "case", label: "Genitive marking developed" },
+  { feature: "possessive", source: "kin", category: "case", label: "Possessive marking developed" },
+  { feature: "instrumental", source: "make", category: "case", label: "Instrumental marking developed" },
+  { feature: "ablative", source: "from", category: "case", label: "Ablative marking developed" },
+  { feature: "negation", source: "not", category: "polarity", label: "Negation became grammaticalised" },
+  { feature: "question", source: "speak", category: "clause", label: "A dedicated question marker developed" },
+  { feature: "conditional", source: "if", category: "mood", label: "Conditional mood marking developed" },
+  { feature: "imperative", source: "go", category: "mood", label: "Imperative marking developed" },
+  { feature: "evidential", source: "see", category: "evidentiality", label: "An evidential distinction developed" },
+  { feature: "reportative", source: "speak", category: "evidentiality", label: "A reportative distinction developed" },
+  { feature: "diminutive", source: "small", category: "derivation", label: "Diminutive derivation developed" },
+  { feature: "augmentative", source: "big", category: "derivation", label: "Augmentative derivation developed" }
 ];
 function grammaticalise(language, year, random, context) {
   const available = GRAMMAR_INNOVATIONS.filter(item => !language.grammar.markers.some(marker => marker.feature === item.feature));
   if (!available.length) return null;
   const innovation = pick(available, random);
   const source = getWord(language, innovation.source) || addWord(language, innovation.source, year, random);
-  const attachment = random() < (0.35 + context.urbanity * 0.2) ? "suffix" :
-    random() < 0.5 ? "prefix" : "particle";
+  const preference = language.grammar.affixPreference || "mixed";
+  const attachment = random() < 0.25 + context.urbanity * 0.25
+    ? (preference === "prefix" ? "prefix" : preference === "suffix" ? "suffix" : pick(["prefix","suffix"], random))
+    : pick(["particle","clitic","suffix","prefix","circumfix"], random);
   const marker = {
     id: "gram-" + hashString(language.id + ":" + innovation.feature).toString(16),
     feature: innovation.feature, category: innovation.category,
@@ -506,6 +559,11 @@ export function evolveLanguage(language, year, context = {}, seed = "language-ch
   if (random() < syntaxChance) evolveSyntax(language, year, random, normalized);
   language.grammar.stage = language.grammar.markers.length >= 3 ? "developing" : "proto";
   if (language.grammar.markers.length >= 6 && normalized.literacy > 0.2) language.grammar.stage = "established";
+  const grammarChanges = evolveExtendedGrammar(language, year, normalized, seed);
+  for (const change of grammarChanges) events.push({ type:"grammar-change", feature:change.feature });
+  const writingChange = maybeDevelopWritingSystem(language, year, normalized, seed);
+  if (writingChange) events.push({ type:"writing-system-emergence", scriptId:writingChange.id, scriptType:writingChange.type });
+  if (writingChange) refreshLanguageOrthography(language);
   language.lastAdvancedYear = year;
   return events;
 }
@@ -588,6 +646,8 @@ export function makeLanguageSnapshot(language, year) {
     soundChangeCount: (language.soundChanges || []).length,
     grammaticalMarkerCount: (language.grammar?.markers || []).length,
     loanCount: (language.loans || []).length,
+    writingSystem: JSON.parse(JSON.stringify(language.writingSystem || { status:"oral" })),
+    romanization: { system:"English-friendly Latin transliteration", note:"Romanized names are the story-facing form; IPA remains the pronunciation record." },
     parentId: language.parentId || null,
     generation: language.generation || 0,
     speakerPopulation: language.speakerPopulation || 0,
@@ -601,7 +661,13 @@ export function makeLanguageSnapshot(language, year) {
       consonants: [...(language.phonology?.consonants || [])],
       vowels: [...(language.phonology?.vowels || [])],
       tones: [...(language.phonology?.tones || [])],
-      stress: language.phonology?.stress || "unfixed"
+      stress: language.phonology?.stress || "unfixed",
+      voicingContrast: Boolean(language.phonology?.voicingContrast),
+      voicingPairs: [...(language.phonology?.voicingPairs || [])],
+      vowelSymmetry: JSON.parse(JSON.stringify(language.phonology?.vowelSymmetry || {})),
+      diphthongs: [...(language.phonology?.diphthongs || [])],
+      vowelLength: language.phonology?.vowelLength || "non-contrastive",
+      phonation: language.phonology?.phonation || "none"
     },
     phonotactics: {
       syllablePatterns: [...(language.phonotactics?.syllablePatterns || [])]
@@ -609,6 +675,9 @@ export function makeLanguageSnapshot(language, year) {
     grammar: JSON.parse(JSON.stringify(language.grammar || {})),
     words: Object.values(language.lexicon || {}).map(word => ({
       concept: word.concept, ipa: word.ipa, spelling: word.spelling,
+      romanized: word.romanized || word.spelling,
+      englishFriendly: word.englishFriendly || word.romanized || word.spelling,
+      nativeWritten: word.nativeWritten || null,
       category: word.category, semanticClass: word.semanticClass || "neutral",
       semanticTags: [...(word.semanticTags || [])], source: word.source,
       borrowedFrom: word.borrowedFrom || null, createdYear: word.createdYear
@@ -629,7 +698,12 @@ export function makeLanguageExample(language, concepts = ["person", "go", "place
     : [subject, object, verb];
   return {
     ipa: sequence.map(item => item.ipa).join(" "),
-    spelling: sequence.map(item => item.spelling).join(" "),
+    spelling: sequence.map(item => item.romanized || item.spelling).join(" "),
+    romanized: sequence.map(item => item.romanized || item.spelling).join(" "),
+    englishFriendly: sequence.map(item => item.englishFriendly || item.spelling).join(" "),
+    nativeWritten: language.writingSystem?.status === "written"
+      ? sequence.map(item => item.nativeWritten || nativeWrittenForm(language, item.ipa, item.concept, item)).join(" ")
+      : null,
     gloss: sequence.map(item => item.concept.toUpperCase()).join(" "),
     wordOrder: order
   };
