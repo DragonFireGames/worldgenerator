@@ -1258,7 +1258,7 @@ function renderEvolutionaryTraitsEditor(species){
   const diet=makeFormField("DIET","");
   const habitat=makeFormField("HABITAT","");
   const originAge=input(mapAge,"number");originAge.min="0";originAge.max=String(climateMaxTimeMyr);originAge.step="1";
-  const preferences=climatePreferenceEditor({});
+  const preferences=climatePreferenceEditor({surface:"land"});
   const ancestor=field("ANCESTOR",select("",[["","No known ancestor"],...data.species.map(item=>[item.id,displaySpeciesName(item)])]));
   const population=makeFormField("INITIAL POPULATION","");
   population.control.placeholder="Initial population";
