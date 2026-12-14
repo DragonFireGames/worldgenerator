@@ -1326,7 +1326,21 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
     language.settlementIds = settlements.filter(item =>
       (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
     if (!language.settlementIds.length && context.population < 1) {
-      language.status = "dormant";
+      if (language.status !== "dormant" && language.status !== "extinct") {
+        language.status = "dormant";
+        language.dormantSinceYear = year;
+        language.history.push({
+          year, type: "language-decline",
+          summary: "The language lost its last recorded community of speakers."
+        });
+      } else if (language.status === "dormant" && year - (language.dormantSinceYear ?? year) >= 300) {
+        language.status = "extinct";
+        language.extinctYear = year;
+        language.history.push({
+          year, type: "language-extinction",
+          summary: "No living speaker community remained for several centuries."
+        });
+      }
       continue;
     }
     addCulturalVocabulary(language, settlements, year, seed);
