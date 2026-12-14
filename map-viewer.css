@@ -81,7 +81,7 @@
 .atlas-legend-heading strong{color:#a9bbc2;font:9px var(--mono);letter-spacing:.12em}
 .atlas-legend-close{flex:0 0 27px;width:27px;height:27px;border:1px solid #40525b;border-radius:4px;background:#1a2a31;color:#cbd7dc;font-size:17px;cursor:pointer}
 .atlas-legend-close:hover{background:#2a4049}
-.atlas-legend-toggle{position:absolute;z-index:4;left:9px;bottom:9px;height:34px;padding:0 11px;border:1px solid #52616a9c;border-radius:5px;background:#101a20e8;color:#e1eaed;backdrop-filter:blur(14px);box-shadow:0 3px 18px #0005;font-size:10px;cursor:pointer}
+.atlas-legend-toggle{position:absolute;z-index:4;right:9px;bottom:9px;height:34px;padding:0 11px;border:1px solid #52616a9c;border-radius:5px;background:#101a20e8;color:#e1eaed;backdrop-filter:blur(14px);box-shadow:0 3px 18px #0005;font-size:10px;cursor:pointer}
 .atlas-legend-toggle:hover,.atlas-legend-toggle[aria-expanded="true"]{border-color:#7897a5;background:#253941;color:#eef5f7}
 .atlas-legend-toggle[hidden]{display:none}
 .atlas-map-stage.atlas-has-legend .atlas-timeline-popout{left:calc(50% + 42px);width:min(760px,calc(100% - 112px))}
