@@ -150,6 +150,11 @@ export function normalizePalette(value, fallback) {
     return value.slice(0, 5).map(color => normalizedRgb(color, fallback[0]));
 }
 
+export function getMagicalFieldPalette(field) {
+    const fallback = DEFAULT_PALETTES[field?.type] || COMBINED_PALETTE;
+    return normalizePalette(field?.palette, fallback);
+}
+
 function normalizeFieldSettings(type, saved, planet) {
     const defaults = FIELD_DEFAULTS[type];
     const value = saved && typeof saved === "object" ? saved : {};
