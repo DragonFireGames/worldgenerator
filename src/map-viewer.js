@@ -11,7 +11,7 @@ import {
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates","Magic"];
-const CIVILIZATION_VIEWS=["Settlements","Politics","Cultures","Economy","Trade","Technology","Religion"];
+const CIVILIZATION_VIEWS=["Settlements","Politics","Cultures","Languages","Economy","Resources","Trade","Technology","Religion"];
 function civilizationYearLabelForMap(year){return year<=0?(1-year)+" BC":year+" AD";}
 function createElement(tag,className,text){
  const element=document.createElement(tag);
