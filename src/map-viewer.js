@@ -381,7 +381,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const magicMaterialCategorySelect=createSelectControl(magicMaterialCategoryField,"Material type",MAGICAL_MATERIAL_CATEGORIES);
  const magicMaterialFormationField=createElement("div","atlas-resource-editor-field");
  const magicMaterialFormationSelect=createSelectControl(magicMaterialFormationField,"Formation mechanism",[
-  ["field","Direct magical crystallization"],["geological","Geological concentration"],["biological","Biological accumulation"]
+  ["field","Direct magical crystallization"],["geological","Geological concentration"],["biological","Biological accumulation"],["transport","Transport convergence / accumulation"]
  ]);
  const magicMaterialColorField=createElement("label","atlas-resource-color-field");
  magicMaterialColorField.append(createElement("span","atlas-control-label","Map color"));
@@ -781,7 +781,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     const unavailable=!material.fieldInputs.length||
      material.fieldInputs.some(id=>!magicalConfiguration.fields[id]?.enabled)||
      (material.formation==="biological"&&!magicalConfiguration.fields.biological.enabled)||
-     (material.formation==="geological"&&!material.hostDeposits.length);
+     (material.formation==="geological"&&!material.hostDeposits.length)||
+     (material.formation==="transport"&&!magicalConfiguration.fields.circulation.enabled);
     const option=createElement("option","",material.name);option.value="material:"+material.id;option.disabled=unavailable;materialGroup.append(option);
    }
    magicLayerViewSelect.append(materialGroup);
@@ -812,7 +813,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    return;
   }
   const formation=material.formation==="geological"?"Geological concentration":
-   material.formation==="biological"?"Biological accumulation":"Direct magical crystallization";
+   material.formation==="biological"?"Biological accumulation":
+   material.formation==="transport"?"Transport accumulation from magical convergence":"Direct magical crystallization";
   magicMaterialDescription.textContent=formation+" · "+material.fieldInputs.length+" field affinities · "+material.threshold.toFixed(2)+" threshold.";
  }
  function populateMagicalFieldSettings(){
@@ -940,6 +942,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   }
   if(magicMaterialFormationSelect.value==="biological"&&!magicalConfiguration.fields.biological.enabled){
    magicMaterialStatus.textContent="Enable the Biological field generator before creating a biologically accumulated material.";return;
+  }
+  if(magicMaterialFormationSelect.value==="transport"&&!magicalConfiguration.fields.circulation.enabled){
+   magicMaterialStatus.textContent="Enable Magical circulation to form deposits from transport convergence.";return;
   }
   const hex=magicMaterialColorInput.value.match(/^#([0-9a-f]{6})$/i);
   if(!hex){magicMaterialStatus.textContent="Choose a valid map color.";return;}
