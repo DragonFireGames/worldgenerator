@@ -2,9 +2,13 @@ import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orog
 import { AGES } from "../vendor/world-orogen/full/v2/js/geology/ages.js";
 import { RESOURCE_SOURCES, paintCustomResource } from "./resource-catalog.js";
 import { mountBiospherePanels } from "./biosphere-viewer.js";
+import {
+ normalizeMagicalConfiguration,paintMagicalResource,
+ MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_IDS,MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS
+} from "./magical-resources.js";
 
 const MAP_WIDTH=2048;
-const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
+const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates","Magic"];
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
@@ -204,6 +208,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const hasSidePanels=mode==="biosphere"||isCivilization;
  if(!world?.id||!planet?.id)throw new Error("A saved world and selected planet are required.");
  const savedResourceData=await WorldStorage.getPlanetResources(world.id,planet.id);
+ const savedBiosphereData=mode==="resources"?await WorldStorage.getPlanetBiosphere(world.id,planet.id):null;
+ const magicalConfiguration=normalizeMagicalConfiguration(savedResourceData?.magical,planet);
  const customResources=(Array.isArray(savedResourceData?.definitions)?savedResourceData.definitions:[]).filter(definition=>
   definition&&typeof definition.id==="string"&&typeof definition.name==="string"&&definition.name.trim()&&
   Array.isArray(definition.sources)&&definition.sources.length&&definition.sources.every(source=>RESOURCE_SOURCES.some(item=>item.key===source.key))
@@ -229,7 +235,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const mapButton=makeButton("Map ▾","atlas-toolbar-button","Map projection, coordinate grid, and orientation");
  const exportButton=makeButton("Export map","atlas-toolbar-button","Export the selected map as a lossless PNG");
  exportButton.disabled=true;
- const resourceButton=mode==="resources"?makeButton("Resources ▾","atlas-toolbar-button","Choose or create a resource map"):null;
+ const resourceButton=mode==="resources"?makeButton("Resources ▾","atlas-toolbar-button","Choose or create a geological resource map"):null;
+ const magicButton=mode==="resources"?makeButton("Magic ▾","atlas-toolbar-button","Configure magical fields and materials"):null;
  const detailsButton=makeButton("ⓘ","atlas-toolbar-icon","Planet information");
  const previousButton=makeButton("‹","atlas-toolbar-icon",mode==="resources"?"Return to planet development":"Previous viewer");
  previousButton.setAttribute("aria-label",mode==="resources"?"Return to planet development":"Previous viewer");
@@ -245,13 +252,15 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  toolbar.append(planetButton,layerButton);
  if(resourceButton)toolbar.append(resourceButton);
+ if(magicButton)toolbar.append(magicButton);
  toolbar.append(mapButton,exportButton,previousButton,nextButton);
  if(hasSidePanels)toolbar.append(rightToggleButton,bottomToggleButton);
  toolbar.append(detailsButton);
 
  const layerPopover=createElement("div","atlas-popover atlas-layer-popover");layerPopover.hidden=true;
  layerPopover.append(createElement("div","atlas-popover-title","MAP LAYER"));
- const layerSelect=createSelectControl(layerPopover,"View",LAYERS.map(layer=>[layer,layer]));
+ const layerChoices=mode==="resources"?LAYERS:LAYERS.filter(layer=>layer!=="Magic");
+ const layerSelect=createSelectControl(layerPopover,"View",layerChoices.map(layer=>[layer,layer]));
 
  const satelliteOptions=createElement("div","atlas-layer-options");
  const satelliteSource=createSelectControl(satelliteOptions,"Satellite source",[
@@ -295,6 +304,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  geologyOptions.append(ageOptions);
  layerPopover.append(geologyOptions);
 
+ const magicOptions=createElement("div","atlas-layer-options");magicOptions.hidden=true;
+ const magicLayerViewSelect=createSelectControl(magicOptions,"Magical map",[]);
+ const configureMagicButton=makeButton("Configure fields and materials","atlas-toolbar-button");
+ magicOptions.append(configureMagicButton);
+ layerPopover.append(magicOptions);
+
  const resourcePopover=createElement("div","atlas-popover atlas-resource-popover");resourcePopover.hidden=true;
  resourcePopover.append(createElement("div","atlas-popover-title","RESOURCE CATALOG"));
  const resourceSelect=createElement("select","atlas-layer-select");resourceSelect.setAttribute("aria-label","Select resource map");
@@ -329,6 +344,82 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  resourceEditorActions.append(saveResourceButton,cancelResourceButton);
  resourceEditor.append(resourceEditorTitle,resourceNameInput,resourceCategoryField,resourceCombineField,resourceColorField,resourceSourceList,resourceEditorStatus,resourceEditorActions);
  resourcePopover.append(resourceSelect,resourceDescription,resourceActions,resourceEditor);
+
+ const magicPopover=createElement("div","atlas-popover atlas-magic-popover");magicPopover.hidden=true;
+ magicPopover.append(
+  createElement("div","atlas-popover-title","MAGICAL GEOGRAPHY"),
+  createElement("p","atlas-resource-description","Generate magical fields, then define materials that form from those fields and the planet’s geology or biosphere.")
+ );
+ const magicCombineField=createElement("div","atlas-resource-editor-field");
+ const magicCombineSelect=createSelectControl(magicCombineField,"Combine enabled fields",[
+  ["additive","Reinforcing / additive"],["maximum","Strongest field"],["intersection","Intersection only"]
+ ]);
+ magicCombineSelect.value=magicalConfiguration.combineMode;
+ const magicFieldList=createElement("div","atlas-magic-fields");
+ const magicMaterialSection=createElement("section","atlas-magic-material-section");
+ magicMaterialSection.append(createElement("strong","atlas-resource-editor-title","MAGICAL MATERIALS"));
+ const magicMaterialSelect=createElement("select","atlas-layer-select");
+ magicMaterialSelect.setAttribute("aria-label","Select magical material");
+ const magicMaterialDescription=createElement("p","atlas-resource-description","Create a material to turn magical fields into a recoverable deposit.");
+ const magicMaterialActions=createElement("div","atlas-resource-actions");
+ const newMagicMaterialButton=makeButton("Create material","atlas-toolbar-button");
+ const editMagicMaterialButton=makeButton("Edit","atlas-toolbar-button");editMagicMaterialButton.disabled=true;
+ const deleteMagicMaterialButton=makeButton("Delete","atlas-toolbar-button");deleteMagicMaterialButton.disabled=true;
+ magicMaterialActions.append(newMagicMaterialButton,editMagicMaterialButton,deleteMagicMaterialButton);
+ const magicMaterialEditor=createElement("div","atlas-resource-editor");magicMaterialEditor.hidden=true;
+ const magicMaterialEditorTitle=createElement("strong","atlas-resource-editor-title","Create magical material");
+ const magicMaterialNameInput=createElement("input","atlas-resource-input");
+ magicMaterialNameInput.type="text";magicMaterialNameInput.maxLength=60;magicMaterialNameInput.placeholder="Material name";
+ magicMaterialNameInput.setAttribute("aria-label","Magical material name");
+ const magicMaterialCategoryField=createElement("div","atlas-resource-editor-field");
+ const magicMaterialCategorySelect=createSelectControl(magicMaterialCategoryField,"Material type",MAGICAL_MATERIAL_CATEGORIES);
+ const magicMaterialFormationField=createElement("div","atlas-resource-editor-field");
+ const magicMaterialFormationSelect=createSelectControl(magicMaterialFormationField,"Formation mechanism",[
+  ["field","Direct magical crystallization"],["geological","Geological concentration"],["biological","Biological accumulation"]
+ ]);
+ const magicMaterialColorField=createElement("label","atlas-resource-color-field");
+ magicMaterialColorField.append(createElement("span","atlas-control-label","Map color"));
+ const magicMaterialColorInput=createElement("input");magicMaterialColorInput.type="color";magicMaterialColorInput.value="#53b5e2";
+ magicMaterialColorField.append(magicMaterialColorInput);
+ const magicMaterialCombineField=createElement("div","atlas-resource-editor-field");
+ const magicMaterialCombineSelect=createSelectControl(magicMaterialCombineField,"Field combination",[
+  ["maximum","Strongest selected field"],["additive","Fields reinforce one another"],["intersection","Require overlap"]
+ ]);
+ const magicMaterialThresholdField=createElement("label","atlas-magic-number-field");
+ magicMaterialThresholdField.append(createElement("span","atlas-control-label","Formation threshold"));
+ const magicMaterialThresholdInput=createElement("input","atlas-magic-number");magicMaterialThresholdInput.type="number";
+ magicMaterialThresholdInput.min="0.01";magicMaterialThresholdInput.max="0.99";magicMaterialThresholdInput.step="0.01";
+ magicMaterialThresholdField.append(magicMaterialThresholdInput);
+ const magicMaterialEnrichmentField=createElement("label","atlas-magic-number-field");
+ magicMaterialEnrichmentField.append(createElement("span","atlas-control-label","Enrichment"));
+ const magicMaterialEnrichmentInput=createElement("input","atlas-magic-number");magicMaterialEnrichmentInput.type="number";
+ magicMaterialEnrichmentInput.min="0.1";magicMaterialEnrichmentInput.max="2";magicMaterialEnrichmentInput.step="0.05";
+ magicMaterialEnrichmentField.append(magicMaterialEnrichmentInput);
+ const magicMaterialFieldGroup=createElement("fieldset","atlas-magic-choice-group");
+ magicMaterialFieldGroup.append(createElement("legend","","Magical field affinities"));
+ const magicMaterialFieldList=createElement("div","atlas-magic-choice-list");
+ magicMaterialFieldGroup.append(magicMaterialFieldList);
+ const magicMaterialHostGroup=createElement("fieldset","atlas-magic-choice-group");
+ magicMaterialHostGroup.append(createElement("legend","","Geological host deposits"));
+ const magicMaterialHostList=createElement("div","atlas-magic-host-list");
+ magicMaterialHostGroup.append(magicMaterialHostList);
+ const magicMaterialBioField=createElement("div","atlas-resource-editor-field");
+ const magicMaterialBioSelect=createSelectControl(magicMaterialBioField,"Biological source",[
+  ["living","Living populations"],["fossil","Extinct populations / fossil residue"],["both","Living and fossil residue"]
+ ]);
+ const magicMaterialStatus=createElement("p","atlas-resource-editor-status","");
+ const magicMaterialEditorActions=createElement("div","atlas-resource-actions");
+ const saveMagicMaterialButton=makeButton("Save material","atlas-toolbar-button");
+ const cancelMagicMaterialButton=makeButton("Cancel","atlas-toolbar-button");
+ magicMaterialEditorActions.append(saveMagicMaterialButton,cancelMagicMaterialButton);
+ magicMaterialEditor.append(
+  magicMaterialEditorTitle,magicMaterialNameInput,magicMaterialCategoryField,magicMaterialFormationField,
+  magicMaterialColorField,magicMaterialCombineField,magicMaterialThresholdField,magicMaterialEnrichmentField,
+  magicMaterialFieldGroup,magicMaterialHostGroup,magicMaterialBioField,magicMaterialStatus,magicMaterialEditorActions
+ );
+ magicMaterialSection.append(magicMaterialSelect,magicMaterialDescription,magicMaterialActions,magicMaterialEditor);
+ const showMagicButton=makeButton("Show selected map","atlas-toolbar-button");
+ magicPopover.append(magicCombineField,magicFieldList,magicMaterialSection,showMagicButton);
 
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
  const foodLayer=createSelectControl(foodOptions,"Food layer",[
@@ -422,7 +513,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const sliderEnds=createElement("div","atlas-slider-ends");sliderEnds.append(oldestLabel,presentLabel);sliderWrap.append(slider,sliderEnds);
  const playButton=makeButton("▶","atlas-play-button","Play geological history");playButton.disabled=true;
  timeline.append(createElement("span","atlas-timeline-label",isCivilization?"CIVILIZATION TIME":"GEOLOGIC TIME"),sliderWrap,timeValue,playButton);
- mapStage.append(canvas,toolbar,layerPopover,resourcePopover,mapPopover,infoPopover,status,legendToggle,timeline);
+ mapStage.append(canvas,toolbar,layerPopover,resourcePopover,magicPopover,mapPopover,infoPopover,status,legendToggle,timeline);
  mapPane.append(mapStage,legendPanel);
  workspace.append(mapPane);
  let rightPanel=null,bottomPanel=null,syncPanelButtons=()=>{};
@@ -459,6 +550,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
  let biosphereController=null;
  let resourceSaveTimer=null,resourceSaveQueue=Promise.resolve(),editingResourceId=null,resourceSourceControls=[];
+ let editingMagicalMaterialId=null,magicalFieldControlInputs=[],magicalMaterialFieldInputs=[],magicalHostControls=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5000;
  let mapPreferencesSave=Promise.resolve();
  function reportMapPreferenceError(error){
@@ -483,11 +575,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  };
  function saveResourceConfiguration(){
   const snapshot={
-   schemaVersion:1,planetId:planet.id,selectedResourceId,
+   schemaVersion:2,planetId:planet.id,selectedResourceId,
    definitions:customResources.map(definition=>({
     id:definition.id,name:definition.name,category:definition.category,rgb:[...definition.rgb],
     combineMode:definition.combineMode,sources:definition.sources.map(source=>({key:source.key,weight:source.weight}))
-   }))
+   })),
+   magical:magicalConfiguration
   };
   const previous=resourceSaveQueue.catch(error=>{reportResourceSaveError(error);});
   resourceSaveQueue=previous.then(()=>WorldStorage.savePlanetResources(world.id,planet.id,snapshot));
@@ -516,6 +609,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   climateOptions.hidden=layer!=="Climate";
   geologyOptions.hidden=layer!=="Geology";
   ageOptions.hidden=layer!=="Geology"||geologyLayer.value!=="geoAges";
+  magicOptions.hidden=layer!=="Magic";
   foodOptions.hidden=layer!=="Food";
   platesOptions.hidden=layer!=="Plates";
   const historicalSatellite=!isCivilization&&satelliteSource.value==="history";
@@ -610,6 +704,218 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   resourceEditor.hidden=false;
  }
  function closeResourceEditor(){resourceEditor.hidden=true;editingResourceId=null;}
+ const magicSettingDefinitions={
+  ambient:[
+   ["intensity","Intensity",0,2,.05],["scale","Scale",.25,8,.05],["octaves","Octaves",1,8,1],
+   ["persistence","Persistence",.1,.95,.01],["lacunarity","Lacunarity",1.25,3.5,.05],["distortion","Warp / distortion",0,1,.05]
+  ],
+  biological:[
+   ["intensity","Overall intensity",0,2,.05],["livingStrength","Living biomass strength",0,2,.05],
+   ["fossilStrength","Fossil residue strength",0,2,.05],["fossilHalfLifeMyr","Fossil half-life (Myr)",1,5000,1]
+  ],
+  magnetic:[
+   ["intensity","Overall intensity",0,2,.05],["dipoleStrength","Dipole strength",0,2,.05],
+   ["dipoleTiltDeg","Dipole tilt (degrees)",0,80,1],["poleLongitudeDeg","Pole longitude", -180,180,1],
+   ["anomalyStrength","Crustal anomaly strength",0,2,.05],["anomalyScale","Anomaly scale",.25,8,.05],
+   ["anomalyOctaves","Anomaly octaves",1,7,1]
+  ],
+  nodes:[
+   ["intensity","Overall intensity",0,2,.05],["count","Node count",1,120,1],
+   ["radiusDeg","Influence radius (degrees)",1,45,1],["clustering","Clustering",0,1,.05],
+   ["clusterCount","Cluster centers",1,20,1],["strengthVariation","Node strength variation",0,.9,.05]
+  ]
+ };
+ function updateMagicalViewOptions(){
+  const previous=magicalConfiguration.selectedView;
+  magicLayerViewSelect.replaceChildren();
+  const fieldGroup=document.createElement("optgroup");fieldGroup.label="Magical fields";
+  const fieldOptions=[
+   ["field:combined","Combined magical field"],
+   ["field:ambient","Ambient fractal field"],
+   ["field:biological","Biological field"],
+   ["field:fossil","Paleobiological residue"],
+   ["field:magnetic","Magnetic field"],
+   ["field:nodes","Aura nodes"]
+  ];
+  for(const [value,label] of fieldOptions){
+   const option=createElement("option","",label);option.value=value;fieldGroup.append(option);
+  }
+  magicLayerViewSelect.append(fieldGroup);
+  if(magicalConfiguration.materials.length){
+   const materialGroup=document.createElement("optgroup");materialGroup.label="Magical materials";
+   for(const material of magicalConfiguration.materials){
+    const option=createElement("option","",material.name);option.value="material:"+material.id;materialGroup.append(option);
+   }
+   magicLayerViewSelect.append(materialGroup);
+  }
+  if(![...magicLayerViewSelect.options].some(option=>option.value===previous)){
+   magicalConfiguration.selectedView="field:combined";
+  }
+  magicLayerViewSelect.value=magicalConfiguration.selectedView;
+  magicMaterialSelect.replaceChildren();
+  if(!magicalConfiguration.materials.length){
+   const placeholder=createElement("option","","No materials defined");placeholder.value="";magicMaterialSelect.append(placeholder);
+  }else{
+   for(const material of magicalConfiguration.materials){
+    const option=createElement("option","",material.name);option.value=material.id;magicMaterialSelect.append(option);
+   }
+   if(!magicalConfiguration.materials.some(material=>material.id===magicMaterialSelect.value)){
+    magicMaterialSelect.value=magicalConfiguration.materials[0].id;
+   }
+  }
+  updateMagicalMaterialDetails();
+ }
+ function updateMagicalMaterialDetails(){
+  const material=magicalConfiguration.materials.find(item=>item.id===magicMaterialSelect.value)||null;
+  editMagicMaterialButton.disabled=!material;
+  deleteMagicMaterialButton.disabled=!material;
+  if(!material){
+   magicMaterialDescription.textContent="Create a material to turn magical fields into recoverable deposits.";
+   return;
+  }
+  const formation=material.formation==="geological"?"Geological concentration":
+   material.formation==="biological"?"Biological accumulation":"Direct magical crystallization";
+  magicMaterialDescription.textContent=formation+" · "+material.fieldInputs.length+" field affinities · "+material.threshold.toFixed(2)+" threshold.";
+ }
+ function populateMagicalFieldSettings(){
+  magicFieldList.replaceChildren();magicalFieldControlInputs=[];
+  const descriptions={
+   ambient:"A seam-free, planet-wide 3D fractal field. More octaves add finer spatial detail.",
+   biological:"Uses saved population ranges. Extinct populations contribute residual traces that decay with their configured half-life.",
+   magnetic:"Uses an axial-dipole approximation aligned to the configured pole, plus crustal magnetic anomalies.",
+   nodes:"Places discrete aura sources on the sphere. Clustering controls whether nodes gather around shared centers."
+  };
+  for(const fieldId of MAGICAL_FIELD_IDS){
+   const info=MAGICAL_FIELD_DEFINITIONS[fieldId],settings=magicalConfiguration.fields[fieldId];
+   const group=createElement("fieldset","atlas-magic-field-group");
+   const heading=createElement("div","atlas-magic-field-heading");
+   const toggleLabel=createElement("label","atlas-magic-field-toggle");
+   const toggle=createElement("input");toggle.type="checkbox";toggle.checked=settings.enabled;
+   const title=createElement("strong","",info.name);
+   toggleLabel.append(toggle,title);heading.append(toggleLabel);
+   const description=createElement("p","atlas-magic-field-description",descriptions[fieldId]);
+   const controls=createElement("div","atlas-magic-field-controls");
+   toggle.addEventListener("change",()=>{
+    settings.enabled=toggle.checked;updateMagicalViewOptions();scheduleResourceSave();
+   });
+   for(const [key,label,min,max,step] of magicSettingDefinitions[fieldId]){
+    const row=createElement("label","atlas-magic-setting");
+    const input=createElement("input","atlas-magic-number");input.type="number";
+    input.min=String(min);input.max=String(max);input.step=String(step);input.value=String(settings[key]);
+    row.append(createElement("span","",label),input);controls.append(row);
+    input.addEventListener("change",()=>{
+     const value=Number(input.value);
+     if(!Number.isFinite(value)){input.value=String(settings[key]);return;}
+     settings[key]=Math.max(min,Math.min(max,step===1?Math.round(value):value));
+     input.value=String(settings[key]);scheduleResourceSave();
+    });
+    magicalFieldControlInputs.push({fieldId,key,input});
+   }
+   group.append(heading,description,controls);magicFieldList.append(group);
+  }
+ }
+ function updateMagicalMaterialEditorVisibility(){
+  const formation=magicMaterialFormationSelect.value;
+  magicMaterialHostGroup.hidden=formation!=="geological";
+  magicMaterialBioField.hidden=formation!=="biological";
+ }
+ function openMagicalMaterialEditor(definition=null){
+  editingMagicalMaterialId=definition?.id||null;
+  magicMaterialEditorTitle.textContent=definition?"Edit magical material":"Create magical material";
+  magicMaterialNameInput.value=definition?.name||"";
+  magicMaterialCategorySelect.value=definition?.category||"crystal";
+  magicMaterialFormationSelect.value=definition?.formation||"field";
+  magicMaterialColorInput.value=definition?.rgb?"#"+definition.rgb.map(value=>Math.round(value).toString(16).padStart(2,"0")).join(""):"#53b5e2";
+  magicMaterialCombineSelect.value=definition?.combineMode||"maximum";
+  magicMaterialThresholdInput.value=String(definition?.threshold??0.42);
+  magicMaterialEnrichmentInput.value=String(definition?.enrichment??1);
+  magicMaterialBioSelect.value=definition?.biologicalSource||"both";
+  magicMaterialStatus.textContent="Select the magical fields that influence formation. Geological materials also require at least one host deposit.";
+  const selectedFields=new Set(definition?.fieldInputs||MAGICAL_FIELD_IDS.filter(id=>magicalConfiguration.fields[id].enabled));
+  magicMaterialFieldList.replaceChildren();magicalMaterialFieldInputs=[];
+  for(const fieldId of MAGICAL_FIELD_IDS){
+   const row=createElement("label","atlas-magic-choice-row");
+   const checkbox=createElement("input");checkbox.type="checkbox";checkbox.checked=selectedFields.has(fieldId);
+   const info=MAGICAL_FIELD_DEFINITIONS[fieldId];
+   row.append(checkbox,createElement("span","",info.name));magicMaterialFieldList.append(row);
+   magicalMaterialFieldInputs.push({fieldId,checkbox});
+  }
+  const selectedHosts=new Set(definition?.hostDeposits||[]);
+  magicMaterialHostList.replaceChildren();magicalHostControls=[];
+  for(const host of MAGICAL_DEPOSIT_HOSTS){
+   const row=createElement("label","atlas-magic-choice-row");
+   const checkbox=createElement("input");checkbox.type="checkbox";checkbox.checked=selectedHosts.has(host.id);
+   row.append(checkbox,createElement("span","",host.name));magicMaterialHostList.append(row);
+   magicalHostControls.push({hostId:host.id,checkbox});
+  }
+  updateMagicalMaterialEditorVisibility();magicMaterialEditor.hidden=false;
+ }
+ function closeMagicalMaterialEditor(){magicMaterialEditor.hidden=true;editingMagicalMaterialId=null;}
+ magicMaterialFormationSelect.addEventListener("change",updateMagicalMaterialEditorVisibility);
+ magicLayerViewSelect.addEventListener("change",()=>{
+  magicalConfiguration.selectedView=magicLayerViewSelect.value;scheduleResourceSave();
+ });
+ magicCombineSelect.addEventListener("change",()=>{
+  magicalConfiguration.combineMode=magicCombineSelect.value;scheduleResourceSave();
+ });
+ magicMaterialSelect.addEventListener("change",updateMagicalMaterialDetails);
+ newMagicMaterialButton.addEventListener("click",()=>openMagicalMaterialEditor());
+ editMagicMaterialButton.addEventListener("click",()=>{
+  const material=magicalConfiguration.materials.find(item=>item.id===magicMaterialSelect.value);
+  if(material)openMagicalMaterialEditor(material);
+ });
+ deleteMagicMaterialButton.addEventListener("click",()=>{
+  const index=magicalConfiguration.materials.findIndex(item=>item.id===magicMaterialSelect.value);
+  if(index<0)return;
+  const removed=magicalConfiguration.materials[index];
+  magicalConfiguration.materials.splice(index,1);
+  if(magicalConfiguration.selectedView==="material:"+removed.id)magicalConfiguration.selectedView="field:combined";
+  updateMagicalViewOptions();scheduleResourceSave();
+ });
+ cancelMagicMaterialButton.addEventListener("click",closeMagicalMaterialEditor);
+ saveMagicMaterialButton.addEventListener("click",()=>{
+  const name=magicMaterialNameInput.value.trim();
+  const fieldInputs=magicalMaterialFieldInputs.filter(item=>item.checkbox.checked).map(item=>item.fieldId);
+  const hostDeposits=magicalHostControls.filter(item=>item.checkbox.checked).map(item=>item.hostId);
+  if(!name){magicMaterialStatus.textContent="Enter a name for this material.";magicMaterialNameInput.focus();return;}
+  if(!fieldInputs.length){magicMaterialStatus.textContent="Select at least one magical field affinity.";return;}
+  if(magicMaterialFormationSelect.value==="geological"&&!hostDeposits.length){
+   magicMaterialStatus.textContent="Select at least one geological host deposit.";return;
+  }
+  if(magicMaterialFormationSelect.value==="biological"&&!magicalConfiguration.fields.biological.enabled){
+   magicMaterialStatus.textContent="Enable the Biological field generator before creating a biologically accumulated material.";return;
+  }
+  const hex=magicMaterialColorInput.value.match(/^#([0-9a-f]{6})$/i);
+  if(!hex){magicMaterialStatus.textContent="Choose a valid map color.";return;}
+  const definition={
+   id:editingMagicalMaterialId||crypto.randomUUID(),name,category:magicMaterialCategorySelect.value,
+   rgb:[0,2,4].map(offset=>parseInt(hex[1].slice(offset,offset+2),16)),
+   formation:magicMaterialFormationSelect.value,fieldInputs,
+   combineMode:magicMaterialCombineSelect.value,
+   threshold:Math.max(0.01,Math.min(0.99,Number(magicMaterialThresholdInput.value)||0.42)),
+   enrichment:Math.max(0.1,Math.min(2,Number(magicMaterialEnrichmentInput.value)||1)),
+   hostDeposits,biologicalSource:magicMaterialBioSelect.value
+  };
+  const index=magicalConfiguration.materials.findIndex(item=>item.id===definition.id);
+  if(index>=0)magicalConfiguration.materials[index]=definition;else magicalConfiguration.materials.push(definition);
+  magicalConfiguration.selectedView="material:"+definition.id;
+  updateMagicalViewOptions();magicMaterialSelect.value=definition.id;
+  updateMagicalMaterialDetails();closeMagicalMaterialEditor();scheduleResourceSave();
+ });
+ showMagicButton.addEventListener("click",()=>{
+  magicalConfiguration.selectedView=magicLayerViewSelect.value||"field:combined";
+  scheduleResourceSave();magicPopover.hidden=true;
+  layerSelect.value="Magic";loadLayer("Magic").catch(reportLayerError);
+ });
+ configureMagicButton.addEventListener("click",()=>{
+  magicPopover.hidden=false;resourcePopover.hidden=true;layerPopover.hidden=true;mapPopover.hidden=true;infoPopover.hidden=true;
+ });
+ if(magicButton)magicButton.addEventListener("click",()=>{
+  magicPopover.hidden=!magicPopover.hidden;
+  resourcePopover.hidden=true;layerPopover.hidden=true;mapPopover.hidden=true;infoPopover.hidden=true;
+ });
+ populateMagicalFieldSettings();updateMagicalViewOptions();
+
  resourceSelect.addEventListener("change",()=>{
   selectedResourceId=resourceSelect.value;updateResourceDetails();scheduleResourceSave();
  });
@@ -655,6 +961,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   selectedResourceId="custom:"+definition.id;
   buildResourceOptions();updateResourceDetails();closeResourceEditor();scheduleResourceSave();
  });
+ magicLayerViewSelect.value=magicalConfiguration.selectedView;
  const reportLayerError=error=>{
   status.textContent=(error.message||"MAP RENDER FAILED").toUpperCase();
   status.classList.add("atlas-error");console.error(error);
@@ -724,7 +1031,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      inspect:layer==="Plates"?platesInspect.value:"none"
     };
     let surface;
-    if(layer==="Geology"&&geologyLayer.value==="geoDeposits"&&selectedResourceId.startsWith("custom:")){
+    if(layer==="Magic"){
+     surface=await paintMagicalResource(orogenResult,savedBiosphereData,magicalConfiguration,planet,magicalConfiguration.selectedView);
+    }else if(layer==="Geology"&&geologyLayer.value==="geoDeposits"&&selectedResourceId.startsWith("custom:")){
      const definition=customResources.find(item=>"custom:"+item.id===selectedResourceId);
      if(!definition)throw new Error("The selected custom resource definition could not be found.");
      surface=await paintCustomResource(orogenResult,definition);
@@ -799,13 +1108,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    });
   }
   updateMapOptions();
-  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
-  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
-  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;resourcePopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;});
+  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;magicPopover.hidden=true;mapPopover.hidden=true;});
+  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;magicPopover.hidden=true;mapPopover.hidden=true;});
+  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;resourcePopover.hidden=true;magicPopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;});
   if(resourceButton)resourceButton.addEventListener("click",()=>{
-   resourcePopover.hidden=!resourcePopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;
+   resourcePopover.hidden=!resourcePopover.hidden;layerPopover.hidden=true;magicPopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;
   });
-  mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;infoPopover.hidden=true;});
+  mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;magicPopover.hidden=true;infoPopover.hidden=true;});
   exportButton.addEventListener("click",()=>{
    const frame=frames[currentFrameIndex];if(!frame?.blob)return;
    const url=URL.createObjectURL(frame.blob),anchor=document.createElement("a");
