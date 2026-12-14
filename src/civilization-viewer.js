@@ -846,7 +846,7 @@ export async function mountCivilizationPanels({
     bottomBody.replaceChildren(element("p", "atlas-civ-empty", "Annual population, food, resource, trade and technology records will appear here."));
   }
 
-  drawInitialPanels("Reading planetary resources, species ranges and civilization records…");
+  drawInitialPanels("Reading the Biosphere reconstruction, planetary resources and civilization records…");
   const [biosphere, resourceData, loaded] = await Promise.all([
     loadBiosphere(world.id, planet.id),
     WorldStorage.getPlanetResources(world.id, planet.id),
@@ -870,10 +870,6 @@ export async function mountCivilizationPanels({
     });
     await WorldStorage.saveCheckpoint(world.id, "civilization", data);
   }
-  data.environmentalInputs.speciesCatalog = (biosphere.species || []).map(item => ({
-    id: item.id, name: item.localName || item.name || item.evolutionaryId || item.id,
-    taxonomicGroup: item.taxonomicGroup, domestication: item.domestication
-  }));
   if (data.settlements.length) selectedSettlementId = data.settlements
     .filter(item => item.status === "inhabited")
     .sort((a, b) => b.population - a.population)[0]?.id || data.settlements[0].id;
