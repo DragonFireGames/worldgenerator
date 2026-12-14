@@ -553,7 +553,7 @@ export async function mountBiospherePanels({
    summary.append(
     element("strong","",current.population.toLocaleString()+" individuals"),
     element("span","",current.status==="viable"
-     ?Math.round((current.suitabilityFraction||0)*100)+"% of the mapped region is climatically suitable"
+     ?Math.round((current.suitabilityFraction||0)*100)+"% of the mapped envelope is suitable · "+((current.habitatAreaFraction||0)*100).toFixed(2)+"% of the planet"
      :"No suitable habitat; population is declining"),
     element("small","", "Estimated carrying capacity: "+(current.carryingCapacity||0).toLocaleString())
    );
@@ -597,7 +597,7 @@ export async function mountBiospherePanels({
  function renderPopulationEcologyEditor(population){
   const ecology=population.ecology||{initialSize:5000,carryingCapacity:100000,growthRatePerMyr:.35,declineRatePerMyr:.12};
   const section=element("section","atlas-bio-population-model-editor");
-  section.append(labeledHeading("POPULATION MODEL","Approximate values; rates are per million years."));
+  section.append(labeledHeading("POPULATION MODEL","Rates are per million years. Carrying capacity assumes a planet-wide suitable range and scales with suitable area inside this envelope."));
   const values=[
    ["INITIAL POPULATION","initialSize",0,1e15,1],
    ["CARRYING CAPACITY","carryingCapacity",1,1e15,1],
