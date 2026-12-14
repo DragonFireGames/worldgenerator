@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
     createDefaultMagicalConfiguration,
     getMagicalFieldPalette,
+    sampleSignedMagicalFieldPalette,
     MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,
     MAGICAL_DERIVED_OPERATIONS,
     normalizeMagicalConfiguration
@@ -149,6 +150,23 @@ test("custom magical field palettes are resolved from the current palette schema
         getMagicalFieldPalette({ type: "ambient", palette }),
         palette
     );
+});
+
+test("signed magical fields use their configured palette from negative through positive values", () => {
+    const field = {
+        type: "derived",
+        palette: [[10, 30, 90], [120, 130, 140], [230, 80, 40]]
+    };
+
+    assert.deepEqual(sampleSignedMagicalFieldPalette(field, -4, 4), [10, 30, 90]);
+    assert.deepEqual(sampleSignedMagicalFieldPalette(field, 0, 4), [120, 130, 140]);
+    assert.deepEqual(sampleSignedMagicalFieldPalette(field, 4, 4), [230, 80, 40]);
+});
+
+test("two-color signed palettes interpolate their neutral color at zero", () => {
+    const field = { type: "derived", palette: [[0, 0, 255], [255, 0, 0]] };
+
+    assert.deepEqual(sampleSignedMagicalFieldPalette(field, 0, 1), [128, 0, 128]);
 });
 
 test("magical field palettes fall back to their generator's own colors", () => {
