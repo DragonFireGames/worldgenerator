@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=3;
+const BIOSPHERE_SCHEMA_VERSION=4;
 
 function makeId(){
  return crypto.randomUUID();
@@ -24,6 +24,19 @@ function normalizeRangeHistory(history,legacyRange){
  for(const record of records)byAge.set(record.ageMyr,record);
  return Array.from(byAge.values()).sort((a,b)=>b.ageMyr-a.ageMyr);
 }
+function normalizePopulationEcology(value){
+ const item=value&&typeof value==="object"?value:{};
+ const number=(candidate,fallback,min,max)=>{
+  const parsed=Number(candidate);
+  return Number.isFinite(parsed)?Math.max(min,Math.min(max,parsed)):fallback;
+ };
+ return{
+  initialSize:number(item.initialSize,5000,0,1e15),
+  carryingCapacity:number(item.carryingCapacity,100000,1,1e15),
+  growthRatePerMyr:number(item.growthRatePerMyr,0.35,0,10),
+  declineRatePerMyr:number(item.declineRatePerMyr,0.12,0,10)
+ };
+}
 function normalizePopulation(population,index){
  const item=population&&typeof population==="object"?population:{};
  const legacyRange=normalizeRange(item.range);
@@ -33,6 +46,7 @@ function normalizePopulation(population,index){
   description:String(item.description||""),
   range:legacyRange,
   rangeHistory:normalizeRangeHistory(item.rangeHistory,legacyRange),
+  ecology:normalizePopulationEcology(item.ecology),
   phenotypes:(Array.isArray(item.phenotypes)?item.phenotypes:[]).filter(Boolean).map(phenotype=>({
    id:String(phenotype.id||makeId()),
    name:String(phenotype.name||"Local phenotype"),
@@ -164,7 +178,11 @@ export function createSpeciesRecord(fields){
  };
 }
 export function createPopulationRecord(name){
- return{id:makeId(),name:String(name||"New population").trim(),description:"",range:[],rangeHistory:[],phenotypes:[]};
+ return{
+  id:makeId(),name:String(name||"New population").trim(),description:"",
+  range:[],rangeHistory:[],phenotypes:[],
+  ecology:normalizePopulationEcology({})
+ };
 }
 export function createEvolutionEvent(fields){
  const item=fields||{};
