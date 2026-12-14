@@ -16,6 +16,8 @@
     "src/biosphere-viewer.js",
     "src/biosphere-templates.js",
     "src/black-hole.js",
+    "src/civilization-simulation.js",
+    "src/civilization-viewer.js",
     "src/cloud-worker.js",
     "src/map-viewer.js",
     "src/orogen-bridge.js",
