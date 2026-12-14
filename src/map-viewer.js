@@ -5,7 +5,7 @@ import { mountBiospherePanels } from "./biosphere-viewer.js";
 import { mountCivilizationPanels } from "./civilization-viewer.js";
 import {
  normalizeMagicalConfiguration,paintMagicalResource,createMagicalField,
- MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,MAGICAL_BIO_COMPONENTS,
+ MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,MAGICAL_DERIVED_OPERATIONS,MAGICAL_BIO_COMPONENTS,
  MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS,VECTOR_DISPLAY_DEFAULTS
 } from "./magical-resources.js";
 
@@ -450,12 +450,22 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const magicFieldNameInput=createElement("input","atlas-resource-input");
  magicFieldNameInput.type="text";magicFieldNameInput.maxLength=60;magicFieldNameInput.placeholder="Field name";
  magicFieldNameInput.setAttribute("aria-label","Magical field name");
+ const magicFieldOriginField=createElement("div","atlas-resource-editor-field");
+ const magicFieldOriginSelect=createSelectControl(magicFieldOriginField,"Field origin",[
+  ["original","Original"],["derived","Derived"]
+ ]);
  const magicFieldKindField=createElement("div","atlas-resource-editor-field");
  const magicFieldKindSelect=createSelectControl(magicFieldKindField,"Field output",[
   ["scalar","Scalar field"],["vector","Vector field"]
  ]);
  const magicFieldTypeField=createElement("div","atlas-resource-editor-field");
  const magicFieldTypeSelect=createSelectControl(magicFieldTypeField,"Source model",MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND.scalar);
+ const magicDerivedOperationField=createElement("div","atlas-resource-editor-field");
+ const magicDerivedOperationSelect=createSelectControl(magicDerivedOperationField,"Operation",Object.entries(MAGICAL_DERIVED_OPERATIONS).map(([id,operation])=>[id,operation.name]));
+ const magicDerivedInputField=createElement("div","atlas-resource-editor-field");
+ const magicDerivedInputSelect=createSelectControl(magicDerivedInputField,"Input field",[]);
+ const magicDerivedSecondaryInputField=createElement("div","atlas-resource-editor-field");
+ const magicDerivedSecondaryInputSelect=createSelectControl(magicDerivedSecondaryInputField,"Concentration field",[]);
  const magicFieldEnabledInput=createElement("input");magicFieldEnabledInput.type="checkbox";magicFieldEnabledInput.checked=true;
  const magicFieldEnabledLabel=createElement("label","atlas-magic-enabled-toggle");
  magicFieldEnabledLabel.append(magicFieldEnabledInput,createElement("span","","Enabled"));
@@ -479,7 +489,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const cancelMagicFieldButton=makeButton("Cancel","atlas-toolbar-button");
  magicFieldEditorActions.append(saveMagicFieldButton,cancelMagicFieldButton);
  magicFieldEditor.append(
-  magicFieldEditorTitle,magicFieldNameInput,magicFieldKindField,magicFieldTypeField,
+  magicFieldEditorTitle,magicFieldNameInput,magicFieldOriginField,magicFieldKindField,magicFieldTypeField,
+  magicDerivedOperationField,magicDerivedInputField,magicDerivedSecondaryInputField,
   magicFieldEnabledLabel,magicFieldSeedInput,magicFieldDescription,magicFieldSettings,magicFieldPalette,
   magicFieldEditorStatus,magicFieldEditorActions
  );
@@ -965,6 +976,61 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   }
   magicFieldTypeSelect.value=entries.some(([value])=>value===preferredType)?preferredType:entries[0][0];
  }
+ function derivedOperationDefinition(operation=magicDerivedOperationSelect.value){
+  return MAGICAL_DERIVED_OPERATIONS[operation]||MAGICAL_DERIVED_OPERATIONS.gradient;
+ }
+ function updateMagicalDerivedInputs(){
+  if(!editingMagicalFieldDraft)return;
+  const operation=derivedOperationDefinition(),requiredKinds=operation.inputKinds;
+  const populate=(select,kind,currentId)=>{
+   select.replaceChildren();
+   const available=magicalConfiguration.sources.filter(field=>field.enabled&&field.id!==editingMagicalFieldDraft.id&&field.outputKind===kind);
+   for(const field of available){
+    const option=createElement("option","",field.name+" · "+(kind==="scalar"?"Scalar":"Vector"));option.value=field.id;select.append(option);
+   }
+   if(available.some(field=>field.id===currentId))select.value=currentId;
+   else if(available.length)select.value=available[0].id;
+   else{
+    const option=createElement("option","","No compatible "+kind+" inputs available");option.value="";select.append(option);
+   }
+   select.disabled=!available.length;
+  };
+  populate(magicDerivedInputSelect,requiredKinds[0],editingMagicalFieldDraft.inputFieldId);
+  editingMagicalFieldDraft.inputFieldId=magicDerivedInputSelect.value;
+  const needsSecond=requiredKinds.length>1;
+  magicDerivedSecondaryInputField.hidden=!needsSecond;
+  if(needsSecond){
+   populate(magicDerivedSecondaryInputSelect,requiredKinds[1],editingMagicalFieldDraft.secondaryInputFieldId);
+   editingMagicalFieldDraft.secondaryInputFieldId=magicDerivedSecondaryInputSelect.value;
+  }else editingMagicalFieldDraft.secondaryInputFieldId="";
+  editingMagicalFieldDraft.outputKind=operation.outputKind;
+  magicFieldDescription.textContent=operation.description;
+ }
+ function updateMagicalFieldOriginVisibility(){
+  const isDerived=magicFieldOriginSelect.value==="derived";
+  magicFieldKindField.hidden=isDerived;magicFieldTypeField.hidden=isDerived;
+  magicDerivedOperationField.hidden=!isDerived;magicDerivedInputField.hidden=!isDerived;
+  magicDerivedSecondaryInputField.hidden=!isDerived||derivedOperationDefinition().inputKinds.length<2;
+  magicFieldSeedInput.hidden=isDerived;
+  if(isDerived)updateMagicalDerivedInputs();
+ }
+ function hasMagicalFieldCycle(candidate){
+  const definitions=magicalConfiguration.sources.filter(field=>field.id!==candidate.id).concat(candidate);
+  const byId=new Map(definitions.map(field=>[field.id,field]));
+  const visiting=new Set(),visited=new Set();
+  const visit=id=>{
+   if(visiting.has(id))return true;
+   if(visited.has(id))return false;
+   const field=byId.get(id);if(!field)return false;
+   visiting.add(id);
+   if(field.type==="derived"){
+    if(visit(field.inputFieldId))return true;
+    if(field.operation==="flux"&&visit(field.secondaryInputFieldId))return true;
+   }
+   visiting.delete(id);visited.add(id);return false;
+  };
+  return definitions.some(field=>visit(field.id));
+ }
  function refreshMagicalFieldActions(){
   const selected=currentMagicalField();
   const hasEnabledFields=magicalConfiguration.sources.some(field=>field.enabled);
@@ -979,14 +1045,14 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const card=createElement("div","atlas-magic-field-card"+(field.id===selectedMagicalFieldId?" selected":"")+(field.enabled?"":" disabled"));
    const select=makeButton(field.name,"atlas-magic-field-select",field.name);
    select.setAttribute("aria-pressed",String(field.id===selectedMagicalFieldId));
-   const meta=createElement("span","atlas-magic-field-meta",currentMagicalType(field.type,field.outputKind));
+   const meta=createElement("span","atlas-magic-field-meta",field.type==="derived"?(MAGICAL_DERIVED_OPERATIONS[field.operation]?.name||"Derived")+" · Derived":currentMagicalType(field.type,field.outputKind));
    const swatches=createElement("span","atlas-magic-field-swatches");
    for(const color of field.palette){const swatch=createElement("i","atlas-magic-field-swatch");swatch.style.background=rgbToHex(color);swatch.title=rgbToHex(color);swatches.append(swatch);}
    const top=createElement("div","atlas-magic-field-card-top");top.append(select,meta,swatches);
    const controls=createElement("div","atlas-magic-field-card-actions");
    const toggle=createElement("input");toggle.type="checkbox";toggle.checked=field.enabled;toggle.setAttribute("aria-label","Enable "+field.name);
    const toggleLabel=createElement("label","atlas-magic-field-toggle");toggleLabel.append(toggle,createElement("span","","Enabled"));controls.append(toggleLabel);
-   card.append(top,createElement("p","atlas-magic-field-description",MAGICAL_FIELD_DEFINITIONS[field.type]?.description||""),controls);
+   card.append(top,createElement("p","atlas-magic-field-description",field.type==="derived"?(MAGICAL_DERIVED_OPERATIONS[field.operation]?.description||"Derived field"):MAGICAL_FIELD_DEFINITIONS[field.type]?.description||""),controls);
    select.addEventListener("click",()=>{selectedMagicalFieldId=field.id;renderMagicalFieldList();});
    toggle.addEventListener("change",()=>{
     field.enabled=toggle.checked;
@@ -1022,7 +1088,21 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     circulation:"Builds a continuous surface flow from potential and rotational components, prevailing direction, and turbulence."
    }
   };
-  magicFieldDescription.textContent=descriptions[field.outputKind]?.[type]||MAGICAL_FIELD_DEFINITIONS[type]?.description||"";
+  magicFieldDescription.textContent=type==="derived"
+   ?(MAGICAL_DERIVED_OPERATIONS[field.operation]?.description||"A mathematical transformation of another field.")
+   :descriptions[field.outputKind]?.[type]||MAGICAL_FIELD_DEFINITIONS[type]?.description||"";
+  if(type==="derived"){
+   const row=createElement("label","atlas-magic-setting"),input=createElement("input","atlas-magic-number"),output=createElement("output","atlas-magic-range-output");
+   input.type="range";input.min="-10";input.max="10";input.step="0.05";input.value=String(settings.multiplier??1);output.textContent=String(settings.multiplier??1);
+   input.addEventListener("input",()=>{settings.multiplier=Number(input.value);output.textContent=input.value;});
+   row.append(createElement("span","","Strength multiplier"),input,output);magicFieldSettings.append(row);
+   const normalizeRow=createElement("label","atlas-magic-enabled-toggle"),normalizeInput=createElement("input");
+   normalizeInput.type="checkbox";normalizeInput.checked=settings.normalize===true;
+   normalizeInput.addEventListener("change",()=>{settings.normalize=normalizeInput.checked;});
+   normalizeRow.append(normalizeInput,createElement("span","","Normalize vector output"));
+   normalizeRow.hidden=field.operation!=="gradient";magicFieldSettings.append(normalizeRow);
+   return;
+  }
   for(const [key,label,min,max,step] of magicSettingDefinitions[type]||[]){
    const row=createElement("label","atlas-magic-setting"),input=createElement("input","atlas-magic-number"),output=createElement("output","atlas-magic-range-output");
    input.type="range";input.min=String(min);input.max=String(max);input.step=String(step);
@@ -1073,12 +1153,14 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   editingMagicalFieldDraft=JSON.parse(JSON.stringify(source));
   magicFieldEditorTitle.textContent=definition?"Edit magical field":"Create magical field";
   magicFieldNameInput.value=editingMagicalFieldDraft.name;
+  magicFieldOriginSelect.value=editingMagicalFieldDraft.type==="derived"?"derived":"original";
   magicFieldKindSelect.value=editingMagicalFieldDraft.outputKind||"scalar";
   updateMagicalSourceModelOptions(editingMagicalFieldDraft.type);
-  editingMagicalFieldDraft.outputKind=magicFieldKindSelect.value;
-  editingMagicalFieldDraft.type=magicFieldTypeSelect.value;
+  if(editingMagicalFieldDraft.type!=="derived")editingMagicalFieldDraft.type=magicFieldTypeSelect.value;
+  magicDerivedOperationSelect.value=editingMagicalFieldDraft.operation||"gradient";
   magicFieldEnabledInput.checked=editingMagicalFieldDraft.enabled;magicFieldSeedInput.value=editingMagicalFieldDraft.seed||"";
-  magicFieldEditorStatus.textContent="Choose whether this source produces a scalar or vector field, then choose its source model. Scalar models can produce vectors through their surface gradient.";
+  updateMagicalFieldOriginVisibility();
+  magicFieldEditorStatus.textContent="Choose an original source model or derive a field from existing scalar and vector fields. Derived fields can be chained.";
   renderMagicalFieldSettings();renderMagicalFieldPalette();magicFieldEditor.hidden=false;
  }
  function closeMagicalFieldEditor(){magicFieldEditor.hidden=true;editingMagicalFieldDraft=null;}
@@ -1204,8 +1286,20 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicalConfiguration.resolution=magicResolutionSelect.value;scheduleResourceSave();
   if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
- magicFieldKindSelect.addEventListener("change",()=>{
+ magicFieldOriginSelect.addEventListener("change",()=>{
   if(!editingMagicalFieldDraft)return;
+  if(magicFieldOriginSelect.value==="derived"){
+   editingMagicalFieldDraft.type="derived";editingMagicalFieldDraft.operation=magicDerivedOperationSelect.value||"gradient";
+   editingMagicalFieldDraft.parameters={multiplier:1,normalize:false};
+  }else{
+   const replacement=createMagicalField("ambient",editingMagicalFieldDraft.name,editingMagicalFieldDraft.id,planet,"scalar");
+   editingMagicalFieldDraft.type=replacement.type;editingMagicalFieldDraft.outputKind="scalar";
+   editingMagicalFieldDraft.parameters=replacement.parameters;editingMagicalFieldDraft.palette=replacement.palette;
+  }
+  updateMagicalFieldOriginVisibility();renderMagicalFieldSettings();renderMagicalFieldPalette();
+ });
+ magicFieldKindSelect.addEventListener("change",()=>{
+  if(!editingMagicalFieldDraft||magicFieldOriginSelect.value!=="original")return;
   editingMagicalFieldDraft.outputKind=magicFieldKindSelect.value;
   updateMagicalSourceModelOptions(editingMagicalFieldDraft.type);
   editingMagicalFieldDraft.type=magicFieldTypeSelect.value;
@@ -1221,6 +1315,14 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   editingMagicalFieldDraft.palette=replacement.palette;
   renderMagicalFieldSettings();renderMagicalFieldPalette();
  });
+ magicDerivedOperationSelect.addEventListener("change",()=>{
+  if(!editingMagicalFieldDraft)return;
+  editingMagicalFieldDraft.type="derived";editingMagicalFieldDraft.operation=magicDerivedOperationSelect.value;
+  editingMagicalFieldDraft.outputKind=derivedOperationDefinition().outputKind;
+  updateMagicalDerivedInputs();updateMagicalFieldOriginVisibility();renderMagicalFieldSettings();
+ });
+ magicDerivedInputSelect.addEventListener("change",()=>{if(editingMagicalFieldDraft)editingMagicalFieldDraft.inputFieldId=magicDerivedInputSelect.value;});
+ magicDerivedSecondaryInputSelect.addEventListener("change",()=>{if(editingMagicalFieldDraft)editingMagicalFieldDraft.secondaryInputFieldId=magicDerivedSecondaryInputSelect.value;});
  magicFieldNameInput.addEventListener("input",()=>{if(editingMagicalFieldDraft)editingMagicalFieldDraft.name=magicFieldNameInput.value;});
  magicFieldEnabledInput.addEventListener("change",()=>{if(editingMagicalFieldDraft)editingMagicalFieldDraft.enabled=magicFieldEnabledInput.checked;});
  magicFieldSeedInput.addEventListener("input",()=>{if(editingMagicalFieldDraft)editingMagicalFieldDraft.seed=magicFieldSeedInput.value;});
@@ -1232,7 +1334,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  editMagicFieldButton.addEventListener("click",()=>{const field=currentMagicalField();if(field)openMagicalFieldEditor(field);});
  deleteMagicFieldButton.addEventListener("click",()=>{
   const index=magicalConfiguration.sources.findIndex(field=>field.id===selectedMagicalFieldId);if(index<0)return;
-  const removed=magicalConfiguration.sources[index];magicalConfiguration.sources.splice(index,1);
+  const removed=magicalConfiguration.sources[index];
+  const dependents=magicalConfiguration.sources.filter(field=>field.type==="derived"&&
+   (field.inputFieldId===removed.id||field.secondaryInputFieldId===removed.id));
+  if(dependents.length){magicFieldEditorStatus.textContent="Delete dependent derived fields first: "+dependents.map(field=>field.name).join(", ")+".";
+   magicFieldEditor.hidden=false;return;}
+  magicalConfiguration.sources.splice(index,1);
   for(const material of magicalConfiguration.materials)material.sourceIds=material.sourceIds.filter(id=>id!==removed.id);
   if(magicalConfiguration.selectedView==="field:"+removed.id||magicalConfiguration.selectedView.startsWith("component:"+removed.id+":")||magicalConfiguration.selectedView==="vector:"+removed.id){
    magicalConfiguration.selectedView=magicalFallbackView();
@@ -1246,8 +1353,26 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
   const name=magicFieldNameInput.value.trim(),draft=editingMagicalFieldDraft;
   if(!name){magicFieldEditorStatus.textContent="Enter a name for this field.";magicFieldNameInput.focus();return;}
   if(!draft)return;
-  draft.name=name;draft.type=magicFieldTypeSelect.value;draft.outputKind=magicFieldKindSelect.value;
-  draft.enabled=magicFieldEnabledInput.checked;draft.seed=magicFieldSeedInput.value.trim();
+  draft.name=name;
+  const isDerived=magicFieldOriginSelect.value==="derived";
+  if(isDerived){
+   draft.type="derived";draft.operation=magicDerivedOperationSelect.value;
+   draft.outputKind=derivedOperationDefinition(draft.operation).outputKind;
+   draft.inputFieldId=magicDerivedInputSelect.value;
+   draft.secondaryInputFieldId=derivedOperationDefinition(draft.operation).inputKinds.length>1?magicDerivedSecondaryInputSelect.value:"";
+   const operation=derivedOperationDefinition(draft.operation);
+   const first=magicalConfiguration.sources.find(field=>field.id===draft.inputFieldId);
+   const second=operation.inputKinds.length>1?magicalConfiguration.sources.find(field=>field.id===draft.secondaryInputFieldId):null;
+   if(!first||!first.enabled||first.outputKind!==operation.inputKinds[0]||
+      (operation.inputKinds.length>1&&(!second||!second.enabled||second.outputKind!==operation.inputKinds[1]))){
+    magicFieldEditorStatus.textContent="Choose enabled input fields with the types required by this operation.";return;
+   }
+   if(hasMagicalFieldCycle(draft)){magicFieldEditorStatus.textContent="This combination would create a circular derived-field dependency.";return;}
+  }else{
+   draft.type=magicFieldTypeSelect.value;draft.outputKind=magicFieldKindSelect.value;
+   draft.seed=magicFieldSeedInput.value.trim();
+  }
+  draft.enabled=magicFieldEnabledInput.checked;
   const index=magicalConfiguration.sources.findIndex(field=>field.id===draft.id);
   if(index>=0){
    magicalConfiguration.sources[index]=draft;
