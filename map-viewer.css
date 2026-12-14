@@ -1189,7 +1189,7 @@
 .atlas-evo-field-label{color:#91a6af;font:8px var(--mono);letter-spacing:.1em}
 .atlas-evo-input{
  width:100%;min-height:31px;padding:6px 8px;border:1px solid #40545e;border-radius:3px;
- background:#101a20;color:#e2eaed;font:10px inherit;resize:vertical;
+ background:#101a20;color:#e2eaed;font-size:10px;font-family:inherit;resize:vertical;
 }
 .atlas-evo-input:focus{outline:1px solid #789cac;outline-offset:1px}
 .atlas-evo-inspector-actions{display:flex;align-items:flex-end;gap:7px}
