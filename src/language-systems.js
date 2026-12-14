@@ -1,13 +1,13 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 3;
+export const LANGUAGE_SYSTEMS_VERSION = 4;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
   "⊕","⌂","⌘","∴","∷","⋮","⋯","⟡","⊔","⊓","⋏","⋎","⋈","⟟","⟊","⟑",
   "⦿","⦾","◐","◑","◒","◓","◔","◕","◖","◗","▢","▣","▤","▥","▦","▧"
 ];
-const VOWEL_PAIRS = [["i","ɪ"],["e","ɛ"],["o","ɔ"],["u","ʊ"]];
-const VOWEL_MIRROR_PAIRS = [["i","u"],["ɪ","ʊ"],["e","o"],["ɛ","ɔ"]];
+const VOWEL_PAIRS = [["i","u"],["ɪ","ʊ"],["e","o"],["ɛ","ɔ"]];
+const VOWEL_MIRROR_PAIRS = VOWEL_PAIRS;
 const VOICING_PAIRS = [
   ["p","b"],["t","d"],["k","g"],["s","z"],["f","v"],["ʃ","ʒ"],["θ","ð"],["x","ɣ"]
 ];
