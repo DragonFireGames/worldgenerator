@@ -1,5 +1,5 @@
 import { loadBiosphere,saveBiosphere,createSpeciesRecord,createExtinctionEvent,speciesExistsAtAge } from "./biosphere-data.js";
-import { hasPresentCivilizationSpecies } from "./biosphere-populations.js";
+import { hasPresentCivilizationSpecies, fingerprintGeologicalMesh } from "./biosphere-populations.js";
 import { potentialClimateHabitat } from "./biosphere-climate.js";
 import { getSpeciesTemplates } from "./biosphere-templates.js";
 
@@ -1353,6 +1353,8 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
      data.species.push(child);lineage.speciesId=child.id;lineageToSpecies.set(lineage.id,child);
      for(const snapshot of result.snapshots||[])for(const item of snapshot.lineages||[])if(item.lineageId===lineage.id)item.speciesId=child.id;
     }
+    result.meshFingerprint=fingerprintGeologicalMesh(climateMesh);
+    if(!result.meshFingerprint)throw new Error("The geological mesh could not be fingerprinted for this reconstruction.");
     applyReconstructionSpeciesExtinctions(result);
     data.evolutionarySimulations=data.evolutionarySimulations||[];
     data.evolutionarySimulations.push(result);
