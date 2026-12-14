@@ -1026,6 +1026,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   renderMagicalFieldSettings();renderMagicalFieldPalette();magicFieldEditor.hidden=false;
  }
  function closeMagicalFieldEditor(){magicFieldEditor.hidden=true;editingMagicalFieldDraft=null;}
+ function updateMagicalVectorSectionVisibility(){
+  const view=magicalConfiguration.selectedView;
+  magicVectorSection.hidden=!(view.startsWith("vector:")||view==="derived:flux");
+ }
  function updateMagicalViewOptions(){
   const previous=magicalConfiguration.selectedView;magicLayerViewSelect.replaceChildren();
   const scalarGroup=document.createElement("optgroup");scalarGroup.label="Scalar fields";
@@ -1043,7 +1047,6 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   if(biologyGroup.children.length)magicLayerViewSelect.append(biologyGroup);
   const vectorGroup=document.createElement("optgroup");vectorGroup.label="Vector fields";
   const vectorFields=magicalConfiguration.fields.filter(field=>field.enabled&&["magnetic","nodes","circulation"].includes(field.type));
-  magicVectorSection.hidden=!vectorFields.length;
   if(vectorFields.length){
    const combinedVector=createElement("option","","Combined vector field");combinedVector.value="vector:combined";vectorGroup.append(combinedVector);
    for(const field of vectorFields){const option=createElement("option","",field.name+" · vectors");option.value="vector:"+field.id;vectorGroup.append(option);}
@@ -1073,7 +1076,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const fallback=magicalConfiguration.fields.find(field=>field.enabled);
    magicalConfiguration.selectedView=fallback?"field:"+fallback.id:"field:combined";
   }
-  magicLayerViewSelect.value=magicalConfiguration.selectedView;magicMaterialSelect.replaceChildren();
+  magicLayerViewSelect.value=magicalConfiguration.selectedView;
+  updateMagicalVectorSectionVisibility();
+  magicMaterialSelect.replaceChildren();
   if(!magicalConfiguration.materials.length){
    const placeholder=createElement("option","","No materials defined");placeholder.value="";magicMaterialSelect.append(placeholder);
   }else{
@@ -1123,7 +1128,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  function closeMagicalMaterialEditor(){magicMaterialEditor.hidden=true;editingMagicalMaterialId=null;}
  magicLayerViewSelect.addEventListener("change",()=>{
-  magicalConfiguration.selectedView=magicLayerViewSelect.value;scheduleResourceSave();
+  magicalConfiguration.selectedView=magicLayerViewSelect.value;
+  updateMagicalVectorSectionVisibility();
+  scheduleResourceSave();
   if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
  magicCombineSelect.addEventListener("change",()=>{
