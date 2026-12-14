@@ -457,7 +457,7 @@ function cloneComponent(parent,indices){
 function seedTraitsFromArrays(state,indices){
  return weightedTraits(state.traits,state.population,indices);
 }
-function summarizeState(state,cells,age,fitness){
+function summarizeState(state,cells,age,fitness,graph){
  const indices=[],fitnessSum=0;let total=0,weightedFitness=0;
  for(let i=0;i<state.population.length;i++){
   const amount=state.population[i];if(amount<.5)continue;
@@ -466,6 +466,11 @@ function summarizeState(state,cells,age,fitness){
  }
  const traitProfile=indices.length?weightedTraits(state.traits,state.population,indices):(state.baseTraits||state.history[state.history.length-1]?.traitProfile||{});
  if(indices.length)state.baseTraits=traitProfile;
+ const components=indices.length?connectedComponents(state.population,graph.neighbors,.5):[];
+ const rangeRegions=components.map(group=>{
+  let regionalPopulation=0;for(const id of group)regionalPopulation+=state.population[id];
+  return{occupiedCells:group.length,population:Math.round(regionalPopulation),range:polygonFromCells(group,cells)};
+ }).filter(region=>region.range.length>=3);
  const traitVariation={};
  for(const key of TRAIT_KEYS){
   let variance=0;
@@ -477,7 +482,7 @@ function summarizeState(state,cells,age,fitness){
  }
  return{
   ageMyr:age,population:Math.round(total),occupiedCells:indices.length,
-  meanFitness:total?weightedFitness/total:0,traitProfile,traitVariation,
+  meanFitness:total?weightedFitness/total:0,traitProfile,traitVariation,rangeRegions,
   range:polygonFromCells(indices,cells)
  };
 }
@@ -713,7 +718,7 @@ function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCo
   child.name=state.name+" · divergent lineage";
   child.parentLineageId=state.id;child.parentSpeciesId=state.seedSpeciesId;
   child.originAgeMyr=age;child.isolation=new Map();child.children=[];
-  child.history.push(summarizeState(child,cells,age,null));
+  child.history.push(summarizeState(child,cells,age,null,graph));
   children.push({state:child,event:{type:"speciation",ageMyr:age,parentLineageId:state.id,
    childLineageId:child.id,isolatedMyr:prior.duration,traitDistance:distance,traits}});
   state.isolation.delete(key);
@@ -763,7 +768,7 @@ function inferCommonAncestor(states,cells,age){
   originAgeMyr:age,extinctionAgeMyr:null,traitProfile:totalTrait,traitVariation,
   children:overlap.states.map(state=>state.id),
   history:[{ageMyr:age,population:Math.round(population),occupiedCells:overlap.cellIds.length,meanFitness:null,
-   traitProfile:totalTrait,traitVariation,range:polygonFromCells(overlap.cellIds,cells)}]};
+   traitProfile:totalTrait,traitVariation,rangeRegions:[{occupiedCells:overlap.cellIds.length,population:Math.round(population),range:polygonFromCells(overlap.cellIds,cells)}],range:polygonFromCells(overlap.cellIds,cells)}]};
  return{lineage,children:overlap.states.map(state=>state.id),sharedCells:overlap.cellIds.length};
 }
 function inferSingleAncestor(state){
@@ -860,7 +865,7 @@ export function runEvolutionSimulation(options={}){
     state.active=false;state.extinctionAgeMyr=age;
     events.push({type:"extinction",ageMyr:age,lineageId:state.id,population:0});
    }
-   const summary=summarizeState(state,cells,age,prepared.fitness);
+   const summary=summarizeState(state,cells,age,prepared.fitness,graph);
    state.history.push(summary);
   }
   const newStates=[];
