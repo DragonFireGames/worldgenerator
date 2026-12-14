@@ -2,6 +2,7 @@ import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orog
 import { AGES } from "../vendor/world-orogen/full/v2/js/geology/ages.js";
 import { RESOURCE_SOURCES, paintCustomResource } from "./resource-catalog.js";
 import { mountBiospherePanels } from "./biosphere-viewer.js";
+import { mountCivilizationPanels } from "./civilization-viewer.js";
 import {
  normalizeMagicalConfiguration,paintMagicalResource,createMagicalField,
  MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES,MAGICAL_BIO_COMPONENTS,
@@ -10,6 +11,7 @@ import {
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates","Magic"];
+const CIVILIZATION_VIEWS=["Settlements","Politics","Cultures","Trade","Technology","Religion"];
 function createElement(tag,className,text){
  const element=document.createElement(tag);
  if(className)element.className=className;
@@ -259,8 +261,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  toolbar.append(detailsButton);
 
  const layerPopover=createElement("div","atlas-popover atlas-layer-popover");layerPopover.hidden=true;
- layerPopover.append(createElement("div","atlas-popover-title","MAP LAYER"));
- const layerChoices=mode==="resources"?LAYERS:LAYERS.filter(layer=>layer!=="Magic");
+ layerPopover.append(createElement("div","atlas-popover-title",isCivilization?"CIVILIZATION VIEWER":"MAP LAYER"));
+ const layerChoices=isCivilization?CIVILIZATION_VIEWS:(mode==="resources"?LAYERS:LAYERS.filter(layer=>layer!=="Magic"));
  const layerSelect=createSelectControl(layerPopover,"View",layerChoices.map(layer=>[layer,layer]));
 
  const satelliteOptions=createElement("div","atlas-layer-options");
@@ -592,11 +594,11 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  root.append(workspace);
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
- let biosphereController=null;
+ let biosphereController=null,civilizationController=null;
  let resourceSaveTimer=null,resourceSaveQueue=Promise.resolve(),editingResourceId=null,resourceSourceControls=[];
  let editingMagicalMaterialId=null,editingMagicalFieldDraft=null;
   let selectedMagicalFieldId=magicalConfiguration.fields[0]?.id||null,magicalMaterialFieldInputs=[],magicalHostControls=[];
- let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5000;
+ let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5200;
  let mapPreferencesSave=Promise.resolve();
  function reportMapPreferenceError(error){
   status.textContent="MAP ORIENTATION SAVE FAILED · "+(error.message||"STORAGE ERROR").toUpperCase();
@@ -643,13 +645,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   else await resourceSaveQueue;
  }
  const cleanup=async()=>{
-  if(disposed)return Promise.all([mapPreferencesSave,flushResourceSave()]);
-  await Promise.all([mapPreferencesSave,flushResourceSave(),biosphereController?.cleanup()]);
+  if(disposed)return Promise.all([mapPreferencesSave,flushResourceSave(),civilizationController?.cleanup()]);
+  await Promise.all([mapPreferencesSave,flushResourceSave(),biosphereController?.cleanup(),civilizationController?.cleanup()]);
   pause();renderToken++;renderer?.destroy();disposed=true;
  };
  root.mapViewerCleanup=cleanup;
  root.mapViewerFlush=async()=>{
-  await Promise.all([mapPreferencesSave,flushResourceSave(),biosphereController?.flush()]);
+  await Promise.all([mapPreferencesSave,flushResourceSave(),biosphereController?.flush(),civilizationController?.flush()]);
  };
 
  function showLayerOptions(layer){
@@ -1130,6 +1132,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   currentFrameIndex=selected;slider.value=String(selected);
   const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
   biosphereController?.setMapTime(age);
+  civilizationController?.setYear(-3400+civilizationTime);
   const ageLabel=age<=1e-3?"Present day":formatGeologicTime(age);
   timeValue.textContent=timelineMode?ageLabel:"At "+ageLabel.toLowerCase();
   status.textContent=timelineMode?ageLabel.toUpperCase():ageLabel.toUpperCase()+" · "+currentLayer.toUpperCase();
@@ -1187,7 +1190,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      inspect:layer==="Plates"?platesInspect.value:"none"
     };
     let surface;
-    if(layer==="Magic"){
+    if(isCivilization){
+     surface=await paintOrogenView(orogenResult,"satellite",{season:"year",clouds:false});
+    }else if(layer==="Magic"){
      surface=await paintMagicalResource(orogenResult,magicalConfiguration,planet,magicalConfiguration.selectedView);
     }else if(layer==="Geology"&&geologyLayer.value==="geoDeposits"&&selectedResourceId.startsWith("custom:")){
      const definition=customResources.find(item=>"custom:"+item.id===selectedResourceId);
@@ -1204,8 +1209,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     if(disposed||token!==renderToken)return;
     frames=[{time:Number(historyMeta.currentTime??historyMeta.maxTime??0),blob}];
     if(isCivilization){
-     timeline.hidden=false;slider.min="0";slider.max="5000";slider.step="10";slider.value="5000";slider.disabled=false;
-     oldestLabel.textContent="5,000 YEARS AGO";presentLabel.textContent="PRESENT";
+     timeline.hidden=false;slider.min="0";slider.max="5200";slider.step="1";slider.value="5200";slider.disabled=false;
+     oldestLabel.textContent="3400 BC";presentLabel.textContent="1800 AD";
      timeValue.textContent="Present";playButton.hidden=true;playButton.disabled=true;
     }else{
      timeline.hidden=true;slider.disabled=true;playButton.disabled=true;
@@ -1215,13 +1220,13 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     legend.hidden=!hasLegend;legendToggle.hidden=!hasLegend;
     mapStage.classList.toggle("atlas-has-legend",hasLegend);
     if(hasLegend)setLegendOpen(keepLegendOpen);else setLegendOpen(false);
-    slider.max=isCivilization?"5000":"0";
+    slider.max=isCivilization?"5200":"0";
     await setFrame(0,token);
     if(isCivilization){
      slider.value=String(civilizationTime);
-     const yearsAgo=Math.max(0,5000-civilizationTime);
-     timeValue.textContent=yearsAgo===0?"Present":Math.round(yearsAgo).toLocaleString()+" years ago";
-     status.textContent=timeValue.textContent.toUpperCase()+" · PRESENT-DAY MAP";
+     const calendarYear=-3400+civilizationTime;
+     timeValue.textContent=calendarYear<=0?(Math.abs(calendarYear)+" BC"):(calendarYear+" AD");
+     status.textContent=timeValue.textContent.toUpperCase()+" · CIVILIZATION MAP";
     }
 
    }
@@ -1325,10 +1330,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   });
   slider.addEventListener("input",()=>{
    if(isCivilization){
-    civilizationTime=Math.max(0,Math.min(5000,Number(slider.value)));
-    const yearsAgo=Math.max(0,5000-civilizationTime);
-    const label=yearsAgo===0?"Present":Math.round(yearsAgo).toLocaleString()+" years ago";
-    timeValue.textContent=label;status.textContent=label.toUpperCase()+" · PRESENT-DAY MAP UNCHANGED";
+    civilizationTime=Math.max(0,Math.min(5200,Number(slider.value)));
+    const calendarYear=-3400+civilizationTime;
+    const label=calendarYear<=0?(Math.abs(calendarYear)+" BC"):(calendarYear+" AD");
+    timeValue.textContent=label;
+    civilizationController?.setYear(calendarYear);
+    status.textContent=label.toUpperCase()+" · CIVILIZATION STATE";
     return;
    }
    pause();setFrame(Number(slider.value)).catch(reportLayerError);
@@ -1350,13 +1357,26 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   }
   historyMeta=planetState.tectonicHistory||(world.primaryPlanetId===planet.id?world.tectonicHistory:null);
   if(!historyMeta?.enabled)throw new Error("Generate tectonic history for this planet in Planet Development first.");
-  oldestLabel.textContent=isCivilization?"5,000 YEARS AGO":formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
+  oldestLabel.textContent=isCivilization?"3400 BC":formatGeologicTime(Number(historyMeta.maxTime||300)).toUpperCase();
   if(isCivilization){satelliteSource.value="present";platesInspect.value="presentFloorAge";}
   historyData=await WorldStorage.getPlanetHistory(world.id,planet.id);
   if(!historyData?.frames?.length)throw new Error("Saved tectonic history frames are missing. Rebuild the history in Planet Development.");
   biosphereController?.setClimateHistory(historyData.climate,historyData.mesh,historyMeta.maxTime);
   assets=await WorldStorage.listAssets(world.id);
-  await loadLayer("Satellite");
+  if(isCivilization){
+   civilizationController=await mountCivilizationPanels({
+    rightPanel,bottomPanel,mapPane:mapStage,mapCanvas:canvas,world,planet,
+    orogenResult,historyData,
+    mapOptions:{
+     projection:projectionSelect.value,
+     centralMeridian:Number(meridianInput.value),
+     flipPoles:flipPolesInput.checked
+    },
+    statusElement:status
+   });
+   civilizationController.setYear(-3400+civilizationTime);
+  }
+  await loadLayer(isCivilization?"Settlements":"Satellite");
  }catch(error){reportLayerError(error);}
  return root;
 }
