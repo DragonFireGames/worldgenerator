@@ -820,7 +820,7 @@ export function runEvolutionSimulation(options = {}) {
     }
     // Explicit ancestor constraints create a shared ancestral population envelope before each divergence.
     for (const ancestor of inferredAncestors) {
-      if (age < ancestor.divergenceAgeMyr - 1e-4 || age > ancestor.ancestorStartAgeMyr + 1e-4) continue;
+      if (age <= ancestor.divergenceAgeMyr + 1e-4 || age > ancestor.ancestorStartAgeMyr + 1e-4) continue;
       const a = backcasts.get(ancestor.speciesAId)?.get(frameIndex);
       const b = backcasts.get(ancestor.speciesBId)?.get(frameIndex);
       if (!a && !b) continue;
@@ -842,7 +842,8 @@ export function runEvolutionSimulation(options = {}) {
       });
     }
     // Backcast populations remain visible before the first dated occurrence, explicitly marked as reconstructed.
-    for (const state of states.filter(item => !item.isGenerated)) {
+    for (const state of states.filter(item => !item.isGenerated &&
+      !inferredAncestors.some(ancestor => ancestor.speciesAId === item.speciesId || ancestor.speciesBId === item.speciesId))) {
       const map = backcasts.get(state.seedSpeciesId);
       const backward = map?.get(frameIndex);
       const anchors = speciesAnchors.get(state.speciesId) || [];
