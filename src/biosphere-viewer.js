@@ -7,6 +7,7 @@ import { simulatePopulationHistory,summarizePopulationHistory } from "./biospher
 import { getSpeciesTemplates } from "./biosphere-templates.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 function element(tag,className,text){
  const node=document.createElement(tag);
  if(className)node.className=className;
