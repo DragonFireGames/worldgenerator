@@ -129,7 +129,7 @@ function sampleClimateArray(values, climate, latitude, longitude, fallback = 0) 
     const width=Number(climate?.grid?.w)||360,height=Number(climate?.grid?.h)||180;
     return sampleRasterArray(values,width,height,latitude,longitude,fallback);
 }
-function generateAmbient(seed, settings, spec) {
+async function generateAmbient(seed, settings, spec) {
     const grid = makeEmptyGrid(spec);
     const noise = new FastNoise(hashSeed(seed + ":ambient"));
     const warpNoise = new FastNoise(hashSeed(seed + ":ambient-warp"));
@@ -144,10 +144,12 @@ function generateAmbient(seed, settings, spec) {
                 fractalNoise(noise, point[0], point[1], point[2], settings, warpNoise) * settings.intensity, 0, 1
             );
         }
+    
+        await yieldMagicalRow(y, options);
     }
     return grid;
 }
-function generateBiological(finished, settings, spec) {
+async function generateBiological(finished, settings, spec) {
     const grid = makeEmptyGrid(spec);
     const components = Object.fromEntries(BIO_COMPONENTS.map(([id]) => [id, makeEmptyGrid(spec)]));
     const raster = finished?.climate?.raster;
@@ -204,10 +206,12 @@ function generateBiological(finished, settings, spec) {
             for (const [id] of BIO_COMPONENTS) remainder *= 1 - components[id].values[cell];
             grid.values[cell] = clamp(1 - remainder, 0, 1);
         }
+    
+        await yieldMagicalRow(y, options);
     }
     return { grid, components, stats: { landSamples, marineSamples, forestAvailable: Boolean(forestValues) } };
 }
-function generateMagnetic(seed, settings, planet, spec) {
+async function generateMagnetic(seed, settings, planet, spec) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
     const noise = new FastNoise(hashSeed(seed + ":magnetic-anomalies"));
     const tilt = settings.dipoleTiltDeg * Math.PI / 180;
@@ -236,6 +240,8 @@ function generateMagnetic(seed, settings, planet, spec) {
             vector.vectors[cell * 3 + 2] = bz;
             grid.values[cell] = clamp(Math.hypot(bx, by, bz) * 0.5, 0, 1);
         }
+    
+        await yieldMagicalRow(y, options);
     }
     return { grid, vector };
 }
@@ -508,7 +514,7 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
     }
     return { grid, vector, sources };
 }
-function generateCirculation(seed, settings, spec) {
+async function generateCirculation(seed, settings, spec) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
     const potentialNoise = new FastNoise(hashSeed(seed + ":magic-potential-flow"));
     const streamNoise = new FastNoise(hashSeed(seed + ":magic-stream-function"));
@@ -554,6 +560,8 @@ function generateCirculation(seed, settings, spec) {
             vector.vectors[cell * 3 + 2] = east[2] * u + north[2] * v;
             grid.values[cell] = clamp(Math.hypot(u, v) / 5, 0, 1);
         }
+    
+        await yieldMagicalRow(y, options);
     }
     return { grid, vector };
 }
@@ -591,7 +599,7 @@ function combineVectorGrids(entries, spec) {
     }
     return output;
 }
-function computeFluxDiagnostics(velocity, concentration, spec) {
+async function computeFluxDiagnostics(velocity, concentration, spec, options = {}) {
     const flux = makeVectorGrid(makeEmptyGrid(spec));
     const fluxMagnitude = makeEmptyGrid(spec), divergence = makeEmptyGrid(spec), vorticity = makeEmptyGrid(spec);
     for (let index = 0; index < flux.w * flux.h; index++) {
@@ -600,6 +608,8 @@ function computeFluxDiagnostics(velocity, concentration, spec) {
         flux.vectors[offset + 1] = velocity.vectors[offset + 1] * amount;
         flux.vectors[offset + 2] = velocity.vectors[offset + 2] * amount;
         fluxMagnitude.values[index] = Math.hypot(flux.vectors[offset], flux.vectors[offset + 1], flux.vectors[offset + 2]);
+    
+        if (index % spec.w === spec.w - 1) await yieldMagicalRow(Math.floor(index / spec.w), options);
     }
     const components = (index, x, y) => {
         const latitude = (90 - (y + 0.5) * spec.step) * Math.PI / 180;
@@ -633,6 +643,8 @@ function computeFluxDiagnostics(velocity, concentration, spec) {
             divergence.values[index] = dEastDlon / cosLatitude + dNorthDlat - center.north * tanLatitude;
             vorticity.values[index] = dNorthDlon / cosLatitude - dEastDlat + center.east * tanLatitude;
         }
+    
+        await yieldMagicalRow(y, options);
     }
     return { flux, fluxMagnitude, divergence, vorticity };
 }
@@ -660,17 +672,17 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
         if (!definition.enabled) continue;
         const seed = planetSeed + ":" + definition.id + ":" + definition.seed;
         let generated;
-        if (definition.type === "ambient") generated = { grid: generateAmbient(seed, definition.settings, spec) };
+        if (definition.type === "ambient") generated = { grid: await generateAmbient(seed, definition.settings, spec, options) };
         else if (definition.type === "biological") {
-            generated = generateBiological(result?.finished, definition.settings, spec);
+            generated = await generateBiological(result?.finished, definition.settings, spec, options);
             fieldComponents[definition.id] = generated.components;
-        } else if (definition.type === "magnetic") generated = generateMagnetic(seed, definition.settings, planet, spec);
+        } else if (definition.type === "magnetic") generated = await generateMagnetic(seed, definition.settings, planet, spec, options);
         else if (definition.type === "nodes") {
             const auraSpec = getAuraCalculationSpec(spec, definition.settings.count);
             generated = await generateAuraNodes(seed, definition.settings, auraSpec, options);
             if (auraSpec.w !== spec.w) generated = await resampleAuraField(generated, spec, options);
         }
-        else if (definition.type === "circulation") generated = generateCirculation(seed, definition.settings, spec);
+        else if (definition.type === "circulation") generated = await generateCirculation(seed, definition.settings, spec, options);
         else throw new Error("Unsupported magical field source: " + definition.type);
         fieldGrids[definition.id] = generated.grid;
         scalarEntries.push({ id: definition.id, enabled: true, grid: generated.grid });
@@ -682,7 +694,7 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
     const combined = combineScalarGrids(scalarEntries, config.combineMode, spec);
     const vectorCombined = combineVectorGrids(vectorEntries, spec);
     const hasCirculation = config.fields.some(field => field.enabled && field.type === "circulation");
-    const diagnostics = hasCirculation ? computeFluxDiagnostics(vectorCombined, combined, spec) : null;
+    const diagnostics = hasCirculation ? await computeFluxDiagnostics(vectorCombined, combined, spec, options) : null;
     const data = {
         grid: spec, fieldById, fieldGrids, fieldVectors, fieldComponents,
         combined, vectorCombined, diagnostics
