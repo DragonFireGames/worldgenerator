@@ -305,7 +305,6 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  layerPopover.append(geologyOptions);
 
  const magicOptions=createElement("div","atlas-layer-options");magicOptions.hidden=true;
- const magicLayerViewSelect=createSelectControl(magicOptions,"Magical map",[]);
  const configureMagicButton=makeButton("Configure fields and materials","atlas-toolbar-button");
  magicOptions.append(configureMagicButton);
  layerPopover.append(magicOptions);
@@ -350,6 +349,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   createElement("div","atlas-popover-title","MAGICAL GEOGRAPHY"),
   createElement("p","atlas-resource-description","Generate magical fields, then define materials that form from those fields and the planet’s geology or biosphere.")
  );
+ const magicLayerViewSelect=createSelectControl(magicPopover,"Magical map",[]);
  const magicCombineField=createElement("div","atlas-resource-editor-field");
  const magicCombineSelect=createSelectControl(magicCombineField,"Combine enabled fields",[
   ["additive","Reinforcing / additive"],["maximum","Strongest field"],["intersection","Intersection only"]
@@ -730,25 +730,27 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicLayerViewSelect.replaceChildren();
   const fieldGroup=document.createElement("optgroup");fieldGroup.label="Magical fields";
   const fieldOptions=[
-   ["field:combined","Combined magical field"],
-   ["field:ambient","Ambient fractal field"],
-   ["field:biological","Biological field"],
-   ["field:fossil","Paleobiological residue"],
-   ["field:magnetic","Magnetic field"],
-   ["field:nodes","Aura nodes"]
+   ["field:combined","Combined magical field",true],
+   ["field:ambient","Ambient fractal field",magicalConfiguration.fields.ambient.enabled],
+   ["field:biological","Biological field",magicalConfiguration.fields.biological.enabled],
+   ["field:fossil","Paleobiological residue",magicalConfiguration.fields.biological.enabled],
+   ["field:magnetic","Magnetic field",magicalConfiguration.fields.magnetic.enabled],
+   ["field:nodes","Aura nodes",magicalConfiguration.fields.nodes.enabled]
   ];
-  for(const [value,label] of fieldOptions){
-   const option=createElement("option","",label);option.value=value;fieldGroup.append(option);
+  for(const [value,label,enabled] of fieldOptions){
+   const option=createElement("option","",label);option.value=value;option.disabled=!enabled;fieldGroup.append(option);
   }
   magicLayerViewSelect.append(fieldGroup);
   if(magicalConfiguration.materials.length){
    const materialGroup=document.createElement("optgroup");materialGroup.label="Magical materials";
    for(const material of magicalConfiguration.materials){
-    const option=createElement("option","",material.name);option.value="material:"+material.id;materialGroup.append(option);
+    const unavailable=material.fieldInputs.some(id=>!magicalConfiguration.fields[id]?.enabled)||
+     (material.formation==="biological"&&!magicalConfiguration.fields.biological.enabled);
+    const option=createElement("option","",material.name);option.value="material:"+material.id;option.disabled=unavailable;materialGroup.append(option);
    }
    magicLayerViewSelect.append(materialGroup);
   }
-  if(![...magicLayerViewSelect.options].some(option=>option.value===previous)){
+  if(![...magicLayerViewSelect.options].some(option=>option.value===previous&&!option.disabled)){
    magicalConfiguration.selectedView="field:combined";
   }
   magicLayerViewSelect.value=magicalConfiguration.selectedView;
@@ -797,6 +799,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const controls=createElement("div","atlas-magic-field-controls");
    toggle.addEventListener("change",()=>{
     settings.enabled=toggle.checked;updateMagicalViewOptions();scheduleResourceSave();
+    if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
    });
    for(const [key,label,min,max,step] of magicSettingDefinitions[fieldId]){
     const row=createElement("label","atlas-magic-setting");
@@ -808,6 +811,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
      if(!Number.isFinite(value)){input.value=String(settings[key]);return;}
      settings[key]=Math.max(min,Math.min(max,step===1?Math.round(value):value));
      input.value=String(settings[key]);scheduleResourceSave();
+     if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
     });
     magicalFieldControlInputs.push({fieldId,key,input});
    }
@@ -854,9 +858,11 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  magicMaterialFormationSelect.addEventListener("change",updateMagicalMaterialEditorVisibility);
  magicLayerViewSelect.addEventListener("change",()=>{
   magicalConfiguration.selectedView=magicLayerViewSelect.value;scheduleResourceSave();
+  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
  magicCombineSelect.addEventListener("change",()=>{
   magicalConfiguration.combineMode=magicCombineSelect.value;scheduleResourceSave();
+  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
  magicMaterialSelect.addEventListener("change",updateMagicalMaterialDetails);
  newMagicMaterialButton.addEventListener("click",()=>openMagicalMaterialEditor());
@@ -871,6 +877,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicalConfiguration.materials.splice(index,1);
   if(magicalConfiguration.selectedView==="material:"+removed.id)magicalConfiguration.selectedView="field:combined";
   updateMagicalViewOptions();scheduleResourceSave();
+  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
  cancelMagicMaterialButton.addEventListener("click",closeMagicalMaterialEditor);
  saveMagicMaterialButton.addEventListener("click",()=>{
@@ -879,6 +886,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   const hostDeposits=magicalHostControls.filter(item=>item.checkbox.checked).map(item=>item.hostId);
   if(!name){magicMaterialStatus.textContent="Enter a name for this material.";magicMaterialNameInput.focus();return;}
   if(!fieldInputs.length){magicMaterialStatus.textContent="Select at least one magical field affinity.";return;}
+  const inactiveField=fieldInputs.find(id=>!magicalConfiguration.fields[id]?.enabled);
+  if(inactiveField){
+   magicMaterialStatus.textContent="Enable the "+MAGICAL_FIELD_DEFINITIONS[inactiveField].name+" generator or remove it from this material's affinities.";return;
+  }
   if(magicMaterialFormationSelect.value==="geological"&&!hostDeposits.length){
    magicMaterialStatus.textContent="Select at least one geological host deposit.";return;
   }
@@ -901,8 +912,14 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicalConfiguration.selectedView="material:"+definition.id;
   updateMagicalViewOptions();magicMaterialSelect.value=definition.id;
   updateMagicalMaterialDetails();closeMagicalMaterialEditor();scheduleResourceSave();
+  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
  showMagicButton.addEventListener("click",()=>{
+  const activeFields=MAGICAL_FIELD_IDS.filter(id=>magicalConfiguration.fields[id].enabled);
+  if(!activeFields.length){
+   reportLayerError(new Error("Enable at least one magical field generator before showing a magical map."));
+   return;
+  }
   magicalConfiguration.selectedView=magicLayerViewSelect.value||"field:combined";
   scheduleResourceSave();magicPopover.hidden=true;
   layerSelect.value="Magic";loadLayer("Magic").catch(reportLayerError);
