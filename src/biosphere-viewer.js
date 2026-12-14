@@ -246,7 +246,7 @@ export async function mountBiospherePanels({
    }
    const selectedHasRange=(chosen.populations||[]).some(population=>
     (!selectedPopulationId||population.id===selectedPopulationId)&&
-    populationRangeAtAge(population,mapAge)?.range?.length>=3
+    Boolean(populationRangeAtAge(population,mapAge))
    );
    if(showPotentialHabitat&&!selectedHasRange){
     drawPotentialHabitat(context,chosen,bounds.width,bounds.height);
@@ -803,7 +803,7 @@ export async function mountBiospherePanels({
    const populations=species.populations||[];
    const population=populations.find(item=>item.id===selectedPopulationId)||populations[0];
    const record=population?populationRangeAtAge(population,mapAge):null;
-   const habitat=potentialHabitatFor(species,record?.range?.length>=3?record.range:null);
+   const habitat=potentialHabitatFor(species,record?record.range:null);
    const note=element("p","atlas-bio-muted");
    if(habitat?.status==="measured"){
     note.textContent=habitat.suitableCells.toLocaleString()+" of "+habitat.totalCells.toLocaleString()+
@@ -1285,7 +1285,7 @@ export async function mountBiospherePanels({
  viewButton.addEventListener("click",()=>{
   treeMode=treeMode==="species"?"ecosystems":"species";
   selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;editorMode=null;
-  relationEditorOpen=false;eventEditorOpen=false;editingPhenotypePopulationId=null;rangeDrawing=null;
+  relationEditorOpen=false;eventEditorOpen=false;editingPhenotypePopulationId=null;editingPopulationEcologyId=null;rangeDrawing=null;
   renderAll();
  });
  fitButton.addEventListener("click",fitTree);
