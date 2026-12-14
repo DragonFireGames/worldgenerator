@@ -2536,7 +2536,9 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
     lineages: (currentSnapshot.lineages || []).map(item => ({
       lineageId: item.lineageId, speciesId: item.speciesId,
       population: item.population, occupiedCells: item.occupiedCells,
+      encoding: item.cellPopulation?.encoding || "u16-dense",
       scale: item.cellPopulation?.scale ?? null,
+      indices: sampleArraySignature(item.cellPopulation?.indices),
       values: sampleArraySignature(item.cellPopulation?.values)
     })).sort((a, b) => String(a.lineageId).localeCompare(String(b.lineageId)))
   } : null;
