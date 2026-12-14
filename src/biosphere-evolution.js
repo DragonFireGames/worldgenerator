@@ -283,7 +283,7 @@ function getFitness(state,frame,cells,baseFitness){
  const env=prepareFrame(frame,cells.length,state.surfacePreference),fitness=baseFitness||new Float32Array(cells.length);
  const temperature=new Float32Array(cells.length),logRain=new Float32Array(cells.length),productivity=new Float32Array(cells.length);
  const isLandField=new Uint8Array(cells.length);
- const archivedProductivity=frame?.productivityFraction||frame?.primaryProductivity||null;
+ const archivedProductivity=frame?.productivityFraction||null;
  for(let i=0;i<cells.length;i++){
   const t=env.temperature[i]/10-273.15,r=Math.max(0,Number(env.precipitation[i]));
   const logR=Math.log10(Math.max(1,r));
@@ -380,7 +380,7 @@ function summarizeState(state,cells,age,fitness){
    const difference=state.traits[key][id]-traitProfile[key];
    variance+=state.population[id]*(state.geneticVariance[key][id]+difference*difference);
   }
-  traitVariation[key]=total>0?variance/total:0;
+  traitVariation[key]=total>0?variance/total:(state.history[state.history.length-1]?.traitVariation?.[key]??INITIAL_VARIANCE[key]??.01);
  }
  return{
   ageMyr:age,population:Math.round(total),occupiedCells:indices.length,
@@ -588,7 +588,7 @@ function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCo
   const child=cloneComponent(state,group);
   child.name=state.name+" · divergent lineage";
   child.parentLineageId=state.id;child.parentSpeciesId=state.seedSpeciesId;
-  child.originAgeMyr=age;child.isolation=new Map();child.children=[];
+  child.originAgeMyr=age;child.isolation=new Map();child.children=[];\n  child.history.push(summarizeState(child,cells,age,null));
   children.push({state:child,event:{type:"speciation",ageMyr:age,parentLineageId:state.id,
    childLineageId:child.id,isolatedMyr:prior.duration,traitDistance:distance,traits}});
   state.isolation.delete(key);
