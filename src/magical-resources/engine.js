@@ -473,6 +473,11 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
         centers.push([radius * Math.cos(longitude), radius * Math.sin(longitude), z]);
     }
     const sources = [];
+    const monopoleIndices = [];
+    const sourceKinds = Array.from({ length: settings.count }, () => random() < settings.dipoleRatio);
+    const standaloneIndices = sourceKinds.map((isDipole, index) => isDipole ? -1 : index).filter(index => index >= 0);
+    if (standaloneIndices.length % 2 === 1) sourceKinds[standaloneIndices[standaloneIndices.length - 1]] = true;
+    let monopoleIndex = 0;
     for (let index = 0; index < settings.count; index++) {
         let direction;
         if (random() < settings.clustering && centers.length) {
@@ -498,9 +503,8 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
             const radius = Math.sqrt(Math.max(0, 1 - z * z));
             direction = [radius * Math.cos(longitude), radius * Math.sin(longitude), z];
         }
-        const polarity = random() < settings.negativeRatio ? -1 : 1;
         const strength = settings.intensity * (1 + (random() * 2 - 1) * settings.strengthVariation);
-        if (random() < settings.dipoleRatio) {
+        if (sourceKinds[index]) {
             const reference = Math.abs(direction[2]) > 0.94 ? [0, 1, 0] : [0, 0, 1];
             const east = normalizeVector([
                 reference[1] * direction[2] - reference[2] * direction[1],
@@ -518,6 +522,7 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
             sources.push({ direction: normalizeVector(direction.map((value, i) => value * Math.cos(half) + axis[i] * Math.sin(half))), charge: strength * polarity });
             sources.push({ direction: normalizeVector(direction.map((value, i) => value * Math.cos(half) - axis[i] * Math.sin(half))), charge: -strength * polarity });
         } else {
+            const polarity = monopoleIndex++ % 2 === 0 ? 1 : -1;
             sources.push({ direction, charge: strength * polarity });
         }
     }
@@ -546,51 +551,108 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
 }
 async function generateCirculation(seed, settings, spec, options = {}) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
-    const potentialNoise = new FastNoise(hashSeed(seed + ":magic-potential-flow"));
-    const streamNoise = new FastNoise(hashSeed(seed + ":magic-stream-function"));
-    const turbulenceNoise = new FastNoise(hashSeed(seed + ":magic-turbulence"));
+    const random = makeRandom(seed + ":magical-circulation-structures");
+    const turbulenceEast = new FastNoise(hashSeed(seed + ":magic-turbulence-east"));
+    const turbulenceNorth = new FastNoise(hashSeed(seed + ":magic-turbulence-north"));
     const noiseSettings = {
         scale: settings.scale, octaves: settings.octaves, persistence: settings.persistence,
         lacunarity: 2, distortion: 0
     };
-    const epsilon = 0.35 * Math.PI / 180;
     const bearing = settings.prevailingBearingDeg * Math.PI / 180;
     const prevailingEast = Math.sin(bearing) * settings.prevailingStrength;
     const prevailingNorth = Math.cos(bearing) * settings.prevailingStrength;
-    const displaced = (point, tangent, sign) => normalizeVector([
-        point[0] + tangent[0] * sign * epsilon,
-        point[1] + tangent[1] * sign * epsilon,
-        point[2] + tangent[2] * sign * epsilon
-    ]);
-    const sample = (noise, point, multiplier = 1) => fractalSignal(noise, point, {
-        ...noiseSettings, scale: noiseSettings.scale * multiplier
+    const jetCount = 3 + Math.round(settings.octaves / 2);
+    const jets = [];
+    for (let index = 0; index < jetCount; index++) {
+        const latitude = -0.78 + index * 1.56 / Math.max(1, jetCount - 1);
+        jets.push({
+            latitude,
+            width: 0.075 + random() * 0.075,
+            strength: (index % 2 ? -1 : 1) * (0.25 + random() * 0.55)
+        });
+    }
+    const structures = [];
+    const structureCount = Math.max(8, Math.round(settings.scale * 9));
+    for (let index = 0; index < structureCount; index++) {
+        const z = random() * 1.8 - 0.9;
+        const longitude = random() * Math.PI * 2;
+        const radius = Math.sqrt(1 - z * z);
+        structures.push({
+            center: [radius * Math.cos(longitude), radius * Math.sin(longitude), z],
+            radius: 0.12 + random() * 0.34,
+            strength: (random() < 0.5 ? -1 : 1) * (0.3 + random() * 0.9),
+            radialStrength: (random() * 2 - 1) * 0.22
+        });
+    }
+    const sampleNoise = (noise, point, scale) => fractalSignal(noise, point[0], point[1], point[2], {
+        ...noiseSettings, scale: noiseSettings.scale * scale
     });
     for (let y = 0; y < grid.h; y++) {
-        const latitude = 90 - (y + 0.5) * grid.step;
-        const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
+        const latitude = (90 - (y + 0.5) * grid.step) * Math.PI / 180;
+        const sinLat = Math.sin(latitude), cosLat = Math.cos(latitude);
         for (let x = 0; x < grid.w; x++) {
-            const longitude = -180 + (x + 0.5) * grid.step;
-            const lon = longitude * Math.PI / 180;
-            const point = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
-            const east = [-Math.sin(lon), Math.cos(lon), 0];
-            const north = [-sinLat * Math.cos(lon), -sinLat * Math.sin(lon), cosLat];
-            const pEast = (sample(potentialNoise, displaced(point, east, 1)) - sample(potentialNoise, displaced(point, east, -1))) / (2 * epsilon);
-            const pNorth = (sample(potentialNoise, displaced(point, north, 1)) - sample(potentialNoise, displaced(point, north, -1))) / (2 * epsilon);
-            const sEast = (sample(streamNoise, displaced(point, east, 1)) - sample(streamNoise, displaced(point, east, -1))) / (2 * epsilon);
-            const sNorth = (sample(streamNoise, displaced(point, north, 1)) - sample(streamNoise, displaced(point, north, -1))) / (2 * epsilon);
-            const turbulence = (sample(turbulenceNoise, point, 2.5) +
-                sample(turbulenceNoise, point.map(value => value * 1.01 + 0.013), 3.5)) * 0.5;
-            const u = (settings.potentialStrength * pEast + settings.rotationalStrength * sNorth + prevailingEast) * settings.intensity +
-                turbulence * settings.turbulence * settings.intensity;
-            const v = (settings.potentialStrength * pNorth - settings.rotationalStrength * sEast + prevailingNorth) * settings.intensity +
-                turbulence * settings.turbulence * settings.intensity * 0.35;
+            const longitude = (-180 + (x + 0.5) * grid.step) * Math.PI / 180;
+            const point = [cosLat * Math.cos(longitude), cosLat * Math.sin(longitude), sinLat];
+            const east = [-Math.sin(longitude), Math.cos(longitude), 0];
+            const north = [-sinLat * Math.cos(longitude), -sinLat * Math.sin(longitude), cosLat];
+            let u = prevailingEast, v = prevailingNorth;
+
+            // Planetary-scale zonal jets and counter-currents.
+            for (const jet of jets) {
+                const distance = (latitude - jet.latitude) / jet.width;
+                const profile = Math.exp(-0.5 * distance * distance);
+                u += jet.strength * profile;
+                v += jet.strength * distance * profile * 0.12;
+            }
+
+            // Regional vortices and convective cells. These are defined on the sphere,
+            // so neither topography nor the land/ocean mask can redirect the flow.
+            for (const structure of structures) {
+                const center = structure.center;
+                const alignment = clamp(point[0] * center[0] + point[1] * center[1] + point[2] * center[2], -1, 1);
+                const angle = Math.acos(alignment);
+                const envelope = Math.exp(-0.5 * (angle / structure.radius) ** 2);
+                if (envelope < 0.002) continue;
+                const tangent = [
+                    center[0] - alignment * point[0],
+                    center[1] - alignment * point[1],
+                    center[2] - alignment * point[2]
+                ];
+                const tangentLength = Math.hypot(...tangent);
+                if (tangentLength < 1e-8) continue;
+                const radial = tangent.map(value => value / tangentLength);
+                const around = [
+                    point[1] * radial[2] - point[2] * radial[1],
+                    point[2] * radial[0] - point[0] * radial[2],
+                    point[0] * radial[1] - point[1] * radial[0]
+                ];
+                const scale = structure.strength * envelope;
+                const localEast = around[0] * east[0] + around[1] * east[1] + around[2] * east[2];
+                const localNorth = around[0] * north[0] + around[1] * north[1] + around[2] * north[2];
+                const radialEast = radial[0] * east[0] + radial[1] * east[1] + radial[2] * east[2];
+                const radialNorth = radial[0] * north[0] + radial[1] * north[1] + radial[2] * north[2];
+                u += localEast * scale + radialEast * structure.radialStrength * envelope;
+                v += localNorth * scale + radialNorth * structure.radialStrength * envelope;
+            }
+
+            // Independent east/north noise avoids the directional bias of reusing one
+            // scalar perturbation in both components.
+            const fineEast = sampleNoise(turbulenceEast, point, 3.2);
+            const fineNorth = sampleNoise(turbulenceNorth, point, 3.2);
+            const broadEast = sampleNoise(turbulenceEast, point, 1.35);
+            const broadNorth = sampleNoise(turbulenceNorth, point, 1.35);
+            const turbulenceScale = settings.turbulence * settings.intensity;
+            u += (fineEast * 0.72 + broadEast * 0.28) * turbulenceScale;
+            v += (fineNorth * 0.72 + broadNorth * 0.28) * turbulenceScale;
+
+            u *= settings.intensity;
+            v *= settings.intensity;
             const cell = gridCellIndex(x, y, grid);
             vector.vectors[cell * 3] = east[0] * u + north[0] * v;
             vector.vectors[cell * 3 + 1] = east[1] * u + north[1] * v;
             vector.vectors[cell * 3 + 2] = east[2] * u + north[2] * v;
-            grid.values[cell] = clamp(Math.hypot(u, v) / 5, 0, 1);
+            grid.values[cell] = clamp(Math.hypot(u, v) / 3.5, 0, 1);
         }
-    
         await yieldMagicalRow(y, options);
     }
     return { grid, vector };
