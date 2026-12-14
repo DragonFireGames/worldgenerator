@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <script>
-  window.generateText = typeof generateText === "function" ? generateText : () => alert("AI not available");
+  window.__generateTextAvailable = typeof generateText === "function";
+  window.generateText = window.__generateTextAvailable ? generateText : null;
   window.generateImage = typeof generateImage === "function" ? generateImage : () => alert("AI Images not available");
 </script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
