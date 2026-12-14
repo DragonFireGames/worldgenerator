@@ -754,11 +754,13 @@ export function makeLanguageExample(language, concepts = ["person", "go", "place
     const marker = tenseMarker.ipa || "";
     const attachment = tenseMarker.attachment || "particle";
     const index = sequence.indexOf(verb);
-    if (attachment === "prefix") sequence[index] = { ...verb, ipa:marker + verb.ipa,
-      spelling:(tenseMarker.spelling || marker) + (verb.romanized || verb.spelling) };
-    else if (attachment === "suffix" || attachment === "circumfix") sequence[index] = {
-      ...verb, ipa:verb.ipa + marker, spelling:(verb.romanized || verb.spelling) + (tenseMarker.spelling || marker)
-    };
+    if (attachment === "prefix") {
+      const spelling = (tenseMarker.spelling || marker) + (verb.romanized || verb.spelling);
+      sequence[index] = { ...verb, ipa:marker + verb.ipa, spelling, romanized:spelling, englishFriendly:spelling };
+    } else if (attachment === "suffix" || attachment === "circumfix") {
+      const spelling = (verb.romanized || verb.spelling) + (tenseMarker.spelling || marker);
+      sequence[index] = { ...verb, ipa:verb.ipa + marker, spelling, romanized:spelling, englishFriendly:spelling };
+    }
     else sequence.push({ ipa:marker, spelling:tenseMarker.spelling || marker, romanized:tenseMarker.spelling || marker, concept:tenseMarker.feature });
   }
   return {
