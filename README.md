@@ -131,3 +131,9 @@ Species can also have climate preferences for temperature, annual precipitation,
 
 The archived paleoclimate is a transparent latitudinal energy-balance proxy sampled on the tectonic simulation mesh. It is useful for consistent worldbuilding comparisons, but it is not a general-circulation model, a forecast, or an observation of a real planet. A climate match indicates environmental compatibility under the chosen tolerances; it does not by itself simulate survival, population growth, adaptation, or extinction.
 
+### Population ecology and realized habitat
+
+A dated population range is treated as a geographic envelope. Where climate preferences are defined, the realized habitat at each archived geological age is the intersection of that envelope with the climate-grid cells that meet the species' temperature, precipitation, and land/ocean tolerances. The map draws only those suitable cells inside the envelope; drawing a wider polygon does not make unsuitable cells habitable. When no climate preferences are specified, the whole dated envelope is treated as environmentally unrestricted.
+
+Each population also has an editable scenario model: initial population, carrying capacity, growth rate per million years, and decline rate per million years. Its carrying capacity is scaled by the climatically suitable fraction of its dated range. A logistic growth step moves populations toward that capacity; when no suitable habitat remains, an exponential decline is applied. Recorded ecological relationships make small heuristic capacity adjustments. These are explicit worldbuilding assumptions, not empirically calibrated parameters or a solved food web. The current model does not yet include automatic recolonization, dispersal between populations, age/sex structure, resource competition from actual abundance, or trait evolution.
+
