@@ -664,8 +664,10 @@ export async function mountCivilizationPanels({
     const founder = (data.people || []).find(item => item.id === settlement.founderPersonId);
     addSection("FOUNDING FIGURE", founder ? [
       entityName(founder) + " · " + (data.environmentalInputs.speciesCatalog || []).find(item => item.id === founder.speciesId)?.name,
+      founder.nameRecord?.ipa ? "IPA: /" + founder.nameRecord.ipa + "/" : "",
+      founder.nameRecord?.nativeWritten ? "Native script: " + founder.nameRecord.nativeWritten : "",
       civilizationYearLabel(founder.birthYear) + " – " + civilizationYearLabel(founder.deathYear)
-    ] : []);
+    ].filter(Boolean) : []);
     addSection("SETTLEMENT NAME ORIGIN", [
       settlement.namingMechanism || settlement.nameRecord?.specification?.kind || "unknown",
       settlement.nameRecord?.specification?.literalMeaning || "Meaning not recorded",
