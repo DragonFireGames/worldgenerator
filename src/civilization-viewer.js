@@ -542,6 +542,8 @@ export async function mountCivilizationPanels({
     ));
     const exampleLanguage = historicState ? {
       ...language, phonology, grammar,
+      writingSystem,
+      phonotactics: historicState.phonotactics || language.phonotactics,
       lexicon: Object.fromEntries(lexicon.map(word => [word.concept, word]))
     } : language;
     const example = makeLanguageExample(exampleLanguage, ["person", "go", "place"]);
