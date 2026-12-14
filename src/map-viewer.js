@@ -838,7 +838,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicMaterialFormationSelect.value=definition?.formation||"field";
   magicMaterialColorInput.value=definition?.rgb?"#"+definition.rgb.map(value=>Math.round(value).toString(16).padStart(2,"0")).join(""):"#53b5e2";
   magicMaterialCombineSelect.value=definition?.combineMode||"maximum";
-  magicMaterialThresholdInput.value=String(definition?.threshold??0.42);
+  magicMaterialThresholdInput.value=String(definition?.threshold??0.2);
   magicMaterialEnrichmentInput.value=String(definition?.enrichment??1);
   magicMaterialBioSelect.value=definition?.biologicalSource||"both";
   magicMaterialStatus.textContent="Select the magical fields that influence formation. Geological materials also require at least one host deposit.";
@@ -910,7 +910,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    rgb:[0,2,4].map(offset=>parseInt(hex[1].slice(offset,offset+2),16)),
    formation:magicMaterialFormationSelect.value,fieldInputs,
    combineMode:magicMaterialCombineSelect.value,
-   threshold:Math.max(0.01,Math.min(0.99,Number(magicMaterialThresholdInput.value)||0.42)),
+   threshold:Math.max(0.01,Math.min(0.99,Number(magicMaterialThresholdInput.value)||0.2)),
    enrichment:Math.max(0.1,Math.min(2,Number(magicMaterialEnrichmentInput.value)||1)),
    hostDeposits,biologicalSource:magicMaterialBioSelect.value
   };
