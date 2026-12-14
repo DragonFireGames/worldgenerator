@@ -275,6 +275,12 @@ async function generateMagnetic(seed, settings, planet, spec, options = {}) {
     }
     return { grid, vector };
 }
+export function balanceAuraMonopoleKinds(sourceKinds) {
+    const balanced = sourceKinds.map(Boolean);
+    const monopoles = balanced.map((isDipole, index) => isDipole ? -1 : index).filter(index => index >= 0);
+    if (monopoles.length % 2 === 1) balanced[monopoles[monopoles.length - 1]] = true;
+    return balanced;
+}
 function sphericalDistanceSquared(a, b) {
     return Math.max(0, 2 - 2 * clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
 }
@@ -474,9 +480,9 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
     }
     const sources = [];
     const monopoleIndices = [];
-    const sourceKinds = Array.from({ length: settings.count }, () => random() < settings.dipoleRatio);
-    const standaloneIndices = sourceKinds.map((isDipole, index) => isDipole ? -1 : index).filter(index => index >= 0);
-    if (standaloneIndices.length % 2 === 1) sourceKinds[standaloneIndices[standaloneIndices.length - 1]] = true;
+    const sourceKinds = balanceAuraMonopoleKinds(
+        Array.from({ length: settings.count }, () => random() < settings.dipoleRatio)
+    );
     let monopoleIndex = 0;
     for (let index = 0; index < settings.count; index++) {
         let direction;
