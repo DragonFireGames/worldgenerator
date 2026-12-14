@@ -271,15 +271,14 @@ function normalizeFieldDefinition(saved, index, planet, defaultOutputKind = "sca
         ...(type === "derived" ? {
             operation: MAGICAL_DERIVED_OPERATIONS[item.operation] ? item.operation : "gradient",
             inputFieldId: String(item.inputFieldId || ""),
-            secondaryInputFieldId: String(item.secondaryInputFieldId || ""),
-            parameters: {
-                multiplier: numberValue(item.parameters?.multiplier, 1, -10, 10),
-                normalize: item.parameters?.normalize === true
-            }
+            secondaryInputFieldId: String(item.secondaryInputFieldId || "")
         } : {}),
         enabled: item.enabled !== false,
         seed: String(item.seed ?? "").slice(0, 80),
-        parameters: normalizeFieldSettings(type, rawParameters, planet),
+        parameters: type === "derived" ? {
+            multiplier: numberValue(rawParameters.multiplier, 1, -10, 10),
+            normalize: rawParameters.normalize === true
+        } : normalizeFieldSettings(type, rawParameters, planet),
         palette: normalizePalette(item.palette || item.colors || item.colorStops, DEFAULT_PALETTES[type])
     };
 }
