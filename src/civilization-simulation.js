@@ -1,0 +1,1229 @@
+import { populationRangeAtAge, speciesExistsAtAge } from "./biosphere-data.js";
+import { DEPOSITS, DEPOSIT_INDEX } from "../vendor/world-orogen/full/v2/js/geology/deposits.js";
+import { createFarmingSampler } from "./orogen-display.js";
+import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from "./magical-resources.js";
+
+export const CIVILIZATION_START_YEAR = -3400;
+export const CIVILIZATION_END_YEAR = 1800;
+export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
+export const CIVILIZATION_SCHEMA_VERSION = 1;
+
+const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
+const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+const makeId = (prefix) => prefix + "-" + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
+const normalizeLon = value => ((Number(value) + 180) % 360 + 360) % 360 - 180;
+
+function hashString(value) {
+  let hash = 2166136261;
+  for (const char of String(value)) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function createRandom(seed) {
+  let state = hashString(seed) || 1;
+  return () => {
+    state += 0x6D2B79F5;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function greatCircleKm(a, b) {
+  const rad = Math.PI / 180;
+  const lat1 = a.lat * rad, lat2 = b.lat * rad;
+  const dLat = lat2 - lat1, dLon = normalizeLon(b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(clamp(h)));
+}
+function pointInPolygon(lon, lat, polygon) {
+  if (!Array.isArray(polygon) || polygon.length < 3) return false;
+  const points = polygon.map(point => ({
+    x: lon + normalizeLon(safeNumber(point.lon) - lon),
+    y: safeNumber(point.lat)
+  }));
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if ((a.y > lat) !== (b.y > lat) &&
+        lon < (b.x - a.x) * (lat - a.y) / ((b.y - a.y) || 1e-12) + a.x) inside = !inside;
+  }
+  return inside;
+}
+function currentPopulationRange(population) {
+  const record = populationRangeAtAge(population, 0);
+  return record?.range?.length >= 3 ? record.range : (population?.range?.length >= 3 ? population.range : []);
+}
+function speciesOccursAt(species, lon, lat) {
+  const populations = species.populations || [];
+  return populations.some(population => {
+    const range = currentPopulationRange(population);
+    return range.length >= 3 && pointInPolygon(lon, lat, range);
+  });
+}
+function populationIdentityAt(species, lon, lat) {
+  return (species.populations || []).filter(population => {
+    const range = currentPopulationRange(population);
+    return range.length >= 3 && pointInPolygon(lon, lat, range);
+  });
+}
+function currentSpeciesName(species) {
+  return String(species?.localName || species?.name || species?.evolutionaryId || "Unknown species");
+}
+function getSeasonalClimate(orogenResult, lon, lat) {
+  const raster = orogenResult?.finished?.climate?.raster;
+  if (!raster) return {};
+  const width = Number(raster.w || raster.width || orogenResult?.finished?.raster?.w || 0);
+  const height = Number(raster.h || raster.height || (width ? width / 2 : 0));
+  if (!width || !height) return {};
+  const x = Math.max(0, Math.min(width - 1, Math.floor((normalizeLon(lon) + 180) / 360 * width)));
+  const y = Math.max(0, Math.min(height - 1, Math.floor((90 - lat) / 180 * height)));
+  const index = y * width + x;
+  const result = { koppen: raster.koppen?.[index] ?? null };
+  for (const key of ["temperature", "precipitation", "rain", "tMean", "tRange", "growing", "aridity"]) {
+    const values = raster[key];
+    if (values && Number.isFinite(Number(values[index]))) result[key] = Number(values[index]);
+  }
+  return result;
+}
+function buildDepositSampler(finished) {
+  const deposits = finished?.raster?.geology?.deposits;
+  if (!deposits?.data || !deposits?.cells?.length || !deposits.w || !deposits.h || !deposits.step) {
+    return () => ({});
+  }
+  const lookup = new Int32Array(deposits.w * deposits.h).fill(-1);
+  for (let i = 0; i < deposits.cells.length; i++) lookup[deposits.cells[i]] = i;
+  const rows = DEPOSITS.map(item => ({ ...item, row: DEPOSIT_INDEX[item.id] }))
+    .filter(item => Number.isInteger(item.row));
+  return (lon, lat, radiusCells = 3) => {
+    const x = Math.max(0, Math.min(deposits.w - 1, Math.floor((normalizeLon(lon) + 180) / deposits.step)));
+    const y = Math.max(0, Math.min(deposits.h - 1, Math.floor((90 - lat) / deposits.step)));
+    const strengths = {};
+    for (const item of rows) {
+      let strongest = 0, total = 0, samples = 0;
+      for (let dy = -radiusCells; dy <= radiusCells; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= deposits.h) continue;
+        for (let dx = -radiusCells; dx <= radiusCells; dx++) {
+          const xx = (x + dx + deposits.w) % deposits.w;
+          const kept = lookup[yy * deposits.w + xx];
+          if (kept < 0) continue;
+          const value = deposits.data[item.row * deposits.cells.length + kept] / 255;
+          strongest = Math.max(strongest, value);
+          total += value; samples++;
+        }
+      }
+      const strength = Math.max(strongest * 0.72, samples ? total / samples : 0);
+      if (strength >= 0.045) strengths[item.id] = {
+        id: item.id, name: item.name, group: item.group, yields: item.yields,
+        strength: clamp(strength), reserve: Math.round(strength * 180000)
+      };
+    }
+    return strengths;
+  };
+}
+function collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat) {
+  const present = [];
+  for (const species of biosphere.species || []) {
+    if (intelligentSpecies.some(item => item.id === species.id)) continue;
+    if (!speciesExistsAtAge(species, 0) || !speciesOccursAt(species, lon, lat)) continue;
+    const domestication = species.domestication || {};
+    const localPopulations = populationIdentityAt(species, lon, lat);
+    present.push({
+      speciesId: species.id,
+      name: currentSpeciesName(species),
+      taxonomicGroup: species.taxonomicGroup || "animal",
+      diet: species.diet || "",
+      domesticationStatus: domestication.status || "wild",
+      domesticatedBySpeciesId: domestication.domesticatedBySpeciesId || null,
+      wildAncestorSpeciesId: domestication.wildAncestorSpeciesId || null,
+      uses: Array.isArray(domestication.uses) ? [...domestication.uses] : [],
+      selectionGoals: Array.isArray(domestication.selectionGoals) ? [...domestication.selectionGoals] : [],
+      useDescription: domestication.useDescription || "",
+      localPopulationIds: localPopulations.map(item => item.id)
+    });
+  }
+  return {
+    plants: present.filter(item => item.taxonomicGroup === "plant"),
+    animals: present.filter(item => item.taxonomicGroup !== "plant"),
+    domesticated: present.filter(item => item.domesticationStatus === "domesticated"),
+    feral: present.filter(item => item.domesticationStatus === "feral"),
+    wild: present.filter(item => item.domesticationStatus === "wild")
+  };
+}
+function scoreCandidate(candidate) {
+  const agriculture = clamp(Math.log1p(Math.max(0, candidate.foodPotential)) / Math.log(31));
+  const soil = clamp(candidate.soil);
+  const water = clamp(candidate.waterAccess);
+  const slope = 1 - clamp(candidate.slope);
+  const resource = clamp(candidate.resourceDiversity / 7);
+  const biodiversity = clamp((candidate.localBiology.plants.length + candidate.localBiology.animals.length) / 12);
+  const coastOrRiver = clamp(candidate.waterAccess * 0.6 + candidate.floodplain * 0.4);
+  return agriculture * 0.43 + soil * 0.13 + water * 0.16 + slope * 0.10 +
+    resource * 0.07 + biodiversity * 0.05 + coastOrRiver * 0.06;
+}
+function nameSpecification(kind, concepts, cultureId, settlementId) {
+  return {
+    status: "awaiting-phonetic-builder",
+    kind,
+    languageId: null,
+    cultureId: cultureId || null,
+    settlementId: settlementId || null,
+    semanticConcepts: concepts,
+    derivation: kind === "descriptive" ? "native descriptive compound" :
+      kind === "founder" ? "personal name or title" :
+      kind === "commemorative" ? "historical person or event" : "local geographic feature",
+    literalMeaning: concepts.join(" + "),
+    forms: []
+  };
+}
+function displayNameFor(entityType, index) {
+  const labels = {
+    settlement: "Settlement ", culture: "Culture ", polity: "Polity ",
+    religion: "Religious tradition ", route: "Trade route ", institution: "Institution "
+  };
+  return (labels[entityType] || "Entity ") + String(index + 1).padStart(2, "0");
+}
+function resolvePhoneticName(specification, context) {
+  const builder = globalThis.PhoneticBuilder || globalThis.PhonologyBuilder || null;
+  if (!builder) return null;
+  const make = builder.generateName || builder.buildName || builder.fromConcepts;
+  if (typeof make !== "function") return null;
+  try {
+    const value = make.call(builder, specification, context);
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch (error) {
+    console.warn("The phonetic builder could not realize a civilization name.", error);
+    return null;
+  }
+}
+function nameRecord(type, index, specification, context) {
+  const generated = resolvePhoneticName(specification, context);
+  return {
+    displayName: generated || displayNameFor(type, index),
+    generatedName: generated,
+    provisional: !generated,
+    specification
+  };
+}
+function getInitialTech(localDeposits, biology) {
+  const metal = Object.values(localDeposits).some(item => item.group === "metal");
+  const stone = Boolean(localDeposits.flint || localDeposits.obsidian || localDeposits.agate || localDeposits.jade);
+  const draft = biology.domesticated.some(item => item.uses.includes("draft-labor"));
+  const riding = biology.domesticated.some(item => item.uses.includes("riding") || item.uses.includes("transport-pack"));
+  return {
+    agriculture: 4, animalHusbandry: biology.domesticated.length ? 5 : 1,
+    metallurgy: metal ? 2 : 0, stoneworking: stone ? 5 : 3,
+    construction: 3, transportation: draft || riding ? 4 : 2,
+    navigation: 0, writing: 0, mathematics: 1, medicine: 1,
+    energy: 0, military: 1, waterManagement: 4
+  };
+}
+function createAgeCohorts(count, species) {
+  const traits = species.evolutionaryTraits || {};
+  const lifespan = clamp(safeNumber(traits.lifespanYears, 70), 18, 400);
+  const youngShare = clamp(0.32 - Math.log1p(lifespan) * 0.025, 0.18, 0.29);
+  const elderShare = clamp(0.055 + lifespan / 1800, 0.06, 0.18);
+  return {
+    child: Math.round(count * youngShare),
+    adult: Math.round(count * (1 - youngShare - elderShare)),
+    elder: Math.max(0, count - Math.round(count * youngShare) - Math.round(count * (1 - youngShare - elderShare))),
+    lifespanYears: lifespan,
+    fertility: clamp(safeNumber(traits.growthRatePerMyr, 0.25) / 0.25, 0.65, 1.35)
+  };
+}
+function makeCohort(species, population, cultureId, count) {
+  return {
+    id: makeId("cohort"), speciesId: species.id, speciesName: currentSpeciesName(species),
+    sourcePopulationId: population.id, cultureId,
+    count: Math.max(0, Math.round(count)),
+    ageBands: createAgeCohorts(count, species),
+    bodyMassKg: safeNumber(species.evolutionaryTraits?.bodyMassKg, 60),
+    subsistencePreference: String(species.diet || "omnivore")
+  };
+}
+function settlementNameConcepts(site) {
+  if (site.waterAccess > 0.72) return ["freshwater", "riverbank", "settlement"];
+  if (site.coast > 0.65) return ["sea", "shore", "settlement"];
+  if (Object.values(site.deposits).some(item => item.group === "metal")) return ["ore", "hill", "settlement"];
+  if (site.localBiology.plants.length) return ["fertile", "land", "settlement"];
+  return ["high", "ground", "settlement"];
+}
+function makeSettlement(site, index, seed, cultures, polities, religions) {
+  const id = makeId("settlement");
+  const catchmentAreaKm2 = clamp(2500 + site.foodPotential * 95, 2500, 12000);
+  const carryingCapacity = Math.max(2500, Math.min(180000, site.foodPotential * catchmentAreaKm2 * 0.18));
+  const availableIntellectualPopulations = site.intelligentPopulations;
+  const cohorts = [];
+  const cultureShares = {};
+  const settlementCultureIds = [];
+  let foundingPopulation = 0;
+  for (const available of availableIntellectualPopulations) {
+    const species = available.species;
+    const population = available.population;
+    const populationSites = Math.max(1, available.siteCount || 1);
+    const regionalPopulation = Math.max(0, safeNumber(population.ecology?.initialSize, 5000));
+    const count = Math.max(150, Math.min(7000, regionalPopulation / populationSites * 0.72));
+    const cultureId = available.cultureId;
+    cohorts.push(makeCohort(species, population, cultureId, count));
+    cultureShares[cultureId] = (cultureShares[cultureId] || 0) + count;
+    foundingPopulation += count;
+    if (!settlementCultureIds.includes(cultureId)) settlementCultureIds.push(cultureId);
+  }
+  if (foundingPopulation < 400) return null;
+  for (const key of Object.keys(cultureShares)) cultureShares[key] /= foundingPopulation;
+  const firstCultureId = settlementCultureIds[0] || null;
+  const polityId = makeId("polity");
+  const religionId = makeId("religion");
+  const concepts = settlementNameConcepts(site);
+  const naming = nameRecord("settlement", index, nameSpecification("descriptive", concepts, firstCultureId, id), {
+    worldSeed: seed, coordinates: site, type: "settlement"
+  });
+  const resources = {};
+  for (const [resourceId, deposit] of Object.entries(site.deposits)) {
+    resources[resourceId] = {
+      name: deposit.name, group: deposit.group, yields: deposit.yields,
+      strength: deposit.strength, reserve: deposit.reserve, stock: 0,
+      annualExtraction: 0
+    };
+  }
+  const localAnimals = site.localBiology.animals.map(item => ({ ...item }));
+  const domesticatedAnimals = localAnimals.filter(item => item.domesticationStatus === "domesticated");
+  const husbandryPotential = localAnimals.filter(item => item.domesticationStatus === "wild" && item.uses.length);
+  const cultureIds = [...settlementCultureIds];
+  const polity = {
+    id: polityId, type: "local-polity", nameRecord: null, displayName: displayNameFor("polity", polities.length),
+    foundedYear: CIVILIZATION_START_YEAR, endedYear: null, settlementIds: [id],
+    memberSettlementIds: [id], parentId: null, successorId: null,
+    authority: "local communal authority", power: foundingPopulation, history: []
+  };
+  const religion = {
+    id: religionId, type: "local-tradition", nameRecord: null, displayName: displayNameFor("religion", religions.length),
+    foundedYear: CIVILIZATION_START_YEAR, endedYear: null, originSettlementId: id,
+    settlementIds: [id], cultureIds, practices: ["ancestor-veneration", "place-based-ritual"],
+    institutions: [], influence: 0.12, history: []
+  };
+  polities.push(polity);
+  religions.push(religion);
+  for (const cultureId of cultureIds) {
+    const culture = cultures.find(item => item.id === cultureId);
+    if (culture && !culture.settlementIds.includes(id)) culture.settlementIds.push(id);
+  }
+  return {
+    id, type: site.coast > 0.65 ? "coastal-agricultural" : "riverine-agricultural",
+    nameRecord: naming, displayName: naming.displayName,
+    lon: site.lon, lat: site.lat, foundingYear: CIVILIZATION_START_YEAR,
+    abandonedYear: null, destroyedYear: null, status: "inhabited",
+    foundingScore: site.score, catchment: {
+      areaKm2: catchmentAreaKm2, radiusKm: Math.sqrt(catchmentAreaKm2 / Math.PI),
+      foodPotentialPerKm2: site.foodPotential, soil: site.soil, waterAccess: site.waterAccess,
+      growingSeason: site.growingSeason, staple: site.staple
+    },
+    geography: {
+      coast: site.coast, freshwater: site.waterAccess, floodplain: site.floodplain,
+      slope: site.slope, localBiology: site.localBiology
+    },
+    population: foundingPopulation, populationHistory: [Math.round(foundingPopulation)],
+    populationByCulture: { ...cultureShares },
+    cohorts, occupations: {}, food: {
+      production: 0, demand: 0, imports: 0, exports: 0, stores: foundingPopulation * 0.45,
+      deficitYears: 0, surplusYears: 0, carryingCapacity
+    },
+    economy: {
+      wealth: Math.max(100, foundingPopulation * 0.035),
+      annualProduction: 0, tradeVolume: 0, tradeBalance: 0,
+      resourceInventory: {}, resourceDemand: {}, resourceOutput: {}
+    },
+    resources, resourceKnowledge: Object.keys(resources),
+    technology: getInitialTech(site.deposits, site.localBiology),
+    technologyHistory: [], culturalIds: cultureIds, dominantCultureId: firstCultureId,
+    polityId, religiousTraditionIds: [religionId], dominantReligionId: religionId,
+    tradeRouteIds: [], tradePartners: [], events: [],
+    annualHistory: [],
+    innovations: [], institutions: [], infrastructure: {
+      farmlandKm2: Math.round(catchmentAreaKm2 * 0.08),
+      irrigation: site.waterAccess > 0.55 ? 0.08 : 0,
+      granaries: 0, roads: 0, port: site.coast > 0.7 ? 0.1 : 0,
+      buildings: Math.max(1, Math.round(foundingPopulation / 500))
+    },
+    wildSpeciesIds: [...site.localBiology.wild.map(item => item.speciesId)],
+    plantSpeciesIds: [...site.localBiology.plants.map(item => item.speciesId)],
+    domesticatedAnimalIds: [...domesticatedAnimals.map(item => item.speciesId)],
+    domesticationCandidates: [...husbandryPotential.map(item => item.speciesId)],
+    magicalMaterials: site.magicalMaterials || [],
+    migrationPressure: 0, instability: 0, prestige: 0
+  };
+}
+function makeCulture(species, population, index) {
+  const id = makeId("culture");
+  const label = currentSpeciesName(species) + " · " + (population.name || "regional population");
+  const naming = nameRecord("culture", index,
+    nameSpecification("descriptive", [species.localName || species.name || "people", population.name || "population"], id, null),
+    { speciesId: species.id, populationId: population.id, kind: "culture" });
+  return {
+    id, type: "ethnocultural-group", displayName: naming.displayName, nameRecord: naming,
+    speciesIds: [species.id], sourcePopulationIds: [population.id], settlementIds: [],
+    diasporaSettlementIds: [], nomadicGroupIds: [], originSpeciesId: species.id,
+    originPopulationId: population.id, originLabel: label, languageId: null,
+    languageStatus: "awaiting-phonetic-builder", languageHistory: [],
+    traits: [], traditions: [], prestige: 0, history: []
+  };
+}
+function candidateConcepts(site) {
+  return {
+    settlementType: site.coast > 0.65 ? "coastal" : site.waterAccess > 0.6 ? "riverine" : "inland",
+    resources: Object.keys(site.deposits),
+    localPlants: site.localBiology.plants.map(item => item.speciesId),
+    localAnimals: site.localBiology.animals.map(item => item.speciesId)
+  };
+}
+function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceConfig, planet) {
+  const finished = orogenResult?.finished;
+  const raster = finished?.raster;
+  if (!raster?.farming || !raster?.geology?.deposits || !finished?.climate) {
+    throw new Error("Civilization requires the finished farming, climate, and geological resource layers. Refinish the planet with current Orogen outputs enabled.");
+  }
+  const farming = raster.farming;
+  const farmingSample = createFarmingSampler(orogenResult);
+  const depositSample = buildDepositSampler(finished);
+  const cultureByPopulation = new Map();
+  const cultures = [];
+  for (const species of intelligentSpecies) {
+    for (const population of species.populations || []) {
+      if (currentPopulationRange(population).length < 3) continue;
+      const culture = makeCulture(species, population, cultures.length);
+      cultures.push(culture);
+      cultureByPopulation.set(population.id, culture.id);
+    }
+  }
+  const siteCountByPopulation = new Map();
+  const step = 2.5;
+  const candidates = [];
+  for (let lat = -65; lat <= 70; lat += step) {
+    for (let lon = -180 + step / 2; lon < 180; lon += step) {
+      const intelligentPopulations = [];
+      for (const species of intelligentSpecies) {
+        if (!speciesExistsAtAge(species, 0)) continue;
+        for (const population of populationIdentityAt(species, lon, lat)) {
+          if (!cultureByPopulation.has(population.id)) continue;
+          intelligentPopulations.push({
+            species, population, cultureId: cultureByPopulation.get(population.id)
+          });
+        }
+      }
+      if (!intelligentPopulations.length) continue;
+      const farmingValues = farmingSample(lon, lat);
+      const foodPotential = safeNumber(farmingValues.people, 0);
+      if (foodPotential < 0.35) continue;
+      const x = Math.max(0, Math.min(farming.w - 1, Math.floor((normalizeLon(lon) + 180) / 360 * farming.w)));
+      const y = Math.max(0, Math.min(farming.h - 1, Math.floor((90 - lat) / 180 * farming.h)));
+      const index = y * farming.w + x;
+      const slope = clamp(safeNumber(farming.slope?.[index], 0) * 2);
+      const waterAccess = clamp(
+        safeNumber(farming.flood?.[index], 0) / 255 * 0.58 +
+        safeNumber(farming.wetland?.[index], 0) / 255 * 0.27 +
+        clamp(safeNumber(farmingValues.farmTech, 0)) * 0.15
+      );
+      const floodplain = clamp(safeNumber(farming.flood?.[index], 0) / 255);
+      const soil = clamp(safeNumber(farmingValues.soil, safeNumber(farming.soil?.[index], 0) / 255));
+      const deposits = depositSample(lon, lat, 3);
+      const resourceDiversity = Object.keys(deposits).length;
+      const localBiology = collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat);
+      const climate = getSeasonalClimate(orogenResult, lon, lat);
+      const coast = clamp(1 - Math.min(1, Math.abs(lat) / 90) * 0.25);
+      const growingSeason = safeNumber(farmingValues.seasonRain, 0);
+      const magicalMaterials = [];
+      if (resourceConfig?.magical?.materials?.length) {
+        for (const material of resourceConfig.magical.materials) {
+          magicalMaterials.push({ id: material.id, name: material.name, category: material.category, formation: material.formation });
+        }
+      }
+      const candidate = {
+        lon: normalizeLon(lon), lat, intelligentPopulations, foodPotential, soil,
+        waterAccess, floodplain, slope, deposits, resourceDiversity, localBiology,
+        climate, coast, growingSeason, staple: safeNumber(farmingValues.staple, 0),
+        magicalMaterials, tie: rng()
+      };
+      candidate.score = scoreCandidate(candidate);
+      candidates.push(candidate);
+    }
+  }
+  for (const candidate of candidates) {
+    for (const item of candidate.intelligentPopulations) {
+      siteCountByPopulation.set(item.population.id, (siteCountByPopulation.get(item.population.id) || 0) + 1);
+    }
+  }
+  for (const candidate of candidates) {
+    for (const item of candidate.intelligentPopulations) {
+      item.siteCount = siteCountByPopulation.get(item.population.id) || 1;
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score || b.tie - a.tie);
+  return { candidates, cultures, resourceSampler: depositSample, farmingSample, farming, siteCountByPopulation };
+}
+function selectSettlementSites(candidates, maximum = 28) {
+  const selected = [];
+  const coveredSpecies = new Set();
+  const populationSites = new Set();
+  for (const candidate of candidates) {
+    if (selected.length >= maximum) break;
+    const speciesIds = candidate.intelligentPopulations.map(item => item.species.id);
+    const addsSpecies = speciesIds.some(id => !coveredSpecies.has(id));
+    const minDistance = selected.length < 4 ? 120 : 185;
+    if (selected.some(site => greatCircleKm(site, candidate) < minDistance)) continue;
+    if (candidate.score < 0.26) continue;
+    if (selected.length >= 12 && !addsSpecies && populationSites.has(candidate.intelligentPopulations[0]?.population.id)) continue;
+    selected.push(candidate);
+    for (const id of speciesIds) coveredSpecies.add(id);
+    for (const item of candidate.intelligentPopulations) populationSites.add(item.population.id);
+  }
+  return selected;
+}
+function buildTradeRoutes(settlements) {
+  const routes = [], bySettlement = new Map(settlements.map(item => [item.id, []]));
+  for (let i = 0; i < settlements.length; i++) {
+    const source = settlements[i];
+    const neighbours = settlements.filter(item => item.id !== source.id)
+      .map(target => ({
+        target,
+        distanceKm: greatCircleKm(source, target),
+        water: Math.min(source.geography.freshwater + source.geography.coast, target.geography.freshwater + target.geography.coast)
+      }))
+      .sort((a, b) => (a.distanceKm / (1 + a.water)) - (b.distanceKm / (1 + b.water)))
+      .slice(0, 5);
+    for (const item of neighbours) {
+      if (routes.some(route => (route.fromId === source.id && route.toId === item.target.id) ||
+          (route.toId === source.id && route.fromId === item.target.id))) continue;
+      const mode = source.geography.coast > 0.65 && item.target.geography.coast > 0.65 ? "maritime" :
+        source.geography.freshwater > 0.62 || item.target.geography.freshwater > 0.62 ? "river-and-land" : "overland";
+      const route = {
+        id: makeId("route"), fromId: source.id, toId: item.target.id,
+        distanceKm: Math.round(item.distanceKm), mode,
+        capacity: Math.max(120, 8500 / Math.max(1, item.distanceKm / 100)),
+        security: 0.72, volume: 0, foundedYear: CIVILIZATION_START_YEAR,
+        active: true, history: []
+      };
+      routes.push(route);
+      bySettlement.get(source.id).push(route.id);
+      bySettlement.get(item.target.id).push(route.id);
+    }
+  }
+  for (const settlement of settlements) {
+    settlement.tradeRouteIds = bySettlement.get(settlement.id) || [];
+    settlement.tradePartners = routes.filter(route => route.fromId === settlement.id || route.toId === settlement.id)
+      .map(route => route.fromId === settlement.id ? route.toId : route.fromId);
+  }
+  return routes;
+}
+function normalizeSettlementCohorts(settlement) {
+  for (const cohort of settlement.cohorts) {
+    const bands = cohort.ageBands;
+    cohort.count = Math.max(0, bands.child + bands.adult + bands.elder);
+  }
+  settlement.population = settlement.cohorts.reduce((sum, cohort) => sum + cohort.count, 0);
+}
+function computeOccupations(settlement) {
+  const population = Math.max(0, settlement.population);
+  const workingPopulation = population * 0.56;
+  const surplus = clamp((settlement.food.production - settlement.food.demand) / Math.max(1, settlement.food.demand), 0, 3);
+  const technology = Object.values(settlement.technology).reduce((a, b) => a + b, 0) /
+    Math.max(1, Object.keys(settlement.technology).length);
+  const specialization = clamp((surplus * 0.11) + (technology / 100 * 0.34) + Math.log1p(population) * 0.018, 0.03, 0.56);
+  const livestockShare = settlement.domesticatedAnimalIds.length ? 0.04 + Math.min(0.1, settlement.domesticatedAnimalIds.length * 0.015) : 0.015;
+  const farmersShare = Math.max(0.28, 0.79 - specialization * 0.86 - livestockShare);
+  const remaining = Math.max(0, 1 - farmersShare);
+  const weights = {
+    farmers: farmersShare, herders: livestockShare,
+    craftspeople: remaining * 0.25, traders: remaining * 0.17,
+    builders: remaining * 0.13, administrators: remaining * 0.10,
+    military: remaining * 0.10, religious: remaining * 0.07,
+    scholars: remaining * 0.04, services: remaining * 0.14
+  };
+  const totalWeight = Object.values(weights).reduce((a, b) => a + b, 0);
+  const counts = {};
+  for (const [key, value] of Object.entries(weights)) counts[key] = Math.round(workingPopulation * value / totalWeight);
+  counts.dependents = Math.max(0, Math.round(population - workingPopulation));
+  return counts;
+}
+function annualCohortStep(cohort, foodStress, techMedicine) {
+  const bands = cohort.ageBands, old = { ...bands };
+  const fertility = clamp(0.034 * bands.fertility * (1 - foodStress * 0.32), 0.006, 0.05);
+  const childMortality = clamp(0.021 + foodStress * 0.08 - techMedicine * 0.0001, 0.006, 0.24);
+  const adultMortality = clamp(0.011 + foodStress * 0.035 - techMedicine * 0.00008, 0.004, 0.12);
+  const elderMortality = clamp(0.075 + foodStress * 0.12 - techMedicine * 0.00012, 0.025, 0.35);
+  const births = Math.max(0, Math.round(old.adult * fertility));
+  const childDeaths = Math.round(old.child * childMortality);
+  const adultDeaths = Math.round(old.adult * adultMortality);
+  const elderDeaths = Math.round(old.elder * elderMortality);
+  const toAdult = Math.round(Math.max(0, old.child - childDeaths) / 18);
+  const toElder = Math.round(Math.max(0, old.adult - adultDeaths) / Math.max(30, bands.lifespanYears - 18));
+  bands.child = Math.max(0, old.child - childDeaths - toAdult + births);
+  bands.adult = Math.max(0, old.adult - adultDeaths + toAdult - toElder);
+  bands.elder = Math.max(0, old.elder - elderDeaths + toElder);
+  cohort.count = bands.child + bands.adult + bands.elder;
+  return { births, deaths: childDeaths + adultDeaths + elderDeaths };
+}
+function applyFoodAndPopulation(settlement, year, rng) {
+  const oldPopulation = settlement.population;
+  const technology = settlement.technology;
+  const agriculturalTech = technology.agriculture || 0;
+  const seasonalStress = clamp((0.68 - settlement.catchment.waterAccess) * 0.5 + (0.18 - settlement.catchment.soil) * 0.4);
+  const droughtCycle = 0.96 + 0.06 * Math.sin((year + settlement.lat * 17) / (13 + settlement.catchment.growingSeason));
+  const cropMultiplier = 0.46 + agriculturalTech / 100 * 1.22;
+  const domesticationBonus = settlement.domesticatedAnimalIds.length ? Math.min(0.18, settlement.domesticatedAnimalIds.length * 0.025) : 0;
+  const irrigationBonus = settlement.infrastructure.irrigation * (technology.waterManagement / 100 + 0.25) * 0.55;
+  const productivity = clamp(cropMultiplier * droughtCycle * (1 - seasonalStress * 0.25) * (1 + domesticationBonus + irrigationBonus), 0.12, 2.2);
+  const produced = settlement.food.carryingCapacity * productivity;
+  const bodyDemand = settlement.cohorts.reduce((sum, cohort) =>
+    sum + cohort.count * clamp(Math.sqrt(Math.max(1, cohort.bodyMassKg) / 65), 0.55, 3.2), 0);
+  const demand = bodyDemand * 1.0;
+  const stored = Math.max(0, settlement.food.stores);
+  const available = produced + stored;
+  const shortfall = Math.max(0, demand - available);
+  const surplus = Math.max(0, available - demand);
+  const imports = Math.max(0, settlement.food.imports);
+  const exports = Math.max(0, settlement.food.exports);
+  const foodStress = clamp((shortfall - imports) / Math.max(1, demand));
+  settlement.food.production = produced;
+  settlement.food.demand = demand;
+  settlement.food.balance = produced - demand + imports - exports;
+  settlement.food.stores = clamp(Math.max(0, available - demand), 0, settlement.food.carryingCapacity * 1.7);
+  settlement.food.deficitYears = foodStress > 0.02 ? settlement.food.deficitYears + 1 : Math.max(0, settlement.food.deficitYears - 1);
+  settlement.food.surplusYears = surplus > demand * 0.15 ? settlement.food.surplusYears + 1 : Math.max(0, settlement.food.surplusYears - 1);
+  const births = { total: 0 }, deaths = { total: 0 };
+  for (const cohort of settlement.cohorts) {
+    const result = annualCohortStep(cohort, foodStress, technology.medicine || 0);
+    births.total += result.births;
+    deaths.total += result.deaths;
+  }
+  normalizeSettlementCohorts(settlement);
+  const overcrowding = clamp((settlement.population / Math.max(1, settlement.food.carryingCapacity * productivity) - 0.84) / 0.8);
+  const epidemicPressure = clamp((settlement.population / Math.max(1, settlement.catchment.areaKm2 * 22) - 0.5) * 0.25);
+  const diseaseDeaths = Math.round(settlement.population * epidemicPressure * (0.012 - Math.min(0.008, technology.medicine * 0.00008)));
+  if (diseaseDeaths > 0 && settlement.population > 0) {
+    let remaining = diseaseDeaths;
+    for (const cohort of settlement.cohorts) {
+      const loss = Math.min(cohort.count, Math.round(diseaseDeaths * cohort.count / settlement.population));
+      const bands = cohort.ageBands;
+      let left = loss;
+      const elderLoss = Math.min(bands.elder, Math.round(left * 0.12)); bands.elder -= elderLoss; left -= elderLoss;
+      const adultLoss = Math.min(bands.adult, Math.round(left * 0.62)); bands.adult -= adultLoss; left -= adultLoss;
+      const childLoss = Math.min(bands.child, left); bands.child -= childLoss;
+      cohort.count = bands.child + bands.adult + bands.elder;
+      remaining -= loss;
+    }
+    normalizeSettlementCohorts(settlement);
+    deaths.total += diseaseDeaths - remaining;
+  }
+  const netRate = births.total / Math.max(1, oldPopulation) - deaths.total / Math.max(1, oldPopulation);
+  const migrationPressure = foodStress > 0.12 ? clamp(foodStress * 0.055) : 0;
+  settlement.migrationPressure = migrationPressure;
+  settlement.instability = clamp(settlement.instability * 0.92 + foodStress * 0.08 + overcrowding * 0.05);
+  settlement.economy.annualProduction = produced + Object.values(settlement.economy.resourceOutput).reduce((a, b) => a + b, 0);
+  settlement._annual = {
+    year, births: births.total, deaths: deaths.total, migration: 0,
+    foodStress, foodProduced: produced, foodDemand: demand,
+    populationChange: settlement.population - oldPopulation,
+    netRate, overcrowding, diseaseDeaths
+  };
+  if (settlement.population < 70) {
+    settlement.status = "abandoned";
+    settlement.abandonedYear = year;
+  }
+  settlement.occupations = computeOccupations(settlement);
+  if (rng() < 0.0001 && settlement.food.stores > settlement.food.demand * 2) {
+    settlement.infrastructure.granaries = Math.min(1, settlement.infrastructure.granaries + 0.01);
+  }
+}
+function extractResources(settlement, year) {
+  const population = settlement.population;
+  const tech = settlement.technology;
+  const wants = {
+    wood: Math.max(1, population * 0.0014), flint: Math.max(0.2, population * 0.00012),
+    obsidian: Math.max(0, population * 0.000025), stoneLimestone: Math.max(0.5, population * 0.00016),
+    nativeCopper: Math.max(0, population * 0.000018), porphyry: Math.max(0, population * 0.000015),
+    greenstoneGold: Math.max(0, population * 0.000002), coal: Math.max(0, population * 0.00002),
+    salt: Math.max(0.1, population * 0.00006), ironstone: Math.max(0, population * 0.00002)
+  };
+  for (const [resourceId, resource] of Object.entries(settlement.resources)) {
+    const extractionTech = resource.group === "metal" ? tech.metallurgy :
+      resource.group === "fuel" ? tech.energy : resource.group === "stone" ? tech.stoneworking : tech.construction;
+    const demand = wants[resourceId] ?? Math.max(0.03, population * (resource.group === "gem" ? 0.000003 : 0.00001));
+    const capability = 0.12 + extractionTech / 100 * 1.65;
+    const extracted = Math.min(resource.reserve, demand * capability * resource.strength * 18);
+    resource.reserve = Math.max(0, resource.reserve - extracted);
+    resource.stock = safeNumber(resource.stock) + extracted;
+    resource.annualExtraction = extracted;
+    settlement.economy.resourceOutput[resourceId] = extracted;
+    settlement.economy.resourceInventory[resourceId] = resource.stock;
+    settlement.economy.resourceDemand[resourceId] = demand;
+  }
+  for (const id of settlement.domesticatedAnimalIds) {
+    const animal = settlement.geography.localBiology.animals.find(item => item.speciesId === id);
+    if (!animal) continue;
+    if (animal.uses.includes("food") || animal.uses.includes("milk") || animal.uses.includes("eggs")) {
+      settlement.economy.resourceOutput["animal-food:" + id] = population * 0.00032;
+    }
+    if (animal.uses.includes("draft-labor") || animal.uses.includes("transport-pack") || animal.uses.includes("riding")) {
+      settlement.economy.resourceOutput["animal-labor:" + id] = population * 0.00008;
+    }
+  }
+  if (year % 25 === 0) {
+    settlement.economy.resourceKnowledge = Object.keys(settlement.resources).filter(id => settlement.resources[id].strength > 0.08);
+  }
+}
+function routeCapacity(route, a, b) {
+  const avgTransport = ((a.technology.transportation || 0) + (b.technology.transportation || 0)) / 2;
+  const nav = route.mode === "maritime" ? ((a.technology.navigation || 0) + (b.technology.navigation || 0)) / 2 : 0;
+  const infrastructure = ((a.infrastructure.roads || 0) + (b.infrastructure.roads || 0)) * 0.5;
+  const multiplier = 0.55 + avgTransport / 70 + nav / 110 + infrastructure * 0.45;
+  return Math.max(40, route.capacity * multiplier * route.security);
+}
+function tradeResources(a, b, capacity, rng) {
+  let traded = 0;
+  const keys = new Set([...Object.keys(a.economy.resourceInventory), ...Object.keys(b.economy.resourceInventory)]);
+  for (const key of keys) {
+    const ar = a.resources[key], br = b.resources[key];
+    const aStock = safeNumber(a.economy.resourceInventory[key]), bStock = safeNumber(b.economy.resourceInventory[key]);
+    const aNeed = safeNumber(a.economy.resourceDemand[key]) * 2.2;
+    const bNeed = safeNumber(b.economy.resourceDemand[key]) * 2.2;
+    if (aStock > aNeed * 1.3 && bStock < bNeed * 0.8) {
+      const quantity = Math.min(capacity * 0.08, aStock - aNeed, bNeed * 0.8 - bStock);
+      a.economy.resourceInventory[key] -= quantity;
+      b.economy.resourceInventory[key] = bStock + quantity;
+      if (ar) ar.stock = Math.max(0, ar.stock - quantity);
+      if (br) br.stock += quantity;
+      a.economy.tradeBalance += quantity * 0.012;
+      b.economy.tradeBalance -= quantity * 0.008;
+      traded += quantity;
+    } else if (bStock > bNeed * 1.3 && aStock < aNeed * 0.8) {
+      const quantity = Math.min(capacity * 0.08, bStock - bNeed, aNeed * 0.8 - aStock);
+      b.economy.resourceInventory[key] -= quantity;
+      a.economy.resourceInventory[key] = aStock + quantity;
+      if (br) br.stock = Math.max(0, br.stock - quantity);
+      if (ar) ar.stock += quantity;
+      b.economy.tradeBalance += quantity * 0.012;
+      a.economy.tradeBalance -= quantity * 0.008;
+      traded += quantity;
+    }
+  }
+  return traded;
+}
+function runTrade(routes, settlementById, year, cultureById, rng) {
+  const flows = new Map();
+  for (const route of routes) {
+    const a = settlementById.get(route.fromId), b = settlementById.get(route.toId);
+    if (!a || !b || a.status !== "inhabited" || b.status !== "inhabited") {
+      route.volume = 0; route.active = false; continue;
+    }
+    route.active = true;
+    const capacity = routeCapacity(route, a, b);
+    const aSurplus = a.food.stores > a.food.demand * 0.15 ? a.food.stores - a.food.demand * 0.15 : 0;
+    const bSurplus = b.food.stores > b.food.demand * 0.15 ? b.food.stores - b.food.demand * 0.15 : 0;
+    const aNeed = Math.max(0, a.food.demand - a.food.production - a.food.stores);
+    const bNeed = Math.max(0, b.food.demand - b.food.production - b.food.stores);
+    let foodFlow = 0;
+    if (aSurplus > 0 && bNeed > 0) {
+      foodFlow = Math.min(capacity, aSurplus, bNeed);
+      a.food.stores -= foodFlow; b.food.imports += foodFlow;
+      b.food.stores += foodFlow * 0.78; a.economy.tradeBalance += foodFlow * 0.035;
+      b.economy.tradeBalance -= foodFlow * 0.025;
+    } else if (bSurplus > 0 && aNeed > 0) {
+      foodFlow = Math.min(capacity, bSurplus, aNeed);
+      b.food.stores -= foodFlow; a.food.imports += foodFlow;
+      a.food.stores += foodFlow * 0.78; b.economy.tradeBalance += foodFlow * 0.035;
+      a.economy.tradeBalance -= foodFlow * 0.025;
+    }
+    const resourceFlow = tradeResources(a, b, capacity, rng);
+    route.volume = foodFlow + resourceFlow;
+    route.security = clamp(route.security + (a.polityId === b.polityId ? 0.0007 : -0.00015), 0.18, 1);
+    flows.set(route.id, route.volume);
+    a.economy.tradeVolume += route.volume;
+    b.economy.tradeVolume += route.volume;
+    if (route.volume > 20) {
+      for (const [cultureId, share] of Object.entries(a.populationByCulture)) {
+        const targetShare = b.populationByCulture[cultureId] || 0;
+        const influence = clamp(route.volume / Math.max(1, a.population + b.population) * 0.006, 0, 0.0012) * share;
+        if (influence > 0.000001) b.populationByCulture[cultureId] = targetShare * (1 - influence) + influence;
+      }
+      for (const [cultureId, share] of Object.entries(b.populationByCulture)) {
+        const targetShare = a.populationByCulture[cultureId] || 0;
+        const influence = clamp(route.volume / Math.max(1, a.population + b.population) * 0.006, 0, 0.0012) * share;
+        if (influence > 0.000001) a.populationByCulture[cultureId] = targetShare * (1 - influence) + influence;
+      }
+    }
+  }
+  for (const settlement of settlementById.values()) {
+    settlement.food.imports = 0;
+    settlement.food.exports = 0;
+    settlement.economy.wealth = Math.max(0, settlement.economy.wealth * 0.9985 +
+      settlement.economy.tradeBalance * 0.07 +
+      Math.max(0, settlement.food.production - settlement.food.demand) * 0.013 +
+      Object.values(settlement.economy.resourceOutput).reduce((sum, value) => sum + value, 0) * 0.025);
+    settlement.economy.tradeBalance *= 0.12;
+    settlement.economy.tradeVolume *= 0.18;
+    const total = Object.values(settlement.populationByCulture).reduce((sum, value) => sum + value, 0);
+    if (total > 0) for (const id of Object.keys(settlement.populationByCulture)) settlement.populationByCulture[id] /= total;
+    const dominant = Object.entries(settlement.populationByCulture).sort((a, b) => b[1] - a[1])[0];
+    settlement.dominantCultureId = dominant?.[0] || settlement.dominantCultureId;
+  }
+  return flows;
+}
+function diffuseTechnology(settlements, routes, settlementById, year) {
+  const incoming = new Map();
+  for (const route of routes) {
+    if (!route.active || route.volume <= 0) continue;
+    const a = settlementById.get(route.fromId), b = settlementById.get(route.toId);
+    if (!a || !b) continue;
+    const strength = clamp(route.volume / Math.max(800, Math.min(a.population, b.population) * 0.4), 0, 0.055);
+    for (const domain of Object.keys(a.technology)) {
+      const diff = safeNumber(b.technology[domain]) - safeNumber(a.technology[domain]);
+      if (diff > 0) incoming.set(a.id + "|" + domain, (incoming.get(a.id + "|" + domain) || 0) + diff * strength * 0.008);
+    }
+    for (const domain of Object.keys(b.technology)) {
+      const diff = safeNumber(a.technology[domain]) - safeNumber(b.technology[domain]);
+      if (diff > 0) incoming.set(b.id + "|" + domain, (incoming.get(b.id + "|" + domain) || 0) + diff * strength * 0.008);
+    }
+  }
+  for (const settlement of settlements) {
+    if (settlement.status !== "inhabited") continue;
+    const population = Math.max(100, settlement.population);
+    const wealthFactor = clamp(Math.log1p(settlement.economy.wealth) / 14, 0.08, 1.35);
+    const populationFactor = clamp(Math.log1p(population) / 10, 0.2, 1.25);
+    const specialization = clamp((settlement.occupations.craftspeople + settlement.occupations.scholars) / Math.max(1, population) * 8, 0.1, 1.1);
+    const innovationCapacity = 0.0011 + populationFactor * wealthFactor * specialization * 0.0068;
+    const localFactors = {
+      agriculture: 1.16, animalHusbandry: settlement.domesticatedAnimalIds.length ? 1.25 : 0.72,
+      metallurgy: Object.keys(settlement.resources).some(id => ["porphyry", "nativeCopper", "ironstone", "bogIron", "greenstoneGold"].includes(id)) ? 1.35 : 0.55,
+      stoneworking: settlement.resourceKnowledge.includes("flint") || settlement.resourceKnowledge.includes("obsidian") ? 1.2 : 0.8,
+      construction: 1.08, transportation: settlement.tradePartners.length ? 1.22 : 0.72,
+      navigation: settlement.geography.coast > 0.5 ? 1.32 : 0.48,
+      writing: settlement.population > 12000 && wealthFactor > 0.45 ? 1.38 : 0.62,
+      mathematics: settlement.population > 8000 ? 1.22 : 0.75,
+      medicine: 1, energy: Object.keys(settlement.resources).some(id => ["coal", "oil", "gas"].includes(id)) ? 1.34 : 0.55,
+      military: settlement.polityId ? 1.05 : 0.8, waterManagement: settlement.catchment.waterAccess > 0.4 ? 1.3 : 0.7
+    };
+    for (const domain of Object.keys(settlement.technology)) {
+      const before = settlement.technology[domain];
+      const growth = innovationCapacity * (localFactors[domain] || 1) * (1 - before / 108);
+      const diffusion = Math.min(0.08, incoming.get(settlement.id + "|" + domain) || 0);
+      settlement.technology[domain] = clamp(before + growth + diffusion, 0, 100);
+      const after = settlement.technology[domain];
+      if (Math.floor(after) > Math.floor(before) && (Math.floor(after) % 5 === 0 || before < 1)) {
+        settlement.innovations.push({ year, domain, level: Math.floor(after), origin: "local-research-or-diffusion" });
+      }
+    }
+    settlement.prestige = Math.log1p(settlement.population) * 0.6 + Math.log1p(settlement.economy.wealth) * 0.35 +
+      Object.values(settlement.technology).reduce((sum, value) => sum + value, 0) / 100;
+    settlement.infrastructure.roads = clamp(settlement.infrastructure.roads +
+      (settlement.tradePartners.length ? 0.00018 * settlement.technology.transportation : 0), 0, 1);
+    settlement.infrastructure.irrigation = clamp(settlement.infrastructure.irrigation +
+      (settlement.catchment.waterAccess > 0.4 ? 0.00012 * settlement.technology.waterManagement : 0), 0, 1);
+    if (settlement.population > 18000 && settlement.economy.wealth > 20000 && year % 30 === 0) {
+      settlement.institutions = [...new Set([...settlement.institutions, "market", "administration", "craft-guilds"])];
+      if (settlement.technology.writing > 16) settlement.institutions.push("recordkeeping");
+      if (settlement.technology.medicine > 18) settlement.institutions.push("healing-practice");
+    }
+  }
+}
+function updatePolitics(settlements, polities, routes, year, rng, events) {
+  const settlementById = new Map(settlements.map(item => [item.id, item]));
+  for (const settlement of settlements) {
+    if (settlement.status !== "inhabited") continue;
+    const neighbours = settlement.tradePartners.map(id => settlementById.get(id)).filter(Boolean);
+    for (const neighbour of neighbours) {
+      if (settlement.polityId === neighbour.polityId || neighbour.status !== "inhabited") continue;
+      const smaller = settlement.population < neighbour.population ? settlement : neighbour;
+      const larger = smaller === settlement ? neighbour : settlement;
+      const ratio = larger.population / Math.max(1, smaller.population);
+      const trade = routes.find(route => (route.fromId === smaller.id && route.toId === larger.id) ||
+        (route.toId === smaller.id && route.fromId === larger.id));
+      if (ratio < 3.8 || larger.economy.wealth < smaller.economy.wealth * 1.3 || rng() > 0.00035) continue;
+      const oldPolity = polities.find(item => item.id === smaller.polityId);
+      const newPolity = polities.find(item => item.id === larger.polityId);
+      if (!oldPolity || !newPolity || oldPolity.id === newPolity.id) continue;
+      smaller.polityId = newPolity.id;
+      smaller.politicalStatus = "incorporated";
+      newPolity.memberSettlementIds = [...new Set([...newPolity.memberSettlementIds, smaller.id])];
+      newPolity.history.push({ year, type: "incorporation", settlementId: smaller.id, fromPolityId: oldPolity.id });
+      oldPolity.memberSettlementIds = oldPolity.memberSettlementIds.filter(id => id !== smaller.id);
+      if (!oldPolity.memberSettlementIds.length) {
+        oldPolity.endedYear = year; oldPolity.successorId = newPolity.id;
+      }
+      events.push({
+        id: makeId("event"), year, type: "political-integration",
+        settlementIds: [smaller.id, larger.id], entityIds: [oldPolity.id, newPolity.id],
+        summary: "A smaller settlement entered the political sphere of a stronger neighbour.",
+        cause: trade?.volume ? "trade-and-power-imbalance" : "regional-power-imbalance"
+      });
+      break;
+    }
+  }
+}
+function updateReligionAndInstitutions(settlements, religions, routes, year, rng) {
+  const byId = new Map(settlements.map(item => [item.id, item]));
+  for (const settlement of settlements) {
+    if (settlement.status !== "inhabited") continue;
+    if (settlement.population > 9000 && settlement.institutions.includes("administration") &&
+        !settlement.institutions.includes("formal-ritual-center") && rng() < 0.0008) {
+      settlement.institutions.push("formal-ritual-center");
+      const religion = religions.find(item => item.id === settlement.dominantReligionId);
+      if (religion) {
+        religion.institutions.push({ id: makeId("institution"), type: "temple-or-sacred-center", settlementId: settlement.id, foundedYear: year });
+        religion.history.push({ year, type: "institution-founded", settlementId: settlement.id });
+      }
+    }
+  }
+  for (const route of routes) {
+    if (!route.active || route.volume < 100) continue;
+    const a = byId.get(route.fromId), b = byId.get(route.toId);
+    if (!a || !b) continue;
+    if (a.dominantReligionId && b.dominantReligionId !== a.dominantReligionId && rng() < 0.000015) {
+      const target = religions.find(item => item.id === a.dominantReligionId);
+      if (target && !target.settlementIds.includes(b.id)) {
+        target.settlementIds.push(b.id);
+        b.religiousTraditionIds.push(target.id);
+        target.history.push({ year, type: "tradition-spread", settlementId: b.id, sourceSettlementId: a.id });
+      }
+    }
+  }
+}
+function applyMigration(settlements, routes, settlementById, year, rng, events) {
+  for (const settlement of settlements) {
+    if (settlement.status !== "inhabited" || settlement.migrationPressure < 0.03) continue;
+    const nearest = settlement.tradePartners.map(id => settlementById.get(id)).filter(item => item && item.status === "inhabited")
+      .sort((a, b) => greatCircleKm(settlement, a) - greatCircleKm(settlement, b))[0];
+    if (!nearest) continue;
+    const amount = Math.min(settlement.population * 0.0015, settlement.population * settlement.migrationPressure * 0.018);
+    if (amount < 1) continue;
+    let remaining = amount;
+    for (const cohort of settlement.cohorts) {
+      if (remaining <= 0) break;
+      const moved = Math.min(cohort.count * 0.02, remaining);
+      if (moved <= 0) continue;
+      const bands = cohort.ageBands, fraction = moved / Math.max(1, cohort.count);
+      const split = { child: bands.child * fraction, adult: bands.adult * fraction, elder: bands.elder * fraction };
+      bands.child -= split.child; bands.adult -= split.adult; bands.elder -= split.elder;
+      cohort.count -= moved;
+      const receiver = nearest.cohorts.find(item => item.speciesId === cohort.speciesId && item.cultureId === cohort.cultureId);
+      if (receiver) {
+        receiver.ageBands.child += split.child; receiver.ageBands.adult += split.adult; receiver.ageBands.elder += split.elder;
+        receiver.count += moved;
+      } else {
+        nearest.cohorts.push({ ...cohort, id: makeId("cohort"), count: moved, ageBands: split });
+      }
+      const share = moved / Math.max(1, nearest.population + moved);
+      nearest.populationByCulture[cohort.cultureId] =
+        (nearest.populationByCulture[cohort.cultureId] || 0) * (1 - share) + share;
+      remaining -= moved;
+    }
+    normalizeSettlementCohorts(settlement); normalizeSettlementCohorts(nearest);
+    settlement._annual.migration -= amount;
+    nearest._annual.migration += amount;
+    if (year % 25 === 0) events.push({
+      id: makeId("event"), year, type: "migration",
+      settlementIds: [settlement.id, nearest.id], entityIds: [],
+      summary: "Food stress and local opportunity encouraged movement between settlements.",
+      cause: "food-security-and-network-access"
+    });
+  }
+}
+function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures, candidates) {
+  const groups = [];
+  for (const species of intelligentSpecies) {
+    for (const population of species.populations || []) {
+      const range = currentPopulationRange(population);
+      if (range.length < 3) continue;
+      const culture = cultures.find(item => item.originPopulationId === population.id);
+      if (!culture) continue;
+      const total = Math.max(0, safeNumber(population.ecology?.initialSize, 5000));
+      const settledShare = settlements.filter(settlement => settlement.cohorts.some(cohort =>
+        cohort.speciesId === species.id && cohort.sourcePopulationId === population.id
+      )).reduce((sum, settlement) => sum + settlement.cohorts.filter(cohort =>
+        cohort.speciesId === species.id && cohort.sourcePopulationId === population.id
+      ).reduce((n, cohort) => n + cohort.count, 0), 0);
+      const nomadicCount = Math.max(0, Math.round(Math.max(0, total - settledShare) * 0.12));
+      if (nomadicCount < 100) continue;
+      groups.push({
+        id: makeId("nomadic"), type: "nomadic-population",
+        displayName: "Nomadic population " + String(groups.length + 1).padStart(2, "0"),
+        nameRecord: nameRecord("institution", groups.length,
+          nameSpecification("descriptive", [species.localName || species.name || "people", "mobile", "population"], culture.id, null),
+          { speciesId: species.id, populationId: population.id, kind: "nomadic-group" }),
+        speciesId: species.id, sourcePopulationId: population.id,
+        cultureId: culture.id, range, population: nomadicCount,
+        populationHistory: [nomadicCount], subsistence: ["foraging", "hunting", "pastoralism"],
+        associatedSettlementIds: settlements.filter(settlement =>
+          greatCircleKm(settlement, range[0]) < 900).map(item => item.id),
+        mobility: 0.25, history: []
+      });
+      culture.nomadicGroupIds.push(groups[groups.length - 1].id);
+    }
+  }
+  return groups;
+}
+function makeHistoryEvent(year, type, settlements, summary, details = {}) {
+  return {
+    id: makeId("event"), year, type,
+    settlementIds: settlements.map(item => item.id),
+    entityIds: details.entityIds || [],
+    summary, details
+  };
+}
+function summarizeAnnual(settlement, year) {
+  const annual = settlement._annual || {};
+  settlement.populationHistory.push(Math.round(settlement.population));
+  settlement.annualHistory.push([
+    year,
+    Math.round(settlement.population),
+    Math.round(settlement.food.production),
+    Math.round(settlement.food.demand),
+    Math.round(settlement.food.stores),
+    Math.round(settlement.economy.wealth),
+    Math.round(Object.values(settlement.technology).reduce((a, b) => a + b, 0) / Math.max(1, Object.keys(settlement.technology).length) * 10) / 10,
+    Math.round(settlement.economy.tradeVolume),
+    annual.births || 0, annual.deaths || 0, Math.round(annual.migration || 0)
+  ]);
+  settlement.technologyHistory.push(
+    year % 25 === 0 ? [year, ...Object.values(settlement.technology).map(value => Math.round(value * 10) / 10)] : null
+  );
+  delete settlement._annual;
+}
+function finalizeCivilization(data) {
+  const totalPopulation = data.settlements.filter(item => item.status === "inhabited")
+    .reduce((sum, item) => sum + item.population, 0);
+  data.summary = {
+    settlements: data.settlements.length,
+    inhabitedSettlements: data.settlements.filter(item => item.status === "inhabited").length,
+    abandonedSettlements: data.settlements.filter(item => item.status === "abandoned").length,
+    nomadicGroups: data.nomadicGroups.length,
+    population: Math.round(totalPopulation),
+    cultures: data.cultures.length,
+    politicalEntities: data.polities.filter(item => !item.endedYear).length,
+    religiousTraditions: data.religions.length,
+    tradeRoutes: data.tradeRoutes.filter(item => item.active).length,
+    innovations: data.settlements.reduce((sum, item) => sum + item.innovations.length, 0),
+    yearStart: CIVILIZATION_START_YEAR, yearEnd: CIVILIZATION_END_YEAR
+  };
+  data.generatedAt = new Date().toISOString();
+  return data;
+}
+
+export async function generateCivilization({
+  world, planet, orogenResult, historyData, biosphere, resourceData,
+  onProgress = null, maximumSettlements = 28
+}) {
+  if (!world?.id || !planet?.id) throw new Error("A saved world and developed planet are required.");
+  if (!orogenResult?.finished?.raster || !biosphere?.species?.length) {
+    throw new Error("Civilization needs the finished planet surface and the saved Biosphere.");
+  }
+  const intelligentSpecies = biosphere.species.filter(item =>
+    item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
+  );
+  if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v1");
+  const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
+  const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet);
+  if (!prepared.candidates.length) {
+    throw new Error("No suitable founding locations were found inside the mapped ranges of your intelligent species. Draw or expand their present-day population ranges across biologically and agriculturally viable land.");
+  }
+  onProgress?.({ phase: "founding", progress: 0.08, message: "Finding fertile regions inside intelligent-species ranges…" });
+  const selectedSites = selectSettlementSites(prepared.candidates, Math.max(4, Math.min(60, maximumSettlements)));
+  if (!selectedSites.length) throw new Error("The mapped intelligent-species ranges do not overlap sufficiently productive agricultural land.");
+  const cultures = prepared.cultures, polities = [], religions = [], settlements = [];
+  for (const site of selectedSites) {
+    const settlement = makeSettlement(site, settlements.length, String(world.seed || "world"), cultures, polities, religions);
+    if (settlement) settlements.push(settlement);
+  }
+  if (!settlements.length) throw new Error("Settlement founding failed: no founding population could be allocated to the suitable sites.");
+  const magicalPoints = selectedSites.map(site => ({ lon: site.lon, lat: site.lat }));
+  if (magical && magical.materials.length) {
+    try {
+      const results = await sampleMagicalMaterialStrengths(orogenResult, magical, planet, magicalPoints);
+      for (let i = 0; i < settlements.length; i++) {
+        const values = results[i] || {};
+        settlements[i].magicalMaterials = Object.entries(values).filter(([, strength]) => strength > 0.03)
+          .map(([id, strength]) => ({ id, name: magical.materials.find(item => item.id === id)?.name || id, strength }));
+      }
+    } catch (error) {
+      console.warn("Magical resources could not be sampled for civilization founding.", error);
+    }
+  }
+  for (const settlement of settlements) {
+    settlement.nameRecord.specification.semanticConcepts = settlementNameConcepts({
+      ...settlement.geography, waterAccess: settlement.catchment.waterAccess,
+      coast: settlement.geography.coast, deposits: settlement.resources,
+      localBiology: settlement.geography.localBiology
+    });
+    settlement.nameRecord = nameRecord("settlement", settlements.indexOf(settlement),
+      settlement.nameRecord.specification,
+      { worldSeed: world.seed, planetId: planet.id, coordinates: { lon: settlement.lon, lat: settlement.lat } });
+  }
+  const tradeRoutes = buildTradeRoutes(settlements);
+  const settlementById = new Map(settlements.map(item => [item.id, item]));
+  const events = [];
+  for (const settlement of settlements) {
+    events.push(makeHistoryEvent(CIVILIZATION_START_YEAR, "settlement-founded", [settlement],
+      "An intelligent population established a permanent community in a productive agricultural catchment.",
+      { foundingScore: settlement.foundingScore, foodPotential: settlement.catchment.foodPotentialPerKm2 }));
+  }
+  const nomadicGroups = buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures, prepared.candidates);
+  const data = {
+    schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v1",
+    startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
+    currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
+    sourceVersions: {
+      orogenSeed: orogenResult.world?.seed || null,
+      resourceSchema: resourceData?.schemaVersion || null,
+      biosphereSchema: biosphere.schemaVersion || null,
+      geologicalHistorySeed: historyData?.seed || null,
+      speciesIds: intelligentSpecies.map(item => item.id),
+      allSpeciesIds: biosphere.species.map(item => item.id)
+    },
+    environmentalInputs: {
+      usesFinishedFarming: true, usesSoilAndGrowingSeason: true,
+      usesGeologicalDeposits: true, usesSpeciesRanges: true,
+      usesDomesticationRecords: true, usesMagicalMaterialDefinitions: Boolean(magical?.materials?.length),
+      farmingTechniques: orogenResult.settings?.farmingTechniques || null,
+      geologicalDepositKinds: DEPOSITS.map(item => item.id),
+      wildSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup !== "plant" && item.domestication?.status === "wild").length,
+      domesticatedSpeciesCount: biosphere.species.filter(item => item.domestication?.status === "domesticated").length,
+      plantSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup === "plant").length
+    },
+    settlements, cultures, polities, religions, tradeRoutes, nomadicGroups,
+    historicalEvents: events, technologyDomains: [
+      "agriculture", "animalHusbandry", "metallurgy", "stoneworking", "construction",
+      "transportation", "navigation", "writing", "mathematics", "medicine",
+      "energy", "military", "waterManagement"
+    ],
+    naming: {
+      providerAvailable: Boolean(globalThis.PhoneticBuilder || globalThis.PhonologyBuilder),
+      status: "semantic name origins are stored; phonetic realization awaits the language builder",
+      note: "Names preserve their language, meaning, and formation mechanism. No invented phonetic forms are substituted."
+    }
+  };
+  onProgress?.({ phase: "simulation", progress: 0.12, message: "Simulating annual settlement economies, demographics, networks and technology…" });
+  const totalYears = CIVILIZATION_YEARS;
+  const timeChunk = 40;
+  for (let elapsed = 0; elapsed <= totalYears; elapsed++) {
+    const year = CIVILIZATION_START_YEAR + elapsed;
+    data.currentYear = year;
+    data.elapsedYears = elapsed;
+    for (const settlement of settlements) {
+      if (settlement.status !== "inhabited") continue;
+      settlement.food.imports = 0; settlement.food.exports = 0;
+      settlement.economy.resourceOutput = {};
+      extractResources(settlement, year);
+      applyFoodAndPopulation(settlement, year, rng);
+    }
+    const flows = runTrade(tradeRoutes, settlementById, year, cultures, rng);
+    applyMigration(settlements, tradeRoutes, settlementById, year, rng, events);
+    if (elapsed % 5 === 0) {
+      diffuseTechnology(settlements, tradeRoutes, settlementById, year);
+      updatePolitics(settlements, polities, tradeRoutes, year, rng, events);
+      updateReligionAndInstitutions(settlements, religions, tradeRoutes, year, rng);
+    }
+    for (const settlement of settlements) {
+      if (settlement.status !== "inhabited") continue;
+      if (elapsed % 10 === 0) {
+        summarizeAnnual(settlement, year);
+        if (settlement.populationHistory.length === 1) {
+          settlement.populationHistory[0] = Math.round(settlement.population);
+        }
+      } else {
+        settlement.populationHistory.push(Math.round(settlement.population));
+        settlement.annualHistory.push([
+          year, Math.round(settlement.population), Math.round(settlement.food.production),
+          Math.round(settlement.food.demand), Math.round(settlement.food.stores),
+          Math.round(settlement.economy.wealth),
+          Math.round(Object.values(settlement.technology).reduce((a, b) => a + b, 0) /
+            Math.max(1, Object.keys(settlement.technology).length) * 10) / 10,
+          Math.round(settlement.economy.tradeVolume),
+          settlement._annual?.births || 0, settlement._annual?.deaths || 0,
+          Math.round(settlement._annual?.migration || 0)
+        ]);
+        delete settlement._annual;
+      }
+    }
+    if (elapsed % 25 === 0 && elapsed > 0) {
+      const largest = settlements.filter(item => item.status === "inhabited").sort((a, b) => b.population - a.population)[0];
+      if (largest && largest.population > 12000) {
+        const prior = events.filter(item => item.type === "urbanization" && item.settlementIds.includes(largest.id)).at(-1);
+        if (!prior || year - prior.year >= 150) events.push(makeHistoryEvent(year, "urbanization", [largest],
+          "Population concentration and occupational specialization strengthened the settlement's urban character.",
+          { population: Math.round(largest.population), occupations: largest.occupations }));
+      }
+      for (const settlement of settlements) {
+        const breakthrough = settlement.innovations.find(item => item.year === year);
+        if (breakthrough) events.push(makeHistoryEvent(year, "technological-development", [settlement],
+          "A technological capability advanced through local experimentation or knowledge diffusion.",
+          { domain: breakthrough.domain, level: breakthrough.level }));
+      }
+    }
+    if (elapsed % timeChunk === 0 || elapsed === totalYears) {
+      onProgress?.({
+        phase: "simulation", progress: 0.12 + 0.86 * elapsed / totalYears,
+        message: "Year " + (year < 0 ? (Math.abs(year) + " BC") : (year + " AD")) +
+          " · " + settlements.filter(item => item.status === "inhabited").length + " settlements"
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+  for (const culture of cultures) {
+    const shares = settlements.filter(item => item.populationByCulture[culture.id] > 0.03);
+    culture.settlementIds = shares.map(item => item.id);
+    culture.prestige = shares.reduce((sum, item) => sum + item.prestige, 0) / Math.max(1, shares.length);
+  }
+  for (const settlement of settlements) {
+    const total = settlement.population;
+    const occupations = settlement.occupations;
+    if (settlement.status === "inhabited" && total > 0) {
+      settlement.development = total > 100000 ? "major-city" : total > 20000 ? "city" : total > 5000 ? "town" : "village";
+      if (settlement.populationHistory.length !== totalYears + 1) {
+        settlement.populationHistory = settlement.populationHistory.slice(0, totalYears + 1);
+      }
+      settlement.annualHistory = settlement.annualHistory.slice(0, totalYears + 1);
+    }
+  }
+  data.completed = true;
+  data.currentYear = CIVILIZATION_END_YEAR;
+  return finalizeCivilization(data);
+}
+
+export function civilizationYearLabel(year) {
+  const value = Math.round(safeNumber(year, CIVILIZATION_START_YEAR));
+  return value <= 0 ? (Math.abs(value) + " BC") : (value + " AD");
+}
+export function civilizationSnapshot(settlement, year) {
+  if (!settlement) return null;
+  const history = settlement.annualHistory || [];
+  if (!history.length) return settlement;
+  const target = Math.max(CIVILIZATION_START_YEAR, Math.min(CIVILIZATION_END_YEAR, Math.round(year)));
+  let record = history[0];
+  for (const item of history) {
+    if (item[0] > target) break;
+    record = item;
+  }
+  return {
+    year: record[0], population: record[1], foodProduction: record[2],
+    foodDemand: record[3], foodStores: record[4], wealth: record[5],
+    technologyAverage: record[6], tradeVolume: record[7],
+    births: record[8], deaths: record[9], migration: record[10]
+  };
+}
+export function civilizationSummaryAtYear(data, year) {
+  const settlements = (data?.settlements || []).map(item => ({
+    settlement: item, snapshot: civilizationSnapshot(item, year)
+  })).filter(item => item.snapshot);
+  return {
+    year,
+    population: Math.round(settlements.reduce((sum, item) => sum + item.snapshot.population, 0)),
+    inhabitedSettlements: settlements.filter(item => item.settlement.status === "inhabited").length,
+    averageTechnology: settlements.length ? settlements.reduce((sum, item) => sum + item.snapshot.technologyAverage, 0) / settlements.length : 0,
+    tradeRoutes: data?.tradeRoutes?.filter(item => item.foundedYear <= year && item.active).length || 0,
+    settlements
+  };
+}
