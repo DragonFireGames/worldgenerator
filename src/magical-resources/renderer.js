@@ -15,119 +15,316 @@ const MAP_HEIGHT = 1024;
 function wrapLongitude(longitude) {
     return ((longitude + 180) % 360 + 360) % 360 - 180;
 }
+const DIVERGING_VECTOR_PALETTE = [[54, 116, 177], [153, 166, 171], [207, 105, 84]];
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
 function vectorTangent(vectorGrid, latitude, longitude) {
     const vector = sampleVector(vectorGrid, latitude, longitude);
-    const lat = latitude * Math.PI / 180, lon = longitude * Math.PI / 180;
-    const east = -Math.sin(lon) * vector[0] + Math.cos(lon) * vector[1];
-    const north = -Math.sin(lat) * Math.cos(lon) * vector[0] -
-        Math.sin(lat) * Math.sin(lon) * vector[1] + Math.cos(lat) * vector[2];
-    return { east, north, magnitude: Math.hypot(east, north) };
+    const lat = latitude * Math.PI / 180;
+    const lon = longitude * Math.PI / 180;
+    const normal = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+    const radial = vector[0] * normal[0] + vector[1] * normal[1] + vector[2] * normal[2];
+    const tangent = [
+        vector[0] - radial * normal[0],
+        vector[1] - radial * normal[1],
+        vector[2] - radial * normal[2]
+    ];
+    const eastBasis = [-Math.sin(lon), Math.cos(lon), 0];
+    const northBasis = [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
+    const east = tangent[0] * eastBasis[0] + tangent[1] * eastBasis[1] + tangent[2] * eastBasis[2];
+    const north = tangent[0] * northBasis[0] + tangent[1] * northBasis[1] + tangent[2] * northBasis[2];
+    return { east, north, magnitude: Math.hypot(east, north), radial };
 }
-function traceStreamline(vectorGrid, startLatitude, startLongitude, direction, settings) {
-    const points = [{ latitude: startLatitude, longitude: startLongitude, magnitude: 0 }];
-    let latitude = startLatitude, longitude = startLongitude;
-    const step = settings.streamlineStepDeg * Math.PI / 180;
-    for (let index = 0; index < settings.streamlineMaxSteps; index++) {
-        const first = vectorTangent(vectorGrid, latitude, longitude);
-        if (first.magnitude < 1e-8) break;
-        const firstNorth = first.north / first.magnitude * step * direction;
-        const firstEast = first.east / first.magnitude * step * direction /
-            Math.max(0.035, Math.cos(latitude * Math.PI / 180));
-        const middleLatitude = clamp(latitude + firstNorth * 0.5 * 180 / Math.PI, -89.8, 89.8);
-        const middleLongitude = wrapLongitude(longitude + firstEast * 0.5 * 180 / Math.PI);
-        const middle = vectorTangent(vectorGrid, middleLatitude, middleLongitude);
-        if (middle.magnitude < 1e-8) break;
-        latitude = clamp(latitude + middle.north / middle.magnitude * step * direction * 180 / Math.PI, -89.8, 89.8);
-        longitude = wrapLongitude(longitude + middle.east / middle.magnitude * step * direction /
-            Math.max(0.035, Math.cos(middleLatitude * Math.PI / 180)) * 180 / Math.PI);
-        points.push({ latitude, longitude, magnitude: middle.magnitude });
+function normalizeVector3(vector) {
+    const length = Math.hypot(vector[0], vector[1], vector[2]);
+    if (length < 1e-12) return [0, 0, 0];
+    return [vector[0] / length, vector[1] / length, vector[2] / length];
+}
+function vectorAtPosition(vectorGrid, position) {
+    const latitude = Math.asin(clamp(position[2], -1, 1)) * 180 / Math.PI;
+    const longitude = Math.atan2(position[1], position[0]) * 180 / Math.PI;
+    const tangent = vectorTangent(vectorGrid, latitude, longitude);
+    const lat = latitude * Math.PI / 180;
+    const lon = longitude * Math.PI / 180;
+    const eastBasis = [-Math.sin(lon), Math.cos(lon), 0];
+    const northBasis = [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
+    const vector = [
+        eastBasis[0] * tangent.east + northBasis[0] * tangent.north,
+        eastBasis[1] * tangent.east + northBasis[1] * tangent.north,
+        eastBasis[2] * tangent.east + northBasis[2] * tangent.north
+    ];
+    return { latitude, longitude, vector, magnitude: tangent.magnitude };
+}
+function traceStreamline(vectorGrid, startLatitude, startLongitude, direction, stepDeg, maxSteps) {
+    const startLat = startLatitude * Math.PI / 180;
+    const startLon = startLongitude * Math.PI / 180;
+    const start = [
+        Math.cos(startLat) * Math.cos(startLon),
+        Math.cos(startLat) * Math.sin(startLon),
+        Math.sin(startLat)
+    ];
+    let position = start;
+    let unwrappedLongitude = startLongitude;
+    let previousLongitude = startLongitude;
+    const step = stepDeg * Math.PI / 180;
+    const points = [{
+        latitude: startLatitude,
+        longitude: startLongitude,
+        magnitude: vectorAtPosition(vectorGrid, start).magnitude
+    }];
+    for (let index = 0; index < maxSteps; index++) {
+        const first = vectorAtPosition(vectorGrid, position);
+        if (first.magnitude < 1e-9) break;
+        const firstDirection = first.vector.map(value => value / first.magnitude * direction);
+        const midpoint = normalizeVector3([
+            position[0] + firstDirection[0] * step * 0.5,
+            position[1] + firstDirection[1] * step * 0.5,
+            position[2] + firstDirection[2] * step * 0.5
+        ]);
+        const middle = vectorAtPosition(vectorGrid, midpoint);
+        if (middle.magnitude < 1e-9) break;
+        const middleDirection = middle.vector.map(value => value / middle.magnitude * direction);
+        const next = normalizeVector3([
+            position[0] + middleDirection[0] * step,
+            position[1] + middleDirection[1] * step,
+            position[2] + middleDirection[2] * step
+        ]);
+        if (Math.hypot(next[0], next[1], next[2]) < 1e-9) break;
+        const sample = vectorAtPosition(vectorGrid, next);
+        const longitudeDelta = wrapLongitude(sample.longitude - previousLongitude);
+        unwrappedLongitude += longitudeDelta;
+        points.push({
+            latitude: sample.latitude,
+            longitude: unwrappedLongitude,
+            magnitude: sample.magnitude
+        });
+        previousLongitude = sample.longitude;
+        position = next;
+        if (index > 24) {
+            const distanceFromStart = Math.acos(clamp(
+                next[0] * start[0] + next[1] * start[1] + next[2] * start[2], -1, 1
+            ));
+            if (distanceFromStart < step * 0.8) break;
+        }
     }
     return points;
 }
-function drawVectorOverlay(context, vectorGrid, palette, savedSettings) {
-    const settings = { ...VECTOR_DISPLAY_DEFAULTS, ...(savedSettings || {}) };
-    let maximumMagnitude = 0;
-    const stride = Math.max(1, Math.floor(vectorGrid.w * vectorGrid.h / 12000));
-    for (let index = 0; index < vectorGrid.w * vectorGrid.h; index += stride) {
-        const offset = index * 3;
-        maximumMagnitude = Math.max(maximumMagnitude, Math.hypot(
-            vectorGrid.vectors[offset], vectorGrid.vectors[offset + 1], vectorGrid.vectors[offset + 2]
-        ));
-    }
-    maximumMagnitude = Math.max(maximumMagnitude, 1e-8);
-    const colorFor = magnitude => settings.colorMode === "uniform"
-        ? "rgba(244,250,255,.9)"
-        : "rgb(" + interpolateMagicalPalette(palette, clamp(magnitude / maximumMagnitude, 0, 1)).join(",") + ")";
-    const drawArrows = () => {
-        const spacingX = settings.arrowSpacingDeg / 360 * MAP_WIDTH;
-        const spacingY = settings.arrowSpacingDeg / 180 * MAP_HEIGHT;
-        for (let py = Math.max(18, spacingY * 0.5); py < MAP_HEIGHT - 18; py += spacingY) {
-            const latitude = 90 - py / MAP_HEIGHT * 180;
-            for (let px = spacingX * 0.5; px < MAP_WIDTH; px += spacingX) {
-                const longitude = px / MAP_WIDTH * 360 - 180;
-                const tangent = vectorTangent(vectorGrid, latitude, longitude);
-                if (tangent.magnitude < 1e-8) continue;
-                const ratio = clamp(tangent.magnitude / maximumMagnitude, 0, 1);
-                const length = Math.max(3, Math.min(44,
-                    spacingX * (0.22 + 0.68 * Math.sqrt(ratio)) * settings.arrowScale));
-                const dx = tangent.east / tangent.magnitude * length;
-                const dy = -tangent.north / tangent.magnitude * length;
-                const endX = px + dx, endY = py + dy;
-                const angle = Math.atan2(dy, dx), head = Math.min(5.5, Math.max(2.5, length * 0.25));
-                context.strokeStyle = colorFor(tangent.magnitude);
-                context.fillStyle = context.strokeStyle;
-                context.lineWidth = settings.lineWidth;
-                context.beginPath();
-                context.moveTo(px - dx * 0.2, py - dy * 0.2);
-                context.lineTo(endX, endY);
-                context.stroke();
-                context.beginPath();
-                context.moveTo(endX, endY);
-                context.lineTo(endX - Math.cos(angle - 0.55) * head, endY - Math.sin(angle - 0.55) * head);
-                context.lineTo(endX - Math.cos(angle + 0.55) * head, endY - Math.sin(angle + 0.55) * head);
-                context.closePath();
-                context.fill();
-            }
-        }
-    };
-    const drawStreamlines = () => {
-        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-        context.lineWidth = settings.lineWidth;
-        context.lineCap = "round";
-        context.lineJoin = "round";
-        for (let index = 0; index < settings.streamlineCount; index++) {
-            const z = 1 - 2 * (index + 0.5) / settings.streamlineCount;
-            const latitude = Math.asin(clamp(z, -1, 1)) * 180 / Math.PI;
-            const longitude = wrapLongitude(index * goldenAngle * 180 / Math.PI);
-            const backward = traceStreamline(vectorGrid, latitude, longitude, -1, settings).reverse();
-            const forward = traceStreamline(vectorGrid, latitude, longitude, 1, settings).slice(1);
-            const points = backward.concat(forward);
-            for (let pointIndex = 1; pointIndex < points.length; pointIndex++) {
-                const previous = points[pointIndex - 1], current = points[pointIndex];
-                const startX = (previous.longitude + 180) / 360 * MAP_WIDTH;
-                const endX = (current.longitude + 180) / 360 * MAP_WIDTH;
-                if (Math.abs(endX - startX) > MAP_WIDTH * 0.5) continue;
-                context.strokeStyle = colorFor((previous.magnitude + current.magnitude) * 0.5);
-                context.beginPath();
-                context.moveTo(startX, (90 - previous.latitude) / 180 * MAP_HEIGHT);
-                context.lineTo(endX, (90 - current.latitude) / 180 * MAP_HEIGHT);
-                context.stroke();
-            }
-        }
-    };
-    context.save();
-    if (settings.mode === "arrows" || settings.mode === "both") drawArrows();
-    if (settings.mode === "streamlines" || settings.mode === "both") drawStreamlines();
-    context.restore();
-}
-
 function vectorMagnitudeGrid(vector) {
     const grid = makeEmptyGrid(vector);
-    for (let index = 0; index < grid.values.length; index++) {
-        const offset = index * 3;
-        grid.values[index] = Math.hypot(vector.vectors[offset], vector.vectors[offset + 1], vector.vectors[offset + 2]);
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = 90 - (y + 0.5) * grid.step;
+        const lat = latitude * Math.PI / 180;
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = -180 + (x + 0.5) * grid.step;
+            const offset = (y * grid.w + x) * 3;
+            const lon = longitude * Math.PI / 180;
+            const radialX = Math.cos(lat) * Math.cos(lon);
+            const radialY = Math.cos(lat) * Math.sin(lon);
+            const radialZ = Math.sin(lat);
+            const radial = vector.vectors[offset] * radialX +
+                vector.vectors[offset + 1] * radialY +
+                vector.vectors[offset + 2] * radialZ;
+            const totalSquared = vector.vectors[offset] ** 2 +
+                vector.vectors[offset + 1] ** 2 + vector.vectors[offset + 2] ** 2;
+            grid.values[y * grid.w + x] = Math.sqrt(Math.max(0, totalSquared - radial * radial));
+        }
     }
     return grid;
+}
+function vectorRadialGrid(vector) {
+    const grid = makeEmptyGrid(vector);
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = (90 - (y + 0.5) * grid.step) * Math.PI / 180;
+        for (let x = 0; x < grid.w; x++) {
+            const longitude = (-180 + (x + 0.5) * grid.step) * Math.PI / 180;
+            const offset = (y * grid.w + x) * 3;
+            const radialX = Math.cos(latitude) * Math.cos(longitude);
+            const radialY = Math.cos(latitude) * Math.sin(longitude);
+            const radialZ = Math.sin(latitude);
+            grid.values[y * grid.w + x] =
+                vector.vectors[offset] * radialX +
+                vector.vectors[offset + 1] * radialY +
+                vector.vectors[offset + 2] * radialZ;
+        }
+    }
+    return grid;
+}
+function vectorVorticityGrid(vectorGrid) {
+    const width = 360;
+    const height = 180;
+    const grid = { w: width, h: height, step: 1, values: new Float32Array(width * height) };
+    const sampleStep = 0.5;
+    for (let y = 0; y < height; y++) {
+        const latitude = 90 - (y + 0.5);
+        const cosine = Math.max(0.08, Math.cos(latitude * Math.PI / 180));
+        for (let x = 0; x < width; x++) {
+            const longitude = -180 + x + 0.5;
+            const eastPlus = vectorTangent(vectorGrid, latitude, longitude + sampleStep);
+            const eastMinus = vectorTangent(vectorGrid, latitude, longitude - sampleStep);
+            const northPlus = vectorTangent(vectorGrid, latitude + sampleStep, longitude);
+            const northMinus = vectorTangent(vectorGrid, latitude - sampleStep, longitude);
+            const eastDistance = 2 * sampleStep * Math.PI / 180 * cosine;
+            const northDistance = 2 * sampleStep * Math.PI / 180;
+            const derivativeNorth = (eastPlus.north - eastMinus.north) * Math.PI / 180 / eastDistance;
+            const derivativeEast = (northPlus.east - northMinus.east) * Math.PI / 180 / northDistance;
+            grid.values[y * width + x] = derivativeNorth - derivativeEast;
+        }
+    }
+    return grid;
+}
+function vectorMagnitudeScale(vectorGrid) {
+    const values = [];
+    const count = vectorGrid.w * vectorGrid.h;
+    const stride = Math.max(1, Math.floor(count / 24000));
+    for (let index = 0; index < count; index += stride) {
+        const offset = index * 3;
+        const latitude = 90 - (Math.floor(index / vectorGrid.w) + 0.5) * vectorGrid.step;
+        const longitude = -180 + (index % vectorGrid.w + 0.5) * vectorGrid.step;
+        values.push(vectorTangent(vectorGrid, latitude, longitude).magnitude);
+    }
+    values.sort((a, b) => a - b);
+    return Math.max(values[Math.floor((values.length - 1) * 0.98)] || 0, 1e-9);
+}
+function mapPoint(latitude, longitude) {
+    return {
+        x: (longitude + 180) / 360 * MAP_WIDTH,
+        y: (90 - latitude) / 180 * MAP_HEIGHT
+    };
+}
+function drawDirectionMarker(context, x, y, dx, dy, color, size = 12) {
+    const length = Math.hypot(dx, dy);
+    if (length < 1e-8) return;
+    const ux = dx / length;
+    const uy = dy / length;
+    const tail = size * 0.43;
+    const tip = size * 0.57;
+    const head = size * 0.32;
+    const endX = x + ux * tip;
+    const endY = y + uy * tip;
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = 1.35;
+    context.beginPath();
+    context.moveTo(x - ux * tail, y - uy * tail);
+    context.lineTo(endX, endY);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(endX, endY);
+    context.lineTo(endX - ux * head - uy * head * 0.62, endY - uy * head + ux * head * 0.62);
+    context.lineTo(endX - ux * head + uy * head * 0.62, endY - uy * head - ux * head * 0.62);
+    context.closePath();
+    context.fill();
+}
+function drawDirectionGlyphs(context, vectorGrid, colorFor, settings, maximumMagnitude) {
+    const counts = { sparse: 180, balanced: 360, dense: 620 };
+    const count = counts[settings.density] || counts.balanced;
+    for (let index = 0; index < count; index++) {
+        const z = 1 - 2 * (index + 0.5) / count;
+        const latitude = Math.asin(z) * 180 / Math.PI;
+        const longitude = wrapLongitude(index * GOLDEN_ANGLE * 180 / Math.PI);
+        const tangent = vectorTangent(vectorGrid, latitude, longitude);
+        if (tangent.magnitude < maximumMagnitude * 0.004) continue;
+        const cosine = Math.max(0.16, Math.cos(latitude * Math.PI / 180));
+        const dx = tangent.east / cosine;
+        const dy = -tangent.north;
+        const length = Math.hypot(dx, dy);
+        if (length < 1e-9) continue;
+        const point = mapPoint(latitude, longitude);
+        drawDirectionMarker(context, point.x, point.y, dx / length, dy / length,
+            colorFor(tangent.magnitude), 12);
+    }
+}
+function traceOccupancyIsNear(occupancy, width, height, x, y) {
+    const cellX = ((Math.floor(x / MAP_WIDTH * width) % width) + width) % width;
+    const cellY = clamp(Math.floor(y / MAP_HEIGHT * height), 0, height - 1);
+    for (let offsetY = -1; offsetY <= 1; offsetY++) {
+        const testY = cellY + offsetY;
+        if (testY < 0 || testY >= height) continue;
+        for (let offsetX = -1; offsetX <= 1; offsetX++) {
+            const testX = (cellX + offsetX + width) % width;
+            if (occupancy[testY * width + testX]) return true;
+        }
+    }
+    return false;
+}
+function markTraceOccupancy(occupancy, width, height, points) {
+    const stride = Math.max(1, Math.floor(points.length / 220));
+    for (let index = 0; index < points.length; index += stride) {
+        const point = mapPoint(points[index].latitude, points[index].longitude);
+        const cellX = ((Math.floor(point.x / MAP_WIDTH * width) % width) + width) % width;
+        const cellY = clamp(Math.floor(point.y / MAP_HEIGHT * height), 0, height - 1);
+        occupancy[cellY * width + cellX] = 1;
+    }
+}
+function drawStreamline(context, points, colorFor) {
+    let travelled = 0;
+    let nextMarker = 54;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    for (let index = 1; index < points.length; index++) {
+        const previous = points[index - 1];
+        const current = points[index];
+        const start = mapPoint(previous.latitude, previous.longitude);
+        const end = mapPoint(current.latitude, current.longitude);
+        const distance = Math.hypot(end.x - start.x, end.y - start.y);
+        if (Math.abs(end.x - start.x) <= MAP_WIDTH * 0.5) {
+            context.strokeStyle = colorFor((previous.magnitude + current.magnitude) * 0.5, 0.78);
+            context.lineWidth = 1.25;
+            context.beginPath();
+            context.moveTo(start.x, start.y);
+            context.lineTo(end.x, end.y);
+            context.stroke();
+            travelled += distance;
+            if (travelled >= nextMarker && distance > 0.01) {
+                drawDirectionMarker(context, end.x, end.y,
+                    (end.x - start.x) / distance, (end.y - start.y) / distance,
+                    "rgba(235,246,249,.9)", 8);
+                nextMarker += 54;
+            }
+        } else {
+            travelled = 0;
+            nextMarker = 54;
+        }
+    }
+}
+function drawFlowLines(context, vectorGrid, colorFor, settings, maximumMagnitude) {
+    const seedCounts = { sparse: 52, balanced: 92, dense: 148 };
+    const targetCount = seedCounts[settings.density] || seedCounts.balanced;
+    const occupancyWidth = 205;
+    const occupancyHeight = 103;
+    const occupancy = new Uint8Array(occupancyWidth * occupancyHeight);
+    let drawn = 0;
+    for (let index = 0; index < targetCount * 5 && drawn < targetCount; index++) {
+        const z = 1 - 2 * ((index % (targetCount * 5)) + 0.5) / (targetCount * 5);
+        const latitude = Math.asin(clamp(z, -1, 1)) * 180 / Math.PI;
+        const longitude = wrapLongitude(index * GOLDEN_ANGLE * 180 / Math.PI);
+        const point = mapPoint(latitude, longitude);
+        if (traceOccupancyIsNear(occupancy, occupancyWidth, occupancyHeight, point.x, point.y)) continue;
+        const tangent = vectorTangent(vectorGrid, latitude, longitude);
+        if (tangent.magnitude < maximumMagnitude * 0.006) continue;
+        const backward = traceStreamline(vectorGrid, latitude, longitude, -1, 0.7, 300).reverse();
+        const forward = traceStreamline(vectorGrid, latitude, longitude, 1, 0.7, 300).slice(1);
+        const points = backward.concat(forward);
+        if (points.length < 8) continue;
+        drawStreamline(context, points, colorFor);
+        markTraceOccupancy(occupancy, occupancyWidth, occupancyHeight, points);
+        drawn++;
+    }
+}
+function drawVectorOverlay(context, vectorGrid, palette, savedSettings) {
+    const settings = { ...VECTOR_DISPLAY_DEFAULTS, ...(savedSettings || {}) };
+    const maximumMagnitude = vectorMagnitudeScale(vectorGrid);
+    const colorFor = (magnitude, alpha = 1) => {
+        const rgb = interpolateMagicalPalette(palette, clamp(magnitude / maximumMagnitude, 0, 1));
+        return "rgba(" + rgb.join(",") + "," + alpha + ")";
+    };
+    context.save();
+    if (settings.mode === "direction") {
+        drawDirectionGlyphs(context, vectorGrid, colorFor, settings, maximumMagnitude);
+    } else if (settings.mode === "flow" || settings.mode === "structure") {
+        drawFlowLines(context, vectorGrid, colorFor, settings, maximumMagnitude);
+    }
+    context.restore();
 }
 function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorGrid = null, signed = false, vectorDisplay = VECTOR_DISPLAY_DEFAULTS) {
     const finished = result?.finished;
@@ -145,6 +342,7 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
         washGround(out, offset, wet, kk, lake);
         const latitude = 90 - (y + 0.5) / MAP_HEIGHT * 180;
         const longitude = (x + 0.5) / MAP_WIDTH * 360 - 180;
+        if (vectorGrid && ["flow", "direction"].includes(vectorDisplay.mode)) return;
         const amount = sampleGrid(grid, latitude, longitude);
         if (signed) {
             const strength = clamp(Math.abs(amount) / maxAbs, 0, 1);
@@ -180,13 +378,36 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
     const finalPixels = context.getImageData(0, 0, MAP_WIDTH, MAP_HEIGHT).data;
     return { pixels: new Uint8Array(finalPixels), width: MAP_WIDTH, height: MAP_HEIGHT, legend, layer: "magical-resource" };
 }
+function paintVectorField(result, vector, palette, title, note, savedSettings) {
+    const settings = { ...VECTOR_DISPLAY_DEFAULTS, ...(savedSettings || {}) };
+    if (settings.mode === "radial") {
+        return paintGrid(result, vectorRadialGrid(vector), DIVERGING_VECTOR_PALETTE, title + " · radial",
+            note + " This view shows the signed component normal to the planetary surface; positive points outward.",
+            0.012, null, true, settings);
+    }
+    if (settings.mode === "magnitude") {
+        return paintGrid(result, vectorMagnitudeGrid(vector), palette, title + " · surface magnitude",
+            note + " Color shows the strength of the component tangent to the planetary surface.",
+            0.005, null, false, settings);
+    }
+    if (settings.mode === "structure") {
+        return paintGrid(result, vectorVorticityGrid(vector), DIVERGING_VECTOR_PALETTE, title + " · rotation structure",
+            note + " The signed background shows local surface vorticity; flow lines show the direction of travel.",
+            0.012, vector, true, settings);
+    }
+    const viewNote = settings.mode === "direction"
+        ? note + " Evenly distributed markers show tangent direction; marker length is fixed."
+        : note + " Streamlines follow the tangent field across the sphere. Direction ticks indicate travel.";
+    return paintGrid(result, vectorMagnitudeGrid(vector), palette, title, viewNote,
+        0.005, vector, false, settings);
+}
 function fieldNote(field, biologicalStats = null) {
     const settings = field.parameters;
     if (field.outputKind === "vector" && field.type === "ambient") {
-        return "Surface gradient of the ambient fractal field. Arrows point toward increasing scalar values; their length indicates gradient strength.";
+        return "Surface gradient of the ambient fractal field, tangent to the planet.";
     }
     if (field.outputKind === "vector" && field.type === "biological") {
-        return "Surface gradient of ecosystem biomass. Arrows point toward increasing forest and marine ecosystem concentration.";
+        return "Surface gradient of ecosystem biomass, tangent to the planet.";
     }
     if (field.type === "derived") {
         const operation = MAGICAL_DERIVED_OPERATIONS[field.operation];
@@ -230,24 +451,20 @@ export async function paintMagicalResource(result, config, planet, viewId, optio
         }
         const vector = definition ? data.fieldVectors[id] : data.vectorCombined;
         if (!vector) throw new Error("The selected field does not produce a vector map.");
-        const grid = definition ? data.fieldGrids[id] : vectorMagnitudeGrid(vector);
         const palette = definition ? getMagicalFieldPalette(definition) : COMBINED_PALETTE;
         const title = definition ? definition.name + " · vector" : "Combined magical vector field";
         const note = (definition ? fieldNote(definition, data.fieldComponents[id]) + " " : "") +
-            "Arrows show the projected vector direction. Arrow length indicates relative strength.";
-        return paintGrid(result, grid, palette, title, note, 0.005, vector, false, config.vectorDisplay);
+            "Vector direction is resolved on the sphere. Tangent and radial components are inspected separately.";
+        return paintVectorField(result, vector, palette, title, note, config.vectorDisplay);
     }
     if (viewId.startsWith("derived:")) {
         if (!data.diagnostics) throw new Error("Enable a Magical circulation field before calculating transport diagnostics.");
         const kind = viewId.slice(8), diagnostic = data.diagnostics;
         if (kind === "flux") {
-            const normalized = makeEmptyGrid(data.grid);
-            let maximum = 0;
-            for (const value of diagnostic.fluxMagnitude.values) maximum = Math.max(maximum, value);
-            const scale = Math.max(maximum, 1e-9);
-            for (let index = 0; index < normalized.values.length; index++) normalized.values[index] = diagnostic.fluxMagnitude.values[index] / scale;
-            return paintGrid(result, normalized, [[49, 133, 155], [116, 223, 197]], "Magical transport flux",
-                "Combined circulation velocity multiplied by combined magical-field concentration.", 0.005, diagnostic.flux, false, config.vectorDisplay);
+            return paintVectorField(result, diagnostic.flux, [[49, 133, 155], [116, 223, 197]],
+                "Magical transport flux",
+                "Combined circulation velocity multiplied by combined magical-field concentration.",
+                config.vectorDisplay);
         }
         if (kind === "divergence" || kind === "vorticity") {
             const title = kind === "divergence" ? "Flux divergence" : "Flux vorticity";
