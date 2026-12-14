@@ -928,6 +928,8 @@ async function openMapViewer(mode){
   const hasIntellectualSpecies=biosphere.species.some(item=>item.civilizationBuilder&&speciesExistsAtAge(item,0));
   development.civilizationSpeciesReady=hasIntellectualSpecies;
   if(!hasIntellectualSpecies){
+   const stageStates=Object.assign({},state.world.stageStates||{},{civilization:"locked"});
+   state.world=await WorldStorage.updateWorld(state.world.id,{stageStates});
    render();toast("Create at least one living intellectual species in the Biosphere before entering Civilization.");
    return openMapViewer("biosphere");
   }
