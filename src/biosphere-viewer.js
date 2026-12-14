@@ -351,7 +351,7 @@ export async function mountBiospherePanels({
    id:crypto.randomUUID(),type:"occurrence",speciesId:species.id,
    ageMyr:mapAge,lon:point.lon,lat:point.lat,hard:true,createdAt:new Date().toISOString()
   });
-  constraintCapture=null;habitatPreviewSpeciesId=species.id;showPotentialHabitat=true;
+  habitatPreviewSpeciesId=species.id;showPotentialHabitat=true;
   activeEvolutionResultId=null;evolutionOverlaySpeciesId=species.id;potentialHabitatCache.clear();save();
   saveStatus.textContent="Location pin added · "+displaySpeciesName(species)+" at "+formatBioAge(mapAge)+".";
   renderDetails();renderTree();drawBiosphereOverlay();
