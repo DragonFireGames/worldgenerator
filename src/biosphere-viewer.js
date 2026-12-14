@@ -82,7 +82,7 @@ export async function mountBiospherePanels({
  if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
  const data=await loadBiosphere(world.id,planet.id);
  let selectedSpeciesId=null,selectedEcosystemId=null,selectedPopulationId=null;
- let treeMode="species",editorMode=null,editingPhenotypePopulationId=null;
+ let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,mapAge=0;
  let relationEditorOpen=false,rangeDrawing=null,destroyed=false;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
@@ -167,6 +167,7 @@ export async function mountBiospherePanels({
   const context=overlay.getContext("2d");
   context.setTransform(ratio,0,0,ratio,0,0);
   context.clearRect(0,0,bounds.width,bounds.height);
+  if(mapAge>1e-3)return;
 
   const chosen=activeSpecies();
   let populations=[];
@@ -278,6 +279,7 @@ export async function mountBiospherePanels({
  }
  function handleMapClick(event){
   if(!rangeDrawing||destroyed)return;
+  if(mapAge>1e-3){saveStatus.textContent="Population ranges are currently recorded for the present day.";return;}
   const point=screenToGeographic(event);
   if(!point)return;
   rangeDrawing.points.push(point);
@@ -739,9 +741,14 @@ export async function mountBiospherePanels({
   mapView=Object.assign({},mapView,next||{});
   drawRangeOverlay();
  }
+ function setMapTime(age){
+  mapAge=Math.max(0,Number(age)||0);
+  drawRangeOverlay();
+ }
  renderAll();drawRangeOverlay();
  return{
   setMapOptions,
+  setMapTime,
   async cleanup(){
    if(destroyed)return;
    destroyed=true;
