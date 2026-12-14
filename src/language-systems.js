@@ -7,6 +7,7 @@ const GLYPHS = [
   "⦿","⦾","◐","◑","◒","◓","◔","◕","◖","◗","▢","▣","▤","▥","▦","▧"
 ];
 const VOWEL_PAIRS = [["i","ɪ"],["e","ɛ"],["o","ɔ"],["u","ʊ"]];
+const VOWEL_MIRROR_PAIRS = [["i","u"],["ɪ","ʊ"],["e","o"],["ɛ","ɔ"]];
 const VOICING_PAIRS = [
   ["p","b"],["t","d"],["k","g"],["s","z"],["f","v"],["ʃ","ʒ"],["θ","ð"],["x","ɣ"]
 ];
@@ -175,7 +176,20 @@ function makeLetterMaps(language, random, seed, type, options = {}) {
     if (!map[symbol]) map[symbol] = glyphFor(seed, "phoneme:" + symbol);
   }
   const mergers = options.vowelMergers || [];
+  const mirroredVowels = options.vowelGlyphSymmetry === "mirror-pairs";
+  for (const [front, back] of VOWEL_MIRROR_PAIRS) {
+    if (!vowels.includes(front) || !vowels.includes(back)) continue;
+    const merger = mergers.find(pair => pair.includes(front) && pair.includes(back));
+    if (merger) {
+      const shared = glyphFor(seed, "vowel:" + merger.join("="));
+      map[front] = shared; map[back] = shared;
+    } else if (mirroredVowels) {
+      const base = glyphFor(seed, "vowel-pair:" + front + ":" + back);
+      map[front] = base; map[back] = "⟲" + base;
+    }
+  }
   for (const symbol of vowels) {
+    if (map[symbol]) continue;
     const merger = mergers.find(pair => pair.includes(symbol));
     map[symbol] = merger ? glyphFor(seed, "vowel:" + merger.join("=")) : glyphFor(seed, "vowel:" + symbol);
   }
@@ -205,6 +219,10 @@ export function createWritingSystem(language, year, seed, options = {}) {
   );
   const vowelMergers = [];
   for (const pair of VOWEL_PAIRS) if (pair.every(v => (language.phonology?.vowels || []).includes(v)) && random() < 0.45) vowelMergers.push(pair);
+  const vowelGlyphSymmetry = pick(["mirror-pairs","mirror-pairs","radial","plain"], random);
+  const omittedVowels = vowelRepresentation === "partial"
+    ? (language.phonology?.vowels || []).filter(v => ["ɪ","ɛ","ɔ","ʊ","ə"].includes(v) && random() < 0.58)
+    : [];
   const depth = options.orthographicDepth || pick(["phonemic","morphophonemic","historical","etymological"], random);
   const direction = options.direction || pick(["left-to-right","right-to-left","top-to-bottom","boustrophedon"], random);
   const logograms = {};
@@ -214,8 +232,11 @@ export function createWritingSystem(language, year, seed, options = {}) {
     status: "written", adoptedYear: year, languageId: language.id,
     type, style, direction, vowelRepresentation, voicingRepresentation,
     mirrorVoicedPairs: voicingRepresentation === "mirror-pair",
-    vowelMergers, orthographicDepth: depth,
-    graphemeMap: makeLetterMaps(language, random, seed, type, { voicingRepresentation, vowelMergers }),
+    vowelGlyphSymmetry, mirrorVowelPairs: vowelGlyphSymmetry === "mirror-pairs",
+    vowelMergers, omittedVowels, orthographicDepth: depth,
+    graphemeMap: makeLetterMaps(language, random, seed, type, {
+      voicingRepresentation, vowelMergers, vowelGlyphSymmetry
+    }),
     logograms,
     syllabograms: {},
     borrowedFromLanguageId: options.borrowedFromLanguageId || null,
@@ -322,7 +343,7 @@ export function nativeWrittenForm(language, ipa, concept = null, word = null) {
     if (concept && !script.logograms[concept]) script.logograms[concept] = glyphFor(script.id, "logogram:" + concept);
     return concept ? script.logograms[concept] : glyphFor(script.id, "unknown-logogram:" + ipa);
   }
-  const symbols = tokenizeIPA(ipa);
+  let symbols = tokenizeIPA(ipa);
   if (type === "logographic-phonetic" || type === "logosyllabic") {
     script.logograms ||= {};
     const semantic = concept ? (script.logograms[concept] ||= glyphFor(script.id, "logogram:" + concept)) : "";
@@ -361,6 +382,11 @@ export function nativeWrittenForm(language, ipa, concept = null, word = null) {
     }
     return output;
   }
+  if (type !== "syllabary" && type !== "logographic" &&
+      script.vowelRepresentation === "partial" && script.omittedVowels?.length) {
+    const omitted = new Set(script.omittedVowels);
+    symbols = symbols.filter(symbol => !omitted.has(symbol));
+  }
   const output = [];
   const diphthongs = new Set(language.phonology?.diphthongs || []);
   for (let i = 0; i < symbols.length; i++) {
@@ -381,20 +407,32 @@ function ipaWord(word) { return word?.ipa || ""; }
 function applyWordMarker(word, marker, position = "suffix") {
   if (!marker || !word) return { ipa: ipaWord(word), romanized: romanWord(word), nativeWritten: word.nativeWritten || null };
   const side = marker.attachment || position;
+  const baseIPA = ipaWord(word), baseRomanized = romanWord(word);
+  const baseWritten = word.nativeWritten || null;
+  const markerWritten = languageScriptGlyph(word, marker);
   if (side === "particle" || side === "clitic") return {
-    ipa: ipaWord(word) + " " + marker.ipa, romanized: romanWord(word) + " " + (marker.spelling || marker.ipa),
-    nativeWritten: word.nativeWritten
+    ipa: baseIPA + " " + marker.ipa,
+    romanized: baseRomanized + " " + (marker.spelling || marker.ipa),
+    nativeWritten: baseWritten && markerWritten ? baseWritten + "·" + markerWritten : baseWritten
   };
   if (side === "prefix") return {
-    ipa: marker.ipa + ipaWord(word), romanized: (marker.spelling || marker.ipa) + romanWord(word), nativeWritten: null
+    ipa: marker.ipa + baseIPA,
+    romanized: (marker.spelling || marker.ipa) + baseRomanized,
+    nativeWritten: baseWritten && markerWritten ? markerWritten + baseWritten : null
   };
   if (side === "circumfix" && marker.parts?.length >= 2) return {
-    ipa: marker.parts[0] + ipaWord(word) + marker.parts[1],
-    romanized: marker.parts[0] + romanWord(word) + marker.parts[1], nativeWritten: null
+    ipa: marker.parts[0] + baseIPA + marker.parts[1],
+    romanized: marker.parts[0] + baseRomanized + marker.parts[1],
+    nativeWritten: baseWritten && markerWritten ? markerWritten + baseWritten + markerWritten : null
   };
   return {
-    ipa: ipaWord(word) + marker.ipa, romanized: romanWord(word) + (marker.spelling || marker.ipa), nativeWritten: null
+    ipa: baseIPA + marker.ipa,
+    romanized: baseRomanized + (marker.spelling || marker.ipa),
+    nativeWritten: baseWritten && markerWritten ? baseWritten + markerWritten : null
   };
+}
+function languageScriptGlyph(word, marker) {
+  return marker?.feature ? glyphFor(word?.id || "grammar", "grammatical:" + marker.feature) : null;
 }
 function joinPieces(pieces, language, phraseKind = "phrase") {
   const grammar = language.grammar || {};
