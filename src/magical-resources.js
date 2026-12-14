@@ -246,15 +246,14 @@ function normalizeMaterial(material, fields) {
             : []
     };
 }
-export function createDefaultMagicalConfiguration(planet) {
-    const starter = createFieldDefinition("ambient", "Ambient field", "field-ambient-default", planet);
+export function createDefaultMagicalConfiguration() {
     return {
         schemaVersion: 3,
         resolution: "standard",
         combineMode: "additive",
-        fields: [starter],
+        fields: [],
         materials: [],
-        selectedView: "field:" + starter.id
+        selectedView: "field:combined"
     };
 }
 export function normalizeMagicalConfiguration(saved, planet) {
@@ -285,6 +284,7 @@ export function normalizeMagicalConfiguration(saved, planet) {
         usedIds.add(id);
         return { ...field, id };
     });
+    const defaultFieldView = "field:" + (fields.find(field => field.enabled)?.id || "combined");
     const materials = Array.isArray(item.materials)
         ? item.materials.map(material => normalizeMaterial(material, fields)).filter(material => material.id && material.name)
         : [];
@@ -292,25 +292,25 @@ export function normalizeMagicalConfiguration(saved, planet) {
     if (selectedView === "field:ambient" || selectedView === "field:biological" ||
         selectedView === "field:magnetic" || selectedView === "field:nodes" || selectedView === "field:circulation") {
         const type = selectedView.slice(6);
-        selectedView = "field:" + (fields.find(field => field.type === type)?.id || fields[0].id);
+        selectedView = "field:" + (fields.find(field => field.type === type && field.enabled)?.id || fields.find(field => field.type === type)?.id || defaultFieldView.slice(6));
     }
     if (selectedView.startsWith("material:")) {
-        if (!materials.some(material => "material:" + material.id === selectedView)) selectedView = "field:" + fields[0].id;
+        if (!materials.some(material => "material:" + material.id === selectedView)) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("field:")) {
         const id = selectedView.slice(6);
-        if (id !== "combined" && !fields.some(field => field.id === id)) selectedView = "field:" + fields[0].id;
+        if (id !== "combined" && !fields.some(field => field.id === id)) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("vector:")) {
         const id = selectedView.slice(7);
         if (id !== "combined" && !fields.some(field => field.id === id && ["magnetic", "nodes", "circulation"].includes(field.type))) {
-            selectedView = "field:" + fields[0].id;
+            selectedView = defaultFieldView;
         }
     } else if (selectedView.startsWith("derived:")) {
         if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8))) selectedView = "field:" + fields[0].id;
     } else if (selectedView.startsWith("component:")) {
         const [, id, component] = selectedView.split(":");
         if (!fields.some(field => field.id === id && field.type === "biological") ||
-            !BIO_COMPONENTS.some(([key]) => key === component)) selectedView = "field:" + fields[0].id;
-    } else selectedView = "field:" + fields[0].id;
+            !BIO_COMPONENTS.some(([key]) => key === component)) selectedView = defaultFieldView;
+    } else selectedView = defaultFieldView;
     return {
         schemaVersion: 3,
         resolution: ["preview", "standard", "high"].includes(item.resolution) ? item.resolution : "standard",
