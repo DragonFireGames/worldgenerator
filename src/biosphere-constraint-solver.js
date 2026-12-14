@@ -189,15 +189,18 @@ function rawProductivity(tempC, rain, land) {
 
 function densityPrior(species, base) {
   const group = String(species?.taxonomicGroup || "animal").toLowerCase();
-  const mass = Math.pow(10, base.logBodyMassKg);
+  const massKg = Math.pow(10, base.logBodyMassKg);
   if (group === "animal") {
-    let density = Math.pow(10, 4.23 - 0.75 * Math.log10(Math.max(0.0001, mass)));
+    // Damuth-style mammalian abundance prior is conventionally expressed against
+    // body mass in grams. Convert the published intercept to kilograms here:
+    // 4.23 - 0.75 * log10(1000 * kg) = 1.98 - 0.75 * log10(kg).
+    let density = Math.pow(10, 1.98 - 0.75 * Math.log10(Math.max(0.0001, massKg)));
     if (base.dietGuild === "carnivore") density *= 0.035;
     else if (base.dietGuild === "omnivore") density *= 0.25;
     else if (base.dietGuild === "detritivore") density *= 0.5;
-    return clamp(density, 0.005, 200000);
+    return clamp(density, 0.001, 200000);
   }
-  if (group === "plant") return clamp(2500 / Math.pow(Math.max(0.1, mass), 0.55), 5, 200000);
+  if (group === "plant") return clamp(2500 / Math.pow(Math.max(0.1, massKg), 0.55), 5, 200000);
   if (group === "fungus") return 800;
   if (group === "microbe") return 100000;
   return 500;
@@ -228,7 +231,9 @@ function interpolateFrameAtAge(frames, age, maxTime) {
   return {
     ...source, ageMyr: age, time: maxTime - age,
     temperatureDeciK: mix(older.temperatureDeciK, younger.temperatureDeciK, Float32Array),
-    precipitationMmYr: mix(older.precipitationMmYr, younger.precipitationMmYr, Float32Array)
+    precipitationMmYr: mix(older.precipitationMmYr, younger.precipitationMmYr, Float32Array),
+    elevationMeters: mix(older.elevationMeters, younger.elevationMeters, Float32Array),
+    ruggednessMeters: mix(older.ruggednessMeters, younger.ruggednessMeters, Float32Array)
   };
 }
 
@@ -261,6 +266,10 @@ function plateQuaternion(frame, id) {
 
 function prepareEnvironment(frame, cells, state) {
   const n = cells.length, temp = frame?.temperatureDeciK, rain = frame?.precipitationMmYr, surface = frame?.surfaceType;
+  const elevation = frame?.elevationMeters, ruggedness = frame?.ruggednessMeters;
+  const elevationKm = new Float32Array(n), ruggednessKm = new Float32Array(n);
+  if (elevation && elevation.length >= n) for (let i = 0; i < n; i++) elevationKm[i] = Number(elevation[i]) / 1000;
+  if (ruggedness && ruggedness.length >= n) for (let i = 0; i < n; i++) ruggednessKm[i] = Number(ruggedness[i]) / 1000;
   if (!temp || !rain || temp.length < n || rain.length < n) throw new Error("A saved climate frame is missing cell-level temperature or rainfall.");
   if (state.base.surfacePreference !== "any" && (!surface || surface.length < n)) {
     throw new Error("The paleoclimate archive is missing land/ocean classifications. Rebuild geological history.");
@@ -291,7 +300,17 @@ function prepareEnvironment(frame, cells, state) {
     const carryingDensity = state.densityPerKm2 * state.cellAreaKm2 * resource * Math.pow(fit, 1.25) * state.capacityScale;
     fitness[i] = fit; productivity[i] = resource; carrying[i] = fit > 0.015 ? carryingDensity : 0;
   }
-  return { fitness, carrying, productivity, temperature, logRain, surface };
+  return { fitness, carrying, productivity, temperature, logRain, surface, elevationKm, ruggednessKm };
+}
+
+function terrainDispersalFactor(from, to, environment) {
+  const land = Number(environment.surface?.[from]) === 1 || Number(environment.surface?.[to]) === 1;
+  if (!land) return 1;
+  const uphillKm = Math.max(0, environment.elevationKm[to] - environment.elevationKm[from]);
+  const ridgeKm = Math.max(environment.ruggednessKm[from], environment.ruggednessKm[to]);
+  const uphillCost = Math.exp(-Math.max(0, uphillKm - 0.15) / 1.5);
+  const ridgeCost = Math.exp(-Math.max(0, ridgeKm - 0.5) / 2.2);
+  return clamp(uphillCost * ridgeCost, 0.01, 1);
 }
 
 function transportPopulation(state, fromFrame, toFrame, cells, spatial) {
@@ -426,7 +445,8 @@ function backcastSpread(state, environment, graph, dt, parameters, rng) {
     for (let j = 0; j < graph.neighbors[i].length; j++) {
       const target = graph.neighbors[i][j], distance = graph.distances[i][j];
       if (distance > speed + graph.meanCellKm || environment.fitness[target] < 0.035) continue;
-      candidates.push({ id: target, weight: environment.fitness[target] / (1 + distance / Math.max(1, speed)) });
+      const terrainCost = terrainDispersalFactor(i, target, environment);
+      candidates.push({ id: target, weight: environment.fitness[target] * terrainCost / (1 + distance / Math.max(1, speed)) });
     }
     if (!candidates.length) continue;
     const moved = amount * fraction, totalWeight = candidates.reduce((s, item) => s + item.weight, 0);
@@ -537,7 +557,8 @@ function demographicStep(state, environment, dt, graph, parameters, relationship
     for (let j = 0; j < graph.neighbors[i].length; j++) {
       const id = graph.neighbors[i][j], distance = graph.distances[i][j];
       if (distance > reach + graph.meanCellKm * 0.25 || environment.fitness[id] < 0.04) continue;
-      targets.push({ id, weight: environment.fitness[id] / (1 + distance / Math.max(graph.meanCellKm, reach)) });
+      const terrainCost = terrainDispersalFactor(i, id, environment);
+      targets.push({ id, weight: environment.fitness[id] * terrainCost / (1 + distance / Math.max(graph.meanCellKm, reach)) });
     }
     if (!targets.length) continue;
     const moved = amount * clamp(1 - Math.exp(-parameters.migrationRate * dt), 0, 0.55);
