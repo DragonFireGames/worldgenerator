@@ -703,13 +703,13 @@ export async function mountBiospherePanels({
    periods.append(element("p","atlas-bio-muted","No archived climate frame satisfies all of these preferences."));
   }else{
    periods.append(element("p","atlas-bio-muted",history.windows.length+" suitable period"+(history.windows.length===1?"":"s")+
-    " found across "+history.sampledFrames+" archived climate frames. Select a period to move the geological timeline."));
+    " found across "+history.sampledFrames+" archived climate frames. These are climate opportunities, not evidence of actual species presence."));
    for(const window of history.windows.slice().reverse()){
     const row=element("div","atlas-bio-habitability-period");
     const copy=element("div","atlas-bio-habitability-period-copy");
     const ageLabel=Math.abs(window.endAgeMyr-window.startAgeMyr)<1e-5
      ?"~"+formatBioAge(window.startAgeMyr)
-     :formatBioAge(window.startAgeMyr)+" – "+formatBioAge(window.endAgeMyr);
+     :formatBioAge(window.endAgeMyr)+" – "+formatBioAge(window.startAgeMyr);
     copy.append(element("strong","",ageLabel));
     copy.append(element("span","",window.sampleCount+" climate frame"+(window.sampleCount===1?"":"s")+" · up to "+window.maxPercent.toFixed(1)+"% of surface suitable"));
     const go=action("Go","atlas-bio-button atlas-bio-subtle");
