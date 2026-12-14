@@ -216,7 +216,130 @@ export function magicalFieldFalloff(distanceRadians, coreRadiusRadians) {
     const coreSquared=core*core;
     return coreSquared/(distance*distance+coreSquared);
 }
-function generateAuraNodes(seed, settings, spec) {
+async function yieldMagicalRow(row, options) {
+    if (options?.shouldContinue && !options.shouldContinue()) {
+        const error = new Error("Magical field calculation was superseded by a newer map request.");
+        error.name = "AbortError";
+        throw error;
+    }
+    if ((row & 7) === 7) await new Promise(resolve => setTimeout(resolve, 0));
+}
+function makeAuraTreeLeaf(sources) {
+    let totalCharge = 0, totalAbsCharge = 0;
+    const moment = [0, 0, 0], absoluteCenter = [0, 0, 0];
+    for (const source of sources) {
+        const charge = source.charge, absolute = Math.abs(charge);
+        totalCharge += charge;
+        totalAbsCharge += absolute;
+        for (let axis = 0; axis < 3; axis++) {
+            absoluteCenter[axis] += absolute * source.direction[axis];
+            moment[axis] += charge * source.direction[axis];
+        }
+    }
+    const center = normalizeVector(absoluteCenter);
+    const projection = moment[0] * center[0] + moment[1] * center[1] + moment[2] * center[2];
+    for (let axis = 0; axis < 3; axis++) moment[axis] -= projection * center[axis];
+    let radius = 0;
+    for (const source of sources) {
+        const alignment = clamp(center[0] * source.direction[0] + center[1] * source.direction[1] +
+            center[2] * source.direction[2], -1, 1);
+        radius = Math.max(radius, Math.acos(alignment));
+    }
+    return { sources, left: null, right: null, center, radius, totalCharge, totalAbsCharge, moment };
+}
+function buildAuraSourceTree(sources) {
+    if (sources.length <= 12) return makeAuraTreeLeaf(sources);
+    const minimum = [Infinity, Infinity, Infinity], maximum = [-Infinity, -Infinity, -Infinity];
+    for (const source of sources) {
+        for (let axis = 0; axis < 3; axis++) {
+            minimum[axis] = Math.min(minimum[axis], source.direction[axis]);
+            maximum[axis] = Math.max(maximum[axis], source.direction[axis]);
+        }
+    }
+    let axis = 0;
+    if (maximum[1] - minimum[1] > maximum[axis] - minimum[axis]) axis = 1;
+    if (maximum[2] - minimum[2] > maximum[axis] - minimum[axis]) axis = 2;
+    const ordered = sources.slice().sort((a, b) => a.direction[axis] - b.direction[axis]);
+    const middle = ordered.length >> 1;
+    const left = buildAuraSourceTree(ordered.slice(0, middle));
+    const right = buildAuraSourceTree(ordered.slice(middle));
+    const totalCharge = left.totalCharge + right.totalCharge;
+    const totalAbsCharge = left.totalAbsCharge + right.totalAbsCharge;
+    const center = normalizeVector(left.center.map((value, index) =>
+        value * left.totalAbsCharge + right.center[index] * right.totalAbsCharge));
+    const rebaseMoment = child => {
+        const alignment = child.center[0] * center[0] + child.center[1] * center[1] + child.center[2] * center[2];
+        const projection = child.moment[0] * center[0] + child.moment[1] * center[1] + child.moment[2] * center[2];
+        return child.moment.map((value, index) =>
+            value - projection * center[index] + child.totalCharge * (child.center[index] - alignment * center[index]));
+    };
+    const leftMoment = rebaseMoment(left), rightMoment = rebaseMoment(right);
+    const moment = leftMoment.map((value, index) => value + rightMoment[index]);
+    const leftAngle = Math.acos(clamp(center[0] * left.center[0] + center[1] * left.center[1] +
+        center[2] * left.center[2], -1, 1));
+    const rightAngle = Math.acos(clamp(center[0] * right.center[0] + center[1] * right.center[1] +
+        center[2] * right.center[2], -1, 1));
+    return {
+        sources: null, left, right, center,
+        radius: Math.min(Math.PI, Math.max(leftAngle + left.radius, rightAngle + right.radius)),
+        totalCharge, totalAbsCharge, moment
+    };
+}
+function addAuraExact(source, point, coreRadius, result) {
+    const alignment = clamp(point[0] * source.direction[0] + point[1] * source.direction[1] +
+        point[2] * source.direction[2], -1, 1);
+    const angle = Math.acos(alignment);
+    const contribution = source.charge * magicalFieldFalloff(angle, coreRadius);
+    result.potential += contribution;
+    const sine = Math.sqrt(Math.max(0, 1 - alignment * alignment));
+    if (sine < 1e-8) return;
+    const scale = contribution / sine;
+    result.vx += (alignment * point[0] - source.direction[0]) * scale;
+    result.vy += (alignment * point[1] - source.direction[1]) * scale;
+    result.vz += (alignment * point[2] - source.direction[2]) * scale;
+}
+function addAuraAggregate(node, point, alignment, angle, coreRadius, result) {
+    const sine = Math.sqrt(Math.max(1e-10, 1 - alignment * alignment));
+    const coreSquared = coreRadius * coreRadius;
+    const denominator = angle * angle + coreSquared;
+    const falloff = coreSquared / denominator;
+    const derivative = 2 * coreSquared * angle / (denominator * denominator * sine);
+    const momentProjection = point[0] * node.moment[0] + point[1] * node.moment[1] + point[2] * node.moment[2];
+    const tangent = [
+        alignment * point[0] - node.center[0],
+        alignment * point[1] - node.center[1],
+        alignment * point[2] - node.center[2]
+    ];
+    const tangentMoment = [
+        momentProjection * point[0] - node.moment[0],
+        momentProjection * point[1] - node.moment[1],
+        momentProjection * point[2] - node.moment[2]
+    ];
+    const baseScale = node.totalCharge * falloff / sine;
+    const momentScale = falloff / sine;
+    const gradientScale = momentProjection * (derivative / sine + falloff * alignment / (sine * sine * sine));
+    result.potential += node.totalCharge * falloff + derivative * momentProjection;
+    result.vx += baseScale * tangent[0] + momentScale * tangentMoment[0] + gradientScale * tangent[0];
+    result.vy += baseScale * tangent[1] + momentScale * tangentMoment[1] + gradientScale * tangent[1];
+    result.vz += baseScale * tangent[2] + momentScale * tangentMoment[2] + gradientScale * tangent[2];
+}
+function accumulateAuraTree(node, point, coreRadius, result) {
+    if (!node) return;
+    const alignment = clamp(point[0] * node.center[0] + point[1] * node.center[1] + point[2] * node.center[2], -1, 1);
+    const angle = Math.acos(alignment);
+    if (node.left && Math.sin(angle) > 0.05 && angle > 1e-3 &&
+        node.radius <= 0.12 * Math.max(angle, coreRadius)) {
+        addAuraAggregate(node, point, alignment, angle, coreRadius, result);
+        return;
+    }
+    if (node.sources) {
+        for (const source of node.sources) addAuraExact(source, point, coreRadius, result);
+        return;
+    }
+    accumulateAuraTree(node.left, point, coreRadius, result);
+    accumulateAuraTree(node.right, point, coreRadius, result);
+}
+async function generateAuraNodes(seed, settings, spec, options = {}) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
     const random = makeRandom(seed + ":aura-nodes"), centers = [];
     const distributedOffset = random() * Math.PI * 2, goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -268,48 +391,28 @@ function generateAuraNodes(seed, settings, spec) {
             const angle = random() * Math.PI * 2;
             const axis = east.map((value, i) => value * Math.cos(angle) + north[i] * Math.sin(angle));
             const half = settings.dipoleSeparationDeg * Math.PI / 360;
-            const positive = normalizeVector(direction.map((value, i) => value * Math.cos(half) + axis[i] * Math.sin(half)));
-            const negative = normalizeVector(direction.map((value, i) => value * Math.cos(half) - axis[i] * Math.sin(half)));
-            sources.push({ direction: positive, charge: strength * polarity });
-            sources.push({ direction: negative, charge: -strength * polarity });
+            sources.push({ direction: normalizeVector(direction.map((value, i) => value * Math.cos(half) + axis[i] * Math.sin(half))), charge: strength * polarity });
+            sources.push({ direction: normalizeVector(direction.map((value, i) => value * Math.cos(half) - axis[i] * Math.sin(half))), charge: -strength * polarity });
         } else {
             sources.push({ direction, charge: strength * polarity });
         }
     }
-    const coreRadius = settings.coreRadiusDeg * Math.PI / 180;
+    const tree = buildAuraSourceTree(sources), coreRadius = settings.coreRadiusDeg * Math.PI / 180;
     for (let y = 0; y < grid.h; y++) {
         const latitude = 90 - (y + 0.5) * grid.step;
         const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
         for (let x = 0; x < grid.w; x++) {
-            const longitude = -180 + (x + 0.5) * grid.step;
-            const lon = longitude * Math.PI / 180;
+            const longitude = -180 + (x + 0.5) * grid.step, lon = longitude * Math.PI / 180;
             const point = [cosLat * Math.cos(lon), cosLat * Math.sin(lon), sinLat];
-            let potential = 0, vx = 0, vy = 0, vz = 0;
-            for (const source of sources) {
-                const alignment = clamp(point[0] * source.direction[0] + point[1] * source.direction[1] + point[2] * source.direction[2], -1, 1);
-                const angle = Math.acos(alignment);
-                const inverseSquare = magicalFieldFalloff(angle, coreRadius);
-                const contribution = source.charge * inverseSquare;
-                potential += contribution;
-                const tangent = [
-                    point[0] - alignment * source.direction[0],
-                    point[1] - alignment * source.direction[1],
-                    point[2] - alignment * source.direction[2]
-                ];
-                const length = Math.hypot(tangent[0], tangent[1], tangent[2]);
-                if (length > 1e-7) {
-                    const scale = contribution / length;
-                    vx += tangent[0] * scale;
-                    vy += tangent[1] * scale;
-                    vz += tangent[2] * scale;
-                }
-            }
+            const field = { potential: 0, vx: 0, vy: 0, vz: 0 };
+            accumulateAuraTree(tree, point, coreRadius, field);
             const cell = gridCellIndex(x, y, grid);
-            grid.values[cell] = clamp(Math.abs(potential), 0, 1);
-            vector.vectors[cell * 3] = vx;
-            vector.vectors[cell * 3 + 1] = vy;
-            vector.vectors[cell * 3 + 2] = vz;
+            grid.values[cell] = clamp(Math.abs(field.potential), 0, 1);
+            vector.vectors[cell * 3] = field.vx;
+            vector.vectors[cell * 3 + 1] = field.vy;
+            vector.vectors[cell * 3 + 2] = field.vz;
         }
+        await yieldMagicalRow(y, options);
     }
     return { grid, vector, sources };
 }
@@ -441,7 +544,7 @@ function computeFluxDiagnostics(velocity, concentration, spec) {
     }
     return { flux, fluxMagnitude, divergence, vorticity };
 }
-export async function buildMagicalFields(result, config, planet) {
+export async function buildMagicalFields(result, config, planet, options = {}) {
     const worldSeed = result?.world?.seed || result?.world?.id || "magical-world";
     const planetSeed = String(worldSeed) + ":" + String(planet?.id || "planet");
     const spec = getGridSpec(config.resolution);
@@ -456,6 +559,11 @@ export async function buildMagicalFields(result, config, planet) {
     const fieldGrids = {}, fieldVectors = {}, fieldComponents = {}, fieldById = new Map();
     const scalarEntries = [], vectorEntries = [];
     for (const definition of config.fields) {
+        if (options?.shouldContinue && !options.shouldContinue()) {
+            const error = new Error("Magical field calculation was superseded by a newer map request.");
+            error.name = "AbortError";
+            throw error;
+        }
         fieldById.set(definition.id, definition);
         if (!definition.enabled) continue;
         const seed = planetSeed + ":" + definition.id + ":" + definition.seed;
@@ -465,7 +573,7 @@ export async function buildMagicalFields(result, config, planet) {
             generated = generateBiological(result?.finished, definition.settings, spec);
             fieldComponents[definition.id] = generated.components;
         } else if (definition.type === "magnetic") generated = generateMagnetic(seed, definition.settings, planet, spec);
-        else if (definition.type === "nodes") generated = generateAuraNodes(seed, definition.settings, spec);
+        else if (definition.type === "nodes") generated = await generateAuraNodes(seed, definition.settings, spec, options);
         else if (definition.type === "circulation") generated = generateCirculation(seed, definition.settings, spec);
         else throw new Error("Unsupported magical field source: " + definition.type);
         fieldGrids[definition.id] = generated.grid;
@@ -522,8 +630,8 @@ export function buildMaterialGrid(finished, fields, material) {
         (!finished?.raster?.geology?.deposits?.data || !finished.raster.geology.deposits.cells?.length)) {
         throw new Error("This material requires finished geological deposit data. Refinish the planet with geological deposits enabled.");
     }
-    const selectedFields = material.fieldIds.map(id => fields.fieldById.get(id)).filter(Boolean);
-    const biologicalIds=material.fieldIds.filter(id=>fields.fieldById.get(id)?.type==="biological");
+    const biologicalIds = material.fieldIds.filter(id => fields.fieldById.get(id)?.type === "biological");
+    const nonBiologicalIds = material.fieldIds.filter(id => fields.fieldById.get(id)?.type !== "biological");
     if (material.formation === "biological" && !biologicalIds.length) {
         throw new Error("Select at least one ecosystem-biomass field for biological accumulation.");
     }
@@ -533,7 +641,11 @@ export function buildMaterialGrid(finished, fields, material) {
     if (material.formation === "transport" && !fields.diagnostics) {
         throw new Error("Enable at least one Magical circulation field before mapping a transport-accumulated material.");
     }
-    const combined = combineMaterialFields(fields, material);
+    const combined = material.formation === "biological" && biologicalIds.length && !nonBiologicalIds.length
+        ? biologicalAffinity
+        : material.formation === "biological"
+            ? combineScalarGrids(nonBiologicalIds.map(id => ({ id, grid: fields.fieldGrids[id], enabled: true })), material.combineMode, fields.grid)
+            : combineMaterialFields(fields, material);
     const deposits = finished?.raster?.geology?.deposits;
     const lookup = material.formation === "geological" ? buildDepositLookup(deposits) : null;
     const output = makeEmptyGrid(fields.grid);
@@ -544,7 +656,7 @@ export function buildMaterialGrid(finished, fields, material) {
     for (let index = 0; index < output.values.length; index++) {
         const { latitude, longitude } = gridCoordinates(index, output);
         let value = combined.values[index];
-        if (material.formation === "biological") value*=biologicalAffinity.values[index];
+        if (material.formation === "biological" && nonBiologicalIds.length) value *= biologicalAffinity.values[index];
         if (material.formation === "geological") {
             value *= sampleDepositStrength(finished, material.hostDeposits, latitude, longitude, lookup);
         } else if (material.formation === "transport") {
