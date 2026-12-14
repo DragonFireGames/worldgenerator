@@ -347,6 +347,21 @@ function buildConstraintPlan(graph, maxAgeMyr, random, diagnostics) {
   }
   for (const pins of pinsBySpecies.values()) pins.sort((a, b) => b.ageMyr - a.ageMyr);
 
+  for (const edge of graph.edges || []) {
+    const source = graph.nodes.find(node => node.id === edge.from);
+    const target = graph.nodes.find(node => node.id === edge.to);
+    if (source?.type === "species" && target?.type === "species" &&
+        normalizeGroup(source.taxonomicGroup) !== normalizeGroup(target.taxonomicGroup)) {
+      diagnostics.errors.push({
+        code: "incompatible-direct-ancestry",
+        constraintNodeId: target.id,
+        message: "A direct species-to-species lineage crosses major taxonomic groups (" +
+          normalizeGroup(source.taxonomicGroup) + " to " + normalizeGroup(target.taxonomicGroup) +
+          "). Insert an explicit divergence or revise the taxonomic-group constraints."
+      });
+    }
+  }
+
   const divergenceGroups = new Map();
   for (const divergence of divergenceNodes) {
     const descendants = summarizeDescendantGroups(graph, divergence.id);
@@ -839,8 +854,31 @@ function encodePopulation(values) {
   return { population: total, occupiedCells, cellPopulation: { encoding: "u16-dense", values: packed, scale } };
 }
 
-function snapshotLineage(lineage) {
+function snapshotLineage(lineage, meshData) {
   const encoded = encodePopulation(lineage.abundance);
+  const components = connectedPopulations(lineage, meshData, 0.25);
+  const populations = components.map((component, index) => {
+    let x = 0, y = 0, z = 0;
+    for (const cellId of component.cells) {
+      const amount = Math.max(0, lineage.abundance[cellId]);
+      const cell = meshData.cells[cellId];
+      x += cell.x * amount;
+      y += cell.y * amount;
+      z += cell.z * amount;
+    }
+    const length = Math.hypot(x, y, z) || 1;
+    return {
+      id: lineage.id + "-population-" + (index + 1),
+      name: "regional population " + (index + 1),
+      population: Math.round(component.total),
+      estimatedPopulation: component.total,
+      cellCount: component.cells.length,
+      centroid: {
+        lon: Math.atan2(y, x) * 180 / Math.PI,
+        lat: Math.asin(clamp(z / length, -1, 1)) * 180 / Math.PI
+      }
+    };
+  });
   return {
     id: lineage.id, speciesId: lineage.id,
     parentSpeciesId: lineage.parentSpeciesId || null,
@@ -857,6 +895,7 @@ function snapshotLineage(lineage) {
     quantitativeTraits: clone(lineage.profile.quantitativeTraits),
     bodyPlanId: lineage.profile.bodyPlanId,
     bodyPlanDescription: lineage.profile.bodyPlanDescription,
+    populations,
     cellPopulation: encoded.cellPopulation
   };
 }
@@ -870,6 +909,36 @@ function meanTemperature(frame, meshData, abundance) {
     total += amount;
   }
   return total > 0 ? sum / total : null;
+}
+
+function fingerprintGeologicalMesh(mesh) {
+  const arrays = [
+    ["xyz", mesh?.xyz],
+    ["adjOffset", mesh?.adjOffset],
+    ["adjList", mesh?.adjList]
+  ];
+  const count = Number(mesh?.numCells);
+  if (!Number.isInteger(count) || count < 1 ||
+      arrays.some(([, values]) => !values || typeof values.length !== "number")) return null;
+  let hash = 2166136261;
+  const feed = value => {
+    const text = String(value);
+    hash ^= text.length;
+    hash = Math.imul(hash, 16777619);
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    hash ^= 255;
+    hash = Math.imul(hash, 16777619);
+  };
+  feed(count);
+  for (const [name, values] of arrays) {
+    feed(name);
+    feed(values.length);
+    for (let i = 0; i < values.length; i++) feed(Number(values[i]));
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
 function fingerprintInputs(graph, climate, meshData, maxAgeMyr) {
@@ -1174,7 +1243,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
 
   function saveSnapshot(age, frame) {
     const living = active.filter(lineage => lineage.alive && populationTotal(lineage.abundance) > 0.05);
-    const lineages = living.map(snapshotLineage);
+    const lineages = living.map(lineage => snapshotLineage(lineage, meshData));
     const totals = lineages.reduce((sum, item) => sum + item.estimatedPopulation, 0);
     const occupiedCells = new Set();
     for (const lineage of living) {
@@ -1303,6 +1372,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
 
   const speciesCatalog = active.map(lineage => ({
     id: lineage.id, name: lineage.name, taxonomicGroup: lineage.group,
+    civilizationBuilder: graph.nodes.find(node => node.id === lineage.id)?.civilizationBuilder === true,
     constrained: lineage.kind === "constrained-species",
     generated: lineage.generated,
     parentSpeciesId: lineage.parentSpeciesId,
@@ -1322,15 +1392,28 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
   }));
   const eventsByType = {};
   for (const event of events) eventsByType[event.type] = (eventsByType[event.type] || 0) + 1;
+  diagnostics.notes.push({
+    code: "model-scope",
+    message: "This is a spatially explicit eco-evolutionary reconstruction proxy. It produces evolving populations, traits, candidate genes, geographic ranges, inferred branches and interaction networks; it is not an individual-based genome simulator or a full climate/food-web model."
+  });
   const finalSnapshot = snapshots[snapshots.length - 1];
-  const simulationId = "evo-sim-" + hashString(fingerprintInputs(graph, climate, meshData, maxAgeMyr) + "|" + options.seed).toString(36);
+  const inputFingerprint = fingerprintInputs(graph, climate, meshData, maxAgeMyr);
+  const meshFingerprint = fingerprintGeologicalMesh(mesh);
+  if (!meshFingerprint) {
+    diagnostics.errors.push({
+      code: "mesh-fingerprint-unavailable",
+      message: "The geological mesh cannot be fingerprinted; downstream population services cannot verify spatial consistency."
+    });
+    return { simulation: null, diagnostics };
+  }
+  const simulationId = "evo-sim-" + hashString(inputFingerprint + "|" + options.seed).toString(36);
   const simulation = {
     id: simulationId,
     modelVersion: EVOLUTION_SIMULATION_MODEL_VERSION,
     createdAt: new Date().toISOString(),
     seed: String(options.seed),
-    inputFingerprint: fingerprintInputs(graph, climate, meshData, maxAgeMyr),
-    meshFingerprint: fingerprintInputs({ meshCells: meshData.count }, { frames: [] }, meshData, maxAgeMyr),
+    inputFingerprint,
+    meshFingerprint,
     cellCount: meshData.count,
     maxAgeMyr,
     modelAssumptions: {
@@ -1365,9 +1448,5 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     inferredGraph: { nodes: inferredNodes, edges: inferredEdges },
     populationTrajectory: stepPopulationTotals
   };
-  diagnostics.notes.push({
-    code: "model-scope",
-    message: "This is a spatially explicit eco-evolutionary reconstruction proxy. It produces evolving populations, traits, candidate genes, geographic ranges, inferred branches and interaction networks; it is not an individual-based genome simulator or a full climate/food-web model."
-  });
   return { simulation, diagnostics };
 }

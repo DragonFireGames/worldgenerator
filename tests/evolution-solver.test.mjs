@@ -108,6 +108,43 @@ test("isolated populations can branch and mutate as the environment advances", (
   ));
 });
 
+test("mesh fingerprints match the population and Civilization data contract", async () => {
+  const { graph, mesh, climate } = fixture();
+  const { fingerprintGeologicalMesh } = await import("../src/biosphere-populations.js");
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "mesh-contract" });
+  assert.deepEqual(result.diagnostics.errors, []);
+  assert.equal(result.simulation.meshFingerprint, fingerprintGeologicalMesh(mesh));
+});
+
+test("snapshots expose explicit regional populations and weighted geographic centroids", () => {
+  const { graph, mesh, climate } = fixture();
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "regional-populations" });
+  assert.deepEqual(result.diagnostics.errors, []);
+  const lineage = result.simulation.snapshots.at(-1).lineages.find(item => item.speciesId === "species-a");
+  assert.ok(Array.isArray(lineage.populations));
+  assert.ok(lineage.populations.length > 0);
+  assert.ok(lineage.populations.every(population =>
+    population.population >= 0 && population.cellCount > 0 &&
+    Number.isFinite(population.centroid.lon) && Number.isFinite(population.centroid.lat)
+  ));
+});
+
+test("direct ancestry cannot silently cross major taxonomic groups", () => {
+  const { graph, species, mesh, climate } = fixture();
+  species.taxonomicGroup = "plant";
+  graph.nodes.push({
+    ...structuredClone(species),
+    id: "animal-descendant",
+    name: "Unrelated animal",
+    taxonomicGroup: "animal",
+    ageMyr: 0
+  });
+  graph.edges.push({ id: "direct-cross-group", from: species.id, to: "animal-descendant", kind: "ancestry" });
+  const result = runEvolutionaryReconstruction(graph, climate, mesh);
+  assert.equal(result.simulation, null);
+  assert.ok(result.diagnostics.errors.some(error => error.code === "incompatible-direct-ancestry"));
+});
+
 test("reconstruction is deterministic for a fixed graph, climate archive, and seed", () => {
   const { graph, mesh, climate } = fixture();
   const first = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "fixed-seed" });
