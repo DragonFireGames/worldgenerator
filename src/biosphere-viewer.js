@@ -132,7 +132,8 @@ export async function mountBiospherePanels({
  function speciesById(id){return data.species.find(item=>item.id===id)||null;}
  function ecosystemById(id){return data.ecosystems.find(item=>item.id===id)||null;}
  function populationById(species,populationId){return species?.populations?.find(item=>item.id===populationId)||null;}
- function activeSpecies(){return speciesById(selectedSpeciesId);}\n function intellectualSpeciesAtAge(age=mapAge){return data.species.filter(item=>item.civilizationBuilder&&speciesExistsAtAge(item,age));}
+ function activeSpecies(){return speciesById(selectedSpeciesId);}
+ function intellectualSpeciesAtAge(age=mapAge){return data.species.filter(item=>item.civilizationBuilder&&speciesExistsAtAge(item,age));}
  function save(){
   saveQueue=saveQueue.catch(()=>{}).then(()=>saveBiosphere(world.id,data)).then(()=>{
    lastSaveError=null;saveStatus.textContent="Saved";saveStatus.classList.remove("atlas-bio-save-error");
@@ -1237,7 +1238,7 @@ function renderEvolutionaryTraitsEditor(species){
      data.relationships.push({id:crypto.randomUUID(),sourceSpeciesId:domesticatingSpecies.id,targetSpeciesId:domesticSpecies.id,type:"domesticates",description:explanation});
      data.evolutionaryEvents.push(createEvolutionEvent({
       type:"domestication",ageMyr:mapAge,title:displaySpeciesName(domesticSpecies)+" domesticated",
-      description:displaySpeciesName(domesticator.value?domesticatingSpecies:domesticatingSpecies)+" begins deliberately managing and selecting "+displaySpeciesName(species)+
+      description:displaySpeciesName(domesticatingSpecies)+" begins deliberately managing and selecting "+displaySpeciesName(species)+
        " for "+uses.map(key=>useOptions.find(option=>option[0]===key)?.[1]||key).join(", ").toLowerCase()+". "+explanation,
       speciesIds:[species.id,domesticSpecies.id,domesticatingSpecies.id]
      }));
