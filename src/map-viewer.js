@@ -376,7 +376,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  setMagicalTab("fields");
  const magicCombineField=createElement("div","atlas-resource-editor-field");
- const magicCombineSelect=createSelectControl(magicCombineField,"Combine enabled fields",[
+ const magicCombineSelect=createSelectControl(magicCombineField,"Combine scalar fields",[
   ["additive","Reinforce one another"],["maximum","Use strongest field"],["intersection","Require overlap"]
  ]);
  magicCombineSelect.value=magicalConfiguration.combineMode;
@@ -1175,7 +1175,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const row=createElement("label","atlas-magic-choice-row"),checkbox=createElement("input");
    checkbox.type="checkbox";checkbox.checked=selectedFields.has(field.id);checkbox.disabled=!field.enabled;
    const colour=createElement("i","atlas-magic-choice-swatch");colour.style.background=rgbToHex(field.palette[0]);
-   row.append(checkbox,colour,createElement("span","",field.name+" · "+currentMagicalType(field.type)));
+   row.append(checkbox,colour,createElement("span","",field.name+" · "+currentMagicalType(field.type,field.outputKind)));
    magicMaterialFieldList.append(row);magicalMaterialFieldInputs.push({fieldId:field.id,checkbox});
   }
   const selectedHosts=new Set(definition?.hostDeposits||[]);
