@@ -1,6 +1,8 @@
 import {
- loadBiosphere,saveBiosphere,createSpeciesRecord,createPopulationRecord,createPhenotypeRecord
+ loadBiosphere,saveBiosphere,createSpeciesRecord,createPopulationRecord,createPhenotypeRecord,
+ createEvolutionEvent,populationRangeAtAge,setPopulationRangeAtAge,speciesExistsAtAge
 } from "./biosphere-data.js";
+import { analyzeClimateTimeline,climateSummaryAtAge } from "./biosphere-climate.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
 function element(tag,className,text){
@@ -77,15 +79,17 @@ function isValidParent(data,speciesId,parentId){
 }
 
 export async function mountBiospherePanels({
- rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions,onSelection
+ rightPanel,bottomPanel,mapPane,mapCanvas,world,planet,mapOptions,onSelection,onRequestAge
 }){
  if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
  const data=await loadBiosphere(world.id,planet.id);
  let selectedSpeciesId=null,selectedEcosystemId=null,selectedPopulationId=null;
  let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,mapAge=0;
- let relationEditorOpen=false,rangeDrawing=null,destroyed=false;
+ let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
+ let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300;
+ const climateTimelineCache=new Map();
 
  const rightHeading=rightPanel.querySelector(".atlas-side-panel-heading");
  const treeTitle=rightHeading?.querySelector(".atlas-side-panel-title");
@@ -169,23 +173,25 @@ export async function mountBiospherePanels({
   const context=overlay.getContext("2d");
   context.setTransform(ratio,0,0,ratio,0,0);
   context.clearRect(0,0,bounds.width,bounds.height);
-  if(mapAge>1e-3)return;
-
   const chosen=activeSpecies();
-  let populations=[];
-  if(chosen){
-   populations=(chosen.populations||[]).filter(population=>!selectedPopulationId||population.id===selectedPopulationId);
+  const populations=[];
+  if(chosen&&speciesExistsAtAge(chosen,mapAge)){
+   for(const population of (chosen.populations||[]).filter(item=>!selectedPopulationId||item.id===selectedPopulationId)){
+    const record=populationRangeAtAge(population,mapAge);
+    if(record?.range?.length>=3)populations.push(record.range);
+   }
   }else if(selectedEcosystemId){
    const ecosystem=ecosystemById(selectedEcosystemId);
    for(const id of ecosystem?.speciesIds||[]){
     const species=speciesById(id);
-    for(const population of species?.populations||[])populations.push(population);
+    if(!species||!speciesExistsAtAge(species,mapAge))continue;
+    for(const population of species.populations||[]){
+     const record=populationRangeAtAge(population,mapAge);
+     if(record?.range?.length>=3)populations.push(record.range);
+    }
    }
   }
-  for(const population of populations){
-   if((population.range||[]).length<3)continue;
-   drawPolygon(context,population.range,bounds.width,bounds.height);
-  }
+  for(const range of populations)drawPolygon(context,range,bounds.width,bounds.height);
   if(rangeDrawing?.points.length){
    const points=rangeDrawing.points.map(point=>projectGeographic(point.lon,point.lat,bounds.width,bounds.height)).filter(Boolean);
    if(points.length){
@@ -281,7 +287,11 @@ export async function mountBiospherePanels({
  }
  function handleMapClick(event){
   if(!rangeDrawing||destroyed)return;
-  if(mapAge>1e-3){saveStatus.textContent="Population ranges are currently recorded for the present day.";return;}
+  const drawingSpecies=speciesById(rangeDrawing.speciesId);
+  if(!drawingSpecies||!speciesExistsAtAge(drawingSpecies,mapAge)){
+   saveStatus.textContent="This species does not exist in the selected geological era.";
+   return;
+  }
   const point=screenToGeographic(event);
   if(!point)return;
   rangeDrawing.points.push(point);
@@ -346,12 +356,14 @@ export async function mountBiospherePanels({
   }
   for(const species of data.species){
    const position=positions.get(species.id);if(!position)continue;
-   const node=svgElement("g",{transform:"translate("+position.x+" "+position.y+")",class:"atlas-bio-tree-node"+(species.id===selectedSpeciesId?" selected":""),"data-species-id":species.id,tabindex:"0",role:"button","aria-label":"Select "+species.name});
+   const existsNow=speciesExistsAtAge(species,mapAge);
+   const node=svgElement("g",{transform:"translate("+position.x+" "+position.y+")",class:"atlas-bio-tree-node"+(species.id===selectedSpeciesId?" selected":"")+(existsNow?"":" inactive"),"data-species-id":species.id,tabindex:"0",role:"button","aria-label":"Select "+species.name});
    node.append(svgElement("rect",{x:0,y:-25,width:142,height:50,rx:4,class:"atlas-bio-node-shape"}));
    const title=svgElement("text",{x:10,y:-5,class:"atlas-bio-node-name"});
    title.textContent=species.name;node.append(title);
    const groupLabel=svgElement("text",{x:10,y:13,class:"atlas-bio-node-meta"});
-   groupLabel.textContent=String(species.taxonomicGroup||"organism").toUpperCase()+" · "+(species.populations||[]).length+" POP.";
+   const temporalLabel=existsNow?"":(species.originAgeMyr!=null&&mapAge>species.originAgeMyr?"NOT YET EVOLVED":"EXTINCT");
+   groupLabel.textContent=temporalLabel||String(species.taxonomicGroup||"organism").toUpperCase()+" · "+(species.populations||[]).length+" POP.";
    node.append(groupLabel);group.append(node);
    node.addEventListener("click",event=>{event.stopPropagation();selectSpecies(species.id);});
    node.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectSpecies(species.id);}});
