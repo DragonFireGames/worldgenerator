@@ -403,13 +403,18 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  );
  magicVectorModeSelect.value=magicalConfiguration.vectorDisplay.mode;
  magicVectorDensitySelect.value=magicalConfiguration.vectorDisplay.density;
+ function updateVectorDisplayControls(){
+  magicVectorDensityField.hidden=!["flow","direction","structure"].includes(magicVectorModeSelect.value);
+ }
  function updateVectorDisplay(){
   magicalConfiguration.vectorDisplay.mode=magicVectorModeSelect.value;
   magicalConfiguration.vectorDisplay.density=magicVectorDensitySelect.value;
+  updateVectorDisplayControls();
   scheduleResourceSave();
   if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
    loadLayer("Magic").catch(reportLayerError);
  }
+ updateVectorDisplayControls();
  magicVectorModeSelect.addEventListener("change",updateVectorDisplay);
  magicVectorDensitySelect.addEventListener("change",updateVectorDisplay);
  magicVectorSection.append(magicVectorModeField,magicVectorDensityField,magicVectorNote);
