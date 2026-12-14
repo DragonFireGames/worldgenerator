@@ -1,7 +1,8 @@
 import { loadBiosphere } from "./biosphere-data.js";
 import {
   generateCivilization, civilizationYearLabel, civilizationSnapshot,
-  civilizationSummaryAtYear, CIVILIZATION_START_YEAR, CIVILIZATION_END_YEAR,
+  civilizationSummaryAtYear, civilizationInputFingerprint,
+  CIVILIZATION_START_YEAR, CIVILIZATION_END_YEAR,
   CIVILIZATION_YEARS
 } from "./civilization-simulation.js";
 
@@ -457,8 +458,10 @@ export async function mountCivilizationPanels({
     WorldStorage.getPlanetResources(world.id, planet.id),
     WorldStorage.loadWorld(world.id)
   ]);
+  const currentInputFingerprint = civilizationInputFingerprint({ planet, orogenResult, biosphere, resourceData });
   data = latestCheckpoint(loaded.checkpoints, planet.id);
-  if (!data?.completed || !Array.isArray(data.settlements) || !data.settlements.length) {
+  if (!data?.completed || data.inputFingerprint !== currentInputFingerprint ||
+      !Array.isArray(data.settlements) || !data.settlements.length) {
     drawInitialPanels("Generating settlement geography and simulating 5,200 annual steps…");
     data = await generateCivilization({
       world, planet, orogenResult, historyData, biosphere, resourceData,
