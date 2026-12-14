@@ -673,7 +673,7 @@ function computeOccupations(settlement) {
 }
 function annualCohortStep(cohort, foodStress, techMedicine) {
   const bands = cohort.ageBands, old = { ...bands };
-  const fertility = clamp(0.034 * bands.fertility * (1 - foodStress * 0.32), 0.006, 0.05);
+  const fertility = clamp(0.0415 * bands.fertility * (1 - foodStress * 0.32), 0.006, 0.06);
   const childMortality = clamp(0.021 + foodStress * 0.08 - techMedicine * 0.0001, 0.006, 0.24);
   const adultMortality = clamp(0.011 + foodStress * 0.035 - techMedicine * 0.00008, 0.004, 0.12);
   const elderMortality = clamp(0.075 + foodStress * 0.12 - techMedicine * 0.00012, 0.025, 0.35);
