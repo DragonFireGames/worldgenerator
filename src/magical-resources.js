@@ -473,8 +473,8 @@ async function buildMagicalFields(result, biosphere, config, planet) {
     if (enabled.magnetic.enabled) fields.magnetic = generateMagnetic(seed, enabled.magnetic, planet);
     if (enabled.nodes.enabled) fields.nodes = generateAuraNodes(seed, enabled.nodes);
     for (const id of FIELD_IDS) if (!fields[id]) fields[id] = makeEmptyGrid();
-    fields.combined = combineFields(fields, config.combineMode);
     fields.enabled = enabled;
+    fields.combined = combineFields(fields, config.combineMode);
     fields.grid = { w: GRID_WIDTH, h: GRID_HEIGHT, step: GRID_STEP };
     cache.set(cacheKey, fields);
     while (cache.size > 3) cache.delete(cache.keys().next().value);
