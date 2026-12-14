@@ -54,21 +54,37 @@
 .atlas-control-label{color:#a9bbc2;font-size:10px;letter-spacing:.04em}
 .atlas-layer-options{display:flex;flex-direction:column;gap:9px;margin-top:10px;padding-top:10px;border-top:1px solid #405058}
 .atlas-layer-options[hidden]{display:none}
-.atlas-legend{position:absolute;z-index:3;left:18px;bottom:88px;max-width:min(340px,calc(100% - 36px));max-height:32%;overflow:auto;padding:10px 12px;border:1px solid #52616a9c;border-radius:5px;background:#101a20e8;color:#d7e4e8;box-shadow:0 5px 26px #0008;backdrop-filter:blur(16px);font-size:10px}
+.atlas-legend{flex:1;min-width:0;min-height:0;overflow:auto;padding:12px 14px;color:#d7e4e8;font-size:10px}
 .atlas-legend[hidden]{display:none}
 .atlas-legend p{margin:0 0 5px}
 .atlas-legend p:last-child{margin-bottom:0}
 .atlas-legend table{border-collapse:collapse;font-size:9px}
 .atlas-legend td,.atlas-legend th{padding:2px 5px;text-align:left}
 @media(max-width:680px){
- .atlas-legend{left:9px;bottom:58px;max-width:calc(100% - 18px);font-size:9px}
+ .atlas-map-pane.atlas-legend-open{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(130px,min(40%,320px))}
+ .atlas-map-pane.atlas-legend-open .atlas-legend-panel{grid-column:1;grid-row:2;border-left:0;border-top:1px solid #45545d}
+ .atlas-legend-toggle{height:32px;padding:0 9px;font-size:9px}
+ .atlas-map-stage.atlas-has-legend .atlas-timeline-popout{left:calc(50% + 42px);width:calc(100% - 112px)}
  .atlas-popover{max-height:calc(100% - 70px);overflow:auto}
 }
 
 .atlas-timeline-popout[hidden]{display:none}
 
 /* Shared map layout for the Biosphere and Civilization viewers. */
-.atlas-map-pane{position:relative;display:block;flex:1;min-width:0;min-height:0;overflow:hidden;background:#080e12}
+.atlas-map-pane{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-width:0;min-height:0;overflow:hidden;background:#080e12;transition:grid-template-columns .22s ease,grid-template-rows .22s ease}
+.atlas-map-stage{position:relative;grid-column:1;grid-row:1;display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:#080e12}
+.atlas-map-pane.atlas-legend-open{grid-template-columns:minmax(0,1fr) clamp(300px,28vw,390px)}
+.atlas-map-pane.atlas-legend-open .atlas-legend-panel{grid-column:2;grid-row:1}
+.atlas-legend-panel{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-left:1px solid #45545d;background:#101a20;color:#d7e4e8}
+.atlas-legend-panel[hidden]{display:none}
+.atlas-legend-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;padding:0 12px;border-bottom:1px solid #35434a;background:#17242a}
+.atlas-legend-heading strong{color:#a9bbc2;font:9px var(--mono);letter-spacing:.12em}
+.atlas-legend-close{flex:0 0 27px;width:27px;height:27px;border:1px solid #40525b;border-radius:4px;background:#1a2a31;color:#cbd7dc;font-size:17px;cursor:pointer}
+.atlas-legend-close:hover{background:#2a4049}
+.atlas-legend-toggle{position:absolute;z-index:4;left:9px;bottom:9px;height:34px;padding:0 11px;border:1px solid #52616a9c;border-radius:5px;background:#101a20e8;color:#e1eaed;backdrop-filter:blur(14px);box-shadow:0 3px 18px #0005;font-size:10px;cursor:pointer}
+.atlas-legend-toggle:hover,.atlas-legend-toggle[aria-expanded="true"]{border-color:#7897a5;background:#253941;color:#eef5f7}
+.atlas-legend-toggle[hidden]{display:none}
+.atlas-map-stage.atlas-has-legend .atlas-timeline-popout{left:calc(50% + 42px);width:min(760px,calc(100% - 112px))}
 .atlas-workspace.atlas-workspace-with-panels{
  display:grid;
  grid-template-columns:minmax(0,1fr) clamp(240px,29vw,360px);
@@ -269,9 +285,6 @@
 
 /* Structured geology and climate legends. */
 .atlas-legend{
- max-width:min(460px,calc(100% - 36px));
- max-height:44%;
- padding:12px 14px;
  font-size:11px;
  line-height:1.4;
 }
@@ -430,13 +443,7 @@
  outline-offset:2px;
 }
 @media(max-width:680px){
- .atlas-legend{
-  left:9px;
-  bottom:58px;
-  max-width:calc(100% - 18px);
-  max-height:42%;
-  font-size:10px;
- }
+ .atlas-legend{font-size:10px}
  .atlas-legend .evo-koppen,
  .atlas-legend .evo-climate-legend,
  .atlas-legend .evo-ore-members{grid-template-columns:minmax(0,1fr)}
