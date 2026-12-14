@@ -948,3 +948,29 @@
  background:#211f19;color:#c6b58e;
  font:8px/1.5 var(--mono);letter-spacing:.04em;
 }
+
+
+/* Constraint-driven evolutionary reconstruction and dated lineage history. */
+.atlas-bio-advanced-parameters{
+ display:flex;flex-direction:column;gap:7px;padding:8px 9px;
+ border:1px solid #35474f;border-radius:4px;background:#121e24;
+}
+.atlas-bio-advanced-parameters>summary,.atlas-bio-constraint-report>summary{
+ color:#aebfc5;font-size:10px;cursor:pointer;
+}
+.atlas-bio-evolution-population-chart{
+ display:block;width:100%;height:100px;max-height:100px;overflow:visible;
+ border:1px solid #34464e;border-radius:3px;background:#121e24;
+}
+.atlas-bio-tree-axis{stroke:#647e89;stroke-width:1}
+.atlas-bio-tree-tick{stroke:#647e89;stroke-width:1}
+.atlas-bio-tree-axis-label{fill:#91a6af;font:8px var(--mono)}
+.atlas-bio-life-line{fill:#23343c;stroke:#455c66;stroke-width:1}
+.atlas-bio-tree-node .atlas-bio-node-shape{fill:#1b2a31;stroke:#526772;stroke-width:1.1}
+.atlas-bio-tree-node:hover .atlas-bio-node-shape{fill:#263d46;stroke:#91b2bf}
+.atlas-bio-tree-node.selected .atlas-bio-node-shape{fill:#2a4651;stroke:#b3d6e2;stroke-width:1.8}
+.atlas-bio-tree-node.inactive{opacity:.38}
+.atlas-bio-tree-link.inconsistent{stroke:#c58b75;stroke-dasharray:4 3}
+.atlas-bio-constraint-report{display:flex;flex-direction:column;gap:6px;padding:7px;border:1px solid #35474f;border-radius:4px}
+.atlas-bio-evolution-workspace{gap:11px}
+.atlas-bio-evolution-workspace .atlas-bio-detail-section{gap:8px}
