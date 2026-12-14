@@ -57,13 +57,28 @@ function aggregateSnapshot(snapshot, cellCount) {
     const speciesId = lineage?.speciesId;
     const packed = lineage?.cellPopulation?.values;
     if (!speciesId || !packed || packed.length !== cellCount) continue;
-    let values = totals.get(speciesId);
-    if (!values) {
-      values = new Float32Array(cellCount);
-      totals.set(speciesId, values);
+    let entry = totals.get(speciesId);
+    if (!entry) {
+      entry = { values: new Float32Array(cellCount), occupied: new Uint8Array(cellCount) };
+      totals.set(speciesId, entry);
     }
-    const scale = Number(lineage.cellPopulation.scale) || 1;
-    for (let i = 0; i < cellCount; i++) values[i] += Number(packed[i]) * scale;
+    const raw = new Float64Array(cellCount);
+    let rawTotal = 0;
+    const fieldScale = Number(lineage.cellPopulation.scale) || 1;
+    for (let i = 0; i < cellCount; i++) {
+      const value = Math.max(0, Number(packed[i]) * fieldScale);
+      raw[i] = value;
+      rawTotal += value;
+      if (value >= 1) entry.occupied[i] = 1;
+    }
+    // The cell field describes the spatial distribution; lineage.population is
+    // the population total. Normalize the field so its regional sums retain
+    // the lineage's actual population units instead of counting occupied cells.
+    const recordedPopulation = Number(lineage.population);
+    const targetTotal = Number.isFinite(recordedPopulation) && recordedPopulation > 0
+      ? Math.max(rawTotal, recordedPopulation) : rawTotal;
+    const normalization = rawTotal > 0 ? targetTotal / rawTotal : 1;
+    for (let i = 0; i < cellCount; i++) entry.values[i] += raw[i] * normalization;
   }
   return totals;
 }
@@ -167,7 +182,7 @@ function createCellSpatialIndex(mesh, cellCount) {
   return { cells, nearestCell };
 }
 
-function deriveRegionalPopulations(species, abundance, offsets, adjacent, cells, simulationId) {
+function deriveRegionalPopulations(species, abundance, occupied, offsets, adjacent, cells, simulationId) {
   const count = abundance.length;
   const visited = new Uint8Array(count);
   const regionByCell = new Int32Array(count);
@@ -176,21 +191,21 @@ function deriveRegionalPopulations(species, abundance, offsets, adjacent, cells,
   const populations = [];
 
   for (let start = 0; start < count; start++) {
-    if (visited[start] || abundance[start] < 1) continue;
+    if (visited[start] || !occupied[start]) continue;
     let head = 0, tail = 0, total = 0;
     let x = 0, y = 0, z = 0;
     queue[tail++] = start;
     visited[start] = 1;
     while (head < tail) {
       const cellId = queue[head++];
-      const amount = abundance[cellId];
+      const amount = Math.max(0, Number(abundance[cellId]) || 0);
       total += amount;
       x += cells[cellId].x * amount;
       y += cells[cellId].y * amount;
       z += cells[cellId].z * amount;
       for (let p = offsets[cellId]; p < offsets[cellId + 1]; p++) {
         const neighbor = Number(adjacent[p]);
-        if (neighbor < 0 || neighbor >= count || visited[neighbor] || abundance[neighbor] < 1) continue;
+        if (neighbor < 0 || neighbor >= count || visited[neighbor] || !occupied[neighbor]) continue;
         visited[neighbor] = 1;
         queue[tail++] = neighbor;
       }
@@ -212,7 +227,6 @@ function deriveRegionalPopulations(species, abundance, offsets, adjacent, cells,
     for (let i = 0; i < tail; i++) regionByCell[queue[i]] = regionIndex;
     populations.push(population);
   }
-
   return { populations, regionByCell };
 }
 
@@ -256,8 +270,9 @@ export function createCurrentPopulationState(biosphere, mesh, ageMyr = 0) {
   const species = [];
   const bySpeciesId = new Map();
   for (const record of biosphere.species || []) {
-    const abundance = abundanceBySpecies.get(record.id) || new Float32Array(count);
-    const regions = deriveRegionalPopulations(record, abundance, offsets, adjacent, spatial.cells, simulation.id);
+    const field = abundanceBySpecies.get(record.id) || { values: new Float32Array(count), occupied: new Uint8Array(count) };
+    const abundance = field.values;
+    const regions = deriveRegionalPopulations(record, abundance, field.occupied, offsets, adjacent, spatial.cells, simulation.id);
     const enriched = { ...record, populations: regions.populations };
     species.push(enriched);
     bySpeciesId.set(record.id, { species: enriched, abundance, regionByCell: regions.regionByCell });
