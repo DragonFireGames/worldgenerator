@@ -1,4 +1,5 @@
 import { loadBiosphere, saveBiosphere } from "./biosphere-data.js";
+import { hasClimatePreferences, potentialClimateHabitat } from "./biosphere-climate.js";
 import {
   createEvolutionNode, connectEvolutionLineage, disconnectEvolutionLineage,
   insertEvolutionNodeOnEdge, addEvolutionLocationPin, removeEvolutionNode,
@@ -80,6 +81,7 @@ export async function mountBiospherePanels({
   let graphTransform = { x: 0, y: 0, scale: 1 };
   let climateArchive = null;
   let climateMesh = null;
+  const potentialHabitatCache = new Map();
   let saveStatusText = "Changes save to this world.";
 
   const rightHeading = rightPanel.querySelector(".atlas-side-panel-heading");
@@ -373,6 +375,7 @@ export async function mountBiospherePanels({
       const after = JSON.stringify(graph);
       if (after === before) return;
       captureHistory(before);
+      potentialHabitatCache.clear();
       if (successMessage) setStatus(successMessage);
       save();
       renderGraph();
@@ -654,9 +657,65 @@ export async function mountBiospherePanels({
         wrapper.append(control);
         detailsBody.append(wrapper);
       }
+      const preferences = node.environmentalPreferences || {
+        temperatureC: { min: null, max: null },
+        precipitationMmYr: { min: null, max: null },
+        surface: "any"
+      };
+      const climateHeading = element("div", "atlas-evo-inspector-heading", "CLIMATE PREFERENCES");
+      detailsBody.append(climateHeading);
+      const climateFields = [
+        ["Minimum temperature (°C)", "temperatureC", "min", "0.1"],
+        ["Maximum temperature (°C)", "temperatureC", "max", "0.1"],
+        ["Minimum precipitation (mm/year)", "precipitationMmYr", "min", "1"],
+        ["Maximum precipitation (mm/year)", "precipitationMmYr", "max", "1"]
+      ];
+      for (const [label, group, bound, step] of climateFields) {
+        const wrapper = element("label", "atlas-evo-field");
+        wrapper.append(element("span", "atlas-evo-field-label", label.toUpperCase()));
+        const control = element("input", "atlas-evo-input");
+        control.type = "number";
+        control.step = step;
+        const current = preferences[group]?.[bound];
+        control.value = current == null ? "" : String(current);
+        control.placeholder = "No limit";
+        control.addEventListener("change", () => {
+          const value = control.value.trim() === "" ? null : Number(control.value);
+          if (value !== null && !Number.isFinite(value)) return;
+          const next = structuredClone(node.environmentalPreferences || {
+            temperatureC: { min: null, max: null },
+            precipitationMmYr: { min: null, max: null },
+            surface: "any"
+          });
+          next[group][bound] = value;
+          const limits = next[group];
+          if (limits.min !== null && limits.max !== null && limits.min > limits.max) {
+            setStatus("The minimum " + group + " value cannot exceed its maximum.", true);
+            renderDetails();
+            return;
+          }
+          commitEdit(() => { node.environmentalPreferences = next; }, "Climate preferences updated.");
+        });
+        wrapper.append(control);
+        detailsBody.append(wrapper);
+      }
+      const surfaceField = element("label", "atlas-evo-field");
+      surfaceField.append(element("span", "atlas-evo-field-label", "SURFACE"));
+      const surfaceSelect = element("select", "atlas-evo-input");
+      for (const [value, label] of [["any", "Land or ocean"], ["land", "Land only"], ["ocean", "Ocean only"]]) {
+        const option = element("option", "", label);
+        option.value = value;
+        surfaceSelect.append(option);
+      }
+      surfaceSelect.value = preferences.surface || "any";
+      surfaceSelect.addEventListener("change", () => commitEdit(() => {
+        node.environmentalPreferences = Object.assign({}, node.environmentalPreferences || {}, { surface: surfaceSelect.value });
+      }, "Climate surface preference updated."));
+      surfaceField.append(surfaceSelect);
+      detailsBody.append(surfaceField);
       const pinCount = graph.locationPins.filter(pin => pin.speciesNodeId === node.id).length;
       const pinNote = element("p", "atlas-evo-help",
-        pinCount + " dated location pins. Pins are hard geographic occurrence constraints; the simulator will infer ranges between them.");
+        pinCount + " dated location pins. Placing a pin highlights and enforces these climate preferences at that geological date. The simulator will infer ranges between pins.");
       detailsBody.append(pinNote);
       const deleteButton = button("Delete species node", "atlas-evo-button atlas-evo-button-danger");
       deleteButton.addEventListener("click", removeSelectedSpecies);
@@ -724,6 +783,43 @@ export async function mountBiospherePanels({
     const qy = aspect > mapAspect ? py : py * aspect / mapAspect;
     return { x: (qx + 1) * width / 2, y: (1 - qy) * height / 2, inside: Math.abs(px) <= 1.001 && Math.abs(py) <= 1.001 };
   }
+  function habitatFor(species) {
+    if (!species || !climateArchive?.frames?.length || !climateMesh?.xyz) return null;
+    const key = species.id + ":" + mapAge.toFixed(3);
+    if (!potentialHabitatCache.has(key)) {
+      potentialHabitatCache.set(key, potentialClimateHabitat(species, mapAge, climateArchive, climateMesh, maxAgeMyr));
+    }
+    return potentialHabitatCache.get(key);
+  }
+  function nearestClimateCell(point) {
+    const count = Number(climateMesh?.numCells) || 0;
+    const xyz = climateMesh?.xyz;
+    if (!count || !xyz || xyz.length < count * 3) return -1;
+    const lon = point.lon * Math.PI / 180, lat = point.lat * Math.PI / 180;
+    const x = Math.cos(lat) * Math.cos(lon), y = Math.cos(lat) * Math.sin(lon), z = Math.sin(lat);
+    let best = -1, bestDot = -Infinity;
+    for (let index = 0; index < count; index++) {
+      const dot = xyz[index * 3] * x + xyz[index * 3 + 1] * y + xyz[index * 3 + 2] * z;
+      if (dot > bestDot) { bestDot = dot; best = index; }
+    }
+    return best;
+  }
+  function drawPotentialHabitat(context, species, width, height) {
+    const habitat = habitatFor(species);
+    if (habitat?.status !== "measured" || !habitat.points?.length) return;
+    const stride = Math.max(1, Math.ceil(habitat.points.length / 7000));
+    context.save();
+    context.fillStyle = "rgba(113, 190, 164, 0.30)";
+    for (let index = 0; index < habitat.points.length; index += stride) {
+      const cell = habitat.points[index];
+      const point = projectedPoint(cell.lon, cell.lat, width, height);
+      if (!point.inside) continue;
+      context.beginPath();
+      context.arc(point.x, point.y, 2.1, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
   function screenToGeographic(event) {
     const bounds = mapCanvas.getBoundingClientRect(), aspect = bounds.width / bounds.height;
     let px = (event.clientX - bounds.left) / bounds.width * 2 - 1;
@@ -772,6 +868,10 @@ export async function mountBiospherePanels({
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, bounds.width, bounds.height);
     const selected = new Set(selectedSpecies().map(node => node.id));
+    const activePinSpecies = nodeById(pinPlacementNodeId);
+    if (activePinSpecies?.type === "species" && hasClimatePreferences(activePinSpecies)) {
+      drawPotentialHabitat(context, activePinSpecies, bounds.width, bounds.height);
+    }
     const tolerance = Math.max(.002, maxAgeMyr / Math.max(2, climateArchive?.frames?.length || 2) * .18);
     for (const pin of graph.locationPins) {
       if (Math.abs(Number(pin.ageMyr) - mapAge) > tolerance) continue;
@@ -809,6 +909,18 @@ export async function mountBiospherePanels({
     }
     const point = screenToGeographic(event);
     if (!point) return;
+    if (hasClimatePreferences(species)) {
+      const habitat = habitatFor(species);
+      if (habitat?.status === "measured") {
+        const cellId = nearestClimateCell(point);
+        if (!habitat.suitableCellIds?.includes(cellId)) {
+          setStatus("That location is outside this species' climate preferences at " + formatAge(mapAge) + ". Choose a highlighted area.", true);
+          return;
+        }
+      } else {
+        setStatus("Climate suitability could not be measured for this date. The dated pin can still be recorded.", true);
+      }
+    }
     commitEdit(() => {
       addEvolutionLocationPin(graph, {
         speciesNodeId: species.id, ageMyr: mapAge, lon: point.lon, lat: point.lat
@@ -1008,7 +1120,15 @@ export async function mountBiospherePanels({
         return;
       }
       pinPlacementNodeId = species.id;
-      setStatus("Pin placement armed for " + speciesName(species) + ". Click the map at the selected geological date.");
+      if (hasClimatePreferences(species)) {
+        const habitat = habitatFor(species);
+        setStatus(habitat?.status === "measured"
+          ? "Suitable climate is highlighted for " + speciesName(species) + " at " + formatAge(mapAge) + ". Click a highlighted area to add a dated pin."
+          : "Climate history is unavailable for this date. You can still place a dated pin.");
+      } else {
+        setStatus("No climate limits are set for " + speciesName(species) + ". Add climate preferences in the inspector to highlight and enforce suitable habitat.");
+      }
+      drawMapOverlay();
     }
     updateToolbarState();
   });
@@ -1029,12 +1149,14 @@ export async function mountBiospherePanels({
   }
   function setMapTime(age) {
     mapAge = clamp(Number(age) || 0, 0, maxAgeMyr);
+    potentialHabitatCache.clear();
     renderGraph();
     drawMapOverlay();
   }
   function setClimateHistory(climate, mesh, maximumAge) {
     climateArchive = climate || null;
     climateMesh = mesh || null;
+    potentialHabitatCache.clear();
     maxAgeMyr = Math.max(1, Number(maximumAge) || 300);
     graph.maxAgeMyr = maxAgeMyr;
     renderGraph();
