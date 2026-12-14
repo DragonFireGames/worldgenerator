@@ -679,6 +679,9 @@ export async function mountBiospherePanels({
         }
         panel.append(eventList);
       }
+      for (const warning of simulation.diagnostics?.warnings || []) {
+        panel.append(element("p", "atlas-evo-validation", warning.message));
+      }
       for (const note of simulation.diagnostics?.notes || []) {
         panel.append(element("p", "atlas-evo-help", note.message));
       }

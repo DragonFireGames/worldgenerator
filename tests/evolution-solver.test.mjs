@@ -82,6 +82,28 @@ test("hard location pins are represented at their exact time and geographic cell
   assert.ok(result.simulation.events.some(event => event.type === "hard-occurrence" && event.ageMyr === 50));
 });
 
+test("later distant pins report an inferred colonization when modeled dispersal cannot reach them", () => {
+  const { graph, mesh, climate } = fixture();
+  graph.maxAgeMyr = 100;
+  graph.nodes[0].ageMyr = 80;
+  addEvolutionLocationPin(graph, {
+    speciesNodeId: "species-a", ageMyr: 80, lon: 0, lat: 0
+  });
+  addEvolutionLocationPin(graph, {
+    speciesNodeId: "species-a", ageMyr: 20, lon: 180, lat: 0
+  });
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, {
+    seed: "colonization-warning", planetRadiusKm: 6371
+  });
+  assert.deepEqual(result.diagnostics.errors, []);
+  assert.ok(result.diagnostics.warnings.some(warning =>
+    warning.code === "pin-requires-unmodeled-colonization"
+  ));
+  assert.ok(result.simulation.events.some(event =>
+    event.type === "hard-occurrence" && event.inferredColonization === true
+  ));
+});
+
 test("a pin that contradicts explicit surface constraints is reported, not silently forced", () => {
   const { graph, mesh, climate } = fixture();
   climate.frames.forEach(frame => frame.surfaceType.fill(0));

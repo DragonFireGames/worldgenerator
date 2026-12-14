@@ -34,7 +34,8 @@ const DEFAULT_OPTIONS = Object.freeze({
   minimumPopulation: 0.02,
   pinPopulation: 24,
   founderPatches: 3,
-  populationDiffusion: 0.18
+  populationDiffusion: 0.18,
+  planetRadiusKm: 6371
 });
 
 function hashString(value) {
@@ -238,12 +239,27 @@ function prepareClimate(climate, mesh, maxAgeMyr) {
       lat: Math.asin(clamp(z, -1, 1)) * 180 / Math.PI
     };
   }
+  let edgeAngleTotal = 0, edgeSampleCount = 0;
+  for (let cellId = 0; cellId < count; cellId++) {
+    const cell = cells[cellId];
+    for (let p = offsets[cellId]; p < offsets[cellId + 1]; p++) {
+      const neighborId = Number(neighbors[p]);
+      if (neighborId < 0 || neighborId >= count || neighborId <= cellId) continue;
+      const neighbor = cells[neighborId];
+      const dot = clamp(cell.x * neighbor.x + cell.y * neighbor.y + cell.z * neighbor.z, -1, 1);
+      edgeAngleTotal += Math.acos(dot);
+      edgeSampleCount++;
+    }
+  }
+  const averageCellEdgeRadians = edgeSampleCount ? edgeAngleTotal / edgeSampleCount :
+    Math.sqrt(4 * Math.PI / count);
+
   const ordered = frames.map((frame, index) => ({
     frame,
     sourceIndex: index,
     ageMyr: clamp(maxAgeMyr - finite(frame.time), 0, maxAgeMyr)
   })).sort((a, b) => b.ageMyr - a.ageMyr);
-  return { frames, ordered, count, offsets, neighbors, cells };
+  return { frames, ordered, count, offsets, neighbors, cells, averageCellEdgeRadians };
 }
 
 function nearestCell(meshData, longitude, latitude) {
@@ -715,8 +731,12 @@ function growPopulation(lineage, frame, meshData, resources, elapsedMyr, options
   const next = new Float32Array(count);
   const offsets = meshData.offsets, adjacent = meshData.neighbors;
   const traits = lineage.profile.quantitativeTraits;
+  const radiusKm = clamp(Number(options.planetRadiusKm) || 6371, 100, 1e7);
+  const cellStepKm = Math.max(0.01, meshData.averageCellEdgeRadians * radiusKm);
+  const travelKm = Math.max(0, traits.dispersalKmPerMyr) * Math.max(0, elapsedMyr);
+  const dispersalProgress = 1 - Math.exp(-travelKm / cellStepKm);
   const diffusion = clamp(Number(options.populationDiffusion) *
-    (0.55 + Math.log10(Math.max(1, traits.dispersalKmPerMyr)) / 4), 0.025, 0.42);
+    (0.08 + 0.92 * dispersalProgress), 0.005, 0.58);
   const responseTime = clamp(52 / Math.max(0.25, traits.reproductiveOutput), 8, 180);
   const response = clamp(1 - Math.exp(-Math.max(0, elapsedMyr) / responseTime), 0.025, 0.88);
   const crowdingField = lineage.group === "plant" ? resources.plant :
@@ -977,7 +997,39 @@ function collectTimeline(graph, meshData, maxAgeMyr) {
   return [...ages].sort((a, b) => b - a);
 }
 
-function applyPinnedOccurrence(lineage, pin, cellId, frame, meshData, options, events) {
+function populationCanReachPin(lineage, targetCell, frame, meshData, maximumDistanceKm, radiusKm) {
+  if (lineage.abundance[targetCell] >= 0.25) return true;
+  if (!(maximumDistanceKm > 0)) return false;
+  const cellStepKm = Math.max(0.01, meshData.averageCellEdgeRadians * radiusKm);
+  const maximumSteps = Math.max(0, Math.min(meshData.count, Math.floor(maximumDistanceKm / cellStepKm)));
+  if (!maximumSteps) return false;
+  const visited = new Uint8Array(meshData.count);
+  const steps = new Uint16Array(meshData.count);
+  const queue = new Int32Array(meshData.count);
+  let head = 0, tail = 0;
+  for (let cell = 0; cell < meshData.count; cell++) {
+    if (lineage.abundance[cell] < 0.25) continue;
+    visited[cell] = 1;
+    queue[tail++] = cell;
+  }
+  while (head < tail) {
+    const cell = queue[head++];
+    const depth = steps[cell];
+    if (depth >= maximumSteps) continue;
+    for (let p = meshData.offsets[cell]; p < meshData.offsets[cell + 1]; p++) {
+      const neighbor = Number(meshData.neighbors[p]);
+      if (neighbor < 0 || neighbor >= meshData.count || visited[neighbor]) continue;
+      if (cellSuitability(lineage.profile, frame, neighbor) <= 0.005) continue;
+      if (neighbor === targetCell) return true;
+      visited[neighbor] = 1;
+      steps[neighbor] = depth + 1;
+      queue[tail++] = neighbor;
+    }
+  }
+  return false;
+}
+
+function applyPinnedOccurrence(lineage, pin, cellId, frame, meshData, options, events, inferredColonization = false) {
   const conflict = hardCellConflict(lineage.profile, frame, cellId);
   if (conflict) return conflict;
   lineage.abundance[cellId] = Math.max(lineage.abundance[cellId], Number(options.pinPopulation) || 24);
@@ -986,7 +1038,8 @@ function applyPinnedOccurrence(lineage, pin, cellId, frame, meshData, options, e
     lineageId: lineage.id, speciesId: lineage.id, pinId: pin.id,
     longitude: Number(pin.lon), latitude: Number(pin.lat),
     cellId, cellLongitude: Number(cell.lon.toFixed(3)), cellLatitude: Number(cell.lat.toFixed(3)),
-    mechanism: "required-graph-occurrence"
+    mechanism: inferredColonization ? "independent-colonization-hypothesis" : "dispersal-front-observation",
+    inferredColonization
   }));
   return "";
 }
@@ -1083,6 +1136,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
   );
   const runtime = new Map();
   const lineageById = new Map();
+  const lastOccurrenceAgeBySpecies = new Map();
   const active = [];
   const events = [];
   const snapshots = [];
@@ -1098,6 +1152,9 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
   function registerLineage(lineage, planItem) {
     runtime.set(lineage.id, lineage);
     lineageById.set(lineage.id, lineage);
+    if (lineage.kind === "constrained-species") {
+      lastOccurrenceAgeBySpecies.set(lineage.id, lineage.birthAgeMyr);
+    }
     active.push(lineage);
     if (lineage.generated) {
       generatedLineageCount++;
@@ -1149,15 +1206,40 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
   }
 
   function applyPinsAtAge(age, frame) {
-    for (const pin of graph.locationPins || []) {
-      if (appliedPinIds.has(pin.id) || Math.abs(Number(pin.ageMyr) - age) > 1e-4) continue;
+    const currentPins = (graph.locationPins || []).filter(pin =>
+      !appliedPinIds.has(pin.id) && Math.abs(Number(pin.ageMyr) - age) <= 1e-4
+    );
+    for (const pin of currentPins) {
       const lineage = runtime.get(pin.speciesNodeId);
       const cellId = pinCells.get(pin.id);
       if (!lineage || !lineage.alive || cellId == null || cellId < 0) continue;
-      const conflict = applyPinnedOccurrence(lineage, pin, cellId, frame, meshData, options, events);
+      const previousOccurrenceAge = lastOccurrenceAgeBySpecies.get(lineage.id) ?? lineage.birthAgeMyr;
+      const elapsedSinceOccurrence = Math.max(0, previousOccurrenceAge - age);
+      const radiusKm = clamp(Number(options.planetRadiusKm) || 6371, 100, 1e7);
+      const dispersalDistanceKm = Math.max(0, lineage.profile.quantitativeTraits.dispersalKmPerMyr) * elapsedSinceOccurrence;
+      const naturallyReachable = populationCanReachPin(
+        lineage, cellId, frame, meshData, dispersalDistanceKm, radiusKm
+      );
+      const inferredColonization = !naturallyReachable;
+      if (inferredColonization) {
+        diagnostics.warnings.push({
+          code: "pin-requires-unmodeled-colonization",
+          pinId: pin.id,
+          constraintNodeId: lineage.id,
+          ageMyr: age,
+          dispersalDistanceKm: Number(dispersalDistanceKm.toFixed(2)),
+          message: "The required occurrence lies outside the population's modeled dispersal reach from its previous dated occurrence. The solver preserves the hard pin by inferring an independent or unsampled colonization event; the route is not resolved by this model."
+        });
+      }
+      const conflict = applyPinnedOccurrence(
+        lineage, pin, cellId, frame, meshData, options, events, inferredColonization
+      );
       if (conflict) {
         diagnostics.errors.push({ code: "environmental-pin-conflict", pinId: pin.id, constraintNodeId: pin.speciesNodeId, ageMyr: age, message: conflict });
-      } else appliedPinIds.add(pin.id);
+      } else {
+        appliedPinIds.add(pin.id);
+        lastOccurrenceAgeBySpecies.set(lineage.id, age);
+      }
     }
   }
 
