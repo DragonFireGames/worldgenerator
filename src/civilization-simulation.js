@@ -439,7 +439,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     id, type: site.coast > 0.65 ? "coastal-agricultural" :
       site.waterAccess > 0.58 ? "riverine-agricultural" : "inland-agricultural",
     nameRecord: naming, displayName: naming.displayName,
-    founderPersonId: founderId, namingMechanism: namingKind,
+    founderPersonId: founderId, namingMechanism: namingKind, languageId: localLanguageId,
     lon: site.lon, lat: site.lat, foundingYear: CIVILIZATION_START_YEAR,
     abandonedYear: null, destroyedYear: null, status: "inhabited",
     foundingScore: site.score, catchment: {
@@ -1169,12 +1169,14 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
       ).reduce((n, cohort) => n + cohort.count, 0), 0);
       const nomadicCount = Math.max(0, Math.round(Math.max(0, total - settledShare) * 0.12));
       if (nomadicCount < 100) continue;
+      const nomadicNameSpec = nameSpecification("descriptive",
+        [species.localName || species.name || "people", "mobile", "population"], culture.id, null);
+      nomadicNameSpec.languageId = culture.languageId || null;
       groups.push({
         id: makeId("nomadic"), type: "nomadic-population",
         displayName: "Nomadic population " + String(groups.length + 1).padStart(2, "0"),
-        nameRecord: nameRecord("nomadic", groups.length,
-          nameSpecification("descriptive", [species.localName || species.name || "people", "mobile", "population"], culture.id, null),
-          { speciesId: species.id, populationId: population.id, kind: "nomadic-group" }),
+        nameRecord: nameRecord("nomadic", groups.length, nomadicNameSpec,
+          { speciesId: species.id, populationId: population.id, kind: "nomadic-group", languageId: culture.languageId }),
         speciesId: species.id, sourcePopulationId: population.id,
         cultureId: culture.id, range, population: nomadicCount,
         populationHistory: [nomadicCount], subsistence: ["foraging", "hunting", "pastoralism"],
@@ -1228,6 +1230,7 @@ function finalizeCivilization(data) {
     religiousTraditions: data.religions.length,
     tradeRoutes: data.tradeRoutes.filter(item => item.active).length,
     innovations: data.settlements.reduce((sum, item) => sum + item.innovations.length, 0),
+    historicalFigures: data.people?.length || 0,
     yearStart: CIVILIZATION_START_YEAR, yearEnd: CIVILIZATION_END_YEAR
   };
   data.generatedAt = new Date().toISOString();
