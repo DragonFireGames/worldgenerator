@@ -13,7 +13,7 @@ import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.j
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 16;
+export const CIVILIZATION_SCHEMA_VERSION = 17;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -450,6 +450,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
       coordinates: { lon: site.lon, lat: site.lat } }, foundingLanguage);
   const polity = {
     id: polityId, type: "local-polity", nameRecord: polityNaming, displayName: polityNaming.displayName,
+    languageId: localLanguageId,
     foundedYear: CIVILIZATION_START_YEAR, endedYear: null, settlementIds: [id],
     memberSettlementIds: [id], parentId: null, successorId: null,
     authority: "local communal authority", power: foundingPopulation, history: []
@@ -471,6 +472,26 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
       site.waterAccess > 0.58 ? "riverine-agricultural" : "inland-agricultural",
     nameRecord: naming, displayName: naming.displayName,
     founderPersonId: founderId, namingMechanism: namingKind, languageId: localLanguageId,
+    nameLanguageId: localLanguageId, toponymConcepts: [...namingConcepts],
+    nameFormHistory: [{
+      year: CIVILIZATION_START_YEAR, displayName: naming.displayName,
+      romanized: naming.romanized || naming.displayName, englishFriendly: naming.englishFriendly || naming.displayName,
+      ipa: naming.ipa || null, nativeWritten: naming.nativeWritten || null,
+      languageId: naming.languageId || localLanguageId, reason: "founding", official: true
+    }],
+    toponymHistory: [], toponymVariants: [{
+      displayName: naming.displayName, romanized: naming.romanized || naming.displayName,
+      englishFriendly: naming.englishFriendly || naming.displayName, ipa: naming.ipa || null,
+      nativeWritten: naming.nativeWritten || null, languageId: naming.languageId || localLanguageId,
+      firstUsedYear: CIVILIZATION_START_YEAR, lastUsedYear: null, officialUntilYear: null,
+      role: "endonym", isOfficial: true, source: "founding"
+    }],
+    toponymicState: {
+      nameLanguageId: naming.languageId || localLanguageId,
+      dominantLanguageId: Object.entries(languageComposition).sort((a, b) => b[1] - a[1])[0]?.[0] || localLanguageId,
+      dominantLanguageSinceYear: CIVILIZATION_START_YEAR,
+      lastPolityId: polityId, lastOfficialNameChangeYear: CIVILIZATION_START_YEAR
+    },
     lon: site.lon, lat: site.lat, foundingYear: CIVILIZATION_START_YEAR,
     abandonedYear: null, destroyedYear: null, status: "inhabited",
     foundingScore: site.score, catchment: {
@@ -1395,6 +1416,201 @@ function synchronizeProperNameWriting(language, namedEntities, year) {
   return changed;
 }
 
+function snapshotSettlementName(settlement, year, reason = "historical-form") {
+  const record = settlement?.nameRecord || {};
+  return {
+    year, displayName: record.displayName || settlement.displayName || "Unnamed settlement",
+    romanized: record.romanized || record.englishFriendly || record.displayName || settlement.displayName || null,
+    englishFriendly: record.englishFriendly || record.romanized || record.displayName || settlement.displayName || null,
+    ipa: record.ipa || null, nativeWritten: record.nativeWritten || null,
+    languageId: record.languageId || settlement.nameLanguageId || settlement.languageId || null,
+    reason, official: true
+  };
+}
+function addToponymVariant(settlement, form, year, role = "exonym", source = "language-contact") {
+  if (!settlement || !form?.displayName) return null;
+  settlement.toponymVariants ||= [];
+  const same = settlement.toponymVariants.find(item =>
+    item.languageId === (form.languageId || null) &&
+    String(item.displayName).toLocaleLowerCase() === String(form.displayName).toLocaleLowerCase());
+  if (same) {
+    same.lastUsedYear = null;
+    same.role = role;
+    return same;
+  }
+  const variant = {
+    displayName: form.displayName, romanized: form.romanized || form.displayName,
+    englishFriendly: form.englishFriendly || form.romanized || form.displayName,
+    ipa: form.ipa || null, nativeWritten: form.nativeWritten || null,
+    languageId: form.languageId || null, firstUsedYear: year, lastUsedYear: null,
+    officialUntilYear: null, role, isOfficial: false, source
+  };
+  settlement.toponymVariants.push(variant);
+  return variant;
+}
+function makeToponymForm(settlement, language, year, seed, reason) {
+  if (!language) return null;
+  const originalKind = settlement.nameRecord?.specification?.kind || settlement.namingMechanism || "geographic";
+  let concepts = [...(settlement.toponymConcepts || settlement.nameRecord?.specification?.semanticConcepts || [])];
+  if (["founder","commemorative","personal"].includes(originalKind)) {
+    concepts = settlement.geography?.freshwater > 0.68
+      ? ["freshwater","riverbank","settlement"]
+      : settlement.geography?.coast > 0.65
+        ? ["sea","shore","settlement"] : ["high","ground","settlement"];
+  }
+  if (!concepts.length) concepts = ["community","home"];
+  const specification = {
+    kind: "descriptive", languageId: language.id,
+    cultureId: settlement.dominantCultureId || null, settlementId: settlement.id,
+    semanticConcepts: concepts, forms: [], namingMechanism: reason
+  };
+  const generated = generateLanguageName(language, specification, {
+    year, worldSeed: seed, coordinates: { lon: settlement.lon, lat: settlement.lat },
+    entityType: "settlement", seedKey: settlement.id + ":" + year + ":" + reason
+  });
+  if (!generated?.ipa || !generated?.romanized) return null;
+  return {
+    displayName: generated.romanized, romanized: generated.romanized,
+    englishFriendly: generated.englishFriendly || generated.romanized,
+    ipa: generated.ipa, nativeWritten: generated.nativeWritten || null,
+    languageId: language.id, specification, kind: reason
+  };
+}
+function installSettlementToponym(settlement, form, year, reason, events, seed, context = {}) {
+  if (!settlement || !form?.displayName) return false;
+  const previous = snapshotSettlementName(settlement, year, "before-" + reason);
+  if (previous.displayName.toLocaleLowerCase() === form.displayName.toLocaleLowerCase() &&
+      previous.languageId === (form.languageId || null)) return false;
+  settlement.toponymVariants ||= [];
+  for (const variant of settlement.toponymVariants) {
+    if (!variant.isOfficial) continue;
+    variant.isOfficial = false;
+    variant.officialUntilYear = year;
+    if (variant.displayName === previous.displayName && variant.languageId === previous.languageId) {
+      variant.role = "former-official";
+    }
+  }
+  const activeVariant = addToponymVariant(settlement, form, year,
+    (settlement.languageComposition?.[form.languageId] || 0) >= 0.5 ? "endonym" : "exonym", reason);
+  if (activeVariant) {
+    activeVariant.isOfficial = true;
+    activeVariant.officialUntilYear = null;
+    activeVariant.lastUsedYear = null;
+  }
+  const nextSpecification = form.specification || {
+    kind:"descriptive", languageId:form.languageId,
+    semanticConcepts:[...(settlement.toponymConcepts || [])], forms:[]
+  };
+  settlement.nameRecord = {
+    ...settlement.nameRecord,
+    displayName:form.displayName, generatedName:form.displayName,
+    romanized:form.romanized || form.displayName,
+    englishFriendly:form.englishFriendly || form.displayName,
+    ipa:form.ipa || null, nativeWritten:form.nativeWritten || null,
+    languageId:form.languageId || null, provisional:false,
+    specification:nextSpecification, history:[], orthographyHistory:[]
+  };
+  settlement.displayName = form.displayName;
+  settlement.nameLanguageId = form.languageId || null;
+  settlement.nameFormHistory ||= [];
+  const currentForm = snapshotSettlementName(settlement, year, reason);
+  settlement.nameFormHistory.push({ ...currentForm, fromName:previous.displayName, fromLanguageId:previous.languageId });
+  settlement.toponymHistory ||= [];
+  const change = {
+    year, from:previous.displayName, to:currentForm.displayName,
+    fromLanguageId:previous.languageId, languageId:currentForm.languageId,
+    reason, polityId:settlement.polityId || null
+  };
+  settlement.toponymHistory.push(change);
+  events.push({
+    id:makeId("event"), year, type:"settlement-renamed",
+    settlementIds:[settlement.id],
+    entityIds:[settlement.id, ...(currentForm.languageId ? [currentForm.languageId] : [])],
+    summary:"The settlement's official name changed from " + previous.displayName + " to " + currentForm.displayName + ".",
+    details:{ ...change, cause:context.cause || reason, seed }
+  });
+  return true;
+}
+function advanceSettlementToponyms(settlements, languages, polities, year, seed, events) {
+  const languageById = new Map(languages.map(item => [item.id,item]));
+  const polityById = new Map(polities.map(item => [item.id,item]));
+  for (const settlement of settlements) {
+    if (!settlement || settlement.status !== "inhabited") continue;
+    settlement.toponymVariants ||= [];
+    settlement.nameFormHistory ||= [snapshotSettlementName(settlement, settlement.foundingYear || CIVILIZATION_START_YEAR,"founding")];
+    settlement.toponymHistory ||= [];
+    const state = settlement.toponymicState ||= {
+      nameLanguageId:settlement.nameRecord?.languageId || settlement.nameLanguageId || settlement.dominantLanguageId,
+      dominantLanguageId:settlement.dominantLanguageId,
+      dominantLanguageSinceYear:year, lastPolityId:settlement.polityId,
+      lastOfficialNameChangeYear:settlement.foundingYear || CIVILIZATION_START_YEAR
+    };
+    const dominantLanguageId = settlement.dominantLanguageId || null;
+    const dominantShare = dominantLanguageId ? (settlement.languageComposition?.[dominantLanguageId] || 0) : 0;
+    if (dominantLanguageId !== state.dominantLanguageId) {
+      state.dominantLanguageId = dominantLanguageId;
+      state.dominantLanguageSinceYear = year;
+    }
+    const polityChanged = Boolean(settlement.polityId && state.lastPolityId !== settlement.polityId);
+    const previousPolityId = state.lastPolityId;
+    state.lastPolityId = settlement.polityId || null;
+    let targetLanguageId = null, reason = null, cause = null, probability = 0;
+    if (polityChanged) {
+      const newPolity = polityById.get(settlement.polityId);
+      targetLanguageId = newPolity?.languageId || dominantLanguageId;
+      const newLanguageShare = targetLanguageId ? (settlement.languageComposition?.[targetLanguageId] || 0) : 0;
+      const differentLanguage = Boolean(targetLanguageId && targetLanguageId !== state.nameLanguageId);
+      reason = differentLanguage ? "new-administration" : "political-renaming";
+      cause = "political-integration";
+      probability = differentLanguage
+        ? clamp(0.28 + (newPolity?.type === "empire" ? 0.12 : 0) + newLanguageShare * 0.18, 0.12, 0.62)
+        : 0.055;
+      if (differentLanguage && newLanguageShare < 0.5) {
+        const form = makeToponymForm(settlement, languageById.get(targetLanguageId), year, seed, "political-exonym");
+        if (form) addToponymVariant(settlement, form, year, "exonym", "new-administration");
+      }
+    }
+    const languageShiftMature = dominantLanguageId && dominantLanguageId !== state.nameLanguageId &&
+      dominantShare >= 0.68 && year - (state.dominantLanguageSinceYear ?? year) >= 150;
+    if (!reason && languageShiftMature) {
+      targetLanguageId = dominantLanguageId;
+      reason = "language-shift";
+      cause = "long-term-language-change";
+      probability = 0.035 + Math.max(0, dominantShare - 0.68) * 0.12;
+    }
+    if (!reason && dominantLanguageId && dominantShare >= 0.2 &&
+        !settlement.toponymVariants.some(item => item.languageId === dominantLanguageId)) {
+      const form = makeToponymForm(settlement, languageById.get(dominantLanguageId), year, seed, "local-language-variant");
+      if (form) addToponymVariant(settlement, form, year,
+        dominantShare >= 0.5 ? "endonym" : "exonym", "language-contact");
+    }
+    if (!reason || !targetLanguageId || !languageById.has(targetLanguageId)) continue;
+    const targetLanguage = languageById.get(targetLanguageId);
+    if (!targetLanguage) continue;
+    const random = createRandom(seed + ":toponym:" + settlement.id + ":" + year + ":" + reason);
+    if (random() >= probability) continue;
+    const priorVariant = settlement.toponymVariants.find(item =>
+      item.languageId === targetLanguageId && item.role === "former-official");
+    let form;
+    if (priorVariant && random() < 0.18) {
+      form = {
+        displayName:priorVariant.displayName, romanized:priorVariant.romanized,
+        englishFriendly:priorVariant.englishFriendly, ipa:priorVariant.ipa,
+        nativeWritten:priorVariant.nativeWritten, languageId:targetLanguageId,
+        kind:"historical-restoration"
+      };
+      reason = "historical-restoration";
+    } else {
+      form = makeToponymForm(settlement, targetLanguage, year, seed, reason);
+    }
+    if (installSettlementToponym(settlement, form, year, reason, events, seed,
+      { cause, previousPolityId })) {
+      state.nameLanguageId = targetLanguageId;
+      state.lastOfficialNameChangeYear = year;
+    }
+  }
+}
+
 function advanceLanguageSystems(languages, cultures, settlements, routes, polities, nomadicGroups, namedEntities, year, seed, events) {
   recalculateLanguageComposition(settlements, cultures);
   const languageById = new Map(languages.map(item => [item.id, item]));
@@ -1502,6 +1718,7 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
   // When a script is invented or borrowed, it is also used to write existing place and personal names.
   for (const language of languages) synchronizeProperNameWriting(language, namedEntities, year);
   recalculateLanguageComposition(settlements, cultures, year);
+  advanceSettlementToponyms(settlements, languages, polities, year, seed, events);
   for (const language of languages) {
     language.settlementIds = settlements.filter(item =>
       (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
@@ -1755,7 +1972,7 @@ export async function generateCivilization({
     item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
   );
   if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v16");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v17");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
@@ -1799,7 +2016,7 @@ export async function generateCivilization({
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v16",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v17",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
