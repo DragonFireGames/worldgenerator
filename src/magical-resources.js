@@ -535,6 +535,9 @@ function combineMaterialFields(fields, material) {
     return output;
 }
 function buildMaterialGrid(finished, fields, material) {
+    if (!material.fieldInputs.length) {
+        throw new Error("Select at least one magical field affinity before mapping this material.");
+    }
     const disabledInputs = material.fieldInputs.filter(id => !fields.enabled?.[id]?.enabled);
     if (disabledInputs.length) {
         throw new Error("Enable these magical field generators before mapping this material: " +
