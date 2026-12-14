@@ -384,7 +384,7 @@ async function restore(data) {
   },{progress:reportProgress});
   if(restoreToken!==renderToken)throw new Error("Orogen restore was cancelled.");
   phase=current;
-  const climateRebuilt=!climateFrames.length||climateFrames.some(frame=>!frame.surfaceType||frame.surfaceType.length<simMesh.numCells);
+  const climateRebuilt=!climateFrames.length||climateFrames.some(frame=>!frame.surfaceType||frame.surfaceType.length<simMesh.numCells||!frame.tectonicOwner||frame.tectonicOwner.length<simMesh.numCells||!Array.isArray(frame.plateRotations));
   if(climateRebuilt){
    reportProgress("Rebuilding the saved paleoclimate archive…");
    climateFrames=current.historyFrames.map(frame=>archivePaleoclimateFrame(frame,simMesh,activeInitialConditions?.climate||{}));
@@ -419,7 +419,7 @@ function historySnapshot() {
   initialConditions:activeInitialConditions,
   events:phase.historyFrames.at(-1)?.events||[],
   climate:{
-   formatVersion:2,model:"latitudinal-energy-balance-proxy-v1",
+   formatVersion:3,model:"latitudinal-energy-balance-proxy-v1",
    grid:{kind:"tectonic-simulation-mesh",cells:simMesh.numCells},
    units:{temperature:"0.1 K",precipitation:"mm/year",surfaceType:"0 = ocean; 1 = land",icePotential:"boolean",weatheringPotential:"0–255"},
    forcing:activeInitialConditions?.climate||{},frames:climateFrames
