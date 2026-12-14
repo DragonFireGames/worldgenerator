@@ -177,7 +177,7 @@ test("explicit source output kinds persist and determine the initial map view", 
             { id: "ambient-gradient", name: "Ambient gradient", type: "ambient", outputKind: "vector" },
             { id: "forest-density", name: "Forest density", type: "biological", outputKind: "scalar" }
         ],
-        selectedView: "field:combined"
+        selectedView: "field:missing"
     });
 
     assert.deepEqual(configuration.sources.map(field => field.outputKind), ["vector", "scalar"]);
