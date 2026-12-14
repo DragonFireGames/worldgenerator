@@ -658,7 +658,7 @@ function disperse(state,fitness,graph,dt,migrationRate,dispersalScale,rng,cells)
   state.population[i]=next;
  }
 }
-function applySelection(state,frameFitness,dt,parameters,guilds,relationships,rng,graph){
+function applySelection(state,frameFitness,dt,parameters,guilds,relationships,rng,graph,cells){
  const n=state.population.length,pop=state.population,fitness=frameFitness.fitness,cap=state.ecology.carryingCapacity;
  const pressures={
   predatorPressure:new Float32Array(n),preyAvailability:new Float32Array(n),
@@ -849,7 +849,7 @@ export function runEvolutionSimulation(options={}){
   if(dt>0){
    for(const state of states){
     const prepared=preparedStates.get(state.id);
-    if(state.active&&prepared)applySelection(state,prepared,dt,parameters,guilds,options.relationships||[],rng,graph);
+    if(state.active&&prepared)applySelection(state,prepared,dt,parameters,guilds,options.relationships||[],rng,graph,cells);
    }
   }
   for(const state of states){
