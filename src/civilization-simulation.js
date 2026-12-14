@@ -1316,17 +1316,30 @@ export function civilizationSnapshot(settlement, year) {
     births: record[8], deaths: record[9], migration: record[10]
   };
 }
+function routeWasActiveAtYear(route, year) {
+  const history = route?.history || [];
+  for (let index = history.length - 1; index >= 0; index--) {
+    const record = history[index];
+    if (record[0] <= year) return record[3] !== false;
+  }
+  return Number(route?.foundedYear) <= year;
+}
 export function civilizationSummaryAtYear(data, year) {
   const settlements = (data?.settlements || []).map(item => ({
     settlement: item, snapshot: civilizationSnapshot(item, year)
   })).filter(item => item.snapshot);
+  const activeSettlements = settlements.filter(item =>
+    item.settlement.foundingYear <= year &&
+    (!item.settlement.abandonedYear || item.settlement.abandonedYear > year) &&
+    item.snapshot.population > 0
+  );
   return {
     year,
-    population: Math.round(settlements.reduce((sum, item) => sum + item.snapshot.population, 0)),
-    inhabitedSettlements: settlements.filter(item => item.settlement.status === "inhabited").length,
-    averageTechnology: settlements.length ? settlements.reduce((sum, item) => sum + item.snapshot.technologyAverage, 0) / settlements.length : 0,
-    tradeRoutes: data?.tradeRoutes?.filter(item => item.foundedYear <= year && (item.history || []).some(record => record[0] <= year && record[3] !== false) &&
-      (() => { const record = [...(item.history || [])].reverse().find(entry => entry[0] <= year); return record ? record[3] !== false : true; })()).length || 0,
-    settlements
+    population: Math.round(activeSettlements.reduce((sum, item) => sum + item.snapshot.population, 0)),
+    inhabitedSettlements: activeSettlements.length,
+    averageTechnology: activeSettlements.length
+      ? activeSettlements.reduce((sum, item) => sum + item.snapshot.technologyAverage, 0) / activeSettlements.length : 0,
+    tradeRoutes: data?.tradeRoutes?.filter(item => routeWasActiveAtYear(item, year)).length || 0,
+    settlements: activeSettlements
   };
 }
