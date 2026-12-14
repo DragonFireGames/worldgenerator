@@ -1481,12 +1481,12 @@ function renderEvolutionaryTraitsEditor(species){
     const instruction=[
      "Create one biologically coherent species record for a planetary biosphere simulator.",
      "Return only a valid JSON object. Do not wrap it in Markdown or add commentary.",
-     "Use exactly these fields: localName, scientificName, taxonomicGroup, civilizationBuilder, description, bodyPlan, locomotion, diet, habitat, environmentalPreferences, evolutionaryTraits.",
+     "Use exactly these fields: localName, scientificName, taxonomicGroup, civilizationBuilder, description, bodyPlan, locomotion, diet, habitat, initialPopulation, environmentalPreferences, evolutionaryTraits.",
      "taxonomicGroup must be animal, plant, fungus, microbe or other. civilizationBuilder must be a boolean and true only for a sapient species capable of language, cumulative culture, tool use and organized civilization.",
      "environmentalPreferences must contain temperatureC {min,max}, precipitationMmYr {min,max}, and surface (land, ocean or any). Use Celsius and mm/year; use null for genuinely unrestricted limits.",
      "evolutionaryTraits must contain temperatureOptimumC, temperatureBreadthC, precipitationOptimumMmYr, precipitationBreadthLog10, bodyMassKg, dispersalKmPerMyr, growthRatePerMyr, predatorResistance, foragingEfficiency, huntingEfficiency and adaptationRatePerMyr.",
      "Keep traits numerically plausible and internally consistent with anatomy and lifestyle. Do not give an animal human-level intellect unless the prompt explicitly asks for a sapient civilization builder.",
-     "Description should cover identifying anatomy, ecology, behavior, diet and habitat. Do not create populations or geographic ranges; those are authored separately."
+     "Description should cover identifying anatomy, ecology, behavior, diet and habitat. initialPopulation is an optional short label for the starting population (not a numerical count). Do not invent geographic ranges; those are authored separately."
     ].join("\n");
     let callbackText="";
     const generated=await window.generateText({
