@@ -1,5 +1,6 @@
 import { loadBiosphere, saveBiosphere } from "./biosphere-data.js";
 import { hasClimatePreferences, potentialClimateHabitat } from "./biosphere-climate.js";
+import { fingerprintEvolutionInputs } from "./evolution-solver.js";
 import {
   createEvolutionNode, connectEvolutionLineage, disconnectEvolutionLineage,
   insertEvolutionNodeOnEdge, addEvolutionLocationPin, removeEvolutionNode,
@@ -82,6 +83,8 @@ export async function mountBiospherePanels({
   let graphTransform = { x: 0, y: 0, scale: 1 };
   let climateArchive = null;
   let climateMesh = null;
+  let solverWorker = null;
+  let suppressReconstructionStale = false;
   const potentialHabitatCache = new Map();
   let saveStatusText = "Changes save to this world.";
 
@@ -105,7 +108,8 @@ export async function mountBiospherePanels({
   const undoButton = button("↶", "atlas-evo-icon-button", "Undo graph edit");
   const redoButton = button("↷", "atlas-evo-icon-button", "Redo graph edit");
   const fitButton = button("Fit", "atlas-evo-icon-button", "Fit the entire lineage graph");
-  toolbar.append(pinButton, addSpeciesButton, commonAncestorButton, undoButton, redoButton, fitButton);
+  const reconstructButton = button("Reconstruct", "atlas-evo-button atlas-evo-button-primary", "Run the spatial eco-evolutionary reconstruction against the saved geological history");
+  toolbar.append(pinButton, addSpeciesButton, commonAncestorButton, reconstructButton, undoButton, redoButton, fitButton);
   graphBody.replaceChildren(toolbar);
 
   const countLine = element("div", "atlas-evo-countline");
@@ -148,6 +152,19 @@ export async function mountBiospherePanels({
   }
   function nodeById(id) {
     return graph.nodes.find(node => node.id === id) || null;
+  }
+  function activeReconstruction() {
+    if (data.evolutionaryHistoryStale === true) return null;
+    const simulations = data.evolutionarySimulations || [];
+    const active = simulations.find(item => item.id === data.activeEvolutionSimulationId) || simulations.at(-1);
+    return active || null;
+  }
+  function snapshotForReconstruction(simulation, age = mapAge) {
+    const snapshots = simulation?.snapshots || [];
+    if (!snapshots.length) return null;
+    return snapshots.reduce((best, item) =>
+      Math.abs(Number(item.ageMyr) - age) < Math.abs(Number(best.ageMyr) - age) ? item : best,
+    snapshots[0]);
   }
   function graphPoint(event) {
     const point = svg.createSVGPoint();
@@ -225,6 +242,32 @@ export async function mountBiospherePanels({
       class: "atlas-evo-current-time"
     }));
 
+    const reconstruction = activeReconstruction();
+    const inferred = reconstruction?.inferredGraph;
+    const inferredNodes = new Map((inferred?.nodes || []).map(node => [node.id, node]));
+    if (inferred?.nodes?.length) {
+      const inferredEdges = svgElement("g", { class: "atlas-evo-inferred-edges" });
+      for (const edge of inferred.edges || []) {
+        const from = edge.from === "origin" ? { x: GRAPH_WIDTH / 2, y: ORIGIN_Y } :
+          (nodeById(edge.from)
+            ? endpointPoint(edge.from, "out")
+            : inferredNodes.has(edge.from)
+              ? { x: inferredNodes.get(edge.from).x, y: ageToY(inferredNodes.get(edge.from).ageMyr) + 7 }
+              : null);
+        const target = inferredNodes.get(edge.to);
+        if (!from || !target) continue;
+        const to = { x: target.x, y: ageToY(target.ageMyr) - 7 };
+        const bend = Math.max(24, Math.abs(to.y - from.y) * 0.42);
+        const path = svgElement("path", {
+          d: "M " + from.x + " " + from.y + " C " + from.x + " " + (from.y + bend) +
+            ", " + to.x + " " + (to.y - bend) + ", " + to.x + " " + to.y,
+          class: "atlas-evo-inferred-edge"
+        });
+        inferredEdges.append(path);
+      }
+      graphLayer.append(inferredEdges);
+    }
+
     const edgeGroup = svgElement("g", { class: "atlas-evo-edges" });
     for (const edge of graph.edges) {
       const path = svgElement("path", {
@@ -288,6 +331,24 @@ export async function mountBiospherePanels({
       nodeGroup.append(group);
     }
     graphLayer.append(nodeGroup);
+
+    if (inferred?.nodes?.length) {
+      const inferredGroup = svgElement("g", { class: "atlas-evo-inferred-nodes" });
+      for (const node of inferred.nodes) {
+        const x = Number(node.x) || GRAPH_WIDTH / 2;
+        const y = ageToY(node.ageMyr);
+        const group = svgElement("g", { class: "atlas-evo-inferred-node", "aria-label": node.name || node.label || "Inferred lineage" });
+        group.append(svgElement("circle", {
+          cx: x, cy: y, r: 6, fill: node.colour || "#b5c4a0",
+          stroke: "#101a20", "stroke-width": 2
+        }));
+        const label = String(node.label || node.name || "Inferred lineage");
+        addText(group, x + 11, y + 3, label.length > 30 ? label.slice(0, 29) + "…" : label,
+          "atlas-evo-inferred-label", "start");
+        inferredGroup.append(group);
+      }
+      graphLayer.append(inferredGroup);
+    }
     applyTransform();
     updateGraphStatus();
     updateToolbarState();
@@ -298,8 +359,11 @@ export async function mountBiospherePanels({
     const pinCount = graph.locationPins.length;
     const connectionCount = graph.edges.length;
     const validation = validateEvolutionGraph(graph);
+    const reconstruction = activeReconstruction();
+    const inferredCount = reconstruction?.summary?.generatedBranches || 0;
     graphStatus.textContent = speciesCount + " species · " + connectionCount +
-      " lineage connections · " + pinCount + " dated pins";
+      " lineage connections · " + pinCount + " dated pins" +
+      (reconstruction ? " · " + inferredCount + " inferred branches" : "");
     graphStatus.classList.toggle("has-errors", !validation.valid);
     graphStatus.title = validation.valid ? "Graph constraints are internally consistent." : validation.errors.join(" ");
   }
@@ -310,6 +374,9 @@ export async function mountBiospherePanels({
     pinButton.textContent = pinPlacementNodeId ? "Cancel pin placement" : "Place location pin";
     pinButton.classList.toggle("is-armed", Boolean(pinPlacementNodeId));
     pinButton.disabled = !pinPlacementNodeId && !selectedSpeciesNode();
+    reconstructButton.textContent = solverWorker ? "Cancel run" : "Reconstruct";
+    reconstructButton.classList.toggle("is-armed", Boolean(solverWorker));
+    reconstructButton.disabled = !solverWorker && !climateArchive?.frames?.length;
   }
   function closeContextMenu() {
     contextMenu = null;
@@ -347,6 +414,9 @@ export async function mountBiospherePanels({
   }
   function save() {
     data.graph = graph;
+    if (!suppressReconstructionStale && (data.evolutionarySimulations || []).length) {
+      data.evolutionaryHistoryStale = true;
+    }
     saveQueue = saveQueue.catch(() => {}).then(() => saveBiosphere(world.id, data)).then(() => {
       lastSaveError = null;
       setStatus("Saved");
@@ -563,8 +633,72 @@ export async function mountBiospherePanels({
     ]);
   }
 
+  function appendReconstructionSummary() {
+    const simulation = activeReconstruction();
+    const panel = element("details", "atlas-evo-reconstruction-summary");
+    const summary = element("summary", "", simulation
+      ? "EVOLUTIONARY RECONSTRUCTION · " + simulation.summary.totalLineages + " lineages"
+      : data.evolutionaryHistoryStale ? "RECONSTRUCTION OUT OF DATE" : "EVOLUTIONARY RECONSTRUCTION");
+    panel.append(summary);
+    if (simulation) {
+      const metrics = element("div", "atlas-evo-inspector-counts");
+      const values = [
+        [simulation.summary.totalLineages, "lineages"],
+        [simulation.summary.generatedBranches, "new branches"],
+        [simulation.summary.timelineSteps, "time steps"],
+        [simulation.summary.speciationEvents, "speciation events"],
+        [simulation.summary.mutationAndAdaptationEvents, "trait changes"],
+        [simulation.summary.extinctionEvents, "extinctions"],
+        [simulation.summary.hardOccurrences, "hard pins"]
+      ];
+      for (const [value, label] of values) metrics.append(element("span", "", Number(value || 0).toLocaleString() + " " + label));
+      panel.append(metrics);
+      panel.append(element("p", "atlas-evo-help",
+        "The map shows reconstructed population ranges at the selected geological date. Dashed branches and small nodes are inferred; solid nodes and connections are your constraints."));
+      const interactionCount = element("p", "atlas-evo-help",
+        "Potential trophic links at present: " + Number(simulation.summary.trophicInteractionsAtPresent || 0) +
+        ". The reconstructed history stores population fields, trait/genetic variation, food-web links, and dated events at each saved step.");
+      panel.append(interactionCount);
+      const latestEvents = (simulation.events || []).slice(-18).reverse();
+      if (latestEvents.length) {
+        const eventList = element("div", "atlas-evo-reconstruction-events");
+        for (const event of latestEvents) {
+          const row = element("div", "atlas-evo-reconstruction-event");
+          const title = String(event.type || "event").replaceAll("-", " ").toUpperCase();
+          row.append(
+            element("span", "atlas-evo-reconstruction-event-age", formatAge(event.ageMyr)),
+            element("span", "atlas-evo-reconstruction-event-title", title),
+            element("span", "atlas-evo-reconstruction-event-description",
+              event.name || event.geneSymbol || event.trait || event.mechanism || event.lineageId || "")
+          );
+          eventList.append(row);
+        }
+        panel.append(eventList);
+      }
+      for (const note of simulation.diagnostics?.notes || []) {
+        panel.append(element("p", "atlas-evo-help", note.message));
+      }
+    } else if (data.lastEvolutionDiagnostics) {
+      const diagnostics = data.lastEvolutionDiagnostics;
+      for (const error of diagnostics.errors || []) {
+        panel.append(element("p", "atlas-evo-validation", error.message));
+      }
+      for (const warning of diagnostics.warnings || []) {
+        panel.append(element("p", "atlas-evo-help", warning.message));
+      }
+      if (!diagnostics.errors?.length && !diagnostics.warnings?.length) {
+        panel.append(element("p", "atlas-evo-help", "No completed reconstruction is available."));
+      }
+    } else {
+      panel.append(element("p", "atlas-evo-help",
+        "Reconstruction creates evolving populations, mutating phenotypes and candidate genes, new isolated branches, inferred ancestors, geographic ranges, and potential trophic relationships from the current graph and saved geological history."));
+    }
+    detailsBody.append(panel);
+  }
+
   function renderDetails() {
     detailsBody.replaceChildren();
+    appendReconstructionSummary();
     const nodes = selectedNodes();
     if (nodes.length > 1) {
       if (detailsTitle) detailsTitle.textContent = "MULTIPLE NODES";
@@ -1031,6 +1165,38 @@ export async function mountBiospherePanels({
     if (mapView.flipPoles) lat = -lat;
     return { lon: Number(lon.toFixed(4)), lat: Number(lat.toFixed(4)) };
   }
+  function drawReconstructedPopulations(context, width, height) {
+    const simulation = activeReconstruction();
+    const snapshot = snapshotForReconstruction(simulation, mapAge);
+    if (!snapshot || !climateMesh?.xyz) return;
+    const cellCount = Number(climateMesh.numCells) || 0;
+    if (!cellCount) return;
+    const radius = clamp(Math.sqrt(4 * Math.PI / cellCount) * width / (2 * Math.PI) * 1.55, 2, 11);
+    for (const lineage of snapshot.lineages || []) {
+      const packed = lineage.cellPopulation?.values;
+      if (!packed || packed.length !== cellCount) continue;
+      const scale = Number(lineage.cellPopulation.scale) || 1;
+      const match = String(lineage.colour || "#9bb8c1").match(/^#([0-9a-f]{6})$/i);
+      const hex = match ? match[1] : "9bb8c1";
+      const red = parseInt(hex.slice(0, 2), 16), green = parseInt(hex.slice(2, 4), 16), blue = parseInt(hex.slice(4, 6), 16);
+      context.save();
+      context.beginPath();
+      for (let cellId = 0; cellId < cellCount; cellId++) {
+        if (Number(packed[cellId]) * scale < 1) continue;
+        const offset = cellId * 3;
+        const lon = Math.atan2(climateMesh.xyz[offset + 1], climateMesh.xyz[offset]) * 180 / Math.PI;
+        const lat = Math.asin(clamp(climateMesh.xyz[offset + 2], -1, 1)) * 180 / Math.PI;
+        const point = projectedPoint(lon, lat, width, height);
+        if (!point.inside) continue;
+        context.moveTo(point.x + radius, point.y);
+        context.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      }
+      context.fillStyle = "rgba(" + red + ", " + green + ", " + blue + ", 0.23)";
+      context.fill();
+      context.restore();
+    }
+  }
+
   function drawMapOverlay() {
     if (destroyed) return;
     const bounds = mapCanvas.getBoundingClientRect();
@@ -1046,6 +1212,7 @@ export async function mountBiospherePanels({
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, bounds.width, bounds.height);
     const selected = new Set(selectedSpecies().map(node => node.id));
+    drawReconstructedPopulations(context, bounds.width, bounds.height);
     const activePinSpecies = nodeById(pinPlacementNodeId);
     if (activePinSpecies?.type === "species" && hasClimatePreferences(activePinSpecies)) {
       drawPotentialHabitat(context, activePinSpecies, bounds.width, bounds.height);
@@ -1324,6 +1491,109 @@ export async function mountBiospherePanels({
     }
     updateToolbarState();
   });
+  async function runOrCancelReconstruction() {
+    if (solverWorker) {
+      solverWorker.terminate();
+      solverWorker = null;
+      setStatus("Evolutionary reconstruction cancelled.");
+      updateToolbarState();
+      renderGraph();
+      renderDetails();
+      drawMapOverlay();
+      return;
+    }
+    if (!climateArchive?.frames?.length || !climateMesh?.xyz) {
+      setStatus("Saved geological and paleoclimate history is not ready yet.", true);
+      return;
+    }
+    let worker;
+    try {
+      worker = new Worker(new URL("./evolution-solver-worker.js", import.meta.url), { type: "module" });
+    } catch (error) {
+      setStatus("Could not start the evolution worker: " + (error.message || error), true);
+      return;
+    }
+    solverWorker = worker;
+    data.lastEvolutionDiagnostics = null;
+    setStatus("Preparing spatial evolutionary reconstruction…");
+    updateToolbarState();
+    worker.onmessage = async event => {
+      const message = event.data || {};
+      if (message.type === "progress") {
+        const progress = message.progress || {};
+        const percent = Math.round((Number(progress.progress) || 0) * 100);
+        setStatus("Reconstructing · " + percent + "% · " +
+          Number(progress.livingLineages || 0) + " living lineages · " +
+          Number(progress.generatedBranches || 0) + " new branches");
+        return;
+      }
+      if (solverWorker !== worker) return;
+      solverWorker = null;
+      worker.terminate();
+      if (message.type === "failure") {
+        data.lastEvolutionDiagnostics = {
+          errors: [{ code: "solver-failure", message: message.error?.message || "The reconstruction worker failed." }],
+          warnings: [], notes: []
+        };
+        if ((data.evolutionarySimulations || []).length) data.evolutionaryHistoryStale = true;
+        suppressReconstructionStale = true;
+        await save();
+        suppressReconstructionStale = false;
+        setStatus(message.error?.message || "The reconstruction worker failed.", true);
+      } else if (message.type === "complete") {
+        const result = message.result || {};
+        data.lastEvolutionDiagnostics = result.diagnostics || { errors: [], warnings: [], notes: [] };
+        if (!result.simulation) {
+          if ((data.evolutionarySimulations || []).length) data.evolutionaryHistoryStale = true;
+          suppressReconstructionStale = true;
+          await save();
+          suppressReconstructionStale = false;
+          const errors = data.lastEvolutionDiagnostics.errors || [];
+          setStatus("Reconstruction blocked by " + errors.length + " contradictory or unavailable constraints.", true);
+        } else {
+          const simulations = data.evolutionarySimulations || [];
+          data.evolutionarySimulations = [...simulations, result.simulation].slice(-3);
+          data.activeEvolutionSimulationId = result.simulation.id;
+          data.evolutionaryHistoryStale = false;
+          suppressReconstructionStale = true;
+          await save();
+          suppressReconstructionStale = false;
+          setStatus("Reconstruction complete · " + result.simulation.summary.totalLineages +
+            " lineages · " + result.simulation.summary.generatedBranches + " generated branches · " +
+            result.simulation.summary.timelineSteps + " time steps.");
+        }
+      }
+      updateToolbarState();
+      renderGraph();
+      renderDetails();
+      drawMapOverlay();
+    };
+    worker.onerror = async event => {
+      if (solverWorker !== worker) return;
+      solverWorker = null;
+      worker.terminate();
+      data.lastEvolutionDiagnostics = {
+        errors: [{ code: "worker-error", message: event.message || "The evolutionary worker stopped unexpectedly." }],
+        warnings: [], notes: []
+      };
+      if ((data.evolutionarySimulations || []).length) data.evolutionaryHistoryStale = true;
+      suppressReconstructionStale = true;
+      await save();
+      suppressReconstructionStale = false;
+      setStatus(event.message || "The evolutionary worker stopped unexpectedly.", true);
+      updateToolbarState();
+      renderDetails();
+    };
+    worker.postMessage({
+      type: "run",
+      graph: JSON.parse(JSON.stringify(graph)),
+      climate: climateArchive,
+      mesh: climateMesh,
+      options: { seed: world.seed + "|" + planet.id }
+    });
+  }
+
+  reconstructButton.addEventListener("click", runOrCancelReconstruction);
   addSpeciesButton.addEventListener("click", () => addSpecies(mapAge));
   commonAncestorButton.addEventListener("click", createCommonAncestor);
   undoButton.addEventListener("click", undo);
@@ -1351,6 +1621,17 @@ export async function mountBiospherePanels({
     potentialHabitatCache.clear();
     maxAgeMyr = Math.max(1, Number(maximumAge) || 300);
     graph.maxAgeMyr = maxAgeMyr;
+    if ((data.evolutionarySimulations || []).length && climateArchive?.frames?.length && climateMesh?.xyz) {
+      try {
+        const active = data.evolutionarySimulations.find(item => item.id === data.activeEvolutionSimulationId) ||
+          data.evolutionarySimulations.at(-1);
+        data.evolutionaryHistoryStale = !active ||
+          active.inputFingerprint !== fingerprintEvolutionInputs(graph, climateArchive, climateMesh, maxAgeMyr);
+      } catch {
+        data.evolutionaryHistoryStale = true;
+      }
+    }
+    updateToolbarState();
     renderGraph();
     renderDetails();
     drawMapOverlay();
@@ -1373,6 +1654,10 @@ export async function mountBiospherePanels({
     async cleanup() {
       if (destroyed) return;
       destroyed = true;
+      if (solverWorker) {
+        solverWorker.terminate();
+        solverWorker = null;
+      }
       mapCanvas.removeEventListener("click", handleMapClick);
       overlayObserver.disconnect();
       overlay.remove();

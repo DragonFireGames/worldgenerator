@@ -983,3 +983,28 @@
 .atlas-evo-gene-marker-title{color:#dce7ea;font-size:10px;line-height:1.4}
 .atlas-evo-gene-marker .atlas-evo-icon-button{flex:0 0 auto}
 @media(max-width:680px){.atlas-evo-gene-add-row{grid-template-columns:1fr}}
+
+/* Reconstructed history is visible but deliberately distinct from user-authored constraints. */
+.atlas-evo-inferred-edge{
+ fill:none;stroke:#a4b98d;stroke-width:1.6;stroke-dasharray:5 6;
+ opacity:.65;pointer-events:none;
+}
+.atlas-evo-inferred-nodes{pointer-events:none}
+.atlas-evo-inferred-node circle{filter:drop-shadow(0 0 3px #b8cf9a66)}
+.atlas-evo-inferred-label{fill:#b9cba9;font:8px var(--mono);letter-spacing:.025em}
+.atlas-evo-reconstruction-summary{
+ display:flex;flex-direction:column;gap:8px;padding:9px;
+ border:1px solid #40564b;border-radius:4px;background:#111e1b;
+}
+.atlas-evo-reconstruction-summary summary{
+ color:#b8d0b2;font:9px var(--mono);letter-spacing:.08em;cursor:pointer;
+}
+.atlas-evo-reconstruction-summary .atlas-evo-help{font-size:9px}
+.atlas-evo-reconstruction-events{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}
+.atlas-evo-reconstruction-event{
+ display:grid;grid-template-columns:100px minmax(105px,auto) minmax(0,1fr);
+ gap:7px;align-items:start;padding:4px 0;border-bottom:1px solid #293c35;
+}
+.atlas-evo-reconstruction-event-age{color:#9eb59c;font:8px var(--mono)}
+.atlas-evo-reconstruction-event-title{color:#d2dfd1;font:8px var(--mono);letter-spacing:.03em}
+.atlas-evo-reconstruction-event-description{color:#93a89a;font-size:9px;overflow-wrap:anywhere}
