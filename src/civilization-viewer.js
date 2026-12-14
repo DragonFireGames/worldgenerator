@@ -429,9 +429,10 @@ export async function mountCivilizationPanels({
     heading.append(element("span", "atlas-civ-tag", language.status || "living"));
     bottomBody.append(heading);
 
-    const phonology = language.phonology || {};
-    const grammar = language.grammar || {};
-    const lexicon = Object.values(language.lexicon || {}).sort((a, b) =>
+    const historicState = recordAt(language.snapshots, currentYear) || language.snapshots?.[0] || null;
+    const phonology = historicState?.phonology || language.phonology || {};
+    const grammar = historicState?.grammar || language.grammar || {};
+    const lexicon = (historicState?.words || Object.values(language.lexicon || {})).slice().sort((a, b) =>
       String(a.category).localeCompare(String(b.category)) || a.concept.localeCompare(b.concept));
     const summary = new Map((data.settlements || []).map(item => [item.id, languageSharesAtYear(item)[language.id] || 0]));
     const speakers = (data.settlements || []).reduce((sum, item) =>
@@ -494,10 +495,10 @@ export async function mountCivilizationPanels({
       " · " + word.category + (word.borrowedFrom ? " · loan" : "")
     );
     addSection("LEXICON · WORDS & MEANINGS", wordRows);
-    addSection("SOUND CHANGES", (language.soundChanges || []).slice(-12).reverse().map(item =>
+    addSection("SOUND CHANGES", (language.soundChanges || []).filter(item => item.year <= currentYear).slice(-12).reverse().map(item =>
       civilizationYearLabel(item.year) + " · " + item.label + " · " + item.affectedWords + " words"
     ));
-    addSection("LANGUAGE CONTACT", (language.loans || []).slice(-10).reverse().map(item =>
+    addSection("LANGUAGE CONTACT", (language.loans || []).filter(item => item.year <= currentYear).slice(-10).reverse().map(item =>
       civilizationYearLabel(item.year) + " · “" + item.concept + "” borrowed from " +
       ((data.languages || []).find(other => other.id === item.donorLanguageId)?.displayName || item.donorLanguageId)
     ));
@@ -509,7 +510,7 @@ export async function mountCivilizationPanels({
       "Ancestors: " + (language.ancestorIds || []).map(id =>
         entityName((data.languages || []).find(item => item.id === id))).join(", ")
     ].filter(Boolean));
-    addSection("HISTORICAL DEVELOPMENT", (language.history || []).slice(-14).reverse().map(item =>
+    addSection("HISTORICAL DEVELOPMENT", (language.history || []).filter(item => item.year <= currentYear).slice(-14).reverse().map(item =>
       civilizationYearLabel(item.year) + " · " + (item.summary || item.type || "Language change")
     ));
   }
