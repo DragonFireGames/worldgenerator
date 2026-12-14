@@ -213,19 +213,33 @@ export async function mountCivilizationPanels({
   }
   function historicalNameDetails(item) {
     const record = item?.nameRecord;
-    if (!record) return {
+    const fallback = {
       displayName:item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase(),
-      ipa:null, romanized:item?.displayName || item?.name || null, nativeWritten:null
+      ipa:null, romanized:item?.displayName || item?.name || null,
+      nativeWritten:null, languageId:null, reason:null
+    };
+    if (!record) return fallback;
+    const nameTimeline = (item?.nameFormHistory || [])
+      .filter(change => Number(change.year) <= currentYear)
+      .sort((a,b) => a.year - b.year);
+    const historicalForm = nameTimeline.at(-1);
+    if (historicalForm) return {
+      displayName:historicalForm.displayName || fallback.displayName,
+      ipa:historicalForm.ipa || null,
+      romanized:historicalForm.romanized || historicalForm.englishFriendly || historicalForm.displayName,
+      nativeWritten:historicalForm.nativeWritten || null,
+      languageId:historicalForm.languageId || null,
+      reason:historicalForm.reason || null
     };
     const nextSoundChange = (record.history || []).find(change => change.year > currentYear);
     const nextOrthographyChange = (record.orthographyHistory || []).find(change => change.year > currentYear);
-    const displayName = nextSoundChange?.spelling || record.displayName ||
-      item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase();
+    const displayName = nextSoundChange?.spelling || record.displayName || fallback.displayName;
     return {
       displayName,
       ipa:nextSoundChange?.ipa || record.ipa || null,
       romanized:nextSoundChange?.spelling || record.romanized || record.englishFriendly || displayName,
-      nativeWritten:nextOrthographyChange ? nextOrthographyChange.from : (record.nativeWritten || null)
+      nativeWritten:nextOrthographyChange ? nextOrthographyChange.from : (record.nativeWritten || null),
+      languageId:record.languageId || null, reason:null
     };
   }
   function entityName(item) {
@@ -723,6 +737,22 @@ export async function mountCivilizationPanels({
       settlementNameDetails.nativeWritten ? "Native script: " + settlementNameDetails.nativeWritten : "",
       settlement.nameRecord?.specification?.relatedPersonId ? "Named in relation to " + entityName((data.people || []).find(item => item.id === settlement.nameRecord.specification.relatedPersonId)) : ""
     ].filter(Boolean));
+    const knownToponymVariants = (settlement.toponymVariants || [])
+      .filter(item => item.firstUsedYear <= currentYear)
+      .sort((a,b) => a.firstUsedYear - b.firstUsedYear);
+    addSection("NAME HISTORY & ALTERNATE NAMES", [
+      ...(settlement.toponymHistory || []).filter(item => item.year <= currentYear)
+        .slice(-8).map(item => civilizationYearLabel(item.year) + " · " + item.from + " → " + item.to + " · " + item.reason),
+      ...knownToponymVariants.slice(-10).map(item => {
+        const language = (data.languages || []).find(value => value.id === item.languageId);
+        const status = item.isOfficial && item.officialUntilYear == null ? "current official name" :
+          item.officialUntilYear != null && currentYear >= item.officialUntilYear
+            ? "formerly official" : item.role || "alternate name";
+        return (item.romanized || item.displayName) + " · " + status +
+          (language ? " · " + entityName(language) : "") +
+          " · since " + civilizationYearLabel(item.firstUsedYear);
+      })
+    ]);
     const presentCultureIds = Object.entries(cultureShares).filter(([, share]) => share > 0.02).map(([id]) => id);
     addSection("LANGUAGES", (data.languages || []).filter(language =>
       presentCultureIds.includes(language.originatingCultureId)
