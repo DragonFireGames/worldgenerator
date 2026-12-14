@@ -610,6 +610,8 @@ export async function mountCivilizationPanels({
       (word.romanized || word.spelling) + "  /" + word.ipa + "/  ·  " + word.concept +
       (word.nativeWritten ? " · script: " + word.nativeWritten : "") +
       " · " + word.category + " · sound class: " + (word.semanticClass || "neutral") +
+      (word.orthographyMode === "foreign-etymological" ? " · donor spelling retained" :
+        word.orthographyMode === "phoneticized-loan" ? " · loan respelled phonetically" : "") +
       (word.borrowedFrom ? " · loan" : "")
     );
     addSection("LEXICON · WORDS & MEANINGS", wordRows);
