@@ -424,6 +424,20 @@ function buildConstraintPlan(graph, maxAgeMyr, random, diagnostics) {
   const divergenceGroups = new Map();
   for (const divergence of divergenceNodes) {
     const descendants = summarizeDescendantGroups(graph, divergence.id);
+    const parentId = incoming.get(divergence.id);
+    const parentSpecies = speciesNodes.find(node => node.id === parentId);
+    if (parentSpecies && descendants.groups.some(group =>
+      normalizeGroup(group) !== normalizeGroup(parentSpecies.taxonomicGroup)
+    )) {
+      diagnostics.errors.push({
+        code: "incompatible-ancestor-group",
+        constraintNodeId: divergence.id,
+        parentConstraintNodeId: parentSpecies.id,
+        message: "The lineage entering this divergence is " + normalizeGroup(parentSpecies.taxonomicGroup) +
+          ", but its descendants require " + descendants.groups.join(", ") +
+          ". Major taxonomic transitions cannot be inferred across unrelated kingdoms or domains."
+      });
+    }
     if (descendants.groups.length > 1) {
       diagnostics.errors.push({
         code: "incompatible-common-ancestor",
@@ -1714,7 +1728,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
   if (diagnostics.errors.length) return { simulation: null, diagnostics };
 
   const speciesCatalog = active.map(lineage => ({
-    id: lineage.id, name: lineage.name, taxonomicGroup: lineage.group,
+    id: lineage.id, name: lineage.name, kind: lineage.kind, taxonomicGroup: lineage.group,
     civilizationBuilder: graph.nodes.find(node => node.id === lineage.id)?.civilizationBuilder === true,
     constrained: lineage.kind === "constrained-species",
     generated: lineage.generated,

@@ -185,6 +185,24 @@ test("a constrained descendant cannot emerge after its explicit ancestor has gon
     error.code === "descendant-after-explicit-extinction"
   ));
 });
+test("a divergence cannot change its ancestral major taxonomic group", () => {
+  const { graph, mesh, climate } = fixture();
+  const divergence = createEvolutionNode(graph, "divergence", {
+    id: "cross-group-divergence", ageMyr: 50
+  });
+  const plant = createEvolutionNode(graph, "species", {
+    id: "plant-descendant", name: "New plant lineage", ageMyr: 0,
+    taxonomicGroup: "plant"
+  });
+  graph.edges.push(
+    { id: "ancestor-to-divergence", from: "species-a", to: divergence.id, kind: "ancestry" },
+    { id: "divergence-to-plant", from: divergence.id, to: plant.id, kind: "ancestry" }
+  );
+  const result = runEvolutionaryReconstruction(graph, climate, mesh);
+  assert.equal(result.simulation, null);
+  assert.ok(result.diagnostics.errors.some(error => error.code === "incompatible-ancestor-group"));
+});
+
 test("direct ancestry cannot silently cross major taxonomic groups", () => {
   const { graph, species, mesh, climate } = fixture();
   species.taxonomicGroup = "plant";
