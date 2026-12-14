@@ -410,7 +410,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   const naming = nameRecord("settlement", index, namingSpec, {
     worldSeed: seed, coordinates: site, type: "settlement",
     cultureId: firstCultureId, languageId: namingSpec.languageId,
-    founderId, namingMechanism: namingKind
+    founderId, relatedPersonId, relatedPersonName: founderName.displayName,
+    relatedPersonIPA: founderName.ipa, namingMechanism: namingKind
   }, foundingLanguage);
   const resources = {};
   for (const [resourceId, deposit] of Object.entries(site.deposits)) {
@@ -1457,11 +1458,11 @@ function buildNomadicGroups(biosphere, intelligentSpecies, settlements, cultures
       const nomadicNameSpec = nameSpecification("descriptive",
         [species.localName || species.name || "people", "mobile", "population"], culture.id, null);
       nomadicNameSpec.languageId = culture.languageId || null;
+      const nomadicNaming = nameRecord("nomadic", groups.length, nomadicNameSpec,
+        { speciesId: species.id, populationId: population.id, kind: "nomadic-group", languageId: culture.languageId }, culture.languageRecord);
       groups.push({
         id: makeId("nomadic"), type: "nomadic-population",
-        displayName: culture.languageRecord.displayName + " speakers",
-        nameRecord: nameRecord("nomadic", groups.length, nomadicNameSpec,
-          { speciesId: species.id, populationId: population.id, kind: "nomadic-group", languageId: culture.languageId }, culture.languageRecord),
+        displayName: nomadicNaming.displayName, nameRecord: nomadicNaming,
         speciesId: species.id, sourcePopulationId: population.id,
         cultureId: culture.id, range, population: nomadicCount,
         populationHistory: [nomadicCount], subsistence: ["foraging", "hunting", "pastoralism"],
