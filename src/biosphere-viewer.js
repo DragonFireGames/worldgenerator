@@ -92,6 +92,7 @@ export async function mountBiospherePanels({
  let selectedSpeciesId=null,selectedEcosystemId=null,selectedPopulationId=null;
  let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,editingPopulationEcologyId=null,editingEvolutionTraitsId=null,mapAge=0;
  let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false,editingDomesticationId=null;
+ let constraintCapture=null,activeEvolutionResultId=null,evolutionOverlaySpeciesId=null;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
  let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300,showPotentialHabitat=true;
