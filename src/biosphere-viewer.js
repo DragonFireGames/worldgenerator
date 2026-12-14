@@ -453,21 +453,33 @@ export async function mountBiospherePanels({
   card.append(field("POPULATION NOTES",description));
   const rangeRow=element("div","atlas-bio-range-row");
   const drawing=rangeDrawing?.populationId===population.id;
-  const rangeCount=(population.range||[]).length;
-  const rangeLabel=element("span","atlas-bio-muted",drawing?"Click the map to add points ("+rangeDrawing.points.length+")":rangeCount>=3?rangeCount+" range points":"No mapped range");
+  const activeRangeRecord=populationRangeAtAge(population,mapAge);
+  const activeRange=activeRangeRecord?.range||[];
+  const rangeCount=activeRange.length;
+  const rangeHistoryCount=(population.rangeHistory||[]).length;
+  const rangeLabel=element("span","atlas-bio-muted",drawing
+   ?"Click the map to add points ("+rangeDrawing.points.length+")"
+   :rangeCount>=3?rangeCount+" range points · "+rangeHistoryCount+" dated ranges"
+   :activeRangeRecord?"No mapped range at "+formatBioAge(mapAge)
+   :"No range recorded at "+formatBioAge(mapAge));
   const rangeButton=action(drawing?"Finish range":"Draw range","atlas-bio-button atlas-bio-secondary");
+  rangeButton.disabled=!speciesExistsAtAge(species,mapAge);
+  rangeButton.title=rangeButton.disabled?"This species did not exist during the selected geological era.":"Record this population's range at the selected geological age.";
   rangeButton.addEventListener("click",()=>{
    if(drawing){finishRange();return;}
-   rangeDrawing={speciesId:species.id,populationId:population.id,points:[]};
+   rangeDrawing={speciesId:species.id,populationId:population.id,ageMyr:mapAge,points:[]};
    renderDetails();drawRangeOverlay();
   });
   rangeRow.append(rangeLabel,rangeButton);
   if(drawing){
    const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
    cancel.addEventListener("click",clearRangeDrawing);rangeRow.append(cancel);
-  }else if(rangeCount){
-   const clear=action("Clear","atlas-bio-button atlas-bio-subtle");
-   clear.addEventListener("click",()=>{population.range=[];selectedPopulationId=population.id;save();renderDetails();drawRangeOverlay();});
+  }else if(activeRangeRecord){
+   const clear=action("Clear at this age","atlas-bio-button atlas-bio-subtle");
+   clear.addEventListener("click",()=>{
+    setPopulationRangeAtAge(population,mapAge,[]);
+    selectedPopulationId=population.id;save();climateTimelineCache.clear();renderDetails();drawRangeOverlay();
+   });
    rangeRow.append(clear);
   }
   card.append(rangeRow);
@@ -756,9 +768,11 @@ export async function mountBiospherePanels({
   }
   const species=speciesById(rangeDrawing.speciesId);
   const population=populationById(species,rangeDrawing.populationId);
-  if(population)population.range=rangeDrawing.points.slice();
-  selectedSpeciesId=species?.id||selectedSpeciesId;selectedPopulationId=population?.id||null;
-  rangeDrawing=null;save();renderDetails();renderTree();drawRangeOverlay();
+  if(population){
+   setPopulationRangeAtAge(population,rangeDrawing.ageMyr??mapAge,rangeDrawing.points);
+   selectedSpeciesId=species.id;selectedPopulationId=population.id;
+  }
+  rangeDrawing=null;climateTimelineCache.clear();save();renderDetails();renderTree();drawRangeOverlay();
  }
  function openCreateFromHeader(){
   openEditor(treeMode==="species"?"species":"ecosystem");
@@ -774,14 +788,28 @@ export async function mountBiospherePanels({
   mapView=Object.assign({},mapView,next||{});
   drawRangeOverlay();
  }
+ function formatBioAge(age){
+  const value=Math.max(0,Number(age)||0);
+  if(value<1e-3)return "present day";
+  return value>=1000?(value/1000).toFixed(value%1000===0?0:1)+" billion years ago":Math.round(value).toLocaleString()+" million years ago";
+ }
+ function setClimateHistory(climate,mesh,maxTimeMyr){
+  climateArchive=climate||null;climateMesh=mesh||null;
+  climateMaxTimeMyr=Math.max(0,Number(maxTimeMyr)||300);
+  climateTimelineCache.clear();
+  renderDetails();
+ }
  function setMapTime(age){
   mapAge=Math.max(0,Number(age)||0);
   drawRangeOverlay();
+  renderTree();
+  renderDetails();
  }
  renderAll();drawRangeOverlay();
  return{
   setMapOptions,
   setMapTime,
+  setClimateHistory,
   async cleanup(){
    if(destroyed)return;
    destroyed=true;
