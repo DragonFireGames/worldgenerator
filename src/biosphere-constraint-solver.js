@@ -789,11 +789,28 @@ export function runEvolutionSimulation(options = {}) {
   };
   const relationshipDates = relationshipConstraints.map(relation => {
     const minimum = Math.max(ageAtConstraint(relation.speciesAId), ageAtConstraint(relation.speciesBId));
-    const explicit = Number(relation.mrcaAgeMyr);
+    const hasExplicitAge = relation.mrcaAgeMyr !== null && relation.mrcaAgeMyr !== undefined &&
+      String(relation.mrcaAgeMyr).trim() !== "";
+    const explicit = hasExplicitAge ? Number(relation.mrcaAgeMyr) : null;
     const degree = relation.degree === "distant" ? "distant" : "close";
-    const proposed = Number.isFinite(explicit) && explicit > 0 ? explicit :
-      minimum + maxTime * (degree === "distant" ? 0.4 : 0.06);
-    return { ageMyr: clamp(Math.max(minimum, proposed), minimum, maxTime) };
+    if (hasExplicitAge && (!Number.isFinite(explicit) || explicit < 0 || explicit > maxTime)) {
+      throw new Error("A common-ancestor age must be inside the saved geological history.");
+    }
+    if (hasExplicitAge && explicit < minimum - 1e-4) {
+      const a = speciesById.get(relation.speciesAId), b = speciesById.get(relation.speciesBId);
+      throw new Error(
+        "The requested common ancestor (" + explicit + " Ma) is younger than the oldest known occurrence or first appearance of " +
+        (a?.localName || a?.name || "species A") + " and " + (b?.localName || b?.name || "species B") +
+        " (at least " + minimum.toFixed(2) + " Ma). Move the ancestor farther into the past or correct the observations."
+      );
+    }
+    const inferredAge = minimum + maxTime * (degree === "distant" ? 0.4 : 0.06);
+    return {
+      constraintId: relation.id, speciesAId: relation.speciesAId, speciesBId: relation.speciesBId,
+      degree, minimumAgeMyr: minimum,
+      ageMyr: hasExplicitAge ? explicit : clamp(inferredAge, minimum, maxTime),
+      explicit: hasExplicitAge
+    };
   });
   // Insert inferred divergence dates as real model steps, not just labels on the tree.
   const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates]), n = cells.length;
@@ -869,20 +886,13 @@ export function runEvolutionSimulation(options = {}) {
   // Pairwise relatedness constraints add explicit inferred common-ancestor lineages.
   const inferredAncestors = [];
   for (const relation of relationshipConstraints) {
-    const ageA = Math.max(clamp(Number(speciesById.get(relation.speciesAId).originAgeMyr) || 0, 0, maxTime),
-      Math.max(...speciesAnchors.get(relation.speciesAId).map(item => Number(item.ageMyr))));
-    const ageB = Math.max(clamp(Number(speciesById.get(relation.speciesBId).originAgeMyr) || 0, 0, maxTime),
-      Math.max(...speciesAnchors.get(relation.speciesBId).map(item => Number(item.ageMyr))));
-    const minimum = Math.max(ageA, ageB);
-    const explicit = Number(relation.mrcaAgeMyr);
-    const degree = relation.degree === "distant" ? "distant" : "close";
-    const proposed = Number.isFinite(explicit) && explicit > 0 ? explicit :
-      minimum + maxTime * (degree === "distant" ? 0.4 : 0.06);
-    const divergenceAgeMyr = clamp(Math.max(minimum, proposed), minimum, maxTime);
+    const timing = relationshipDates.find(item => item.constraintId === relation.id);
+    const degree = timing?.degree || "close";
+    const divergenceAgeMyr = Number(timing?.ageMyr);
     inferredAncestors.push({
       id: makeId(), constraintId: relation.id, name: "Inferred common ancestor",
       speciesAId: relation.speciesAId, speciesBId: relation.speciesBId,
-      degree, divergenceAgeMyr, uncertaintyMyr: explicit > 0 ? 0 : maxTime * (degree === "distant" ? 0.15 : 0.04),
+      degree, divergenceAgeMyr, uncertaintyMyr: timing?.explicit ? 0 : maxTime * (degree === "distant" ? 0.15 : 0.04),
       confidence: "inferred"
     });
     constraintReport.push({ constraintId: relation.id, status: "inferred", message: "A shared ancestral lineage was inserted at approximately " + divergenceAgeMyr.toFixed(2) + " million years ago. The relationship is a topological constraint, not evidence of a known fossil ancestor." });
