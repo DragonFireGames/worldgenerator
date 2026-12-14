@@ -522,6 +522,12 @@ function generateMagnetic(seed, settings, planet, spec) {
 function sphericalDistanceSquared(a, b) {
     return Math.max(0, 2 - 2 * clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
 }
+export function magicalFieldFalloff(distanceRadians, coreRadiusRadians) {
+    const distance=Math.max(0,Number(distanceRadians)||0);
+    const core=Math.max(1e-6,Number(coreRadiusRadians)||1e-6);
+    const coreSquared=core*core;
+    return coreSquared/(distance*distance+coreSquared);
+}
 function generateAuraNodes(seed, settings, spec) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
     const random = makeRandom(seed + ":aura-nodes"), centers = [];
@@ -583,7 +589,6 @@ function generateAuraNodes(seed, settings, spec) {
         }
     }
     const coreRadius = settings.coreRadiusDeg * Math.PI / 180;
-    const coreSquared = coreRadius * coreRadius;
     for (let y = 0; y < grid.h; y++) {
         const latitude = 90 - (y + 0.5) * grid.step;
         const lat = latitude * Math.PI / 180, cosLat = Math.cos(lat), sinLat = Math.sin(lat);
@@ -595,7 +600,7 @@ function generateAuraNodes(seed, settings, spec) {
             for (const source of sources) {
                 const alignment = clamp(point[0] * source.direction[0] + point[1] * source.direction[1] + point[2] * source.direction[2], -1, 1);
                 const angle = Math.acos(alignment);
-                const inverseSquare = coreSquared / (angle * angle + coreSquared);
+                const inverseSquare = magicalFieldFalloff(angle, coreRadius);
                 const contribution = source.charge * inverseSquare;
                 potential += contribution;
                 const tangent = [
