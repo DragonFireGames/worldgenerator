@@ -885,12 +885,6 @@ export function runEvolutionSimulation(options = {}) {
         Math.abs(Number(anchor.lat)) > 90) {
       throw new Error("Every occurrence needs a date inside the geological archive and a valid longitude/latitude pin.");
     }
-    const species = speciesById.get(anchor.speciesId);
-    const origin = species?.originAgeMyr == null ? null : Number(species.originAgeMyr);
-    if (Number.isFinite(origin) && Number(anchor.ageMyr) > origin + 1e-4) {
-      throw new Error("The pin for " + (species.localName || species.name || "this species") +
-        " is older than its recorded origin. Move the pin to a younger date or revise its ancestry.");
-    }
   }
   for (const relation of relationshipConstraints) {
     if (!occurrences.some(item => item.speciesId === relation.speciesAId) ||
@@ -1018,9 +1012,13 @@ export function runEvolutionSimulation(options = {}) {
       : Math.max(clamp(Number(species.originAgeMyr), 0, maxTime), Number(oldestAnchor.ageMyr));
     const recordedOriginIndex = frames.reduce((best, frame, index) =>
       Math.abs(frame.ageMyr - recordedOriginAge) < Math.abs(frames[best].ageMyr - recordedOriginAge) ? index : best, 0);
-    // With a specified first appearance, never reconstruct that same species before it.
-    // An unspecified origin can be backcast farther, but those cells are labelled low confidence.
-    const backcastFloorIndex = species.originAgeMyr == null ? 0 : recordedOriginIndex;
+    const pinPredatesDeclaredOrigin = species.originAgeMyr != null &&
+      Number.isFinite(Number(species.originAgeMyr)) &&
+      Number(oldestAnchor.ageMyr) > Number(species.originAgeMyr) + 1e-4;
+    // A pin that predates a declared origin invalidates that origin. Reconstruct
+    // the earlier history rather than clipping the species to the pin's date.
+    const backcastFloorIndex = species.originAgeMyr == null || pinPredatesDeclaredOrigin
+      ? 0 : recordedOriginIndex;
     const backcast = new Map();
     for (const anchor of anchors.filter(item => Math.abs(Number(item.ageMyr) - frames[anchorIndex].ageMyr) < 1e-4)) {
       const sameDatePins = anchors.filter(item => Math.abs(Number(item.ageMyr) - Number(oldestAnchor.ageMyr)) < 1e-4).length;
@@ -1068,17 +1066,23 @@ export function runEvolutionSimulation(options = {}) {
     constraintReport.push({ constraintId: relation.id, status: "inferred", message: "A shared ancestral lineage was inserted at approximately " + divergenceAgeMyr.toFixed(2) + " million years ago. The relationship is a topological constraint, not evidence of a known fossil ancestor." });
   }
 
-  // A species with no explicit origin date begins at its nearest constrained divergence, or at its oldest observation.
+  // Pins are required presences, not the species' first or last appearance.
+  // Continue from an independent origin; if none is known, seed the forward run
+  // at the archive boundary from its retrodictive backcast.
   for (const state of states) {
     const relatedAges = inferredAncestors
       .filter(item => item.speciesAId === state.speciesId || item.speciesBId === state.speciesId)
       .map(item => item.divergenceAgeMyr);
     const anchors = speciesAnchors.get(state.speciesId) || [];
     const oldestAnchorAge = Math.max(...anchors.map(item => Number(item.ageMyr)));
-    const requestedOrigin = state.species.originAgeMyr == null
-      ? (relatedAges.length ? Math.min(...relatedAges) : oldestAnchorAge)
-      : Number(state.species.originAgeMyr);
-    const originAge = Math.max(oldestAnchorAge, Number.isFinite(requestedOrigin) ? requestedOrigin : oldestAnchorAge);
+    const declaredOrigin = state.species.originAgeMyr == null ? null : Number(state.species.originAgeMyr);
+    const hasDeclaredOrigin = Number.isFinite(declaredOrigin);
+    const originOverriddenByOccurrence = hasDeclaredOrigin && oldestAnchorAge > declaredOrigin + 1e-4;
+    const inferredOrigin = relatedAges.length ? Math.min(...relatedAges) : null;
+    const requestedOrigin = originOverriddenByOccurrence
+      ? inferredOrigin
+      : (hasDeclaredOrigin ? declaredOrigin : inferredOrigin);
+    const originAge = requestedOrigin == null ? maxTime : clamp(requestedOrigin, 0, maxTime);
     state.startIndex = frames.reduce((best, frame, index) =>
       Math.abs(frame.ageMyr - originAge) < Math.abs(frames[best].ageMyr - originAge) ? index : best, 0);
     state.startAgeMyr = frames[state.startIndex].ageMyr;
@@ -1086,7 +1090,15 @@ export function runEvolutionSimulation(options = {}) {
     state.population = (backcast?.get(state.startIndex) || backcast?.get(
       frames.reduce((best, frame, index) => Math.abs(frame.ageMyr - oldestAnchorAge) < Math.abs(frames[best].ageMyr - oldestAnchorAge) ? index : best, 0)
     ) || new Float32Array(n)).slice();
-    state.originAgeMyr = state.startAgeMyr;
+    state.originAgeMyr = requestedOrigin == null ? null : state.startAgeMyr;
+    state.originOverriddenByOccurrence = originOverriddenByOccurrence;
+    state.oldestObservedAgeMyr = oldestAnchorAge;
+    if (originOverriddenByOccurrence) {
+      constraintReport.push({
+        speciesId, status: "conflict",
+        message: "A dated occurrence predates the recorded origin. The pin is retained and the conflicting origin is treated as unknown unless a relatedness constraint supplies an earlier origin."
+      });
+    }
   }
 
   // A nested, older relatedness constraint provides the parent time span for a younger common ancestor.
@@ -1254,10 +1266,13 @@ export function runEvolutionSimulation(options = {}) {
     for (const state of states) {
       const last = state.history.at(-1);
       if (!last || Math.abs(last.ageMyr - age) > 1e-4) continue;
+      const beforeOldestObservation = Number.isFinite(Number(state.oldestObservedAgeMyr)) &&
+        age > Number(state.oldestObservedAgeMyr) + 1e-4;
       lineagesAtFrame.push({
         lineageId: state.id, speciesId: state.speciesId || null, parentLineageId: state.parentLineageId,
         population: last.population, occupiedCells: last.occupiedCells,
-        cellPopulation: last.cellPopulation
+        cellPopulation: last.cellPopulation,
+        ...(beforeOldestObservation ? { reconstruction: "backcast", confidence: "low" } : {})
       });
     }
     // Explicit ancestor constraints create a shared ancestral population envelope before each divergence.
@@ -1307,7 +1322,8 @@ export function runEvolutionSimulation(options = {}) {
   const lineages = lineageStates.map(state => ({
     id: state.id, speciesId: state.speciesId || null, seedSpeciesId: state.seedSpeciesId,
     name: state.name, parentLineageId: state.parentLineageId, parentSpeciesId: state.parentSpeciesId,
-    originAgeMyr: state.originAgeMyr ?? state.startAgeMyr, extinctionAgeMyr: state.extinctionAgeMyr ?? null,
+    originAgeMyr: state.originAgeMyr ?? null, extinctionAgeMyr: state.extinctionAgeMyr ?? null,
+    originOverriddenByOccurrence: Boolean(state.originOverriddenByOccurrence && !state.isGenerated),
     generated: Boolean(state.isGenerated), history: state.history, children: state.children
   }));
   for (const ancestor of inferredAncestors) {
@@ -1332,7 +1348,7 @@ export function runEvolutionSimulation(options = {}) {
       "Cell carrying capacity uses a body-mass abundance prior and a climate-derived productivity proxy. Marine productivity is especially uncertain because nutrients and ocean circulation are not archived.",
       "Trait adaptation is a quantitative-trait approximation with spatial variation, heritable variance and mutation; it does not simulate chromosomes, alleles, age structure or individual organisms.",
       "Explicit descendants, domesticated lineages, and materialized naturally speciated lineages are replayed as splits at their recorded origin. A small founder share is split from the ancestor's modeled population in suitable occupied cells. This is a simplified lineage-founding rule, not a simulated mating or gene-flow process; phenotypic differences alone never trigger a species split.",
-      "Older-than-observed distributions are retrodictive dispersal reconstructions, not reverse birth/death trajectories. Their confidence is lower and they should not be read as known fossil ranges.",
+      "Before the oldest dated occurrence, populations are seeded by a retrodictive dispersal reconstruction through older climates, then demographic simulation proceeds forwards. These older-than-observed ranges are low-confidence inferences, not reverse birth/death trajectories or known fossil ranges.",
       "Planet-wide extinction events are explicit time barriers. At each barrier, a severity-controlled share of vulnerable unprotected lineages is removed, and surviving populations undergo a demographic bottleneck. Younger dated occurrences protect their lineage from complete removal; this is a simplified scenario mechanism, not a calibrated extinction forecast.",
       "Geological maps are coupled through archived land/ocean state and plate rotations. A population is transported with its own plate; it is never snapped onto a neighbouring unrelated plate.",
       "The climate archive is a latitudinal energy-balance proxy, not a general-circulation climate model. The output is a scenario reconstruction, not a calibrated prediction."
