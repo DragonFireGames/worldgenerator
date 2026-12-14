@@ -145,7 +145,7 @@ export async function mountBiospherePanels({
   if(!speciesById(id))return;
   onSelection?.();
   selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;
-  editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;rangeDrawing=null;
+  editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="species";
   renderTree();renderDetails();drawRangeOverlay();
  }
@@ -153,7 +153,7 @@ export async function mountBiospherePanels({
   if(!ecosystemById(id))return;
   onSelection?.();
   selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;
-  editorMode=null;rangeDrawing=null;
+  editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="ecosystems";
   renderEcosystems();renderDetails();drawRangeOverlay();
  }
@@ -1033,7 +1033,7 @@ export async function mountBiospherePanels({
   );
   detailsBody.append(counts,saveStatus);
  }
- function openEditor(type){onSelection?.();editorMode=type;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;rangeDrawing=null;renderTree();renderDetails();drawRangeOverlay();}
+ function openEditor(type){onSelection?.();editorMode=type;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;relationEditorOpen=false;eventEditorOpen=false;editingPhenotypePopulationId=null;rangeDrawing=null;renderTree();renderDetails();drawRangeOverlay();}
  function renderAll(){
   addButton.textContent=treeMode==="species"?"＋ Species":"＋ Ecosystem";
   viewButton.textContent=treeMode==="species"?"Ecosystems":"Species tree";
@@ -1061,6 +1061,7 @@ export async function mountBiospherePanels({
  viewButton.addEventListener("click",()=>{
   treeMode=treeMode==="species"?"ecosystems":"species";
   selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;editorMode=null;
+  relationEditorOpen=false;eventEditorOpen=false;editingPhenotypePopulationId=null;rangeDrawing=null;
   renderAll();
  });
  fitButton.addEventListener("click",fitTree);
