@@ -469,156 +469,6 @@
 }
 
 
-.atlas-bio-habitability-periods{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid #34464e;border-radius:4px;background:#142128}
-.atlas-bio-habitability-heading{color:#b5c5cb;font:9px var(--mono);letter-spacing:.1em}
-.atlas-bio-habitability-period{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid #2b3c44}
-.atlas-bio-habitability-period-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
-.atlas-bio-habitability-period-copy strong{color:#c9ded7;font-size:10px;font-weight:600}
-.atlas-bio-habitability-period-copy span{color:#82969f;font-size:9px;line-height:1.35}
-.atlas-bio-habitability-period .atlas-bio-button{flex:0 0 auto}
-/* Biosphere species and lineage panels. */
-.atlas-bio-header-actions{display:flex;align-items:center;gap:5px;min-width:0}
-.atlas-bio-header-button{
- height:26px;padding:0 8px;border:1px solid #40525b;border-radius:4px;
- background:#1a2a31;color:#d5e1e5;font-size:10px;white-space:nowrap;cursor:pointer;
-}
-.atlas-bio-header-button:hover{background:#2a4049;border-color:#6b8996}
-.atlas-bio-fit-button{padding:0 7px}
-.atlas-bio-tree-body{
- display:flex;align-items:stretch;justify-content:stretch;overflow:hidden;padding:0;
-}
-.atlas-bio-tree-svg{display:block;width:100%;height:100%;min-width:0;min-height:0;outline:0;cursor:grab;touch-action:none}
-.atlas-bio-tree-svg.dragging{cursor:grabbing}
-.atlas-bio-tree-link{fill:none;stroke:#617d88;stroke-width:2}
-.atlas-bio-tree-node{cursor:pointer;outline:none}
-.atlas-bio-node-shape{fill:#1b2a31;stroke:#526772;stroke-width:1.3}
-.atlas-bio-tree-node:hover .atlas-bio-node-shape{fill:#263d46;stroke:#91b2bf}
-.atlas-bio-tree-node.selected .atlas-bio-node-shape{fill:#2a4651;stroke:#b3d6e2;stroke-width:2}
-.atlas-bio-tree-node:focus-visible .atlas-bio-node-shape{stroke:#c6e5ef;stroke-width:2}
-.atlas-bio-node-name{fill:#e1eaed;font:600 11px system-ui,sans-serif}
-.atlas-bio-node-meta{fill:#9eb2ba;font:8px var(--mono)}
-.atlas-bio-details-body{
- display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
- gap:12px;padding:12px 14px;overflow:auto;
-}
-.atlas-bio-save-status{display:block;flex:0 0 auto;color:#8fa4ae;font:8px var(--mono);letter-spacing:.05em;white-space:nowrap}
-.atlas-bio-save-status.atlas-bio-save-error{color:#f0a99e}
-.atlas-bio-form,.atlas-bio-detail-section{display:flex;flex-direction:column;gap:9px;min-width:0}
-.atlas-bio-detail-section{padding-top:11px;border-top:1px solid #34464e}
-.atlas-bio-section-heading{display:flex;flex-direction:column;gap:3px}
-.atlas-bio-section-heading strong,.atlas-bio-subsection-heading strong{
- color:#b5c5cb;font:9px var(--mono);letter-spacing:.1em
-}
-.atlas-bio-section-heading span{color:#82969f;font-size:10px;line-height:1.4}
-.atlas-bio-field{display:flex;flex-direction:column;gap:4px;min-width:0}
-.atlas-bio-field-label{color:#9eb1b8;font:8px var(--mono);letter-spacing:.08em}
-.atlas-bio-input{
- display:block;width:100%;min-width:0;min-height:31px;padding:6px 8px;
- border:1px solid #40525b;border-radius:3px;background:#17242b;color:#e1eaed;
- font:11px system-ui,sans-serif;
-}
-.atlas-bio-input:focus{outline:1px solid #7897a5;border-color:#7897a5}
-.atlas-bio-textarea{min-height:58px;resize:vertical;line-height:1.45}
-.atlas-bio-button{
- min-height:29px;padding:5px 9px;border:1px solid #465b64;border-radius:4px;
- background:#1b2b32;color:#dbe6e9;font-size:10px;cursor:pointer;
-}
-.atlas-bio-button:hover{border-color:#809eaa;background:#273c44}
-.atlas-bio-primary{border-color:#7897a5;background:#263a42;color:#eef5f7}
-.atlas-bio-primary:hover{background:#314d58}
-.atlas-bio-secondary{background:#1a2a31}
-.atlas-bio-subtle{min-height:25px;padding:3px 7px;background:transparent;color:#aebfc5}
-.atlas-bio-danger{border-color:#78514d;background:#352422;color:#f0b8ad}
-.atlas-bio-form-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.atlas-bio-empty{display:flex;flex-direction:column;align-items:flex-start;gap:7px;max-width:360px;margin:auto;padding:22px;color:#aebfc5}
-.atlas-bio-empty strong{color:#e1eaed;font-size:12px;font-weight:600}
-.atlas-bio-empty p{margin:0;color:#91a4ac;font-size:10px;line-height:1.55}
-.atlas-bio-counts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.atlas-bio-counts span{padding:4px 7px;border:1px solid #35474f;border-radius:3px;color:#9fb2ba;font:8px var(--mono)}
-
-
-
-
-.atlas-bio-muted{margin:0;color:#869ba4;font-size:9px;line-height:1.45}
-.atlas-bio-subsection-heading{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-top:2px}
-.atlas-bio-relationship-row{
- display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #293a42
-}
-
-
-
-.atlas-bio-icon-button{
- flex:0 0 25px;width:25px;height:25px;border:1px solid #40525b;border-radius:3px;
- background:#18272e;color:#aebfc5;font-size:15px;cursor:pointer
-}
-.atlas-bio-icon-button:hover{border-color:#8d7771;color:#f0b8ad}
-.atlas-bio-inline-form{display:flex;flex-wrap:wrap;gap:6px;padding-top:5px}
-.atlas-bio-inline-form>.atlas-bio-input{flex:1 1 110px}
-.atlas-bio-relationship-row{font-size:10px;color:#c3d0d5}
-
-
-
-
-
-.atlas-bio-membership-list{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto;padding:7px;border:1px solid #35474f;border-radius:4px}
-.atlas-bio-membership{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:7px;color:#d6e1e5;font-size:10px;cursor:pointer}
-.atlas-bio-membership input{width:13px;height:13px;min-height:0;margin:0;accent-color:#9bbac6}
-.atlas-bio-membership small{color:#859aa3;font:8px var(--mono)}
-.atlas-bio-overlay{position:absolute;z-index:2;inset:0;width:100%;height:100%;pointer-events:none}
-.atlas-bio-tree-body .atlas-bio-empty{align-self:center}
-@media(max-width:680px){
- .atlas-bio-header-actions{gap:3px}
- .atlas-bio-header-button{height:24px;padding:0 6px;font-size:9px}
- .atlas-bio-details-body{padding:9px;gap:9px}
-}
-
-
-/* Geological lifespans and paleoclimate niche comparisons. */
-.atlas-bio-tree-node.inactive{opacity:.38}
-.atlas-bio-tree-node.inactive:hover,
-.atlas-bio-tree-node.inactive.selected{opacity:.82}
-.atlas-bio-preferences{display:flex;flex-direction:column;gap:8px}
-.atlas-bio-preference-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.atlas-bio-preference-grid .atlas-bio-field{min-width:0}
-.atlas-bio-climate-summary{
- display:flex;flex-direction:column;gap:3px;padding:9px;
- border:1px solid #40535c;border-radius:4px;background:#142129;
-}
-.atlas-bio-climate-summary strong{color:#dce9ed;font-size:15px;font-weight:600}
-.atlas-bio-climate-summary span{color:#b2c4cb;font-size:9px}
-.atlas-bio-climate-summary small{color:#879ca5;font:8px var(--mono);line-height:1.5}
-.atlas-bio-climate-chart{display:flex;flex-direction:column;gap:5px}
-.atlas-bio-climate-bars{
- display:flex;align-items:flex-end;gap:2px;height:64px;min-height:64px;
- padding:4px 4px 0;border-bottom:1px solid #52646c;
-}
-.atlas-bio-climate-bar{
- position:relative;display:flex;flex:1;align-items:flex-end;justify-content:center;
- min-width:2px;height:100%;padding:0;border:0;border-radius:2px 2px 0 0;
- background:transparent;cursor:pointer;opacity:.9;
-}
-.atlas-bio-climate-bar:hover:not(:disabled){background:#344c55}
-.atlas-bio-climate-bar:disabled{cursor:default;opacity:.23}
-.atlas-bio-climate-bar.current{outline:1px solid #c0dce6;outline-offset:1px}
-.atlas-bio-climate-bar-fill{
- display:block;width:100%;min-height:0;border-radius:2px 2px 0 0;
- background:#86b7c6;
-}
-.atlas-bio-climate-bar.unavailable .atlas-bio-climate-bar-fill{height:0!important}
-.atlas-bio-climate-bar:focus-visible{outline:2px solid #c5e5ef;outline-offset:2px}
-.atlas-bio-climate-axis{display:flex;justify-content:space-between;color:#7f949d;font:7px var(--mono);letter-spacing:.1em}
-.atlas-bio-evolution-event{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #293a42}
-.atlas-bio-evolution-copy{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
-.atlas-bio-evolution-copy strong{color:#dbe6e9;font-size:10px;font-weight:550}
-.atlas-bio-evolution-copy span,.atlas-bio-evolution-copy small{color:#93a6ae;font-size:9px;line-height:1.4}
-
-
-@media(max-width:680px){
- .atlas-bio-preference-grid{gap:6px}
- .atlas-bio-climate-bars{height:54px;min-height:54px}
-}
-
-
 /* Stage 3 population ecology charts and model controls. */
 
 
@@ -798,17 +648,6 @@
 }
 
 
-/* Compact inspection of evolutionary simulation lineage outcomes. */
-.atlas-bio-evolution-lineage-details{
- margin-top:7px;padding-top:7px;border-top:1px solid #34464e;
-}
-.atlas-bio-evolution-lineage-details>summary{
- color:#a9bbc2;font:8px var(--mono);letter-spacing:.08em;cursor:pointer;
-}
-.atlas-bio-evolution-lineage-details[open]>summary{margin-bottom:5px;color:#d2e0e5}
-.atlas-bio-evolution-lineage-details .atlas-bio-evolution-event{padding:6px 0}
-
-
 /* Independent named magical fields, their source settings, and color ramps. */
 .atlas-magic-field-section{display:flex;flex-direction:column;gap:8px;padding-top:9px;border-top:1px solid #405058}
 .atlas-magic-field-list{display:flex;flex-direction:column;gap:6px;max-height:245px;overflow:auto}
@@ -854,40 +693,6 @@
  .atlas-magic-field-card-top{flex-wrap:wrap}
  .atlas-magic-field-meta{order:3}
  .atlas-magic-field-swatches{margin-left:auto}
-}
-
-
-/* Species templates, AI drafting, sapient flags and domestication records. */
-.atlas-bio-create-tools{
- display:flex;flex-direction:column;gap:7px;padding:9px;
- border:1px solid #354a53;border-radius:4px;background:#142129;
-}
-.atlas-bio-create-tools .atlas-bio-section-heading{margin-bottom:1px}
-.atlas-bio-field:has(input[type="checkbox"]){flex-direction:row;align-items:center;gap:8px;min-height:27px}
-.atlas-bio-field:has(input[type="checkbox"]) .atlas-bio-field-label{flex:1}
-.atlas-bio-field input[type="checkbox"].atlas-bio-input{
- width:16px;min-width:16px;min-height:16px;height:16px;margin:0;padding:0;
- accent-color:#93b8c5;cursor:pointer;
-}
-.atlas-bio-domestication-uses{
- display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px;
- padding:7px 0;
-}
-.atlas-bio-domestication-use{
- display:flex;align-items:center;gap:6px;min-width:0;color:#b5c6cc;font-size:9px;
-}
-.atlas-bio-domestication-use input{width:14px;height:14px;flex:0 0 14px;margin:0;accent-color:#96bac7}
-.atlas-bio-domestication-use span{min-width:0}
-.atlas-bio-domestication-summary{margin:0;color:#c2d3d8;font-size:10px;line-height:1.5}
-.atlas-bio-domestication-descendant{
- display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;
- border-top:1px solid #293a42;color:#c1d0d5;font-size:9px;
-}
-.atlas-bio-domestication-descendant>span{min-width:0;overflow-wrap:anywhere}
-.atlas-bio-domestication-form{display:flex;flex-direction:column!important;padding:9px;border:1px solid #344a53;border-radius:4px;background:#142129}
-.atlas-bio-domestication-form .atlas-bio-field{width:100%}
-@media(max-width:420px){
- .atlas-bio-domestication-uses{grid-template-columns:minmax(0,1fr)}
 }
 
 
@@ -963,76 +768,6 @@
 }
 
 
-/* Constraint-driven evolutionary reconstruction and dated lineage history. */
-.atlas-bio-advanced-parameters{
- display:flex;flex-direction:column;gap:7px;padding:8px 9px;
- border:1px solid #35474f;border-radius:4px;background:#121e24;
-}
-.atlas-bio-advanced-parameters>summary,.atlas-bio-constraint-report>summary{
- color:#aebfc5;font-size:10px;cursor:pointer;
-}
-.atlas-bio-evolution-population-chart{
- display:block;width:100%;height:100px;max-height:100px;overflow:visible;
- border:1px solid #34464e;border-radius:3px;background:#121e24;
-}
-.atlas-bio-tree-axis{stroke:#647e89;stroke-width:1}
-.atlas-bio-tree-tick{stroke:#647e89;stroke-width:1}
-.atlas-bio-tree-axis-label{fill:#91a6af;font:8px var(--mono)}
-.atlas-bio-life-line{fill:#23343c;stroke:#455c66;stroke-width:1}
-.atlas-bio-tree-node .atlas-bio-node-shape{fill:#1b2a31;stroke:#526772;stroke-width:1.1}
-.atlas-bio-tree-node:hover .atlas-bio-node-shape{fill:#263d46;stroke:#91b2bf}
-.atlas-bio-tree-node.selected .atlas-bio-node-shape{fill:#2a4651;stroke:#b3d6e2;stroke-width:1.8}
-.atlas-bio-tree-node.inactive{opacity:.38}
-.atlas-bio-tree-link.inconsistent{stroke:#c58b75;stroke-dasharray:4 3}
-.atlas-bio-constraint-report{display:flex;flex-direction:column;gap:6px;padding:7px;border:1px solid #35474f;border-radius:4px}
-.atlas-bio-evolution-workspace{gap:11px}
-.atlas-bio-evolution-workspace .atlas-bio-detail-section{gap:8px}
-
-
-.atlas-bio-tree-branch-point,.atlas-bio-tree-origin-point{
- fill:#d8b36b;stroke:#17252b;stroke-width:1;
-}
-
-
-/* Vertical evolutionary chronology: oldest at the top, present at the bottom. */
-.atlas-bio-tree-body{
- align-items:flex-start;
- justify-content:flex-start;
- overflow:auto;
- overscroll-behavior:contain;
-}
-.atlas-bio-tree-svg{
- flex:0 0 auto;
- max-width:none;
-}
-.atlas-bio-life-line{
- fill:none;
- stroke:#69838d;
- stroke-width:2.4;
- stroke-linecap:round;
-}
-.atlas-bio-tree-current-age{
- fill:none;
- stroke:#d8b36b;
- stroke-width:1;
- stroke-dasharray:5 4;
- opacity:.78;
- pointer-events:none;
-}
-.atlas-bio-tree-axis-label{
- fill:#a7bbc3;
- font:9px var(--mono);
-}
-
-/* Dated species observations and extinction endpoints. */
-.atlas-bio-overlay{position:absolute;z-index:2;inset:0;width:100%;height:100%;pointer-events:none}
-.atlas-bio-tree-pin{fill:#8fd0dc;stroke:#17252b;stroke-width:1.6}
-.atlas-bio-tree-node.selected .atlas-bio-tree-pin{fill:#f0c56e;stroke:#17252b;stroke-width:1.6}
-.atlas-bio-extinction-marker{fill:none;stroke:#dc625c;stroke-width:4;stroke-linecap:round}
-.atlas-bio-occurrence-section .atlas-bio-relationship-row{align-items:center}
-.atlas-bio-climate-pin-status{min-height:2em}
-
-
 /* Controls for the spherical magical vector-field renderer. */
 .atlas-magic-vector-section{
  display:flex;
@@ -1079,14 +814,6 @@
 @media(max-width:680px){
  .atlas-magic-vector-grid{grid-template-columns:minmax(0,1fr)}
 }
-
-/* Planet-wide extinction events are horizontal barriers across the entire lineage timeline. */
-.atlas-bio-extinction-barrier{fill:none;stroke:#df514d;stroke-width:2.4;stroke-dasharray:7 3;stroke-linecap:round;opacity:.96;pointer-events:stroke}
-.atlas-bio-extinction-barrier-label{fill:#ef7770;font-size:9px;font-weight:800;letter-spacing:.055em;paint-order:stroke;stroke:#101a20;stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
-.atlas-bio-extinction-events{gap:10px}
-.atlas-bio-event-selected-date{display:block;color:#ef7770;font-size:12px;font-weight:700}
-.atlas-bio-extinction-severity-value{display:block;color:var(--atlas-muted,#a7b5ba);font-size:11px}
-.atlas-bio-extinction-event-row{align-items:center}
 
 
 
