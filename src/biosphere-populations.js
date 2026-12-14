@@ -239,8 +239,16 @@ export function createCurrentPopulationState(biosphere, mesh, ageMyr = 0) {
   }
   const offsets = mesh.adjOffset;
   const adjacent = mesh.adjList;
-  if (!offsets || !adjacent || offsets.length !== count + 1) {
-    throw new Error("The saved geological mesh is missing the cell adjacency graph required to derive regional populations.");
+  if (!offsets || !adjacent || offsets.length !== count + 1 ||
+      Number(offsets[0]) !== 0 || Number(offsets[count]) > adjacent.length) {
+    throw new Error("The saved geological mesh is missing a valid cell adjacency graph required to derive regional populations.");
+  }
+  for (const lineage of snapshot.lineages || []) {
+    const values = lineage.cellPopulation?.values;
+    if (values && values.length !== count) {
+      throw new Error("A population field in the selected Biosphere snapshot has " + values.length +
+        " cells, but its geological mesh has " + count + ". Rebuild the Biosphere reconstruction.");
+    }
   }
 
   const abundanceBySpecies = aggregateSnapshot(snapshot, count);
