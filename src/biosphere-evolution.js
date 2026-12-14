@@ -195,7 +195,7 @@ function makeLineage(species,cells,frame,age,mode,seededRandom){
   ecology:{initialSize:Math.max(1,Number(ecology.initialSize)||5000),carryingCapacity:Math.max(1,Number(ecology.carryingCapacity)||100000),
    growthRatePerMyr:clamp(Number(ecology.growthRatePerMyr)||.35,0,5),declineRatePerMyr:clamp(Number(ecology.declineRatePerMyr)||.12,0,5)},
   population:new Float32Array(cells.length),traits:makeTraitArrays(cells.length,traits),
-  isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false
+  isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false,adaptationRatePerMyr:traits.adaptationRatePerMyr
  };
  const mask=initialMask(species,cells,frame,age,mode);
  const indices=[];for(let i=0;i<mask.length;i++)if(mask[i])indices.push(i);
