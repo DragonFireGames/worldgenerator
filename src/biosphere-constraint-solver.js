@@ -644,6 +644,11 @@ export function runEvolutionSimulation(options = {}) {
   }
   const relationshipConstraints = constraints.filter(item => item.type === "relatedness" &&
     speciesById.has(item.speciesAId) && speciesById.has(item.speciesBId) && item.speciesAId !== item.speciesBId);
+  for (const relation of relationshipConstraints) {
+    if (!speciesAnchors.has(relation.speciesAId) || !speciesAnchors.has(relation.speciesBId)) {
+      throw new Error("Both species in a relatedness constraint need at least one dated occurrence.");
+    }
+  }
 
   for (const [speciesId, anchors] of speciesAnchors) {
     const species = speciesById.get(speciesId), base = traitsFor(species);
@@ -681,6 +686,8 @@ export function runEvolutionSimulation(options = {}) {
     const originAge = species.originAgeMyr == null ? Number(oldestAnchor.ageMyr) : Math.max(Number(species.originAgeMyr), Number(oldestAnchor.ageMyr));
     const originIndex = frames.reduce((best, frame, index) =>
       Math.abs(frame.ageMyr - originAge) < Math.abs(frames[best].ageMyr - originAge) ? index : best, 0);
+    state.startIndex = originIndex;
+    state.startAgeMyr = frames[originIndex].ageMyr;
     state.population = (backcast.get(originIndex) || backcast.get(anchorIndex) || new Float32Array(n)).slice();
     states.push(state);
   }
@@ -706,35 +713,56 @@ export function runEvolutionSimulation(options = {}) {
     });
   }
 
+  // A species with no explicit origin date begins at its nearest constrained divergence, or at its oldest observation.
+  for (const state of states) {
+    const relatedAges = inferredAncestors
+      .filter(item => item.speciesAId === state.speciesId || item.speciesBId === state.speciesId)
+      .map(item => item.divergenceAgeMyr);
+    const anchors = speciesAnchors.get(state.speciesId) || [];
+    const oldestAnchorAge = Math.max(...anchors.map(item => Number(item.ageMyr)));
+    const requestedOrigin = state.species.originAgeMyr == null
+      ? (relatedAges.length ? Math.min(...relatedAges) : oldestAnchorAge)
+      : Number(state.species.originAgeMyr);
+    const originAge = Math.max(oldestAnchorAge, Number.isFinite(requestedOrigin) ? requestedOrigin : oldestAnchorAge);
+    state.startIndex = frames.reduce((best, frame, index) =>
+      Math.abs(frame.ageMyr - originAge) < Math.abs(frames[best].ageMyr - originAge) ? index : best, 0);
+    state.startAgeMyr = frames[state.startIndex].ageMyr;
+    const backcast = backcasts.get(state.speciesId);
+    state.population = (backcast?.get(state.startIndex) || backcast?.get(
+      frames.reduce((best, frame, index) => Math.abs(frame.ageMyr - oldestAnchorAge) < Math.abs(frames[best].ageMyr - oldestAnchorAge) ? index : best, 0)
+    ) || new Float32Array(n)).slice();
+    state.originAgeMyr = state.startAgeMyr;
+  }
+
   const snapshots = [], lineageEvents = [];
   const lineageStates = states.slice();
   for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
     const frame = frames[frameIndex], age = frame.ageMyr;
-    if (frameIndex > 0) {
-      const previous = frames[frameIndex - 1];
-      for (const state of states) {
-        if (!state.active) continue;
+    for (const state of states) {
+      if (!state.active || frameIndex < state.startIndex) continue;
+      if (frameIndex > state.startIndex) {
+        const previous = frames[frameIndex - 1];
         transportPopulation(state, previous, frame, cells, spatial);
       }
     }
     const dt = frameIndex ? Math.max(0, frames[frameIndex - 1].ageMyr - age) : 0;
     const guildStates = new Map();
     for (const state of states) {
-      if (!state.active) continue;
+      if (!state.active || frameIndex < state.startIndex) continue;
       const aggregate = guildStates.get(state.seedSpeciesId) || new Float32Array(n);
       for (let i = 0; i < n; i++) aggregate[i] += state.population[i];
       guildStates.set(state.seedSpeciesId, aggregate);
     }
     const prepared = new Map();
-    for (const state of states) if (state.active) prepared.set(state.id, prepareEnvironment(frame, cells, state));
+    for (const state of states) if (state.active && frameIndex >= state.startIndex) prepared.set(state.id, prepareEnvironment(frame, cells, state));
     if (dt > 0) {
       for (const state of states) {
         const environment = prepared.get(state.id);
-        if (state.active && environment) demographicStep(state, environment, dt, graph, parameters, options.relationships || [], guildStates, state.seedSpeciesId);
+        if (state.active && frameIndex > state.startIndex && environment) demographicStep(state, environment, dt, graph, parameters, options.relationships || [], guildStates, state.seedSpeciesId);
       }
     }
     for (const state of states) {
-      if (!state.active) continue;
+      if (!state.active || frameIndex < state.startIndex) continue;
       const anchors = speciesAnchors.get(state.speciesId) || [];
       applyOccurrenceAnchors(state, anchors, cells, constraintReport, age);
       const summary = populationSummary(state, age, frame, graph, cells);
