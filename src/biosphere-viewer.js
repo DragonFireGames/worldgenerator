@@ -114,7 +114,7 @@ export async function mountBiospherePanels({
   const viewport = element("div", "atlas-evo-viewport");
   const svg = svgElement("svg", {
     class: "atlas-evo-svg", viewBox: "0 0 " + GRAPH_WIDTH + " " + GRAPH_HEIGHT,
-    role: "application", "aria-label": "Evolutionary lineage constraint graph. Older history is at the top and the present is at the bottom."
+    role: "application", tabindex: "0", "aria-label": "Evolutionary lineage constraint graph. Older history is at the top and the present is at the bottom."
   });
   const graphLayer = svgElement("g", { class: "atlas-evo-graph-layer" });
   svg.append(graphLayer);
@@ -336,8 +336,8 @@ export async function mountBiospherePanels({
     saveStatus.textContent = message;
     saveStatus.classList.toggle("is-error", isError);
   }
-  function captureHistory() {
-    undoStack.push(JSON.stringify(graph));
+  function captureHistory(snapshot) {
+    undoStack.push(snapshot || JSON.stringify(graph));
     if (undoStack.length > MAX_HISTORY) undoStack.shift();
     redoStack.length = 0;
     updateToolbarState();
@@ -366,20 +366,37 @@ export async function mountBiospherePanels({
     });
     return saveQueue;
   }
+  function restoreGraphState(snapshot) {
+    const restored = JSON.parse(snapshot);
+    graph.schemaVersion = restored.schemaVersion;
+    graph.planetId = restored.planetId;
+    graph.maxAgeMyr = restored.maxAgeMyr;
+    graph.nodes = restored.nodes || [];
+    graph.edges = restored.edges || [];
+    graph.locationPins = restored.locationPins || [];
+    graph.createdAt = restored.createdAt || graph.createdAt;
+    graph.updatedAt = restored.updatedAt || graph.updatedAt;
+  }
   function commitEdit(callback, successMessage) {
     const before = JSON.stringify(graph);
     try {
       callback();
       const after = JSON.stringify(graph);
       if (after === before) return;
-      captureHistory();
+      captureHistory(before);
       if (successMessage) setStatus(successMessage);
       save();
       renderGraph();
       renderDetails();
       drawMapOverlay();
     } catch (error) {
+      restoreGraphState(before);
+      selectedNodeIds = selectedNodeIds.filter(id => nodeById(id));
+      if (pinPlacementNodeId && !nodeById(pinPlacementNodeId)) pinPlacementNodeId = null;
       setStatus(error.message || "The graph edit could not be applied.", true);
+      renderGraph();
+      renderDetails();
+      drawMapOverlay();
     }
   }
   function restoreSnapshot(stack, otherStack) {
@@ -887,7 +904,11 @@ export async function mountBiospherePanels({
       if (!node) return;
       const point = localPoint(event);
       node.x = clamp(point.x - dragState.offsetX, 75, 405);
-      moveEvolutionNodeInTime(graph, node.id, yToAge(point.y));
+      try {
+        moveEvolutionNodeInTime(graph, node.id, yToAge(point.y));
+      } catch (error) {
+        setStatus(error.message || "This node cannot move to that date.", true);
+      }
       renderGraph();
       return;
     }
