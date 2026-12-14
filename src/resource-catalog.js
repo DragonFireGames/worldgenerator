@@ -121,7 +121,7 @@ export async function paintCustomResource(result, definition) {
 
     const grid = makeResourceGrid(finished, definition);
     const rgb = Array.isArray(definition.rgb) && definition.rgb.length === 3
-        ? definition.rgb.map(value => Math.max(0, Math.min(255, Math.round(Number(value) || 0)))
+        ? definition.rgb.map(value => Math.max(0, Math.min(255, Math.round(Number(value) || 0))))
         : [190, 150, 90];
     const [minimumGrade] = GEOLOGY.deposits.grades;
     const wash = {};
