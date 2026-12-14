@@ -402,12 +402,6 @@ export async function mountBiospherePanels({
    id:crypto.randomUUID(),type:"occurrence",speciesId:species.id,
    ageMyr:mapAge,lon:point.lon,lat:point.lat,hard:true,createdAt:new Date().toISOString()
   });
-  // The occurrence is hard evidence of existence at this date; extend the
-  // recorded origin rather than rejecting evidence outside an assumed lifespan.
-  const occurrenceAges=data.evolutionConstraints.filter(item=>item.type==="occurrence"&&item.speciesId===species.id).map(item=>Number(item.ageMyr)).filter(Number.isFinite);
-  const oldestObservedAge=occurrenceAges.length?Math.max(...occurrenceAges):mapAge;
-  const recordedOrigin=species.originAgeMyr==null?null:Number(species.originAgeMyr);
-  if(recordedOrigin===null||!Number.isFinite(recordedOrigin)||oldestObservedAge>recordedOrigin)species.originAgeMyr=oldestObservedAge;
   habitatPreviewSpeciesId=species.id;showPotentialHabitat=true;
   invalidateCurrentEvolutionSelection();evolutionOverlaySpeciesId=species.id;potentialHabitatCache.clear();save();
   saveStatus.textContent="Location pin added · "+displaySpeciesName(species)+" at "+formatBioAge(mapAge)+".";
