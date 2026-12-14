@@ -50,6 +50,36 @@ async function resampleAuraField(generated, targetSpec, options = {}) {
 function makeVectorGrid(grid) {
     return { w: grid.w, h: grid.h, step: grid.step, vectors: new Float32Array(grid.w * grid.h * 3) };
 }
+
+export async function deriveScalarGradient(grid, options = {}) {
+    const vector = makeVectorGrid(grid);
+    const delta = grid.step * Math.PI / 180;
+    for (let y = 0; y < grid.h; y++) {
+        const latitude = (90 - (y + 0.5) * grid.step) * Math.PI / 180;
+        const cosLatitude = Math.max(0.06, Math.cos(latitude));
+        const upY = Math.max(0, y - 1), downY = Math.min(grid.h - 1, y + 1);
+        const latitudeSpan = Math.max(delta, (downY - upY) * delta);
+        for (let x = 0; x < grid.w; x++) {
+            const leftX = (x + grid.w - 1) % grid.w;
+            const rightX = (x + 1) % grid.w;
+            const eastComponent = (grid.values[y * grid.w + rightX] - grid.values[y * grid.w + leftX]) /
+                (2 * delta * cosLatitude);
+            const northComponent = (grid.values[upY * grid.w + x] - grid.values[downY * grid.w + x]) /
+                latitudeSpan;
+            const longitude = (-180 + (x + 0.5) * grid.step) * Math.PI / 180;
+            const sinLatitude = Math.sin(latitude), cosLon = Math.cos(longitude), sinLon = Math.sin(longitude);
+            const eastX = -sinLon, eastY = cosLon;
+            const northX = -sinLatitude * cosLon, northY = -sinLatitude * sinLon, northZ = Math.cos(latitude);
+            const offset = (y * grid.w + x) * 3;
+            vector.vectors[offset] = eastX * eastComponent + northX * northComponent;
+            vector.vectors[offset + 1] = eastY * eastComponent + northY * northComponent;
+            vector.vectors[offset + 2] = northZ * northComponent;
+        }
+        await yieldMagicalRow(y, options);
+    }
+    return vector;
+}
+
 function gridCellIndex(x, y, grid) {
     return y * grid.w + x;
 }
@@ -690,16 +720,22 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
         else if (definition.type === "circulation") generated = await generateCirculation(seed, definition.parameters, spec, options);
         else throw new Error("Unsupported magical field source: " + definition.type);
         fieldGrids[definition.id] = generated.grid;
-        scalarEntries.push({ id: definition.id, enabled: true, grid: generated.grid });
-        if (generated.vector) {
-            fieldVectors[definition.id] = generated.vector;
-            vectorEntries.push({ id: definition.id, enabled: true, vector: generated.vector });
+        if (definition.outputKind === "vector") {
+            const vector = generated.vector || await deriveScalarGradient(generated.grid, options);
+            fieldVectors[definition.id] = vector;
+            vectorEntries.push({ id: definition.id, enabled: true, vector });
+        } else {
+            scalarEntries.push({ id: definition.id, enabled: true, grid: generated.grid });
         }
     }
     const combined = combineScalarGrids(scalarEntries, config.combineMode, spec);
     const vectorCombined = combineVectorGrids(vectorEntries, spec);
-    const hasCirculation = config.sources.some(field => field.enabled && field.type === "circulation");
-    const diagnostics = hasCirculation ? await computeFluxDiagnostics(vectorCombined, combined, spec, options) : null;
+    const hasCirculation = config.sources.some(field =>
+        field.enabled && field.outputKind === "vector" && field.type === "circulation"
+    );
+    const diagnostics = hasCirculation && scalarEntries.length
+        ? await computeFluxDiagnostics(vectorCombined, combined, spec, options)
+        : null;
     const data = {
         grid: spec, fieldById, fieldGrids, fieldVectors, fieldComponents,
         combined, vectorCombined, diagnostics
