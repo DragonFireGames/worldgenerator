@@ -79,7 +79,7 @@ function makeResourceGrid(finished, definition) {
 
     const rows = definition.sources.map(source => {
         const row = sourceRow(source.key);
-        if (row < 0) throw new Error("A source model in this custom resource is no longer available: " + source.key);
+        if (!Number.isInteger(row) || row < 0) throw new Error("A source model in this custom resource is no longer available: " + source.key);
         const weight = Number(source.weight ?? 1);
         if (!Number.isFinite(weight) || weight <= 0 || weight > 2) {
             throw new Error("Resource source weights must be greater than zero and no greater than 2.");
