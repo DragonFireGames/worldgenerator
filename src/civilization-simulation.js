@@ -2230,7 +2230,7 @@ export async function generateCivilization({
 
 export function civilizationYearLabel(year) {
   const value = Math.round(safeNumber(year, CIVILIZATION_START_YEAR));
-  return value >= 0 ? "Present" : (Math.abs(value).toLocaleString() + " years before present");
+  return value >= 0 ? "Present" : (Math.abs(value).toLocaleString() + " years ago");
 }
 export function civilizationSnapshot(settlement, year) {
   if (!settlement) return null;
