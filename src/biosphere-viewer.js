@@ -256,7 +256,7 @@ export async function mountBiospherePanels({
   }
   if(maximum<=0)return;
   const angularCell=Math.sqrt(4*Math.PI/count);
-  const radius=clamp(Math.sqrt(angularCell)*width/(2*Math.sqrt(Math.PI))*0.52,1.1,5.2);
+  const radius=clamp(angularCell*width/(4*Math.PI)*1.1,0.8,4.2);
   for(let i=0;i<count;i++){
    const value=abundance[i];if(value<0.5)continue;
    const offset=i*3,x=climateMesh.xyz[offset],y=climateMesh.xyz[offset+1],z=climateMesh.xyz[offset+2];
