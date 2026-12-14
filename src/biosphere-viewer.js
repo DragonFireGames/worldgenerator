@@ -89,7 +89,7 @@ export async function mountBiospherePanels({
  let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
- let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300,showPotentialHabitat=false;
+ let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300,showPotentialHabitat=true;
  const climateTimelineCache=new Map(),potentialHabitatCache=new Map();
 
  const rightHeading=rightPanel.querySelector(".atlas-side-panel-heading");
@@ -235,7 +235,7 @@ export async function mountBiospherePanels({
    if(hasClimatePreferences(species)){
     drawPolygonOutline(context,range,bounds.width,bounds.height);
     if(climateArchive?.frames?.length&&climateMesh?.xyz)
-     drawPotentialHabitat(context,species,bounds.width,bounds.height,range,true);
+     drawPotentialHabitat(context,species,bounds.width,bounds.height,range);
    }else{
     drawPolygon(context,range,bounds.width,bounds.height);
    }
@@ -792,7 +792,7 @@ export async function mountBiospherePanels({
    section.append(element("p","atlas-bio-muted","Set at least one temperature, rainfall, or surface preference above to calculate climate suitability."));
    return section;
   }
-  const toggleHabitat=action(showPotentialHabitat?"Hide suitable habitat":"Show potential habitat","atlas-bio-button atlas-bio-secondary");
+  const toggleHabitat=action(showPotentialHabitat?"Hide suitable habitat":"Show suitable habitat","atlas-bio-button atlas-bio-secondary");
   toggleHabitat.addEventListener("click",()=>{
    showPotentialHabitat=!showPotentialHabitat;
    drawRangeOverlay();
