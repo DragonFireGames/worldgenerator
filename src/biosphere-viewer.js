@@ -232,10 +232,10 @@ export async function mountBiospherePanels({
    const record=populationRangeAtAge(population,mapAge);
    const range=record?.range||[];
    if(range.length<3)return;
-   const hasClimate=hasClimatePreferences(species)&&climateArchive?.frames?.length&&climateMesh?.xyz;
-   if(hasClimate){
+   if(hasClimatePreferences(species)){
     drawPolygonOutline(context,range,bounds.width,bounds.height);
-    drawPotentialHabitat(context,species,bounds.width,bounds.height,range,true);
+    if(climateArchive?.frames?.length&&climateMesh?.xyz)
+     drawPotentialHabitat(context,species,bounds.width,bounds.height,range,true);
    }else{
     drawPolygon(context,range,bounds.width,bounds.height);
    }
@@ -1006,7 +1006,7 @@ export async function mountBiospherePanels({
   detailsBody.append(form);
 
   const populationsSection=element("section","atlas-bio-detail-section");
-  populationsSection.append(labeledHeading("POPULATIONS","Each range is a dated snapshot; it remains in effect toward the present until another snapshot changes it."));
+  populationsSection.append(labeledHeading("POPULATIONS","Each dated polygon is a maximum geographic envelope. Actual habitat is clipped to the cells that meet this species' climate preferences."));
   for(const population of species.populations||[])populationsSection.append(renderPopulation(species,population));
   const addPopulation=action("+ Add population","atlas-bio-button atlas-bio-secondary");
   addPopulation.addEventListener("click",()=>{
