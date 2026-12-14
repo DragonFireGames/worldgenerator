@@ -594,14 +594,65 @@ function populationTotal(values) {
   return total;
 }
 
-function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lineage) {
+function phenotypeFitnessScore(profile, lineage, frame, meshData, resources) {
+  const candidate = { ...lineage, profile };
+  let total = 0, score = 0;
+  for (let cell = 0; cell < meshData.count; cell++) {
+    const abundance = Math.max(0, Number(lineage.abundance[cell]) || 0);
+    if (abundance <= 0.05) continue;
+    const suitability = cellSuitability(profile, frame, cell, profile.quantitativeTraits);
+    const food = foodAvailability(candidate, cell, resources);
+    score += abundance * suitability * food;
+    total += abundance;
+  }
+  return total > 0 ? score / total : 0.5;
+}
+
+function applyPhenotypeFunctionalEffects(profile, traitId, value) {
+  const group = normalizeGroup(profile.taxonomicGroup);
+  const quantitative = profile.quantitativeTraits;
+  if (traitId === "bodySize") {
+    const target = bodyMassPrior(group, value);
+    quantitative.bodyMassKg = Math.sqrt(Math.max(1e-12, quantitative.bodyMassKg * target));
+  } else if (traitId === "locomotion" || traitId === "growthForm" || traitId === "motility") {
+    const target = dispersalPrior(group,
+      traitId === "locomotion" ? value : profile.phenotype.locomotion,
+      traitId === "growthForm" ? value : profile.phenotype.growthForm);
+    quantitative.dispersalKmPerMyr = Math.sqrt(Math.max(0.01,
+      quantitative.dispersalKmPerMyr * target));
+  } else if (traitId === "thermoregulation") {
+    const target = value === "endothermic" ? 34 : value === "ectothermic" ? 20 : 24;
+    quantitative.thermalToleranceC = clamp(
+      Math.sqrt(Math.max(1, quantitative.thermalToleranceC * target)), 2, 60
+    );
+  } else if (traitId === "reproduction") {
+    const target = /binary-fission|budding|spores|spore-formation|fragmentation/.test(value) ? 1.35 :
+      /live-bearing|viviparous/.test(value) ? 0.75 : 1;
+    quantitative.reproductiveOutput = clamp(
+      Math.sqrt(Math.max(0.05, quantitative.reproductiveOutput * target)), 0.05, 20
+    );
+  }
+  if (traitId === "bodyPlan" || traitId === "locomotion" || traitId === "habitat") {
+    profile.bodyPlanId = inferBodyPlanId({
+      taxonomicGroup: group,
+      bodyPlan: profile.phenotype.bodyPlan || "",
+      locomotion: profile.phenotype.locomotion || "",
+      habitat: profile.phenotype.habitat || "",
+      description: profile.phenotypeDescription || ""
+    });
+    profile.bodyPlanDescription = getBodyPlanDescription(profile.bodyPlanId);
+  }
+}
+
+function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lineage, frame, meshData, resources) {
   if (elapsedMyr <= 0) return;
   const group = normalizeGroup(profile.taxonomicGroup);
   const fields = phenotypeFieldsForGroup(group);
   const mutableIds = new Set([
-    "bodySize", "locomotion", "feeding", "integument", "respiration",
-    "thermoregulation", "reproduction", "sensorySystem", "growthForm",
-    "nutrition", "motility", "metabolism", "carbonFixation", "dispersal"
+    "ecologicalRole", "bodySize", "bodyPlan", "locomotion", "feeding",
+    "integument", "respiration", "thermoregulation", "reproduction",
+    "sensorySystem", "growthForm", "nutrition", "motility", "metabolism",
+    "carbonFixation", "dispersal", "habitat", "stressTolerance"
   ]);
   const mutationRate = clamp(Number(options.mutationRatePerMyr) || DEFAULT_OPTIONS.mutationRatePerMyr, 0, 0.05);
   const mutationProbability = 1 - Math.exp(-mutationRate * elapsedMyr);
@@ -612,12 +663,32 @@ function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lin
     const choices = field.options.filter(([id]) => id !== current);
     const next = choices[random.integer(choices.length)];
     if (next) {
-      profile.phenotype[field.id] = next[0];
-      events.push(eventRecord("phenotypic-variation", ageMyr, {
-        lineageId: lineage.id, speciesId: lineage.id,
-        trait: field.id, from: current || "unspecified", to: next[0],
-        mechanism: "heritable-trait-mutation"
-      }));
+      const candidate = clone(profile);
+      candidate.phenotype[field.id] = next[0];
+      applyPhenotypeFunctionalEffects(candidate, field.id, next[0]);
+      const beforeFitness = phenotypeFitnessScore(profile, lineage, frame, meshData, resources);
+      const afterFitness = phenotypeFitnessScore(candidate, lineage, frame, meshData, resources);
+      const relativeChange = (afterFitness - beforeFitness) / Math.max(0.02, beforeFitness);
+      const selectionProbability = clamp(1 / (1 + Math.exp(-relativeChange * 8)), 0.05, 0.95);
+      if (random.next() < selectionProbability) {
+        profile.phenotype[field.id] = next[0];
+        profile.quantitativeTraits = candidate.quantitativeTraits;
+        profile.bodyPlanId = candidate.bodyPlanId;
+        profile.bodyPlanDescription = candidate.bodyPlanDescription;
+        events.push(eventRecord("phenotypic-variation", ageMyr, {
+          lineageId: lineage.id, speciesId: lineage.id,
+          trait: field.id, from: current || "unspecified", to: next[0],
+          relativeFitnessChange: Number(relativeChange.toFixed(4)),
+          mechanism: "mutation-with-ecological-selection"
+        }));
+      } else {
+        events.push(eventRecord("selection-against-variation", ageMyr, {
+          lineageId: lineage.id, speciesId: lineage.id,
+          trait: field.id, from: current || "unspecified", rejected: next[0],
+          relativeFitnessChange: Number(relativeChange.toFixed(4)),
+          mechanism: "local-habitat-and-resource-selection"
+        }));
+      }
     }
   }
 
@@ -1431,11 +1502,13 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       for (const lineage of livingBefore) {
         if (lineage.speciationCooldown > 0) lineage.speciationCooldown = Math.max(0, lineage.speciationCooldown - elapsedMyr);
         adaptQuantitativeNiche(lineage, frame, meshData, elapsedMyr, events, age);
-        const beforeCount = events.length;
-        mutateProfile(lineage.profile, elapsedMyr, random, options, events, age, lineage);
-        lineage.totalVariations += events.length - beforeCount;
       }
       const resources = buildResourceFields(livingBefore, frame, meshData);
+      for (const lineage of livingBefore) {
+        const beforeCount = events.length;
+        mutateProfile(lineage.profile, elapsedMyr, random, options, events, age, lineage, frame, meshData, resources);
+        lineage.totalVariations += events.length - beforeCount;
+      }
       for (const lineage of livingBefore) growPopulation(lineage, frame, meshData, resources, elapsedMyr, options);
       branchIsolatedPopulations(age, elapsedMyr, frame);
     }
