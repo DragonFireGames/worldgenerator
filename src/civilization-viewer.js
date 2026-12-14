@@ -345,7 +345,10 @@ export async function mountCivilizationPanels({
     else if (currentView === "Religion") items = (data.religions || []).filter(item =>
       visibleSettlements().some(settlement => religionsAtYear(settlement).includes(item.id)));
     else if (currentView === "Languages") items = (data.languages || []).filter(item =>
-      visibleSettlements().some(settlement => (languageSharesAtYear(settlement)[item.id] || 0) > 0.02));
+      item.formedYear <= currentYear && (
+        visibleSettlements().some(settlement => (languageSharesAtYear(settlement)[item.id] || 0) > 0.02) ||
+        (data.nomadicGroups || []).some(group => group.languageId === item.id && group.population > 0)
+      ));
     else if (currentView === "People") items = (data.people || []).filter(item => item.birthYear <= currentYear);
     else if (currentView === "Economy") items = visibleSettlements().slice().sort((a, b) =>
       (civilizationSnapshot(b, currentYear)?.wealth || 0) - (civilizationSnapshot(a, currentYear)?.wealth || 0));
@@ -435,11 +438,14 @@ export async function mountCivilizationPanels({
     const lexicon = (historicState?.words || Object.values(language.lexicon || {})).slice().sort((a, b) =>
       String(a.category).localeCompare(String(b.category)) || a.concept.localeCompare(b.concept));
     const summary = new Map((data.settlements || []).map(item => [item.id, languageSharesAtYear(item)[language.id] || 0]));
-    const speakers = (data.settlements || []).reduce((sum, item) =>
+    const settledSpeakers = (data.settlements || []).reduce((sum, item) =>
       sum + (civilizationSnapshot(item, currentYear)?.population || 0) * (summary.get(item.id) || 0), 0);
+    const nomadicSpeakers = (data.nomadicGroups || []).filter(group => group.languageId === language.id)
+      .reduce((sum, group) => sum + Math.max(0, Number(group.population) || 0), 0);
+    const speakers = settledSpeakers + nomadicSpeakers;
     const overview = element("div", "atlas-civ-detail-grid");
     overview.append(
-      createMeta("Speakers", formatNumber(speakers || language.speakerPopulation)),
+      createMeta("Speakers", formatNumber(speakers)),
       createMeta("Language family", language.familyId || language.id),
       createMeta("Generation", String(language.generation || 0)),
       createMeta("Lexicon", formatNumber(lexicon.length) + " roots"),
