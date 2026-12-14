@@ -171,6 +171,7 @@ export function createSpeciesRecord(fields){
    description:"",
    range:[],
    rangeHistory:[],
+   ecology:normalizePopulationEcology({}),
    phenotypes:[]
   }]:[],
   createdAt:now,
