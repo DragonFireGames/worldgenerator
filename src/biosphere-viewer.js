@@ -255,8 +255,11 @@ export async function mountBiospherePanels({
               ? { x: inferredNodes.get(edge.from).x, y: ageToY(inferredNodes.get(edge.from).ageMyr) + 7 }
               : null);
         const target = inferredNodes.get(edge.to);
-        if (!from || !target) continue;
-        const to = { x: target.x, y: ageToY(target.ageMyr) - 7 };
+        const constrainedTarget = nodeById(edge.to);
+        if (!from || (!target && !constrainedTarget)) continue;
+        const to = target
+          ? { x: target.x, y: ageToY(target.ageMyr) - 7 }
+          : endpointPoint(edge.to, "in");
         const bend = Math.max(24, Math.abs(to.y - from.y) * 0.42);
         const path = svgElement("path", {
           d: "M " + from.x + " " + from.y + " C " + from.x + " " + (from.y + bend) +
@@ -657,7 +660,8 @@ export async function mountBiospherePanels({
         "The map shows reconstructed population ranges at the selected geological date. Dashed branches and small nodes are inferred; solid nodes and connections are your constraints."));
       const interactionCount = element("p", "atlas-evo-help",
         "Potential trophic links at present: " + Number(simulation.summary.trophicInteractionsAtPresent || 0) +
-        ". The reconstructed history stores population fields, trait/genetic variation, food-web links, and dated events at each saved step.");
+        ". Temporal overlap pairs: " + Number(simulation.summary.temporalOverlapPairs || 0) +
+        ". Population fields, regional population components, trait/genetic variation, food-web links, and dated events are stored at every saved step.");
       panel.append(interactionCount);
       const latestEvents = (simulation.events || []).slice(-18).reverse();
       if (latestEvents.length) {

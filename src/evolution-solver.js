@@ -997,7 +997,9 @@ function createLineage(plan, parent, frame, meshData, random, options, generated
     ? transferFounder(parent, profile, frame, meshData, plan.kind === "constrained-species" ? 0.22 : 0.14)
     : new Float32Array(meshData.count);
   if (!parent || populationTotal(abundance) < 0.1) {
-    const preferredPins = (plan.pins || []).map(id => graphPinLookup.get(id)).filter(Boolean);
+    const preferredPins = (plan.pins || []).map(id => graphPinLookup.get(id)).filter(pin =>
+      pin && Math.abs(Number(pin.ageMyr) - Number(plan.birthAgeMyr)) < 1e-4
+    );
     const seeded = seedDistribution(profile, frame, meshData, random, options, preferredPins);
     if (populationTotal(seeded.abundance) > populationTotal(abundance)) abundance = seeded.abundance;
   }
@@ -1108,6 +1110,8 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       });
       if (lineage.parentLineageId) inferredEdges.push({ from: lineage.parentLineageId, to: lineage.id, kind: "inferred" });
       else inferredEdges.push({ from: "origin", to: lineage.id, kind: "inferred" });
+    } else if (lineage.parentLineageId && lineage.parentLineageId.startsWith("inferred-")) {
+      inferredEdges.push({ from: lineage.parentLineageId, to: lineage.id, kind: "inferred" });
     }
     if (planItem?.kind === "constrained-species") {
       events.push(eventRecord("species-anchor", lineage.birthAgeMyr, {
@@ -1379,6 +1383,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     parentLineageId: lineage.parentLineageId,
     birthAgeMyr: lineage.birthAgeMyr,
     lastRecordedAgeMyr: lineage.lastRecordedAgeMyr,
+    extinctionAgeMyr: lineage.extinctionAgeMyr ?? null,
     maximumPopulation: Number(lineage.maximumPopulation.toFixed(2)),
     totalVariations: lineage.totalVariations,
     colour: lineage.colour,
@@ -1396,6 +1401,24 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
     code: "model-scope",
     message: "This is a spatially explicit eco-evolutionary reconstruction proxy. It produces evolving populations, traits, candidate genes, geographic ranges, inferred branches and interaction networks; it is not an individual-based genome simulator or a full climate/food-web model."
   });
+  const temporalOverlaps = [];
+  for (let first = 0; first < speciesCatalog.length; first++) {
+    const a = speciesCatalog[first];
+    const aOldest = Number(a.birthAgeMyr) || 0;
+    const aYoungest = Number(a.lastRecordedAgeMyr) || 0;
+    for (let second = first + 1; second < speciesCatalog.length; second++) {
+      const b = speciesCatalog[second];
+      const oldestSharedAge = Math.min(aOldest, Number(b.birthAgeMyr) || 0);
+      const youngestSharedAge = Math.max(aYoungest, Number(b.lastRecordedAgeMyr) || 0);
+      if (oldestSharedAge + EPSILON < youngestSharedAge) continue;
+      temporalOverlaps.push({
+        firstLineageId: a.id, secondLineageId: b.id,
+        olderBoundaryAgeMyr: oldestSharedAge,
+        youngerBoundaryAgeMyr: youngestSharedAge,
+        overlapDurationMyr: Math.max(0, oldestSharedAge - youngestSharedAge)
+      });
+    }
+  }
   const finalSnapshot = snapshots[snapshots.length - 1];
   const inputFingerprint = fingerprintInputs(graph, climate, meshData, maxAgeMyr);
   const meshFingerprint = fingerprintGeologicalMesh(mesh);
@@ -1439,13 +1462,16 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       speciationEvents: events.filter(event => event.type === "geographic-speciation").length,
       extinctionEvents: events.filter(event => /extinction/.test(event.type)).length,
       trophicInteractionsAtPresent: finalSnapshot?.foodWeb?.length || 0,
-      eventCount: events.length
+      eventCount: events.length,
+      eventsByType: clone(eventsByType),
+      temporalOverlapPairs: temporalOverlaps.length
     },
     species: speciesCatalog,
     snapshots,
     events,
     variationHistory: events.filter(event => /variation|adaptation/.test(event.type)),
     inferredGraph: { nodes: inferredNodes, edges: inferredEdges },
+    temporalOverlaps,
     populationTrajectory: stepPopulationTotals
   };
   return { simulation, diagnostics };

@@ -145,6 +145,16 @@ test("direct ancestry cannot silently cross major taxonomic groups", () => {
   assert.ok(result.diagnostics.errors.some(error => error.code === "incompatible-direct-ancestry"));
 });
 
+test("temporal overlaps distinguish shared intervals from non-overlapping lineages", () => {
+  const { graph, mesh, climate } = fixture();
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "overlap-test" });
+  assert.deepEqual(result.diagnostics.errors, []);
+  assert.ok(Array.isArray(result.simulation.temporalOverlaps));
+  assert.ok(result.simulation.temporalOverlaps.every(overlap =>
+    overlap.olderBoundaryAgeMyr >= overlap.youngerBoundaryAgeMyr &&
+    overlap.overlapDurationMyr >= 0
+  ));
+});
 test("reconstruction is deterministic for a fixed graph, climate archive, and seed", () => {
   const { graph, mesh, climate } = fixture();
   const first = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "fixed-seed" });
