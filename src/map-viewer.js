@@ -383,7 +383,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  magicCombineSelect.value=magicalConfiguration.combineMode;
  const magicResolutionField=createElement("div","atlas-resource-editor-field");
  const magicResolutionSelect=createSelectControl(magicResolutionField,"Field resolution",[
-  ["preview","Preview · 512 × 256"],["standard","Standard · 1024 × 512"],["high","High quality · 2048 × 1024"]
+  ["preview","Preview · 1024 × 512"],["standard","Standard · 2048 × 1024"],["high","High quality · 3072 × 1536"]
  ]);
  magicResolutionSelect.value=magicalConfiguration.resolution;
  const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution retains finer patterns. Dense aura fields automatically use a smaller calculation grid, then interpolate to the selected map resolution.");
@@ -956,7 +956,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   deleteMagicFieldButton.disabled=!selected;
   clearAllMagicFieldsButton.disabled=!magicalConfiguration.sources.length;
   newMagicMaterialButton.disabled=!hasEnabledFields;
-  showMagicButton.disabled=!hasEnabledFields;
+
  }
  function renderMagicalFieldList(){
   magicFieldList.replaceChildren();
@@ -1160,7 +1160,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicalConfiguration.selectedView=magicLayerViewSelect.value;
   updateMagicalVectorSectionVisibility();
   scheduleResourceSave();
-  if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
+  layerSelect.value="Magic";
+  loadLayer("Magic").catch(reportLayerError);
  });
  magicCombineSelect.addEventListener("change",()=>{
   magicalConfiguration.combineMode=magicCombineSelect.value;scheduleResourceSave();
@@ -1259,23 +1260,17 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
   closeMagicalMaterialEditor();scheduleResourceSave();if(currentLayer==="Magic")loadLayer("Magic").catch(reportLayerError);
  });
  renderMagicalFieldList();updateMagicalViewOptions();
- showMagicButton.addEventListener("click",()=>{
-  if(!magicalConfiguration.sources.some(field=>field.enabled)){
-    reportLayerError(new Error("Enable at least one named magical field before showing a magical map."));
-    return;
-   }
-   magicalConfiguration.selectedView=magicLayerViewSelect.value||"field:combined";
-  scheduleResourceSave();magicPopover.hidden=true;
-  layerSelect.value="Magic";loadLayer("Magic").catch(reportLayerError);
- });
  configureMagicButton.addEventListener("click",()=>{
-  magicPopover.hidden=false;resourcePopover.hidden=true;layerPopover.hidden=true;mapPopover.hidden=true;infoPopover.hidden=true;
+  layerSelect.value="Magic";
+  loadLayer("Magic").catch(reportLayerError);
  });
  if(magicButton)magicButton.addEventListener("click",()=>{
-  magicPopover.hidden=!magicPopover.hidden;
   resourcePopover.hidden=true;layerPopover.hidden=true;mapPopover.hidden=true;infoPopover.hidden=true;
+  if(currentLayer!=="Magic"){
+   layerSelect.value="Magic";
+   loadLayer("Magic").catch(reportLayerError);
+  }else setLegendOpen(!legendOpen);
  });
-
  resourceSelect.addEventListener("change",()=>{
   selectedResourceId=resourceSelect.value;updateResourceDetails();scheduleResourceSave();
  });
@@ -1494,13 +1489,13 @@ cancelMagicFieldButton.addEventListener("click",closeMagicalFieldEditor);
    });
   }
   updateMapOptions();
-  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;magicPopover.hidden=true;mapPopover.hidden=true;});
-  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;magicPopover.hidden=true;mapPopover.hidden=true;});
-  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;resourcePopover.hidden=true;magicPopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;});
+  planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
+  detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
+  layerButton.addEventListener("click",()=>{layerPopover.hidden=!layerPopover.hidden;resourcePopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;});
   if(resourceButton)resourceButton.addEventListener("click",()=>{
-   resourcePopover.hidden=!resourcePopover.hidden;layerPopover.hidden=true;magicPopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;
+   resourcePopover.hidden=!resourcePopover.hidden;layerPopover.hidden=true;infoPopover.hidden=true;mapPopover.hidden=true;
   });
-  mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;magicPopover.hidden=true;infoPopover.hidden=true;});
+  mapButton.addEventListener("click",()=>{mapPopover.hidden=!mapPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;infoPopover.hidden=true;});
   exportButton.addEventListener("click",()=>{
    const frame=frames[currentFrameIndex];if(!frame?.blob)return;
    const url=URL.createObjectURL(frame.blob),anchor=document.createElement("a");
