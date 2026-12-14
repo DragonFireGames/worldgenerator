@@ -1,11 +1,19 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 6;
+export const LANGUAGE_SYSTEMS_VERSION = 7;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
   "⊕","⌂","⌘","∴","∷","⋮","⋯","⟡","⊔","⊓","⋏","⋎","⋈","⟟","⟊","⟑",
   "⦿","⦾","◐","◑","◒","◓","◔","◕","◖","◗","▢","▣","▤","▥","▦","▧"
 ];
+const PICTOGRAMS = {
+  person:"♙", giant:"♟", water:"≋", river:"∿", sea:"≈", fire:"ϟ",
+  earth:"⛰", mountain:"△", hill:"⌃", stone:"◆", sky:"☁", sun:"☼", moon:"☾",
+  animal:"♜", plant:"♣", tree:"♠", forest:"♣♣", food:"✿", home:"⌂",
+  village:"⌂⌂", foot:"⊓", go:"➤", come:"⇢", big:"⬆", small:"·",
+  round:"○", sharp:"◇", one:"Ⅰ", two:"Ⅱ", many:"Ⅲ", at:"⌖", of:"∴",
+  path:"⇢", boat:"⛵", script:"▤", metal:"⚒", grain:"✣", night:"☾", day:"☼"
+};
 const VOWEL_PAIRS = [["i","u"],["ɪ","ʊ"],["e","o"],["ɛ","ɔ"]];
 const VOWEL_MIRROR_PAIRS = VOWEL_PAIRS;
 const VOICING_PAIRS = [
@@ -60,6 +68,14 @@ function shuffle(items, random) {
 function copy(value) { return JSON.parse(JSON.stringify(value)); }
 function clamp(value, min = 0, max = 1) { return Math.max(min, Math.min(max, Number(value) || 0)); }
 function glyphFor(seed, key) { return GLYPHS[hash(seed + ":" + key) % GLYPHS.length]; }
+function pictogramFor(concept, seed) {
+  const key = String(concept || "").toLowerCase().replace(/[_\s]+/g, "-");
+  const base = PICTOGRAMS[key];
+  if (!base) return glyphFor(seed, "pictogram:" + key);
+  const variant = hash(seed + ":pictogram-variant:" + key) % 5;
+  return variant === 0 ? base : variant === 1 ? "·" + base :
+    variant === 2 ? base + "·" : variant === 3 ? "◌" + base : base + "◌";
+}
 function unique(values) { return [...new Set(values)]; }
 function isVowel(symbol, phonology) {
   return (phonology?.vowels || []).includes(symbol) || Object.prototype.hasOwnProperty.call(VOWEL_INFO, symbol);
@@ -253,7 +269,10 @@ export function createWritingSystem(language, year, seed, options = {}) {
   const depth = options.orthographicDepth || pick(["phonemic","morphophonemic","historical","etymological"], random);
   const direction = options.direction || pick(["left-to-right","right-to-left","top-to-bottom","boustrophedon"], random);
   const logograms = {};
-  for (const concept of Object.keys(language.lexicon || {})) logograms[concept] = glyphFor(seed, "logogram:" + concept);
+  for (const concept of Object.keys(language.lexicon || {})) {
+    logograms[concept] = style === "pictorial-hieroglyphic"
+      ? pictogramFor(concept, seed) : glyphFor(seed, "logogram:" + concept);
+  }
   const script = {
     id: "script-" + hash(seed + ":" + language.id + ":" + year).toString(16),
     status: "written", adoptedYear: year, languageId: language.id,
@@ -381,13 +400,16 @@ export function nativeWrittenForm(language, ipa, concept = null, word = null) {
   }
   if (type === "logographic") {
     script.logograms ||= {};
-    if (concept && !script.logograms[concept]) script.logograms[concept] = glyphFor(script.id, "logogram:" + concept);
+    if (concept && !script.logograms[concept]) script.logograms[concept] =
+      script.style === "pictorial-hieroglyphic" ? pictogramFor(concept, script.id) : glyphFor(script.id, "logogram:" + concept);
     return concept ? script.logograms[concept] : glyphFor(script.id, "unknown-logogram:" + ipa);
   }
   let symbols = tokenizeIPA(ipa);
   if (type === "logographic-phonetic" || type === "logosyllabic") {
     script.logograms ||= {};
-    const semantic = concept ? (script.logograms[concept] ||= glyphFor(script.id, "logogram:" + concept)) : "";
+    const semantic = concept ? (script.logograms[concept] ||= (
+      script.style === "pictorial-hieroglyphic" ? pictogramFor(concept, script.id) : glyphFor(script.id, "logogram:" + concept)
+    )) : "";
     const first = syllableChunks(ipa, language.phonology)[0] || "";
     const phonetic = Array.from(first).map(symbol => grapheme(language, symbol)).join("");
     return semantic + (phonetic ? "·" + phonetic : "");
