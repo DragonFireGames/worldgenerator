@@ -598,7 +598,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  let resourceSaveTimer=null,resourceSaveQueue=Promise.resolve(),editingResourceId=null,resourceSourceControls=[];
  let editingMagicalMaterialId=null,editingMagicalFieldDraft=null;
   let selectedMagicalFieldId=magicalConfiguration.fields[0]?.id||null,magicalMaterialFieldInputs=[],magicalHostControls=[];
- let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5200;
+ let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5199;
  let mapPreferencesSave=Promise.resolve();
  function reportMapPreferenceError(error){
   status.textContent="MAP ORIENTATION SAVE FAILED · "+(error.message||"STORAGE ERROR").toUpperCase();
@@ -1135,7 +1135,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   biosphereController?.setMapTime(age);
   const ageLabel=age<=1e-3?"Present day":formatGeologicTime(age);
   if(isCivilization){
-   const calendarYear=-3400+civilizationTime;
+   const calendarYear=-3399+civilizationTime;
    civilizationController?.setYear(calendarYear);
    timeValue.textContent=calendarYear<=0?(Math.abs(calendarYear)+" BC"):(calendarYear+" AD");
    status.textContent=timeValue.textContent.toUpperCase()+" · CIVILIZATION STATE";
@@ -1216,7 +1216,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     if(disposed||token!==renderToken)return;
     frames=[{time:Number(historyMeta.currentTime??historyMeta.maxTime??0),blob}];
     if(isCivilization){
-     timeline.hidden=false;slider.min="0";slider.max="5200";slider.step="1";slider.value="5200";slider.disabled=false;
+     timeline.hidden=false;slider.min="0";slider.max="5199";slider.step="1";slider.value="5200";slider.disabled=false;
      oldestLabel.textContent="3400 BC";presentLabel.textContent="1800 AD";
      timeValue.textContent="Present";playButton.hidden=true;playButton.disabled=true;
     }else{
@@ -1227,11 +1227,11 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     legend.hidden=!hasLegend;legendToggle.hidden=!hasLegend;
     mapStage.classList.toggle("atlas-has-legend",hasLegend);
     if(hasLegend)setLegendOpen(keepLegendOpen);else setLegendOpen(false);
-    slider.max=isCivilization?"5200":"0";
+    slider.max=isCivilization?"5199":"0";
     await setFrame(0,token);
     if(isCivilization){
      slider.value=String(civilizationTime);
-     const calendarYear=-3400+civilizationTime;
+     const calendarYear=-3399+civilizationTime;
      timeValue.textContent=calendarYear<=0?(Math.abs(calendarYear)+" BC"):(calendarYear+" AD");
      status.textContent=timeValue.textContent.toUpperCase()+" · CIVILIZATION MAP";
     }
@@ -1337,8 +1337,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   });
   slider.addEventListener("input",()=>{
    if(isCivilization){
-    civilizationTime=Math.max(0,Math.min(5200,Number(slider.value)));
-    const calendarYear=-3400+civilizationTime;
+    civilizationTime=Math.max(0,Math.min(5199,Number(slider.value)));
+    const calendarYear=-3399+civilizationTime;
     const label=calendarYear<=0?(Math.abs(calendarYear)+" BC"):(calendarYear+" AD");
     timeValue.textContent=label;
     civilizationController?.setYear(calendarYear);
@@ -1381,7 +1381,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
     },
     statusElement:status
    });
-   civilizationController.setYear(-3400+civilizationTime);
+   civilizationController.setYear(-3399+civilizationTime);
   }
   await loadLayer(isCivilization?"Settlements":"Satellite");
  }catch(error){reportLayerError(error);}
