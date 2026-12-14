@@ -179,3 +179,42 @@ test("mountain relief reduces dispersal into an otherwise suitable neighboring c
   const mountainLast = mountain.snapshots.at(-1).lineages.find(item => item.speciesId === species.id);
   assert.ok(decodeCell(plainLast, 1) > decodeCell(mountainLast, 1));
 });
+
+
+test("close and distant relatedness constraints produce nested dated ancestor lineages", () => {
+  const mesh = makeMesh();
+  const speciesA = makeSpecies("species-a");
+  const speciesB = makeSpecies("species-b");
+  const speciesC = makeSpecies("species-c");
+  const constraints = [
+    occurrence(speciesA.id, 0, 0, 0),
+    occurrence(speciesB.id, 0, 10, 0),
+    occurrence(speciesC.id, 0, 20, 0),
+    {
+      id: "rel-ab", type: "relatedness", speciesAId: speciesA.id,
+      speciesBId: speciesB.id, degree: "close"
+    },
+    {
+      id: "rel-ac", type: "relatedness", speciesAId: speciesA.id,
+      speciesBId: speciesC.id, degree: "distant"
+    }
+  ];
+  const result = run(
+    [speciesA, speciesB, speciesC],
+    constraints,
+    makeClimate(mesh),
+    mesh
+  );
+  const close = result.inferredAncestors.find(item => item.constraintId === "rel-ab");
+  const distant = result.inferredAncestors.find(item => item.constraintId === "rel-ac");
+  assert.ok(close && distant);
+  assert.ok(distant.divergenceAgeMyr > close.divergenceAgeMyr);
+  assert.ok(result.snapshots.some(frame => Math.abs(frame.ageMyr - close.divergenceAgeMyr) < 1e-4));
+  assert.ok(result.snapshots.some(frame => Math.abs(frame.ageMyr - distant.divergenceAgeMyr) < 1e-4));
+
+  const closeNode = result.lineages.find(item => item.inferred && Math.abs(item.extinctionAgeMyr - close.divergenceAgeMyr) < 1e-4);
+  const distantNode = result.lineages.find(item => item.inferred && Math.abs(item.extinctionAgeMyr - distant.divergenceAgeMyr) < 1e-4);
+  assert.ok(closeNode && distantNode);
+  assert.equal(closeNode.parentLineageId, distantNode.id);
+  assert.ok(closeNode.history.some(frame => Math.abs(frame.ageMyr - close.divergenceAgeMyr) < 1e-4));
+});
