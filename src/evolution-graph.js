@@ -162,16 +162,16 @@ export function addEvolutionLocationPin(graph, fields) {
   if (lat < -90 || lat > 90 || ageMyr < 0 || ageMyr > finite(graph.maxAgeMyr, 300)) {
     throw new Error("The location or geological age is outside the planet's valid range.");
   }
+  const normalizedLon = ((lon + 180) % 360 + 360) % 360 - 180;
   const duplicate = (graph.locationPins || []).some(pin =>
     pin.speciesNodeId === speciesNode.id &&
     Math.abs(pin.ageMyr - ageMyr) < 1e-5 &&
-    Math.abs(pin.lon - lon) < 1e-4 && Math.abs(pin.lat - lat) < 1e-4
+    Math.abs(pin.lon - normalizedLon) < 1e-4 && Math.abs(pin.lat - lat) < 1e-4
   );
   if (duplicate) throw new Error("This species already has a pin at that location and date.");
   const pin = {
     id: makeId(), speciesNodeId: speciesNode.id,
-    lon: ((lon + 180) % 360 + 360) % 360 - 180,
-    lat, ageMyr, hard: true, createdAt: new Date().toISOString()
+    lon: normalizedLon, lat, ageMyr, hard: true, createdAt: new Date().toISOString()
   };
   graph.locationPins.push(pin);
   return pin;
