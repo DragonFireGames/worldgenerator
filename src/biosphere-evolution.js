@@ -1,7 +1,7 @@
 const DEG=180/Math.PI;
 const RAD=Math.PI/180;
 const EARTH_RADIUS_KM=6371;
-const TRAIT_KEYS=["temperatureOptimumC","logPrecipitationOptimum","temperatureBreadthC","logPrecipitationBreadth","logBodyMassKg","dispersalKmPerMyr","growthRatePerMyr","predatorResistance","foragingEfficiency"];
+const TRAIT_KEYS=["temperatureOptimumC","logPrecipitationOptimum","temperatureBreadthC","logPrecipitationBreadth","logBodyMassKg","dispersalKmPerMyr","growthRatePerMyr","predatorResistance","foragingEfficiency","huntingEfficiency"];
 
 function clamp(value,min,max){return Math.max(min,Math.min(max,value));}
 function stableId(){return globalThis.crypto?.randomUUID?.()||("evo-"+Math.random().toString(36).slice(2));}
@@ -98,6 +98,7 @@ function seedTraits(species){
  const growth=Number(stored.growthRatePerMyr??species?.populations?.[0]?.ecology?.growthRatePerMyr);
  const resistance=Number(stored.predatorResistance);
  const foraging=Number(stored.foragingEfficiency);
+ const hunting=Number(stored.huntingEfficiency);
  return{
   temperatureOptimumC:clamp(Number(tempOpt),-80,65),
   logPrecipitationOptimum:clamp(Math.log10(Math.max(1,Number(rainOpt))),0,4),
@@ -108,6 +109,7 @@ function seedTraits(species){
   growthRatePerMyr:clamp(Number.isFinite(growth)&&growth>0?growth:.35,.005,2),
   predatorResistance:clamp(Number.isFinite(resistance)?resistance:.25,0,1),
   foragingEfficiency:clamp(Number.isFinite(foraging)&&foraging>0?foraging:1,.3,2),
+  huntingEfficiency:clamp(Number.isFinite(hunting)&&hunting>0?hunting:1,.3,2),
   adaptationRatePerMyr:clamp(Number.isFinite(adaptation)&&adaptation>0?adaptation:.035,.001,.5),
   surfacePreference:surface==="land"||surface==="ocean"?surface:"any",
   dietGuild:inferDiet(species)
@@ -116,6 +118,16 @@ function seedTraits(species){
 function makeTraitArrays(count,traits){
  const arrays={};
  for(const key of TRAIT_KEYS){arrays[key]=new Float32Array(count);arrays[key].fill(traits[key]);}
+ return arrays;
+}
+const INITIAL_VARIANCE={
+ temperatureOptimumC:.8,logPrecipitationOptimum:.012,temperatureBreadthC:.3,
+ logPrecipitationBreadth:.008,logBodyMassKg:.025,dispersalKmPerMyr:.08,
+ growthRatePerMyr:.012,predatorResistance:.018,foragingEfficiency:.025,huntingEfficiency:.025
+};
+function makeVarianceArrays(count){
+ const arrays={};
+ for(const key of TRAIT_KEYS){arrays[key]=new Float32Array(count);arrays[key].fill(INITIAL_VARIANCE[key]||.01);}
  return arrays;
 }
 function traitAt(arrays,key,index){return arrays[key][index];}
@@ -211,7 +223,7 @@ function makeLineage(species,cells,frame,age,mode,seededRandom){
   species,dietGuild:traits.dietGuild,surfacePreference:traits.surfacePreference,
   ecology:{initialSize:Math.max(1,Number(ecology.initialSize)||5000),carryingCapacity:Math.max(1,Number(ecology.carryingCapacity)||100000),
    growthRatePerMyr:clamp(Number(ecology.growthRatePerMyr)||.35,0,5),declineRatePerMyr:clamp(Number(ecology.declineRatePerMyr)||.12,0,5)},
-  population:new Float32Array(cells.length),traits:makeTraitArrays(cells.length,traits),baseTraits:traits,
+  population:new Float32Array(cells.length),traits:makeTraitArrays(cells.length,traits),geneticVariance:makeVarianceArrays(cells.length),baseTraits:traits,
   isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false,adaptationRatePerMyr:traits.adaptationRatePerMyr
  };
  const mask=initialMask(species,cells,frame,age,mode);
@@ -290,12 +302,13 @@ function cloneComponent(parent,indices){
  const child=Object.assign({},parent,{
   id:stableId(),population:new Float32Array(parent.population.length),
   traits:Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float32Array(parent.population.length)])),
+  geneticVariance:Object.fromEntries(TRAIT_KEYS.map(key=>[key,new Float32Array(parent.population.length)])),
   isolation:new Map(),history:[],children:[],active:true
  });
  const selected=new Uint8Array(parent.population.length);
  for(const id of indices){
   selected[id]=1;child.population[id]=parent.population[id];parent.population[id]=0;
-  for(const key of TRAIT_KEYS){child.traits[key][id]=parent.traits[key][id];}
+  for(const key of TRAIT_KEYS){child.traits[key][id]=parent.traits[key][id];child.geneticVariance[key][id]=parent.geneticVariance[key][id];}
  }
  return child;
 }
@@ -506,7 +519,8 @@ function normalizedParameters(options){
    dispersal:number(source.mutationDispersal,.025,.0001,.5)*mutationMultiplier,
    growth:number(source.mutationGrowth,.012,.0001,.3)*mutationMultiplier,
    resistance:number(source.mutationResistance,.018,.0001,.3)*mutationMultiplier,
-   foraging:number(source.mutationForaging,.018,.0001,.3)*mutationMultiplier
+   foraging:number(source.mutationForaging,.018,.0001,.3)*mutationMultiplier,
+   hunting:number(source.mutationHunting,.018,.0001,.3)*mutationMultiplier
   },
   migrationRate:clamp(Number(source.migrationRate??.025),0,1),
   dispersalScale:clamp(Number(source.dispersalScale??1),0,20),
@@ -546,7 +560,7 @@ export function runEvolutionSimulation(options={}){
    if(!state.active)continue;
    if(state.pendingInitial&&(mode==="backward"||state.species.originAgeMyr==null||age<=Number(state.species.originAgeMyr)+1e-6)){
     const initial=makeLineage(state.species,cells,frame,age,mode,rng);
-    state.population=initial.population;state.traits=initial.traits;state.pendingInitial=false;
+    state.population=initial.population;state.traits=initial.traits;state.geneticVariance=initial.geneticVariance;state.pendingInitial=false;
    }
    if(state.pendingInitial)continue;
    const prepared=getFitness(state,frame,cells);
