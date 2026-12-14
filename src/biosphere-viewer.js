@@ -405,7 +405,26 @@ export async function mountBiospherePanels({
   return{lon:Number(lon.toFixed(4)),lat:Number(lat.toFixed(4))};
  }
  function handleMapClick(event){
-  if(!rangeDrawing||destroyed)return;
+  if(destroyed||(!rangeDrawing&&!constraintCapture))return;
+  const point=screenToGeographic(event);
+  if(!point)return;
+  if(constraintCapture){
+   const captured=constraintCapture;constraintCapture=null;
+   const species=speciesById(captured.speciesId);
+   if(!species){saveStatus.textContent="The selected species no longer exists.";renderDetails();return;}
+   const constraint={
+    id:crypto.randomUUID(),type:"occurrence",speciesId:species.id,
+    ageMyr:mapAge,lon:point.lon,lat:point.lat,
+    minimumPopulation:Math.max(1,Number(captured.minimumPopulation)||100),
+    hard:true,createdAt:new Date().toISOString()
+   };
+   data.evolutionConstraints=data.evolutionConstraints||[];
+   data.evolutionConstraints.push(constraint);
+   activeEvolutionResultId=null;evolutionOverlaySpeciesId=species.id;
+   climateTimelineCache.clear();save();
+   saveStatus.textContent="Occurrence constraint added · "+displaySpeciesName(species)+" at "+formatBioAge(mapAge)+".";
+   renderDetails();renderTree();drawRangeOverlay();return;
+  }
   if(Math.abs(mapAge-(rangeDrawing.ageMyr??mapAge))>1e-3){
    rangeDrawing=null;saveStatus.textContent="Range drawing cancelled because the geological time changed.";
    renderDetails();drawRangeOverlay();return;
@@ -415,8 +434,6 @@ export async function mountBiospherePanels({
    saveStatus.textContent="This species does not exist in the selected geological era.";
    return;
   }
-  const point=screenToGeographic(event);
-  if(!point)return;
   rangeDrawing.points.push(point);
   drawRangeOverlay();renderDetails();
  }
