@@ -38,7 +38,13 @@ async function bundleApplication(esbuild){
    build.onLoad({filter:/.*/,namespace:"repo"},async args=>{
     const response=await fetch(args.path,{cache:"no-store"});
     if(!response.ok)throw new Error("Could not load module "+args.path+" ("+response.status+").");
-    const contents=await response.text();
+    let contents=await response.text();
+    if(new URL(args.path).pathname.endsWith("/vendor/world-orogen/full/v2/js/finish/finish-worker.js")){
+     const dynamicDelaunatorImport="(await import(data.delaunatorUrl)).default";
+     const importCount=contents.split(dynamicDelaunatorImport).length-1;
+     if(importCount!==2)throw new Error("Could not inline the Orogen finish worker's Delaunator dependency: expected 2 dynamic imports, found "+importCount+".");
+     contents='import Delaunator from "delaunator";\\n'+contents.replaceAll(dynamicDelaunatorImport,"Delaunator");
+    }
     return{contents,loader:/\.tsx?$/.test(args.path)?"ts":/\.jsx$/.test(args.path)?"jsx":"js",resolveDir:new URL(".",args.path).href};
    });
    build.onLoad({filter:/.*/,namespace:"cdn"},async args=>{
@@ -50,7 +56,7 @@ async function bundleApplication(esbuild){
    });
   }
  };
- return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/orogen-bridge.js",out:"orogen-bridge"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"src/orogen-worker.js",out:"orogen-worker"},{in:"src/biosphere-evolution-worker.js",out:"biosphere-evolution-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,outdir:"out",metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
+ return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/orogen-bridge.js",out:"orogen-bridge"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"src/orogen-worker.js",out:"orogen-worker"},{in:"src/biosphere-evolution-worker.js",out:"biosphere-evolution-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"},{in:"vendor/world-orogen/full/v2/js/finish/finish-worker.js",out:"finish-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,outdir:"out",metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
 }
 async function build(){
  button.disabled=true;status.textContent="Loading build tools…";
@@ -68,18 +74,52 @@ async function build(){
   const bridgeBundle=outputs.find(file=>file.path.replace(/^\//,"")===bridgeEntry?.[0])||outputs.find(file=>/(^|\/)orogen-bridge\.js$/i.test(file.path));
   if(!bridgeBundle)throw new Error("The Orogen bridge bundle was not generated.");
   if(!main)throw new Error("The application bundle was not generated. esbuild returned: "+(result.outputFiles||[]).map(file=>file.path).join(", ")+"; entries: "+outputEntries.map(([path,info])=>path+" ← "+(info.entryPoint||"chunk")).join(", "));
-  const workerFiles=outputs.filter(file=>file!==main&&file!==bridgeBundle&&/(?:cloud-worker|planet-worker|orogen-worker|biosphere-evolution-worker)\.js$/i.test(file.path));
-  const workerSources={};
+  const workerFiles=outputs.filter(file=>file!==main&&file!==bridgeBundle&&/(?:cloud-worker|planet-worker|orogen-worker|biosphere-evolution-worker|finish-worker)\\.js$/i.test(file.path));
+  const rawWorkerSources={};
   for(const file of workerFiles){
    const name=file.path.split("/").pop();
-   workerSources[name]=file.text;
+   rawWorkerSources[name]=file.text;
   }
-  let appCode=main.text;
-  appCode=appCode.replace(/new URL\((["'])([^"']+\.js)\1,\s*import\.meta\.url\)/g,(match,quote,path)=>{
-   const name=path.split("/").pop();
-   return "globalThis.__WORLD_GENERATOR_WORKERS__["+JSON.stringify(name)+"]||"+JSON.stringify(path);
-  });
-  if(/new URL\([^)]*import\.meta\.url/.test(appCode))throw new Error("A module worker URL could not be embedded. No file was downloaded.");
+  const workerSourceCache=new Map();
+  function buildWorkerSource(name,stack=[]){
+   if(workerSourceCache.has(name))return workerSourceCache.get(name);
+   if(stack.includes(name))throw new Error("Circular embedded worker dependency: "+[...stack,name].join(" → "));
+   const source=rawWorkerSources[name];
+   if(typeof source!=="string")throw new Error("The "+name+" worker bundle was not generated.");
+   const dependencies=[];
+   const rewritten=source.replace(/new URL\\(([\"'])([^\"']+\\.js)\\1,\\s*import\\.meta\\.url\\)/g,(match,quote,path)=>{
+    const dependency=path.split("/").pop();
+    if(!Object.prototype.hasOwnProperty.call(rawWorkerSources,dependency)){
+     throw new Error("Worker "+name+" references "+path+", but "+dependency+" is not a bundled worker entry point.");
+    }
+    if(!dependencies.includes(dependency))dependencies.push(dependency);
+    return "globalThis.__WORLD_GENERATOR_WORKERS__["+JSON.stringify(dependency)+"]";
+   });
+   if(/new URL\\([^)]*import\\.meta\\.url/.test(rewritten))throw new Error("A nested worker URL in "+name+" could not be embedded.");
+   const nestedSources={};
+   for(const dependency of dependencies)nestedSources[dependency]=buildWorkerSource(dependency,[...stack,name]);
+   const bootstrap=dependencies.length
+    ?"globalThis.__WORLD_GENERATOR_WORKERS__=Object.fromEntries(Object.entries("+JSON.stringify(nestedSources)+").map(([name,source])=>[name,URL.createObjectURL(new Blob([source],{type:\\\"text/javascript\\\"}))]));\\n"
+    :"";
+   const result=bootstrap+rewritten;
+   workerSourceCache.set(name,result);
+   return result;
+  }
+  const workerSources={};
+  for(const name of Object.keys(rawWorkerSources))workerSources[name]=buildWorkerSource(name);
+  function embedWorkerReferences(source,owner){
+   const rewritten=source.replace(/new URL\\(([\"'])([^\"']+\\.js)\\1,\\s*import\\.meta\\.url\\)/g,(match,quote,path)=>{
+    const name=path.split("/").pop();
+    if(!Object.prototype.hasOwnProperty.call(workerSources,name)){
+     throw new Error(owner+" references "+path+", but "+name+" is not a bundled worker entry point.");
+    }
+    return "globalThis.__WORLD_GENERATOR_WORKERS__["+JSON.stringify(name)+"]";
+   });
+   if(/new URL\\([^)]*import\\.meta\\.url/.test(rewritten))throw new Error("A module worker URL in "+owner+" could not be embedded.");
+   return rewritten;
+  }
+  let appCode=embedWorkerReferences(main.text,"the application bundle");
+  if(/new URL\\([^)]*import\\.meta\\.url/.test(appCode))throw new Error("A module worker URL could not be embedded. No file was downloaded.");
   const closeScript="<"+"/script>",NL=String.fromCharCode(10);
   let html=shell;
   html=html.replace("</body>","<template id=\"third-party-notices\">"+escapeHTML(notices)+"</template></body>");
@@ -101,9 +141,7 @@ async function build(){
   html=html.replace(moduleRef,()=>"<script type=\"module\">"+NL+workerBootstrap+escapeScript(appCode)+NL+closeScript);
   const bridgeRef='<script type="module" src="src/orogen-bridge.js">'+closeScript;
   if(!html.includes(bridgeRef))throw new Error("Module reference not found: src/orogen-bridge.js");
-  let bridgeCode=bridgeBundle.text;
-  bridgeCode=bridgeCode.replace(/new URL\((["'])([^"']+\.js)\1,\s*import\.meta\.url\)/g,(match,quote,path)=>"globalThis.__WORLD_GENERATOR_WORKERS__["+JSON.stringify(path.split("/").pop())+"]||"+JSON.stringify(path));
-  if(/new URL\([^)]*import\.meta\.url/.test(bridgeCode))throw new Error("An Orogen bridge worker URL could not be embedded.");
+  let bridgeCode=embedWorkerReferences(bridgeBundle.text,"the Orogen bridge bundle");
   html=html.replace(bridgeRef,() => "<script type=\"module\">"+NL+"/* Bundled Orogen bridge */"+NL+escapeScript(bridgeCode)+NL+closeScript);
   function findExternalResourceReferences(source){
    const parsed=new DOMParser().parseFromString(source,"text/html");
