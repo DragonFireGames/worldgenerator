@@ -998,6 +998,56 @@ function renderEvolutionaryTraitsEditor(species){
    surface
   };
  }
+ function evolutionaryRangeCentroid(range){
+  let x=0,y=0,z=0,count=0;
+  for(const point of range||[]){
+   const lon=Number(point.lon)*Math.PI/180,lat=Number(point.lat)*Math.PI/180;
+   x+=Math.cos(lat)*Math.cos(lon);y+=Math.cos(lat)*Math.sin(lon);z+=Math.sin(lat);count++;
+  }
+  if(!count)return null;
+  const length=Math.hypot(x,y,z)||1;
+  return{x:x/length,y:y/length,z:z/length};
+ }
+ function evolutionaryCentroidDistance(a,b){
+  return Math.acos(Math.max(-1,Math.min(1,a.x*b.x+a.y*b.y+a.z*b.z)));
+ }
+ function buildEvolutionRangeTracks(history){
+  const ordered=(history||[]).slice().sort((a,b)=>Number(b.ageMyr)-Number(a.ageMyr));
+  const tracks=[];
+  for(const frame of ordered){
+   const regions=(Array.isArray(frame.rangeRegions)&&frame.rangeRegions.length
+    ?frame.rangeRegions.map(region=>({range:region.range||[],population:Number(region.population)||0,occupiedCells:Number(region.occupiedCells)||0}))
+    :frame.range?.length?[{range:frame.range,population:Number(frame.population)||0,occupiedCells:Number(frame.occupiedCells)||0}]:[]);
+   const used=new Set();
+   for(const region of regions){
+    if(region.range.length<3)continue;
+    const centroid=evolutionaryRangeCentroid(region.range);
+    let best=null,bestDistance=Math.PI;
+    for(const track of tracks){
+     if(used.has(track.id)||!track.centroid)continue;
+     const distance=evolutionaryCentroidDistance(centroid,track.centroid);
+     if(distance<bestDistance){best=track;bestDistance=distance;}
+    }
+    if(!best||bestDistance>1.2){
+     best={id:crypto.randomUUID(),centroid,history:[],rangeHistory:[]};
+     tracks.push(best);
+    }
+    used.add(best.id);best.centroid=centroid;
+    best.history.push({ageMyr:Number(frame.ageMyr)||0,population:region.population,occupiedCells:region.occupiedCells,range:region.range});
+    best.rangeHistory.push({id:crypto.randomUUID(),ageMyr:Number(frame.ageMyr)||0,range:region.range,createdAt:new Date().toISOString()});
+   }
+   for(const track of tracks)if(!used.has(track.id)){
+    track.history.push({ageMyr:Number(frame.ageMyr)||0,population:0,occupiedCells:0,range:[]});
+    track.rangeHistory.push({id:crypto.randomUUID(),ageMyr:Number(frame.ageMyr)||0,range:[],createdAt:new Date().toISOString()});
+   }
+  }
+  return tracks.filter(track=>track.rangeHistory.some(record=>record.range.length>=3)).map(track=>{
+   track.rangeHistory.sort((a,b)=>b.ageMyr-a.ageMyr);
+   track.range=track.rangeHistory.find(record=>record.ageMyr<=1e-5)?.range||
+    track.rangeHistory[track.rangeHistory.length-1]?.range||[];
+   return track;
+  });
+ }
  function speciesTraitProfile(profile,fallback={}){
   const value=profile||{};
   return{
@@ -1465,15 +1515,16 @@ function renderEvolutionaryTraitsEditor(species){
          existing.evolutionaryTraitVariation=lineage.history?.[lineage.history.length-1]?.traitVariation||existing.evolutionaryTraitVariation||{};
          existing.environmentalPreferences=preferencesFromTraitProfile(lineage.traitProfile,existing.environmentalPreferences?.surface||"any");
          if(lineage.extinctionAgeMyr!=null)existing.extinctionAgeMyr=lineage.extinctionAgeMyr;
-         existing.populations=existing.populations||[];
-         let rootPopulation=existing.populations[0];
-         if(!rootPopulation){rootPopulation=createPopulationRecord("Evolved range");existing.populations.push(rootPopulation);}
-         const byAge=new Map((rootPopulation.rangeHistory||[]).map(record=>[Number(record.ageMyr),record]));
-         for(const frame of lineage.history||[])byAge.set(Number(frame.ageMyr),{
-          id:crypto.randomUUID(),ageMyr:frame.ageMyr,range:frame.range||[],createdAt:new Date().toISOString()
-         });
-         rootPopulation.rangeHistory=Array.from(byAge.values()).sort((a,b)=>b.ageMyr-a.ageMyr);
-         rootPopulation.range=rootPopulation.rangeHistory.find(record=>record.ageMyr<=1e-5)?.range||[];
+         const oldPopulations=existing.populations||[];
+         const tracks=buildEvolutionRangeTracks(lineage.history);
+         if(tracks.length){
+          existing.populations=tracks.map((track,index)=>{
+           const population=oldPopulations[index]||createPopulationRecord("Evolutionary region "+(index+1));
+           if(!population.name||/^Population \d+$/.test(population.name))population.name="Evolutionary region "+(index+1);
+           population.rangeHistory=track.rangeHistory;population.range=track.range;
+           return population;
+          });
+         }
         }
         created.set(lineage.id,existing);pending.splice(index,1);progressed=true;continue;
        }
@@ -1493,16 +1544,22 @@ function renderEvolutionaryTraitsEditor(species){
        child.extinctionAgeMyr=lineage.extinctionAgeMyr??null;
        child.evolutionaryTraitVariation=lineage.history?.[lineage.history.length-1]?.traitVariation||{};
        child.populations=[];
-       const population=createPopulationRecord("Evolutionary distribution");
-       population.rangeHistory=(lineage.history||[]).map(frame=>({
-        id:crypto.randomUUID(),ageMyr:frame.ageMyr,range:frame.range||[],createdAt:new Date().toISOString()
-       })).sort((a,b)=>b.ageMyr-a.ageMyr);
-       population.range=population.rangeHistory.find(frame=>frame.ageMyr<=1e-5)?.range||[];
-       const latest=lineage.history?.[lineage.history.length-1];
-       const parentCapacity=parent?.populations?.[0]?.ecology?.carryingCapacity;
-       population.ecology.initialSize=Math.max(1,Number(latest?.population)||Number(lineage.history?.[0]?.population)||100);
-       population.ecology.carryingCapacity=Math.max(100,Number(parentCapacity)||100000);
-       child.populations.push(population);
+       const tracks=buildEvolutionRangeTracks(lineage.history);
+       const parentCapacity=parent?.populations?.reduce((sum,population)=>sum+(Number(population.ecology?.carryingCapacity)||0),0)||100000;
+       const totalPeak=tracks.reduce((sum,track)=>sum+Math.max(1,...track.history.map(frame=>Number(frame.population)||0)),0)||1;
+       for(let index=0;index<tracks.length;index++){
+        const track=tracks[index],population=createPopulationRecord("Evolutionary region "+(index+1));
+        population.rangeHistory=track.rangeHistory;population.range=track.range;
+        const latest=track.history[track.history.length-1];
+        const peak=Math.max(1,...track.history.map(frame=>Number(frame.population)||0));
+        population.ecology.initialSize=Math.max(1,Number(latest?.population)||Number(track.history[0]?.population)||100);
+        population.ecology.carryingCapacity=Math.max(100,parentCapacity*peak/totalPeak);
+        child.populations.push(population);
+       }
+       if(!child.populations.length){
+        const fallback=createPopulationRecord("Evolutionary distribution");
+        child.populations.push(fallback);
+       }
        data.species.push(child);created.set(lineage.id,child);
        if(lineage.name==="Inferred common ancestor"||lineage.name==="Reconstructed ancestor"){
         data.evolutionaryEvents.push(createEvolutionEvent({type:"common-ancestor",ageMyr:lineage.originAgeMyr,
