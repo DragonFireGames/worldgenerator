@@ -10,6 +10,7 @@ import {
 } from "../src/magical-resources/model.js";
 import {
     deriveScalarGradient,
+    dotProductVectorGrids,
     magicalFieldFalloff,
     makeEmptyGrid
 } from "../src/magical-resources/engine.js";
@@ -192,6 +193,26 @@ test("derived operation metadata declares compatible inputs and output kinds", (
     assert.equal(MAGICAL_DERIVED_OPERATIONS.divergence.outputKind, "scalar");
     assert.deepEqual(MAGICAL_DERIVED_OPERATIONS.flux.inputKinds, ["vector", "scalar"]);
     assert.equal(MAGICAL_DERIVED_OPERATIONS.flux.outputKind, "vector");
+    assert.deepEqual(MAGICAL_DERIVED_OPERATIONS.dotProduct.inputKinds, ["vector", "vector"]);
+    assert.equal(MAGICAL_DERIVED_OPERATIONS.dotProduct.outputKind, "scalar");
+});
+
+test("dot product produces a signed scalar field from two vector fields", () => {
+    const first = {
+        w: 2, h: 1, step: 180,
+        vectors: new Float32Array([1, 2, 3, -1, 0, 2])
+    };
+    const second = {
+        w: 2, h: 1, step: 180,
+        vectors: new Float32Array([4, -5, 6, 2, 1, -1])
+    };
+    const result = dotProductVectorGrids(first, second);
+
+    assert.deepEqual(Array.from(result.values), [12, -4]);
+    assert.throws(
+        () => dotProductVectorGrids(first, { ...second, step: 90 }),
+        /identical dimensions and spacing/
+    );
 });
 
 test("derived source definitions preserve operation inputs and derive output kind", () => {
