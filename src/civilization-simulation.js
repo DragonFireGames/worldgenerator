@@ -363,7 +363,8 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
   founderNameSpec.languageId = localLanguageId;
   const founderName = nameRecord("person", people.length, founderNameSpec, {
     worldSeed: seed, speciesId: firstSpecies?.id, populationId: founderPopulation?.id,
-    cultureId: firstCultureId, settlementId: id, role: "founder"
+    cultureId: firstCultureId, settlementId: id, role: "founder",
+    coordinates: { lon: site.lon, lat: site.lat }
   }, foundingLanguage);
   const founder = {
     id: founderId, type: "person", role: "settlement-founder",
@@ -434,12 +435,14 @@ function makeSettlement(site, index, seed, cultures, polities, religions, people
     ["community", "council", namingConcepts[0] || "settlement"], firstCultureId, id);
   polityNameSpec.languageId = localLanguageId;
   const polityNaming = nameRecord("polity", polities.length, polityNameSpec,
-    { worldSeed: seed, settlementId: id, entityType: "polity", languageId: localLanguageId }, foundingLanguage);
+    { worldSeed: seed, settlementId: id, entityType: "polity", languageId: localLanguageId,
+      coordinates: { lon: site.lon, lat: site.lat } }, foundingLanguage);
   const religionNameSpec = nameSpecification("descriptive",
     ["sacred", namingConcepts[0] || "place", "tradition"], firstCultureId, id);
   religionNameSpec.languageId = localLanguageId;
   const religionNaming = nameRecord("religion", religions.length, religionNameSpec,
-    { worldSeed: seed, settlementId: id, entityType: "religion", languageId: localLanguageId }, foundingLanguage);
+    { worldSeed: seed, settlementId: id, entityType: "religion", languageId: localLanguageId,
+      coordinates: { lon: site.lon, lat: site.lat } }, foundingLanguage);
   const polity = {
     id: polityId, type: "local-polity", nameRecord: polityNaming, displayName: polityNaming.displayName,
     foundedYear: CIVILIZATION_START_YEAR, endedYear: null, settlementIds: [id],
@@ -728,7 +731,9 @@ function buildTradeRoutes(settlements, languages = []) {
       ], source.dominantCultureId, null);
       routeNameSpec.languageId = source.languageId || null;
       const routeNaming = nameRecord("route", routes.length, routeNameSpec,
-        { fromSettlementId: source.id, toSettlementId: item.target.id, worldSeed: source.id + ":" + item.target.id },
+        { fromSettlementId: source.id, toSettlementId: item.target.id, worldSeed: "trade-route",
+          fromCoordinates: { lon: source.lon, lat: source.lat },
+          toCoordinates: { lon: item.target.lon, lat: item.target.lat } },
         languageById.get(routeNameSpec.languageId) || null);
       const route = {
         id: routeId, type: "trade-route", displayName: routeNaming.displayName,
@@ -1264,8 +1269,10 @@ function perhapsForkIsolatedLanguage(language, languages, settlements, routes, y
     });
     const nameSpec = nameSpecification("descriptive", ["person", "place"], language.originatingCultureId, null);
     nameSpec.languageId = child.id;
+    const anchor = component[0];
     const naming = nameRecord("language", languages.length, nameSpec,
-      { parentLanguageId: language.id, settlementIds: child.settlementIds, year }, child);
+      { parentLanguageId: language.id, worldSeed: seed, year,
+        coordinates: { lon: anchor.lon, lat: anchor.lat } }, child);
     child.nameRecord = naming;
     child.displayName = naming.displayName;
     child.provisionalName = naming.provisional;
@@ -1316,7 +1323,7 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
         });
       }
     }
-    if (year % 100 === 0) {
+    if ((year - (language.formedYear || CIVILIZATION_START_YEAR)) % 100 === 0) {
       language.snapshots ||= [];
       language.snapshots.push(makeLanguageSnapshot(language, year));
     }
@@ -1511,6 +1518,8 @@ function finalizeCivilization(data) {
     cultures: data.cultures.length,
     politicalEntities: data.polities.filter(item => !item.endedYear).length,
     religiousTraditions: data.religions.length,
+    languages: data.languages?.length || 0,
+    languageFamilies: new Set((data.languages || []).map(item => item.familyId)).size,
     tradeRoutes: data.tradeRoutes.filter(item => item.active).length,
     innovations: data.settlements.reduce((sum, item) => sum + item.innovations.length, 0),
     historicalFigures: data.people?.length || 0,
