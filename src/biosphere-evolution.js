@@ -266,7 +266,7 @@ function rangeAtAge(population,ageMyr,mode){
  const ordered=records.slice().sort((a,b)=>Math.abs(Number(a.ageMyr)-ageMyr)-Math.abs(Number(b.ageMyr)-ageMyr));
  if(mode==="backward"){
   const exact=records.find(item=>Math.abs(Number(item.ageMyr)-ageMyr)<1e-4);
-  return exact?.range||population.range||[];
+  return exact?.range||[];
  }
  const candidate=records.filter(item=>Number(item.ageMyr)>=ageMyr-1e-6).sort((a,b)=>Number(a.ageMyr)-Number(b.ageMyr))[0];
  return candidate?.range||ordered[0]?.range||[];
