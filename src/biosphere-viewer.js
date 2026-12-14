@@ -1411,7 +1411,7 @@ function renderEvolutionaryTraitsEditor(species){
   );
   section.append(mode,seeds,controls,field("RANDOM SEED",randomSeed));
   const help=element("p","atlas-bio-muted",
-   "Populations follow moving plates and climate. Heritable variation and local selection change traits; dispersal includes nearby movement and rare longer-distance colonization. Predators and prey coevolve through linked local abundance. Persistent geographic and trait divergence can create species. Backward runs reconstruct plausible ancestors rather than reverse evolution.");
+   "Populations follow moving plates and climate. Heritable variation and local selection change traits; dispersal includes nearby movement and rare longer-distance colonization. Predators and prey coevolve through linked local abundance. Persistent geographic and trait divergence can create species. For a two-way workflow, apply a backward reconstruction, select its inferred ancestor, then run forward evolution. Set First Appearance on ancestral seeds to choose when they enter the forward run.");
   section.append(help);
   const run=action("Run evolutionary simulation","atlas-bio-button atlas-bio-primary");
   run.addEventListener("click",()=>{
