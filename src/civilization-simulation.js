@@ -1389,7 +1389,8 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
       item.isOfficial && item.languageId === language.id);
     if (officialVariant) Object.assign(officialVariant, {
       displayName:form.spelling, romanized:form.romanized || form.spelling,
-      englishFriendly:form.englishFriendly || form.spelling, ipa:form.ipa, nativeWritten:record.nativeWritten
+      englishFriendly:form.englishFriendly || form.spelling, ipa:form.ipa,
+      nativeWritten:record.nativeWritten, writtenScriptId:record.writtenScriptId || null
     });
     entity.nameHistory ||= [];
     entity.nameHistory.push({ year, languageId: language.id, from: before, to: form.ipa, spelling: form.spelling });
@@ -1419,7 +1420,10 @@ function synchronizeProperNameWriting(language, namedEntities, year) {
     record.writtenScriptId = language.writingSystem.id;
     const officialVariant = (entity.toponymVariants || []).find(item =>
       item.isOfficial && item.languageId === language.id);
-    if (officialVariant) officialVariant.nativeWritten = nativeWritten;
+    if (officialVariant) {
+      officialVariant.nativeWritten = nativeWritten;
+      officialVariant.writtenScriptId = language.writingSystem.id;
+    }
     record.specification ||= {};
     record.specification.forms ||= [];
     let form = record.specification.forms.find(item => item.languageId === language.id);
@@ -1445,6 +1449,7 @@ function snapshotSettlementName(settlement, year, reason = "historical-form") {
     romanized: record.romanized || record.englishFriendly || record.displayName || settlement.displayName || null,
     englishFriendly: record.englishFriendly || record.romanized || record.displayName || settlement.displayName || null,
     ipa: record.ipa || null, nativeWritten: record.nativeWritten || null,
+    writtenScriptId: record.writtenScriptId || null,
     languageId: record.languageId || settlement.nameLanguageId || settlement.languageId || null,
     reason, official: true
   };
@@ -1464,6 +1469,7 @@ function addToponymVariant(settlement, form, year, role = "exonym", source = "la
     displayName: form.displayName, romanized: form.romanized || form.displayName,
     englishFriendly: form.englishFriendly || form.romanized || form.displayName,
     ipa: form.ipa || null, nativeWritten: form.nativeWritten || null,
+    writtenScriptId: form.writtenScriptId || null,
     languageId: form.languageId || null, firstUsedYear: year, lastUsedYear: null,
     officialUntilYear: null, role, isOfficial: false, source
   };
@@ -1495,6 +1501,7 @@ function makeToponymForm(settlement, language, year, seed, reason) {
     displayName: generated.romanized, romanized: generated.romanized,
     englishFriendly: generated.englishFriendly || generated.romanized,
     ipa: generated.ipa, nativeWritten: generated.nativeWritten || null,
+    writtenScriptId: language.writingSystem?.status === "written" ? language.writingSystem.id : null,
     languageId: language.id, specification, kind: reason
   };
 }
@@ -1530,7 +1537,7 @@ function installSettlementToponym(settlement, form, year, reason, events, seed, 
     englishFriendly:form.englishFriendly || form.displayName,
     ipa:form.ipa || null, nativeWritten:form.nativeWritten || null,
     languageId:form.languageId || null,
-    writtenScriptId:form.languageId ? null : null,
+    writtenScriptId:form.writtenScriptId || null,
     provisional:false, specification:nextSpecification, history:[], orthographyHistory:[]
   };
   settlement.displayName = form.displayName;
@@ -1619,7 +1626,8 @@ function advanceSettlementToponyms(settlements, languages, polities, year, seed,
       form = {
         displayName:priorVariant.displayName, romanized:priorVariant.romanized,
         englishFriendly:priorVariant.englishFriendly, ipa:priorVariant.ipa,
-        nativeWritten:priorVariant.nativeWritten, languageId:targetLanguageId,
+        nativeWritten:priorVariant.nativeWritten, writtenScriptId:priorVariant.writtenScriptId || null,
+        languageId:targetLanguageId,
         kind:"historical-restoration"
       };
       reason = "historical-restoration";
