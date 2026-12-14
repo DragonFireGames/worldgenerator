@@ -1052,12 +1052,11 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  });
  renderMagicalFieldList();updateMagicalViewOptions();
  showMagicButton.addEventListener("click",()=>{
-  const activeFields=MAGICAL_FIELD_IDS.filter(id=>magicalConfiguration.fields[id].enabled);
-  if(!activeFields.length){
-   reportLayerError(new Error("Enable at least one magical field generator before showing a magical map."));
-   return;
-  }
-  magicalConfiguration.selectedView=magicLayerViewSelect.value||"field:combined";
+  if(!magicalConfiguration.fields.some(field=>field.enabled)){
+    reportLayerError(new Error("Enable at least one named magical field before showing a magical map."));
+    return;
+   }
+   magicalConfiguration.selectedView=magicLayerViewSelect.value||"field:combined";
   scheduleResourceSave();magicPopover.hidden=true;
   layerSelect.value="Magic";loadLayer("Magic").catch(reportLayerError);
  });
@@ -1068,7 +1067,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   magicPopover.hidden=!magicPopover.hidden;
   resourcePopover.hidden=true;layerPopover.hidden=true;mapPopover.hidden=true;infoPopover.hidden=true;
  });
- populateMagicalFieldSettings();updateMagicalViewOptions();
+ renderMagicalFieldList();updateMagicalViewOptions();
 
  resourceSelect.addEventListener("change",()=>{
   selectedResourceId=resourceSelect.value;updateResourceDetails();scheduleResourceSave();
