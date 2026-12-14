@@ -1,6 +1,36 @@
 const DEG = 180 / Math.PI;
 const SUPPORTED_MODEL_VERSION = "dated-pins-extinctions-v2";
 
+export function fingerprintGeologicalMesh(mesh) {
+  const arrays = [
+    ["xyz", mesh?.xyz],
+    ["adjOffset", mesh?.adjOffset],
+    ["adjList", mesh?.adjList]
+  ];
+  const count = Number(mesh?.numCells);
+  if (!Number.isInteger(count) || count < 1 ||
+      arrays.some(([, values]) => !values || typeof values.length !== "number")) return null;
+  let hash = 2166136261;
+  const feed = value => {
+    const text = String(value);
+    hash ^= text.length;
+    hash = Math.imul(hash, 16777619);
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    hash ^= 255;
+    hash = Math.imul(hash, 16777619);
+  };
+  feed(count);
+  for (const [name, values] of arrays) {
+    feed(name);
+    feed(values.length);
+    for (let i = 0; i < values.length; i++) feed(Number(values[i]));
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 function activeSimulationFor(biosphere) {
   if (!biosphere || biosphere.evolutionaryHistoryStale === true) return null;
   const simulations = (biosphere.evolutionarySimulations || []).filter(item =>
@@ -48,15 +78,27 @@ export function hasPresentCivilizationSpecies(biosphere) {
   const snapshot = snapshotFor(simulation, 0);
   if (!snapshot) return false;
   const cellCount = Number(simulation.cellCount);
-  if (!Number.isInteger(cellCount) || cellCount < 1) return false;
-  const abundance = aggregateSnapshot(snapshot, cellCount);
-  return (biosphere.species || []).some(species => {
-    if (species.civilizationBuilder !== true) return false;
-    const cells = abundance.get(species.id);
-    if (!cells) return false;
-    for (const value of cells) if (value >= 1) return true;
-    return false;
-  });
+  if (!Number.isInteger(cellCount) || cellCount < 1 || !simulation.meshFingerprint) return false;
+  const builders = new Set((biosphere.species || [])
+    .filter(species => species.civilizationBuilder === true).map(species => species.id));
+  if (!builders.size) return false;
+  const abundance = new Map();
+  for (const lineage of snapshot.lineages || []) {
+    if (!builders.has(lineage.speciesId)) continue;
+    const packed = lineage.cellPopulation?.values;
+    if (!packed || packed.length !== cellCount) continue;
+    let values = abundance.get(lineage.speciesId);
+    if (!values) {
+      values = new Float32Array(cellCount);
+      abundance.set(lineage.speciesId, values);
+    }
+    const scale = Number(lineage.cellPopulation.scale) || 1;
+    for (let i = 0; i < cellCount; i++) {
+      values[i] += Number(packed[i]) * scale;
+      if (values[i] >= 1) return true;
+    }
+  }
+  return false;
 }
 
 function normalizeLongitude(value) {
@@ -191,6 +233,10 @@ export function createCurrentPopulationState(biosphere, mesh, ageMyr = 0) {
     throw new Error("The selected Biosphere reconstruction uses " + simulation.cellCount +
       " geological cells, but the saved planet mesh has " + count + ". Rebuild the Biosphere reconstruction against the current geological history.");
   }
+  const meshFingerprint = fingerprintGeologicalMesh(mesh);
+  if (!simulation.meshFingerprint || simulation.meshFingerprint !== meshFingerprint) {
+    throw new Error("The selected Biosphere reconstruction was generated on a different geological mesh. Rebuild the Biosphere reconstruction against the current geological history before using Civilization.");
+  }
   const offsets = mesh.adjOffset;
   const adjacent = mesh.adjList;
   if (!offsets || !adjacent || offsets.length !== count + 1) {
@@ -246,6 +292,7 @@ export function createCurrentPopulationState(biosphere, mesh, ageMyr = 0) {
 
   return {
     simulationId: simulation.id,
+    meshFingerprint,
     snapshotAgeMyr: Number(snapshot.ageMyr) || 0,
     cellCount: count,
     species,
