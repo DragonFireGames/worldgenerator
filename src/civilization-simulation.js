@@ -1453,6 +1453,8 @@ function snapshotSettlementName(settlement, year, reason = "historical-form") {
     ipa: record.ipa || null, nativeWritten: record.nativeWritten || null,
     writtenScriptId: record.writtenScriptId || null,
     languageId: record.languageId || settlement.nameLanguageId || settlement.languageId || null,
+    semanticConcepts: [...(record.specification?.semanticConcepts || settlement.toponymConcepts || [])],
+    literalMeaning: record.specification?.literalMeaning || (record.specification?.semanticConcepts || settlement.toponymConcepts || []).join(" + "),
     reason, official: true
   };
 }
