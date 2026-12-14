@@ -125,9 +125,13 @@ const INITIAL_VARIANCE={
  logPrecipitationBreadth:.008,logBodyMassKg:.025,dispersalKmPerMyr:.08,
  growthRatePerMyr:.012,predatorResistance:.018,foragingEfficiency:.025,huntingEfficiency:.025
 };
-function makeVarianceArrays(count){
+function makeVarianceArrays(count,stored={}){
  const arrays={};
- for(const key of TRAIT_KEYS){arrays[key]=new Float32Array(count);arrays[key].fill(INITIAL_VARIANCE[key]||.01);}
+ for(const key of TRAIT_KEYS){
+  const fallback=INITIAL_VARIANCE[key]||.01;
+  const value=Number(stored?.[key]);
+  arrays[key]=new Float32Array(count);arrays[key].fill(Number.isFinite(value)?clamp(value,fallback*.03,fallback*16):fallback);
+ }
  return arrays;
 }
 function traitAt(arrays,key,index){return arrays[key][index];}
@@ -228,7 +232,7 @@ function makeLineage(species,cells,frame,age,mode,seededRandom){
   parentLineageId:null,parentSpeciesId:species.id,originAgeMyr:age,extinctionAgeMyr:null,
   species,dietGuild:traits.dietGuild,surfacePreference:traits.surfacePreference,
   ecology:{...defaults},population:new Float32Array(cells.length),
-  traits:makeTraitArrays(cells.length,traits),geneticVariance:makeVarianceArrays(cells.length),baseTraits:traits,
+  traits:makeTraitArrays(cells.length,traits),geneticVariance:makeVarianceArrays(cells.length,species.evolutionaryTraitVariation),baseTraits:traits,
   isolation:new Map(),history:[],children:[],active:true,random:seededRandom,pendingInitial:false,
   adaptationRatePerMyr:traits.adaptationRatePerMyr
  };
