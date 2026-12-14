@@ -983,6 +983,21 @@ function renderEvolutionaryTraitsEditor(species){
   });
   return form;
  }
+ function preferencesFromTraitProfile(profile,surface="any"){
+  const traits=profile||{};
+  const temp=Number(traits.temperatureOptimumC)||15;
+  const tempBreadth=Math.max(1,Number(traits.temperatureBreadthC)||12);
+  const rainOpt=Math.max(1,Math.pow(10,Number(traits.logPrecipitationOptimum)||3));
+  const rainBreadth=Math.max(.08,Number(traits.logPrecipitationBreadth)||.55);
+  return{
+   temperatureC:{min:Math.max(-80,temp-2.5*tempBreadth),max:Math.min(65,temp+2.5*tempBreadth)},
+   precipitationMmYr:{
+    min:Math.max(0,Math.pow(10,Math.log10(rainOpt)-2*rainBreadth)),
+    max:Math.min(100000,Math.pow(10,Math.log10(rainOpt)+2*rainBreadth))
+   },
+   surface
+  };
+ }
  function speciesTraitProfile(profile,fallback={}){
   const value=profile||{};
   return{
@@ -1445,20 +1460,25 @@ function renderEvolutionaryTraitsEditor(species){
        if(lineage.seedSpeciesId&&speciesById(lineage.seedSpeciesId)){
         const existing=speciesById(lineage.seedSpeciesId);
         if(parent&&parent.id!==existing.id)existing.parentSpeciesIds=[parent.id];
+        if(result.mode==="forward"){
+         existing.evolutionaryTraits=speciesTraitProfile(lineage.traitProfile,existing.evolutionaryTraits||{});
+         existing.evolutionaryTraitVariation=lineage.history?.[lineage.history.length-1]?.traitVariation||existing.evolutionaryTraitVariation||{};
+         existing.environmentalPreferences=preferencesFromTraitProfile(lineage.traitProfile,existing.environmentalPreferences?.surface||"any");
+         if(lineage.extinctionAgeMyr!=null)existing.extinctionAgeMyr=lineage.extinctionAgeMyr;
+         existing.populations=existing.populations||[];
+         let rootPopulation=existing.populations[0];
+         if(!rootPopulation){rootPopulation=createPopulationRecord("Evolved range");existing.populations.push(rootPopulation);}
+         const byAge=new Map((rootPopulation.rangeHistory||[]).map(record=>[Number(record.ageMyr),record]));
+         for(const frame of lineage.history||[])byAge.set(Number(frame.ageMyr),{
+          id:crypto.randomUUID(),ageMyr:frame.ageMyr,range:frame.range||[],createdAt:new Date().toISOString()
+         });
+         rootPopulation.rangeHistory=Array.from(byAge.values()).sort((a,b)=>b.ageMyr-a.ageMyr);
+         rootPopulation.range=rootPopulation.rangeHistory.find(record=>record.ageMyr<=1e-5)?.range||[];
+        }
         created.set(lineage.id,existing);pending.splice(index,1);progressed=true;continue;
        }
        const evolvedTraits=speciesTraitProfile(lineage.traitProfile,parent?.evolutionaryTraits||{});
-       const climatePreferences={
-        temperatureC:{
-         min:Math.max(-80,evolvedTraits.temperatureOptimumC-2.5*evolvedTraits.temperatureBreadthC),
-         max:Math.min(65,evolvedTraits.temperatureOptimumC+2.5*evolvedTraits.temperatureBreadthC)
-        },
-        precipitationMmYr:{
-         min:Math.max(0,Math.pow(10,Math.log10(evolvedTraits.precipitationOptimumMmYr)-2*evolvedTraits.precipitationBreadthLog10)),
-         max:Math.min(100000,Math.pow(10,Math.log10(evolvedTraits.precipitationOptimumMmYr)+2*evolvedTraits.precipitationBreadthLog10))
-        },
-        surface:parent?.environmentalPreferences?.surface||"any"
-       };
+       const climatePreferences=preferencesFromTraitProfile(lineage.traitProfile,parent?.environmentalPreferences?.surface||"any");
        const child=createSpeciesRecord({
         parentSpecies:parent||null,parentSpeciesId:parent?.id||null,
         taxonomicGroup:parent?.taxonomicGroup||"animal",
@@ -1471,6 +1491,7 @@ function renderEvolutionaryTraitsEditor(species){
         originAgeMyr:lineage.originAgeMyr
        });
        child.extinctionAgeMyr=lineage.extinctionAgeMyr??null;
+       child.evolutionaryTraitVariation=lineage.history?.[lineage.history.length-1]?.traitVariation||{};
        child.populations=[];
        const population=createPopulationRecord("Evolutionary distribution");
        population.rangeHistory=(lineage.history||[]).map(frame=>({
