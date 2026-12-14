@@ -340,10 +340,8 @@ export function normalizeMagicalConfiguration(saved, planet) {
     if (selectedView === "field:ambient" || selectedView === "field:biological" ||
         selectedView === "field:magnetic" || selectedView === "field:nodes" || selectedView === "field:circulation") {
         const type = selectedView.slice(6);
-        selectedView = "field:" + (sources.find(field => field.type === type && field.enabled && field.outputKind === "scalar")?.id ||
-            sources.find(field => field.type === type && field.enabled)?.id || defaultFieldView.slice(6));
-        const selectedField = sources.find(field => "field:" + field.id === selectedView);
-        if (selectedField?.outputKind === "vector") selectedView = "vector:" + selectedField.id;
+        const selectedField = sources.find(field => field.type === type && field.enabled);
+        selectedView = selectedField ? (selectedField.outputKind === "vector" ? "vector:" : "field:") + selectedField.id : defaultFieldView;
     }
     if (selectedView.startsWith("material:")) {
         if (!materials.some(material => "material:" + material.id === selectedView)) selectedView = defaultFieldView;
