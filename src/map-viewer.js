@@ -309,10 +309,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const resourceEditorTitle=createElement("strong","atlas-resource-editor-title","Create a derived resource");
  const resourceNameInput=createElement("input","atlas-resource-input");
  resourceNameInput.type="text";resourceNameInput.maxLength=60;resourceNameInput.placeholder="Resource name";
- const resourceCategorySelect=createSelectControl(resourceEditor,"Category",[
+ const resourceCategoryField=createElement("div","atlas-resource-editor-field");
+ const resourceCategorySelect=createSelectControl(resourceCategoryField,"Category",[
   ["metal","Metals"],["fuel","Fuels"],["mineral","Industrial minerals"],["gem","Gemstones"],["building","Construction materials"],["other","Other"]
  ]);
- const resourceCombineSelect=createSelectControl(resourceEditor,"Combination rule",[
+ const resourceCombineField=createElement("div","atlas-resource-editor-field");
+ const resourceCombineSelect=createSelectControl(resourceCombineField,"Combination rule",[
   ["maximum","Strongest source"],["weighted-sum","Add weighted sources"],["weighted-average","Weighted average"]
  ]);
  const resourceColorField=createElement("label","atlas-resource-color-field");
@@ -324,7 +326,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const saveResourceButton=makeButton("Save resource","atlas-toolbar-button");
  const cancelResourceButton=makeButton("Cancel","atlas-toolbar-button");
  resourceEditorActions.append(saveResourceButton,cancelResourceButton);
- resourceEditor.append(resourceEditorTitle,resourceNameInput,resourceCategorySelect,resourceCombineSelect,resourceColorField,resourceSourceList,resourceEditorStatus,resourceEditorActions);
+ resourceEditor.append(resourceEditorTitle,resourceNameInput,resourceCategoryField,resourceCombineField,resourceColorField,resourceSourceList,resourceEditorStatus,resourceEditorActions);
  resourcePopover.append(resourceSelect,resourceDescription,resourceActions,resourceEditor);
 
  const foodOptions=createElement("div","atlas-layer-options");foodOptions.hidden=true;
