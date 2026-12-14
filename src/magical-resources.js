@@ -357,17 +357,27 @@ function generateAuraNodes(seed,settings,spec){
    direction=normalizeVector(center.map((v,axis)=>v*Math.cos(distance)+(east[axis]*Math.cos(bearing)+north[axis]*Math.sin(bearing))*Math.sin(distance)));
   }else{const z=1-2*(index+.5)/settings.count,longitude=distributedOffset+index*goldenAngle,radius=Math.sqrt(Math.max(0,1-z*z));direction=[radius*Math.cos(longitude),radius*Math.sin(longitude),z];}
   const sign=random()<settings.negativeRatio?-1:1,strength=settings.intensity*(1+(random()*2-1)*settings.strengthVariation),isDipole=random()<settings.dipoleRatio;
-  const reference=Math.abs(direction[2])>.94?[0,1,0]:[0,0,1],moment=normalizeVector([direction[1]*reference[2]-direction[2]*reference[1],direction[2]*reference[0]-direction[0]*reference[2],direction[0]*reference[1]-direction[1]*reference[0]]).map(v=>v*sign*strength);
-  nodes.push({direction,strength,sign,isDipole,moment});
+  const reference=Math.abs(direction[2])>.94?[0,1,0]:[0,0,1];
+  const east=normalizeVector([reference[1]*direction[2]-reference[2]*direction[1],reference[2]*direction[0]-reference[0]*direction[2],reference[0]*direction[1]-reference[1]*direction[0]]);
+  const north=[direction[1]*east[2]-direction[2]*east[1],direction[2]*east[0]-direction[0]*east[2],direction[0]*east[1]-direction[1]*east[0]];
+  const orientation=random()*Math.PI*2,axis=east.map((value,index)=>value*Math.cos(orientation)+north[index]*Math.sin(orientation));
+  const halfSeparation=settings.dipoleSeparationDeg*Math.PI/360;
+  const positivePole=normalizeVector(direction.map((value,index)=>value*Math.cos(halfSeparation)+axis[index]*Math.sin(halfSeparation)));
+  const negativePole=normalizeVector(direction.map((value,index)=>value*Math.cos(halfSeparation)-axis[index]*Math.sin(halfSeparation)));
+  nodes.push({direction,strength,sign,isDipole,positivePole,negativePole});
  }
  const inverseScale=2/Math.max(1e-9,Math.pow(settings.radiusDeg*Math.PI/180,2));
  for(let y=0;y<grid.h;y++){const latitude=90-(y+.5)*grid.step,lat=latitude*Math.PI/180,cosLat=Math.cos(lat),sinLat=Math.sin(lat);
   for(let x=0;x<grid.w;x++){const longitude=-180+(x+.5)*grid.step,lon=longitude*Math.PI/180,point=[cosLat*Math.cos(lon),cosLat*Math.sin(lon),sinLat];let scalar=0,vx=0,vy=0,vz=0;
    for(const node of nodes){const alignment=clamp(point[0]*node.direction[0]+point[1]*node.direction[1]+point[2]*node.direction[2],-1,1),distanceSquared=Math.max(0,2-2*alignment),weight=Math.abs(node.strength)*Math.exp(-distanceSquared*inverseScale);scalar+=weight;
-    const tangent=[point[0]-alignment*node.direction[0],point[1]-alignment*node.direction[1],point[2]-alignment*node.direction[2]],length=Math.hypot(...tangent);if(length<1e-7)continue;
-    const radial=tangent.map(v=>v/length);
-    if(node.isDipole){const projection=node.moment[0]*radial[0]+node.moment[1]*radial[1]+node.moment[2]*radial[2];vx+=(3*projection*radial[0]-node.moment[0])*weight;vy+=(3*projection*radial[1]-node.moment[1])*weight;vz+=(3*projection*radial[2]-node.moment[2])*weight;}
-    else{vx+=radial[0]*node.sign*weight;vy+=radial[1]*node.sign*weight;vz+=radial[2]*node.sign*weight;}
+    const poles=node.isDipole?[[node.positivePole,node.sign],[node.negativePole,-node.sign]]:[[node.direction,node.sign]];
+    for(const [pole,poleSign] of poles){
+     const poleAlignment=clamp(point[0]*pole[0]+point[1]*pole[1]+point[2]*pole[2],-1,1);
+     const tangent=[point[0]-poleAlignment*pole[0],point[1]-poleAlignment*pole[1],point[2]-poleAlignment*pole[2]],length=Math.hypot(...tangent);
+     if(length<1e-7)continue;
+     const radial=tangent.map(value=>value/length),poleWeight=weight*Math.exp(-Math.max(0,2-2*poleAlignment)*inverseScale);
+     vx+=radial[0]*poleSign*poleWeight;vy+=radial[1]*poleSign*poleWeight;vz+=radial[2]*poleSign*poleWeight;
+    }
    }
    const cell=gridCellIndex(x,y,grid);grid.values[cell]=clamp(scalar,0,1);vector.vectors[cell*3]=vx;vector.vectors[cell*3+1]=vy;vector.vectors[cell*3+2]=vz;
   }
@@ -509,7 +519,7 @@ function paintGrid(result,grid,rgb,title,note,threshold=.025,vectorGrid=null,sig
    }
   }context.restore();
  }
- const gradient=signed?"linear-gradient(90deg,rgb(91,157,232),rgba(115,132,142,.16),rgb(232,126,91))":"linear-gradient(90deg,rgba(115,132,142,.12),rgb("+color.join(",")+")";
+ const gradient=signed?"linear-gradient(90deg,rgb(91,157,232),rgba(115,132,142,.16),rgb(232,126,91))":"linear-gradient(90deg,rgba(115,132,142,.12),rgb("+color.join(",")+"))";
  const legendScale=signed?'<span>NEGATIVE</span><span class="evo-magical-gradient" style="background:'+gradient+'"></span><span>POSITIVE</span>':'<span>LOW</span><span class="evo-magical-gradient" style="background:'+gradient+'"></span><span>HIGH</span>';
  const legend='<div class="evo-legend-head">'+escapeHtml(title)+'</div><div class="evo-legend-note">'+escapeHtml(note)+'</div><div class="evo-magical-scale">'+legendScale+'</div>';
  return {pixels:new Uint8Array(image.data),width:MAP_WIDTH,height:MAP_HEIGHT,legend,layer:"magical-resource"};
