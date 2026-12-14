@@ -1328,14 +1328,17 @@ export async function generateCivilization({
     }
   }
   for (const settlement of settlements) {
-    settlement.nameRecord.specification.semanticConcepts = settlementNameConcepts({
-      ...settlement.geography, waterAccess: settlement.catchment.waterAccess,
-      coast: settlement.geography.coast, deposits: settlement.resources,
-      localBiology: settlement.geography.localBiology
-    });
     settlement.nameRecord = nameRecord("settlement", settlements.indexOf(settlement),
       settlement.nameRecord.specification,
-      { worldSeed: world.seed, planetId: planet.id, coordinates: { lon: settlement.lon, lat: settlement.lat } });
+      {
+        worldSeed: world.seed, planetId: planet.id,
+        coordinates: { lon: settlement.lon, lat: settlement.lat },
+        cultureId: settlement.dominantCultureId,
+        languageId: settlement.nameRecord.specification.languageId,
+        namingMechanism: settlement.namingMechanism,
+        founderId: settlement.founderPersonId
+      });
+    settlement.displayName = settlement.nameRecord.displayName;
   }
   const tradeRoutes = buildTradeRoutes(settlements);
   const settlementById = new Map(settlements.map(item => [item.id, item]));
