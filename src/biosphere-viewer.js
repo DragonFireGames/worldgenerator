@@ -2,7 +2,7 @@ import {
  loadBiosphere,saveBiosphere,createSpeciesRecord,createPopulationRecord,createPhenotypeRecord,
  createEvolutionEvent,populationRangeAtAge,setPopulationRangeAtAge,speciesExistsAtAge
 } from "./biosphere-data.js";
-import { analyzeClimateTimeline,climateSummaryAtAge } from "./biosphere-climate.js";
+import { analyzeClimateTimeline,climateSummaryAtAge,potentialClimateHabitat } from "./biosphere-climate.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
 function element(tag,className,text){
@@ -88,8 +88,8 @@ export async function mountBiospherePanels({
  let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
- let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300;
- const climateTimelineCache=new Map();
+ let climateArchive=null,climateMesh=null,climateMaxTimeMyr=300,showPotentialHabitat=false;
+ const climateTimelineCache=new Map(),potentialHabitatCache=new Map();
 
  const rightHeading=rightPanel.querySelector(".atlas-side-panel-heading");
  const treeTitle=rightHeading?.querySelector(".atlas-side-panel-title");
@@ -163,6 +163,36 @@ export async function mountBiospherePanels({
  function fitTree(){
   treeTransform={x:0,y:0,scale:1};setTreeTransform();
  }
+ function potentialHabitatFor(species){
+  if(!species||!climateArchive?.frames?.length||!climateMesh?.xyz)return null;
+  const targetTime=Math.max(0,climateMaxTimeMyr-mapAge);
+  let nearest=climateArchive.frames[0];
+  for(const frame of climateArchive.frames){
+   if(Math.abs(Number(frame.time||0)-targetTime)<Math.abs(Number(nearest.time||0)-targetTime))nearest=frame;
+  }
+  const signature=JSON.stringify(species.environmentalPreferences||{});
+  const key=species.id+"|"+String(nearest.time)+"|"+signature+"|"+species.originAgeMyr+"|"+species.extinctionAgeMyr;
+  if(potentialHabitatCache.has(key))return potentialHabitatCache.get(key);
+  const habitat=potentialClimateHabitat(species,mapAge,climateArchive,climateMesh,climateMaxTimeMyr);
+  potentialHabitatCache.set(key,habitat);
+  while(potentialHabitatCache.size>3)potentialHabitatCache.delete(potentialHabitatCache.keys().next().value);
+  return habitat;
+ }
+ function drawPotentialHabitat(context,species,width,height){
+  if(!showPotentialHabitat||!species||!speciesExistsAtAge(species,mapAge))return null;
+  const habitat=potentialHabitatFor(species);
+  if(!habitat||habitat.status!=="measured")return habitat;
+  context.beginPath();
+  for(const point of habitat.points){
+   const projected=projectGeographic(point.lon,point.lat,width,height);
+   if(!projected.inside)continue;
+   context.moveTo(projected.x+1.8,projected.y);
+   context.arc(projected.x,projected.y,1.8,0,Math.PI*2);
+  }
+  context.fillStyle="rgba(139,205,193,.58)";
+  context.fill();
+  return habitat;
+ }
  function drawRangeOverlay(){
   if(destroyed)return;
   const bounds=mapCanvas.getBoundingClientRect();
@@ -174,6 +204,7 @@ export async function mountBiospherePanels({
   context.setTransform(ratio,0,0,ratio,0,0);
   context.clearRect(0,0,bounds.width,bounds.height);
   const chosen=activeSpecies();
+  drawPotentialHabitat(context,chosen,bounds.width,bounds.height);
   const populations=[];
   if(chosen&&speciesExistsAtAge(chosen,mapAge)){
    for(const population of (chosen.populations||[]).filter(item=>!selectedPopulationId||item.id===selectedPopulationId)){
