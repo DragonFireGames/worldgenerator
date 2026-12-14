@@ -455,7 +455,7 @@ function normalizedParameters(options){
    mass:number(source.mutationMass,.012,.0001,.3),
    dispersal:number(source.mutationDispersal,.025,.0001,.5)
   },
-  migrationRate:number(source.migrationRate??.025),
+  migrationRate:clamp(Number(source.migrationRate??.025),0,1),
   speciationIsolationMyr:number(source.speciationIsolationMyr??12),
   divergenceThreshold:number(source.divergenceThreshold??.72),
   maxLineages:number(source.maxLineages??32),
