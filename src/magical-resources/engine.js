@@ -686,6 +686,22 @@ function vectorMagnitudeGrid(vector) {
     }
     return grid;
 }
+export function dotProductVectorGrids(first, second) {
+    if (!first || !second || first.w !== second.w || first.h !== second.h ||
+        first.step !== second.step || first.vectors?.length !== first.w * first.h * 3 ||
+        second.vectors?.length !== second.w * second.h * 3) {
+        throw new Error("Dot product inputs must be vector grids with identical dimensions and spacing.");
+    }
+    const output = makeEmptyGrid(first);
+    for (let index = 0; index < output.values.length; index++) {
+        const offset = index * 3;
+        output.values[index] =
+            first.vectors[offset] * second.vectors[offset] +
+            first.vectors[offset + 1] * second.vectors[offset + 1] +
+            first.vectors[offset + 2] * second.vectors[offset + 2];
+    }
+    return output;
+}
 function rotateTangentVector(vector, spec) {
     const output = makeVectorGrid(makeEmptyGrid(spec));
     for (let y = 0; y < spec.h; y++) {
@@ -738,6 +754,12 @@ async function evaluateDerivedField(definition, fields, spec, options = {}) {
     } else if (operation === "rotatePerpendicular") {
         if (!input.vector || input.kind !== "vector") throw new Error("Perpendicular vector requires a vector input field.");
         outputVector = rotateTangentVector(input.vector, spec);
+    } else if (operation === "dotProduct") {
+        const other = fields.get(definition.secondaryInputFieldId);
+        if (!input.vector || input.kind !== "vector" || !other?.vector || other.kind !== "vector") {
+            throw new Error("Dot product requires two vector input fields.");
+        }
+        outputGrid = dotProductVectorGrids(input.vector, other.vector);
     } else if (operation === "flux") {
         const concentration = fields.get(definition.secondaryInputFieldId);
         if (!input.vector || input.kind !== "vector" || !concentration?.grid || concentration.kind !== "scalar") {
@@ -787,9 +809,11 @@ export async function buildMagicalFields(result, config, planet, options = {}) {
             const operation = definition.operation, firstDependency = fieldById.get(definition.inputFieldId);
             if (!firstDependency) throw new Error("Derived field '" + definition.name + "' has no valid input field.");
             await ensureField(firstDependency);
-            if (operation === "flux") {
+            if (["flux", "dotProduct"].includes(operation)) {
                 const secondDependency = fieldById.get(definition.secondaryInputFieldId);
-                if (!secondDependency) throw new Error("Flux density requires a scalar concentration input.");
+                if (!secondDependency) throw new Error(operation === "dotProduct"
+                    ? "Dot product requires a second vector input."
+                    : "Flux density requires a scalar concentration input.");
                 await ensureField(secondDependency);
             }
             generated = await evaluateDerivedField(definition, { get: id => calculated.get(id) }, spec, options);
