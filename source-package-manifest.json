@@ -12,6 +12,7 @@
     "src/biosphere-data.js",
     "src/biosphere-constraint-solver.js",
     "src/biosphere-evolution-worker.js",
+    "src/biosphere-populations.js",
     "src/biosphere-viewer.js",
     "src/biosphere-templates.js",
     "src/black-hole.js",
