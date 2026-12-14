@@ -483,7 +483,11 @@ export async function mountCivilizationPanels({
       item.feature + " · " + item.attachment + " · " + item.ipa +
       " · from “" + (item.derivedFromConcept || "unknown") + "”"
     ));
-    const example = makeLanguageExample(language, ["person", "go", "place"]);
+    const exampleLanguage = historicState ? {
+      ...language, phonology, grammar,
+      lexicon: Object.fromEntries(lexicon.map(word => [word.concept, word]))
+    } : language;
+    const example = makeLanguageExample(exampleLanguage, ["person", "go", "place"]);
     addSection("EXAMPLE CLAUSE", [
       example.spelling || "—",
       "/" + (example.ipa || "") + "/",
