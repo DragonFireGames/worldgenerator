@@ -4,7 +4,6 @@ import {
 } from "./biosphere-data.js";
 import { analyzeClimateTimeline,climateSummaryAtAge,potentialClimateHabitat } from "./biosphere-climate.js";
 import { simulatePopulationHistory,summarizePopulationHistory } from "./biosphere-ecology.js";
-import { runEvolutionSimulation } from "./biosphere-evolution.js";
 
 const SVG_NS="http://www.w3.org/2000/svg";
 function element(tag,className,text){
@@ -89,7 +88,7 @@ export async function mountBiospherePanels({
  if(!rightPanel||!bottomPanel||!mapPane||!mapCanvas)throw new Error("The Biosphere panels or shared map canvas are missing.");
  const data=await loadBiosphere(world.id,planet.id);
  let selectedSpeciesId=null,selectedEcosystemId=null,selectedPopulationId=null;
- let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,editingPopulationEcologyId=null,mapAge=0;
+ let treeMode="species",editorMode=null,editingPhenotypePopulationId=null,editingPopulationEcologyId=null,editingEvolutionTraitsId=null,mapAge=0;
  let relationEditorOpen=false,rangeDrawing=null,destroyed=false,eventEditorOpen=false;
  let mapView=Object.assign({projection:"equal-earth",centralMeridian:0,flipPoles:false},mapOptions||{});
  let saveQueue=Promise.resolve(),lastSaveError=null;
@@ -151,7 +150,7 @@ export async function mountBiospherePanels({
   if(!speciesById(id))return;
   onSelection?.();
   selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;showPotentialHabitat=true;
-  editorMode=null;editingPhenotypePopulationId=null;editingPopulationEcologyId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
+  editorMode=null;editingPhenotypePopulationId=null;editingPopulationEcologyId=null;editingEvolutionTraitsId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="species";
   renderTree();renderDetails();drawRangeOverlay();
  }
@@ -944,7 +943,55 @@ export async function mountBiospherePanels({
   }
   return section;
  }
- function renderSpeciesDetails(species){
+function renderEvolutionaryTraitsEditor(species){
+  const traits=species.evolutionaryTraits||{};
+  const form=element("form","atlas-bio-detail-section atlas-bio-evolution-traits");
+  form.append(labeledHeading("HERITABLE TRAITS","These values are inherited by descendants. Selection and mutation can change them over geological time."));
+  const definitions=[
+   ["temperatureOptimumC","TEMPERATURE OPTIMUM · °C",-80,65,.5],
+   ["temperatureBreadthC","TEMPERATURE TOLERANCE · °C",1,40,.5],
+   ["precipitationOptimumMmYr","RAINFALL OPTIMUM · MM/YR",1,10000,10],
+   ["precipitationBreadthLog10","RAINFALL TOLERANCE · LOG10",.08,1.7,.01],
+   ["bodyMassKg","BODY MASS · KG",.0001,1000000,.1],
+   ["dispersalKmPerMyr","DISPERSAL · KM/MYR",0,5000,1],
+   ["adaptationRatePerMyr","ADAPTATION RATE / MYR",.001,.5,.001]
+  ];
+  const controls={};
+  const grid=element("div","atlas-bio-preference-grid");
+  for(const [key,label,min,max,step] of definitions){
+   const control=input(traits[key]??"","number");
+   control.min=String(min);control.max=String(max);control.step=String(step);control.required=true;
+   controls[key]=control;grid.append(field(label,control));
+  }
+  const saveButton=action("Save traits","atlas-bio-button atlas-bio-primary");saveButton.type="submit";
+  const cancel=action("Cancel","atlas-bio-button atlas-bio-subtle");
+  cancel.addEventListener("click",()=>{editingEvolutionTraitsId=null;renderDetails();});
+  form.append(grid,element("p","atlas-bio-muted","Rainfall tolerance is the standard deviation in log10 precipitation. A larger breadth means a more generalist niche."),element("div","atlas-bio-form-actions"));
+  form.lastChild.append(saveButton,cancel);
+  form.addEventListener("submit",event=>{
+   event.preventDefault();const next={};
+   for(const [key,label,min,max] of definitions){
+    const value=Number(controls[key].value);
+    if(!Number.isFinite(value)||value<min||value>max){saveStatus.textContent=label+" is outside its allowed range.";return;}
+    next[key]=value;
+   }
+   species.evolutionaryTraits=next;editingEvolutionTraitsId=null;save();renderDetails();
+  });
+  return form;
+ }
+ function speciesTraitProfile(profile,fallback={}){
+  const value=profile||{};
+  return{
+   temperatureOptimumC:Number(value.temperatureOptimumC),
+   temperatureBreadthC:Number(value.temperatureBreadthC),
+   precipitationOptimumMmYr:Math.pow(10,Number(value.logPrecipitationOptimum)),
+   precipitationBreadthLog10:Number(value.logPrecipitationBreadth),
+   bodyMassKg:Math.pow(10,Number(value.logBodyMassKg)),
+   dispersalKmPerMyr:Number(value.dispersalKmPerMyr),
+   adaptationRatePerMyr:Number(fallback.adaptationRatePerMyr)||.035
+  };
+ }
+  function renderSpeciesDetails(species){
   setDetailsTitle("SPECIES DETAILS");
   const form=element("form","atlas-bio-form");
   const name=makeFormField("LOCAL NAME",species.localName||"");name.control.placeholder="Leave blank to use the evolutionary identifier";
@@ -1010,6 +1057,19 @@ export async function mountBiospherePanels({
    climateTimelineCache.clear();save();renderTree();renderDetails();drawRangeOverlay();
   });
   detailsBody.append(form);
+  const traitSection=element("section","atlas-bio-detail-section");
+  const traitHeading=element("div","atlas-bio-subsection-heading");
+  traitHeading.append(element("strong","","EVOLUTIONARY TRAITS"));
+  const traitToggle=action(editingEvolutionTraitsId===species.id?"Hide traits":"Edit heritable traits","atlas-bio-button atlas-bio-subtle");
+  traitToggle.addEventListener("click",()=>{editingEvolutionTraitsId=editingEvolutionTraitsId===species.id?null:species.id;renderDetails();});
+  traitHeading.append(traitToggle);traitSection.append(traitHeading);
+  if(editingEvolutionTraitsId===species.id)traitSection.append(renderEvolutionaryTraitsEditor(species));
+  else traitSection.append(element("p","atlas-bio-muted",
+   "Optimum "+Number(species.evolutionaryTraits?.temperatureOptimumC??15).toFixed(1)+" °C · "+
+   Math.round(species.evolutionaryTraits?.precipitationOptimumMmYr??1000)+" mm/yr · "+
+   Number(species.evolutionaryTraits?.bodyMassKg??10).toPrecision(3)+" kg · dispersal "+
+   Math.round(species.evolutionaryTraits?.dispersalKmPerMyr??12)+" km/Myr."));
+  detailsBody.append(traitSection);
 
   const populationsSection=element("section","atlas-bio-detail-section");
   populationsSection.append(labeledHeading("POPULATIONS","Each dated polygon is a maximum geographic envelope. Actual habitat is clipped to the cells that meet this species' climate preferences."));
@@ -1242,82 +1302,164 @@ export async function mountBiospherePanels({
  function renderEvolutionSimulator(){
   setDetailsTitle("EVOLUTION SIMULATOR");
   const section=element("section","atlas-bio-form");
-  section.append(labeledHeading("GEOLOGICAL EVOLUTION","Run lineages through the saved climate and surface history. Dispersal is measured in kilometres per million years."));
+  section.append(labeledHeading("GEOLOGICAL EVOLUTION","Population genetics, local adaptation, dispersal and speciation across the saved planetary history."));
   if(!climateArchive?.frames?.length||!climateMesh?.xyz){
    section.append(element("p","atlas-bio-muted","Generate and save geological climate history before running evolution."));
    detailsBody.append(section);return;
   }
+  if(climateArchive.frames.length<2){
+   section.append(element("p","atlas-bio-muted","At least two saved climate frames are required to simulate evolutionary change."));
+   detailsBody.append(section);return;
+  }
   const mode=field("STARTING DIRECTION",select("forward",[
-   ["forward","Ancestral species → present"],["backward","Modern species → deep past"]
+   ["forward","Ancestors → present"],["backward","Modern species → past (reconstruction)"]
   ]));
   const seedPicker=element("div","atlas-bio-membership-list");
   for(const item of data.species){
    const label=element("label","atlas-bio-membership");
-   const check=input("", "checkbox");check.checked=item.id===selectedSpeciesId||(!selectedSpeciesId&&data.species[0]?.id===item.id);
-   check.value=item.id;label.append(check,element("span","",displaySpeciesName(item)));seedPicker.append(label);
+   const check=input("","checkbox");
+   check.checked=item.id===selectedSpeciesId||(!selectedSpeciesId&&data.species[0]?.id===item.id);
+   check.value=item.id;
+   label.append(check,element("span","",displaySpeciesName(item)),element("small","",item.evolutionaryTraits?.surfacePreference||item.environmentalPreferences?.surface||"any"));
+   seedPicker.append(label);
   }
-  const seeds=field("STARTING SPECIES · SELECT ONE OR MORE",seedPicker);
-  const dispersal=input("8","number");dispersal.min="0";dispersal.max="2000";dispersal.step="1";
+  const seeds=field("STARTING SPECIES · ONE OR MORE",seedPicker);
   const isolation=input("12","number");isolation.min="1";isolation.max=String(climateMaxTimeMyr);isolation.step="1";
-  section.append(mode,seeds,field("DISPERSAL · KM / MYR",dispersal),field("ISOLATION BEFORE SPECIATION · MYR",isolation));
-  const help=element("p","atlas-bio-muted","The simulator follows suitable cells as climate and land/ocean surfaces change. Persistently separated regions can split into descendant lineages. Backward runs are plausible reconstructions, not proof of a unique ancestor.");
+  const divergence=input("0.72","number");divergence.min="0.1";divergence.max="3";divergence.step="0.05";
+  const mutation=input("1","number");mutation.min="0.1";mutation.max="5";mutation.step="0.1";
+  const dispersal=input("1","number");dispersal.min="0";dispersal.max="20";dispersal.step="0.1";
+  const randomSeed=input("world-evolution","text");
+  const controls=element("div","atlas-bio-preference-grid");
+  controls.append(
+   field("ISOLATION · MYR",isolation),field("DIVERGENCE THRESHOLD",divergence),
+   field("MUTATION MULTIPLIER",mutation),field("DISPERSAL MULTIPLIER",dispersal)
+  );
+  section.append(mode,seeds,controls,field("RANDOM SEED",randomSeed));
+  const help=element("p","atlas-bio-muted",
+   "Forward runs simulate survival, reproduction, mutation, inherited trait variation and natural selection in local populations. Dispersal moves individuals between neighboring suitable habitats. Geographic isolation plus trait divergence can produce a new species. Backward runs are constrained reconstructions, not literal reverse evolution. Draw realistic starting ranges before using multiple modern species.");
   section.append(help);
-  const run=action("Run simulation","atlas-bio-button atlas-bio-primary");
+  const run=action("Run evolutionary simulation","atlas-bio-button atlas-bio-primary");
   run.addEventListener("click",()=>{
-   const seed=speciesById(seeds.querySelector("select").value);
-   if(!seed){saveStatus.textContent="Choose a starting species.";return;}
+   const selectedSeeds=[...seedPicker.querySelectorAll('input[type="checkbox"]:checked')]
+    .map(control=>speciesById(control.value)).filter(Boolean);
+   if(!selectedSeeds.length){saveStatus.textContent="Choose at least one starting species.";return;}
+   const numeric=[Number(isolation.value),Number(divergence.value),Number(mutation.value),Number(dispersal.value)];
+   if(numeric.some(value=>!Number.isFinite(value))){saveStatus.textContent="Check the simulation parameters.";return;}
+   run.disabled=true;run.textContent="Simulating…";saveStatus.textContent="Preparing the geological population model…";
+   let worker;
    try{
-    const result=runEvolutionSimulation({
-     mode:mode.querySelector("select").value,seeds:selectedSeeds,climate:climateArchive,mesh:climateMesh,
-     maxTimeMyr:climateMaxTimeMyr,dispersalKmPerMyr:Number(dispersal.value),
-     speciationIsolationMyr:Number(isolation.value)
-    });
+    worker=new Worker(new URL("./biosphere-evolution-worker.js",import.meta.url),{type:"module"});
+   }catch(error){
+    run.disabled=false;run.textContent="Run evolutionary simulation";
+    saveStatus.textContent="Could not start the evolution worker: "+(error.message||"Worker unavailable.");return;
+   }
+   const finish=()=>{try{worker.terminate();}catch{}};
+   worker.onmessage=event=>{
+    finish();run.disabled=false;run.textContent="Run evolutionary simulation";
+    if(!event.data?.ok){saveStatus.textContent="Evolution simulation failed: "+(event.data?.error||"Unknown error");return;}
+    const result=event.data.result;
     data.evolutionarySimulations=data.evolutionarySimulations||[];
     data.evolutionarySimulations.push(result);
-    saveStatus.textContent="Simulation complete · "+result.lineages.length+" lineages";
+    saveStatus.textContent="Simulation complete · "+result.lineages.length+" lineages · "+result.events.length+" events";
     save();renderDetails();
-   }catch(error){saveStatus.textContent=error.message||"Evolution simulation failed.";}
+   };
+   worker.onerror=event=>{
+    finish();run.disabled=false;run.textContent="Run evolutionary simulation";
+    saveStatus.textContent="Evolution worker failed: "+(event.message||"Unknown worker error");
+   };
+   try{
+    worker.postMessage({
+     mode:mode.querySelector("select").value,seeds:selectedSeeds,climate:climateArchive,mesh:climateMesh,
+     maxTimeMyr:climateMaxTimeMyr,relationships:data.relationships||[],
+     parameters:{
+      speciationIsolationMyr:numeric[0],divergenceThreshold:numeric[1],mutationRate:numeric[2],
+      dispersalScale:numeric[3],randomSeed:randomSeed.value.trim()||"world-evolution"
+     }
+    });
+   }catch(error){
+    finish();run.disabled=false;run.textContent="Run evolutionary simulation";
+    saveStatus.textContent="Could not send the geological data to the worker: "+(error.message||"Unknown error");
+   }
   });
   section.append(run);
   const previous=(data.evolutionarySimulations||[]).slice().reverse();
   if(previous.length){
    const history=element("section","atlas-bio-detail-section");
-   history.append(labeledHeading("SIMULATION RESULTS","Apply descendant lineages to the species tree."));
+   history.append(labeledHeading("SIMULATION RESULTS","Inspect lineage change and apply newly reconstructed species to the tree."));
    for(const result of previous.slice(0,8)){
     const row=element("div","atlas-bio-evolution-event");
     const copy=element("div","atlas-bio-evolution-copy");
-    const descendants=result.lineages.filter(item=>item.parentLineageId||!item.seedSpeciesId).sort((a,b)=>Number(Boolean(a.parentLineageId))-Number(Boolean(b.parentLineageId)));
+    const generated=result.lineages.filter(item=>item.parentLineageId||!item.seedSpeciesId);
+    const eventCounts=(result.events||[]).reduce((counts,event)=>{counts[event.type]=(counts[event.type]||0)+1;return counts;},{});
     copy.append(element("strong","",result.mode==="backward"?"Backward reconstruction":"Forward evolution"));
-    copy.append(element("span","",descendants.length+" descendant lineages · "+result.events.length+" dispersal/speciation/extinction events"));
-    copy.append(element("small","",formatBioAge(result.startAgeMyr)+" → "+formatBioAge(result.endAgeMyr)));
-    const apply=action("Add descendants","atlas-bio-button atlas-bio-secondary");
-    apply.disabled=!descendants.length||Boolean(result.applied);
+    copy.append(element("span","",result.lineages.length+" lineages · "+(eventCounts.speciation||0)+" speciations · "+(eventCounts.extinction||0)+" extinctions"));
+    copy.append(element("small","",formatBioAge(result.startAgeMyr)+" → "+formatBioAge(result.endAgeMyr)+" · "+result.cellCount.toLocaleString()+" cells · "+result.frameCount+" frames"));
+    const apply=action("Apply tree","atlas-bio-button atlas-bio-secondary");
+    apply.disabled=!generated.length||Boolean(result.applied);
     apply.addEventListener("click",()=>{
      const byLineage=new Map(result.lineages.map(item=>[item.id,item]));
-     const created=new Map();
-     for(const lineage of descendants){
-      const parent=created.get(lineage.parentLineageId)||speciesById(lineage.seedSpeciesId);
-      if(lineage.seedSpeciesId&&speciesById(lineage.seedSpeciesId)){
-       const existing=speciesById(lineage.seedSpeciesId);
-       if(parent&&parent.id!==existing.id)existing.parentSpeciesIds=[parent.id];
-       created.set(lineage.id,existing);continue;
+     const created=new Map(),pending=generated.slice().sort((a,b)=>Number(Boolean(a.parentLineageId))-Number(Boolean(b.parentLineageId))||Number(b.originAgeMyr||0)-Number(a.originAgeMyr||0));
+     let guard=pending.length+1;
+     while(pending.length&&guard-->0){
+      let progressed=false;
+      for(let index=pending.length-1;index>=0;index--){
+       const lineage=pending[index];
+       const parent=created.get(lineage.parentLineageId)||speciesById(lineage.seedSpeciesId);
+       if(lineage.parentLineageId&&!parent)continue;
+       if(lineage.seedSpeciesId&&speciesById(lineage.seedSpeciesId)){
+        const existing=speciesById(lineage.seedSpeciesId);
+        if(parent&&parent.id!==existing.id)existing.parentSpeciesIds=[parent.id];
+        created.set(lineage.id,existing);pending.splice(index,1);progressed=true;continue;
+       }
+       const child=createSpeciesRecord({
+        parentSpecies:parent||null,parentSpeciesId:parent?.id||null,
+        taxonomicGroup:parent?.taxonomicGroup||"animal",
+        description:lineage.name==="Inferred common ancestor"?
+         "Inferred ancestral species reconstructed from overlapping modern distributions.":
+         "Descendant lineage produced by inherited variation, environmental selection and geographic isolation.",
+        bodyPlan:parent?.bodyPlan||"",locomotion:parent?.locomotion||"",diet:parent?.diet||"",habitat:parent?.habitat||"",
+        environmentalPreferences:parent?.environmentalPreferences||{},
+        evolutionaryTraits:speciesTraitProfile(lineage.traitProfile,parent?.evolutionaryTraits||{}),
+        originAgeMyr:lineage.originAgeMyr
+       });
+       child.extinctionAgeMyr=lineage.extinctionAgeMyr??null;
+       child.populations=[];
+       const population=createPopulationRecord("Evolutionary distribution");
+       population.rangeHistory=(lineage.history||[]).map(frame=>({
+        id:crypto.randomUUID(),ageMyr:frame.ageMyr,range:frame.range||[],createdAt:new Date().toISOString()
+       })).sort((a,b)=>b.ageMyr-a.ageMyr);
+       population.range=population.rangeHistory.find(frame=>frame.ageMyr<=1e-5)?.range||[];
+       const latest=lineage.history?.[lineage.history.length-1];
+       const parentCapacity=parent?.populations?.[0]?.ecology?.carryingCapacity;
+       population.ecology.initialSize=Math.max(1,Number(latest?.population)||Number(lineage.history?.[0]?.population)||100);
+       population.ecology.carryingCapacity=Math.max(100,Number(parentCapacity)||100000);
+       child.populations.push(population);
+       data.species.push(child);created.set(lineage.id,child);
+       if(lineage.name==="Inferred common ancestor"){
+        data.evolutionaryEvents.push(createEvolutionEvent({type:"common-ancestor",ageMyr:lineage.originAgeMyr,
+         title:"Common ancestor reconstructed",description:"Inferred from shared ancestral habitat across multiple modern lineages.",speciesIds:[child.id]}));
+       }
+       pending.splice(index,1);progressed=true;
       }
-      const child=createSpeciesRecord({
-       parentSpecies:parent||null,parentSpeciesId:parent?.id||null,taxonomicGroup:parent?.taxonomicGroup||"animal",
-       description:"Lineage reconstructed by a geological-time dispersal and isolation simulation.",
-       bodyPlan:parent?.bodyPlan||"",locomotion:parent?.locomotion||"",diet:parent?.diet||"",habitat:parent?.habitat||"",
-       environmentalPreferences:parent?.environmentalPreferences||{},
-       originAgeMyr:lineage.originAgeMyr
-      });
-      child.populations=[];
-      const population=createPopulationRecord("Evolutionary range");
-      population.rangeHistory=(lineage.history||[]).map(frame=>({id:crypto.randomUUID(),ageMyr:frame.ageMyr,range:frame.range||[],createdAt:new Date().toISOString()})).filter(frame=>frame.range.length>=3).sort((a,b)=>b.ageMyr-a.ageMyr);
-      population.range=population.rangeHistory.find(frame=>frame.ageMyr<=1e-5)?.range||[];
-      if(population.rangeHistory.length)child.populations.push(population);
-      data.species.push(child);created.set(lineage.id,child);
+      if(!progressed)break;
      }
-     result.applied=true;selectedSpeciesId=null;selectedEcosystemId=null;editorMode=null;treeMode="species";
-     save();renderAll();saveStatus.textContent="Descendant species added to the lineage tree.";
+     const lineageToSpecies=new Map(result.lineages.map(lineage=>[lineage.id,created.get(lineage.id)||speciesById(lineage.seedSpeciesId)]));
+     for(const event of result.events||[]){
+      const speciesIds=[event.lineageId,event.childLineageId].map(id=>lineageToSpecies.get(id)?.id).filter(Boolean);
+      if(["speciation","extinction","inferred-common-ancestor"].includes(event.type)){
+       data.evolutionaryEvents.push(createEvolutionEvent({
+        type:event.type,ageMyr:event.ageMyr,title:event.type==="speciation"?"Allopatric speciation":
+         event.type==="extinction"?"Lineage extinction":"Common ancestor reconstructed",
+        description:event.type==="speciation"?
+         "A geographically isolated population diverged beyond the configured inherited-trait distance.":
+         event.type==="extinction"?"The lineage fell below the viable population threshold.":
+         "Multiple modern lineages overlap in reconstructed ancestral habitat.",
+        speciesIds
+       }));
+      }
+     }
+     result.applied=true;selectedSpeciesId=null;selectedEcosystemId=null;selectedPopulationId=null;editorMode=null;treeMode="species";
+     save();renderAll();saveStatus.textContent="Evolutionary lineages added to the species tree.";
     });
     row.append(copy,apply);history.append(row);
    }
