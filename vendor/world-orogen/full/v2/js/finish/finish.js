@@ -302,7 +302,7 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
     onStage('final climate');
     const land = new Uint8Array(n);
     for (let c = 0; c < n; c++) land[c] = ocean[c] ? 0 : 1;
-    const sat = [new Uint8Array(3 * n), new Uint8Array(3 * n), new Uint8Array(3 * n)], cover = new Uint8Array(n), cv = newCover();
+    const sat=[new Uint8Array(3*n),new Uint8Array(3*n),new Uint8Array(3*n)],cover=new Uint8Array(n),forest=new Float32Array(n),cv=newCover();
     // (and the riverside's colour: the cover again, well watered — where it is dry enough to differ; else the cover's own)
     const ripSat = [new Uint8Array(3 * n), new Uint8Array(3 * n), new Uint8Array(3 * n)], cvWet = newCover(), PW = new Float64Array(12);
     // (the rain the cover reads: a little smoother, warped and roughened — from the climate stage's rain, its regional
@@ -336,7 +336,8 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
             T = T12c;
         }
         if (clim) climateTests(T, P12, c, clim);
-        landCover(T, coverRainScale(P12, rainTarget[c], P12c), cv, F, COVER, lat[c]);
+        landCover(T,coverRainScale(P12,rainTarget[c],P12c),cv,F,COVER,lat[c]);
+        forest[c]=cv.tree;
         addFarmClimate(farmC, c, T, P12c, cv);
         placeVariety(xyz[3 * c], xyz[3 * c + 1], xyz[3 * c + 2], varyNoise, vy);
         placeGround(vy, W.erg[c], W.loess[c] / F.loessKm, basalt[c] / 255, COVER, Rk ? Rk.rock[c] : 0);
@@ -378,7 +379,7 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
     const flow = new Float32Array(n);
     for (let c = 0; c < n; c++) flow[c] = Math.log10(Math.max(1, Hy.area[c]));
     return { mesh, z: C.z, ocean, lake: Hy.lake, lakeLevel: Hy.lakeLevel, rivers: Hy.rivers, drivers, ms, stats, geology, farming,
-        climate: { page: pageC, cell: { koppen: cellsClimate.koppen, tAnnual: cellsClimate.tAnnual, pAnnual: cellsClimate.pAnnual, sat, cover, stats: cellStats.stats, mottleSeed: ((seed | 0) * 0x2f71 + 0x6d) >>> 0,
+        climate:{page:pageC,cell:{koppen:cellsClimate.koppen,tAnnual:cellsClimate.tAnnual,pAnnual:cellsClimate.pAnnual,forest,sat,cover,stats:cellStats.stats,mottleSeed:((seed|0)*0x2f71+0x6d)>>>0,
             flow, young, rivers: Hy.rivers, ripSat, families: famGrid.done() } },
         layers: debug ? { ice: I.ice, sink: B.sink, erg: W.erg, loess: W.loess, basalt, koppen, before, rain: pAnn, lat, lon, q: Hy.q, terminal: Hy.terminal } : null };
 }
