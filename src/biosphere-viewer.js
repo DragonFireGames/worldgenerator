@@ -176,7 +176,7 @@ export async function mountBiospherePanels({
   while(potentialHabitatCache.size>5)potentialHabitatCache.delete(potentialHabitatCache.keys().next().value);
   return habitat;
  }
- function drawContinuousMeshField(context,values,width,height,color,maxAlpha){
+ function drawContinuousMeshField(context,values,width,height,color,maxAlpha,style={}){
   const count=Number(climateMesh?.numCells)||0;
   if(!count||!climateMesh?.xyz||!values||values.length<count)return;
   if(!biosphereFieldCanvas)biosphereFieldCanvas=document.createElement("canvas");
@@ -187,7 +187,7 @@ export async function mountBiospherePanels({
   const field=layer.getContext("2d");
   field.clearRect(0,0,layer.width,layer.height);
   const cellRadius=Math.max(2,Math.min(12,Math.sqrt(4*Math.PI/count)*width/(2*Math.PI)*1.5));
-  const radius=cellRadius*1.65;
+  const radius=cellRadius*(style.radiusScale??1.65);
   const [red,green,blue]=color;
   for(let i=0;i<count;i++){
    const value=Number(values[i])||0;
@@ -201,8 +201,9 @@ export async function mountBiospherePanels({
    field.fillStyle="rgba("+red+","+green+","+blue+","+alpha+")";
    field.beginPath();field.arc(point.x,point.y,radius,0,Math.PI*2);field.fill();
   }
+  const blur=Number(style.blur);
   context.save();
-  context.filter="blur("+Math.max(2,Math.min(10,cellRadius*.9))+"px)";
+  if(blur>0)context.filter="blur("+Math.max(.5,Math.min(10,cellRadius*blur))+"px)";
   context.drawImage(layer,0,0,width,height);
   context.restore();
  }
@@ -212,7 +213,7 @@ export async function mountBiospherePanels({
   if(!habitat||habitat.status!=="measured")return habitat;
   const values=new Float32Array(Number(climateMesh?.numCells)||0);
   for(const cellId of habitat.suitableCellIds||[])if(cellId>=0&&cellId<values.length)values[cellId]=1;
-  drawContinuousMeshField(context,values,width,height,[97,205,166],.32);
+  drawContinuousMeshField(context,values,width,height,[97,205,166],.13,{radiusScale:1.05,blur:0});
   return habitat;
  }
  function activeEvolutionResult(){
@@ -347,6 +348,25 @@ export async function mountBiospherePanels({
  }
  function handleMapClick(event){
   if(destroyed||!constraintCapture)return;
+  const bounds=mapCanvas.getBoundingClientRect();
+  const clickX=event.clientX-bounds.left,clickY=event.clientY-bounds.top;
+  const activeSpeciesId=constraintCapture.speciesId;
+  const pinTolerance=Math.max(.002,climateMaxTimeMyr/Math.max(2,climateArchive?.frames?.length||2)*.16);
+  const removablePin=(data.evolutionConstraints||[])
+   .filter(item=>item.type==="occurrence"&&item.speciesId===activeSpeciesId&&Math.abs(Number(item.ageMyr)-mapAge)<=pinTolerance)
+   .map(item=>({item,point:projectGeographic(Number(item.lon),Number(item.lat),bounds.width,bounds.height)}))
+   .filter(entry=>entry.point.inside)
+   .map(entry=>({...entry,distance:Math.hypot(entry.point.x-clickX,entry.point.y-clickY)}))
+   .filter(entry=>entry.distance<=13)
+   .sort((a,b)=>a.distance-b.distance)[0];
+  if(removablePin){
+   data.evolutionConstraints=data.evolutionConstraints.filter(item=>item.id!==removablePin.item.id);
+   invalidateCurrentEvolutionSelection();evolutionOverlaySpeciesId=activeSpeciesId;
+   potentialHabitatCache.clear();save();
+   saveStatus.textContent="Location pin removed · "+displaySpeciesName(speciesById(activeSpeciesId))+".";
+   renderDetails();renderTree();drawBiosphereOverlay();
+   return;
+  }
   const point=screenToGeographic(event);if(!point)return;
   const species=speciesById(constraintCapture.speciesId);
   if(!species){constraintCapture=null;saveStatus.textContent="The selected species no longer exists.";renderDetails();return;}
