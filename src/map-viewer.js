@@ -666,6 +666,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const historicalTerrain=!isCivilization&&layer==="Terrain";
    const historicalPlates=!isCivilization&&layer==="Plates"&&platesInspect.value==="none";
    timelineMode=historicalSatellite||historicalTerrain||historicalPlates;
+   if(!timelineMode)biosphereController?.setMapTime(0);
 
    if(timelineMode){
     frames=[];
@@ -765,6 +766,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    const worldName=(world.name||"world").replace(/[^a-z0-9-_]+/gi,"-");
    const planetName=(planet.name||"planet").replace(/[^a-z0-9-_]+/gi,"-");
    const age=Math.max(0,Number(historyMeta?.maxTime||0)-frame.time);
+   biosphereController?.setMapTime(age);
    const timeSuffix=age<=1e-3?"-present-day":"-"+String(Math.round(age))+"Myr-ago";
    const extension=frame.blob.type==="image/webp"?"webp":"png";
    anchor.href=url;anchor.download=worldName+"-"+planetName+"-"+currentLayer.toLowerCase()+timeSuffix+"."+extension;
