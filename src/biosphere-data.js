@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=5;
+const BIOSPHERE_SCHEMA_VERSION=6;
 
 function makeId(){
  return crypto.randomUUID();
@@ -102,6 +102,20 @@ function normalizeEvolutionaryTraits(value,preferences={}){
   adaptationRatePerMyr:finite(item.adaptationRatePerMyr,.035,.001,.5)
  };
 }
+function normalizeEvolutionaryTraitVariation(value){
+ const item=value&&typeof value==="object"?value:{};
+ const defaults={
+  temperatureOptimumC:.8,logPrecipitationOptimum:.012,temperatureBreadthC:.3,
+  logPrecipitationBreadth:.008,logBodyMassKg:.025,dispersalKmPerMyr:.08,
+  growthRatePerMyr:.012,predatorResistance:.018,foragingEfficiency:.025,huntingEfficiency:.025
+ };
+ const output={};
+ for(const [key,fallback] of Object.entries(defaults)){
+  const number=Number(item[key]);
+  output[key]=Number.isFinite(number)?Math.max(fallback*.03,Math.min(fallback*16,number)):fallback;
+ }
+ return output;
+}
 function normalizeSpecies(species){
  const item=species&&typeof species==="object"?species:{};
  const id=String(item.id||makeId());
@@ -121,6 +135,7 @@ function normalizeSpecies(species){
   habitat:String(item.habitat||""),
   environmentalPreferences:normalizeEnvironmentalPreferences(item.environmentalPreferences),
   evolutionaryTraits:normalizeEvolutionaryTraits(item.evolutionaryTraits,normalizeEnvironmentalPreferences(item.environmentalPreferences)),
+  evolutionaryTraitVariation:normalizeEvolutionaryTraitVariation(item.evolutionaryTraitVariation),
   parentSpeciesIds:parents.map(String).filter(Boolean),
   originAgeMyr:item.originAgeMyr==null?null:Math.max(0,Number(item.originAgeMyr)||0),
   extinctionAgeMyr:item.extinctionAgeMyr==null?null:Math.max(0,Number(item.extinctionAgeMyr)||0),
@@ -204,6 +219,7 @@ export function createSpeciesRecord(fields){
   habitat:String(item.habitat||"").trim(),
   environmentalPreferences,
   evolutionaryTraits:normalizeEvolutionaryTraits(item.evolutionaryTraits,environmentalPreferences),
+  evolutionaryTraitVariation:normalizeEvolutionaryTraitVariation(item.evolutionaryTraitVariation),
   parentSpeciesIds:item.parentSpeciesId?[String(item.parentSpeciesId)]:[],
   originAgeMyr:item.originAgeMyr==null?null:Math.max(0,Number(item.originAgeMyr)||0),
   extinctionAgeMyr:null,
