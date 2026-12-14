@@ -335,7 +335,7 @@ function relationshipEffects(state,lineages,relationships,cell,capacity){
 function adaptAndMutate(state,environment,fitness,dt,parameters,rng){
  const sqrtDt=Math.sqrt(Math.max(0,dt)),mutation=parameters.mutationRate;
  for(let i=0;i<state.population.length;i++){
-  if(state.population[i]<.5||fitness[i]<=0)continue;
+  if(state.population[i]<.5||fitness[i]<.08)continue;
   const pressure=1-fitness[i],alpha=1-Math.exp(-clamp(state.adaptationRatePerMyr,.001,.5)*dt*pressure);
   const blend=clamp(alpha,0,.35);
   state.traits.temperatureOptimumC[i]+= (environment.temperature[i]-state.traits.temperatureOptimumC[i])*blend+
