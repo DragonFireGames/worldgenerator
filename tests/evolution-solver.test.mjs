@@ -167,17 +167,27 @@ test("direct ancestry cannot silently cross major taxonomic groups", () => {
   assert.ok(result.diagnostics.errors.some(error => error.code === "incompatible-direct-ancestry"));
 });
 
-test("inferred extinctions store their actual terminal date in the lineage catalog", () => {
-  const { graph, mesh, climate } = fixture();
+test("explicit extinction dates are included in the lineage catalog", () => {
+  const { graph, species, mesh, climate } = fixture();
+  species.ageMyr = 100;
+  const extinction = createEvolutionNode(graph, "extinction", {
+    id: "extinction-a", ageMyr: 40
+  });
+  graph.edges.push({ id: "extinction-edge", from: species.id, to: extinction.id, kind: "ancestry" });
+  const template = climate.frames[0];
+  climate.frames = Array.from({ length: 6 }, (_, index) => ({
+    ...template,
+    time: index * 20,
+    temperatureDeciK: new Int16Array(template.temperatureDeciK),
+    precipitationMmYr: new Uint16Array(template.precipitationMmYr),
+    surfaceType: new Uint8Array(template.surfaceType)
+  }));
   const result = runEvolutionaryReconstruction(graph, climate, mesh, {
-    seed: "extinction-metadata",
-    baseCarryingCapacity: 0.0001,
-    minimumPopulation: 100000
+    seed: "extinction-metadata"
   });
   assert.deepEqual(result.diagnostics.errors, []);
   const lineage = result.simulation.species.find(item => item.id === "species-a");
-  assert.ok(lineage);
-  assert.ok(lineage.extinctionAgeMyr !== null || lineage.lastRecordedAgeMyr === 0);
+  assert.equal(lineage.extinctionAgeMyr, 40);
 });
 test("temporal overlaps distinguish shared intervals from non-overlapping lineages", () => {
   const { graph, mesh, climate } = fixture();

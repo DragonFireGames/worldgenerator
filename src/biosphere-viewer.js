@@ -419,6 +419,7 @@ export async function mountBiospherePanels({
     data.graph = graph;
     if (!suppressReconstructionStale && (data.evolutionarySimulations || []).length) {
       data.evolutionaryHistoryStale = true;
+      data.lastEvolutionDiagnostics = null;
     }
     saveQueue = saveQueue.catch(() => {}).then(() => saveBiosphere(world.id, data)).then(() => {
       lastSaveError = null;
