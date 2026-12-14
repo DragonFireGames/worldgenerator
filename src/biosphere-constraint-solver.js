@@ -824,7 +824,7 @@ export function runEvolutionSimulation(options = {}) {
       Math.abs(frame.ageMyr - Number(oldestAnchor.ageMyr)) < Math.abs(frames[best].ageMyr - Number(oldestAnchor.ageMyr)) ? index : best, 0);
     const recordedOriginAge = species.originAgeMyr == null
       ? Number(oldestAnchor.ageMyr)
-      : Math.max(Number(species.originAgeMyr), Number(oldestAnchor.ageMyr));
+      : Math.max(clamp(Number(species.originAgeMyr), 0, maxTime), Number(oldestAnchor.ageMyr));
     const recordedOriginIndex = frames.reduce((best, frame, index) =>
       Math.abs(frame.ageMyr - recordedOriginAge) < Math.abs(frames[best].ageMyr - recordedOriginAge) ? index : best, 0);
     // With a specified first appearance, never reconstruct that same species before it.
@@ -864,9 +864,9 @@ export function runEvolutionSimulation(options = {}) {
   // Pairwise relatedness constraints add explicit inferred common-ancestor lineages.
   const inferredAncestors = [];
   for (const relation of relationshipConstraints) {
-    const ageA = Math.max(Number(speciesById.get(relation.speciesAId).originAgeMyr) || 0,
+    const ageA = Math.max(clamp(Number(speciesById.get(relation.speciesAId).originAgeMyr) || 0, 0, maxTime),
       Math.max(...speciesAnchors.get(relation.speciesAId).map(item => Number(item.ageMyr))));
-    const ageB = Math.max(Number(speciesById.get(relation.speciesBId).originAgeMyr) || 0,
+    const ageB = Math.max(clamp(Number(speciesById.get(relation.speciesBId).originAgeMyr) || 0, 0, maxTime),
       Math.max(...speciesAnchors.get(relation.speciesBId).map(item => Number(item.ageMyr))));
     const minimum = Math.max(ageA, ageB);
     const explicit = Number(relation.mrcaAgeMyr);
@@ -980,7 +980,7 @@ export function runEvolutionSimulation(options = {}) {
     }
     // Explicit ancestor constraints create a shared ancestral population envelope before each divergence.
     for (const ancestor of inferredAncestors) {
-      if (age <= ancestor.divergenceAgeMyr + 1e-4 || age > ancestor.ancestorStartAgeMyr + 1e-4) continue;
+      if (age < ancestor.divergenceAgeMyr - 1e-4 || age > ancestor.ancestorStartAgeMyr + 1e-4) continue;
       const a = backcasts.get(ancestor.speciesAId)?.get(frameIndex);
       const b = backcasts.get(ancestor.speciesBId)?.get(frameIndex);
       if (!a && !b) continue;
