@@ -13,7 +13,7 @@ import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.j
 export const CIVILIZATION_START_YEAR = -5200; // Years relative to the present; negative values are years before present.
 export const CIVILIZATION_END_YEAR = 0;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 20;
+export const CIVILIZATION_SCHEMA_VERSION = 21;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1245,6 +1245,277 @@ function measureLanguageContext(language, settlements, routes, polities, settlem
     prestige: clamp(prestige / 18)
   };
 }
+const FUNCTIONAL_LANGUAGE_ROLES = ["trade", "administrative", "imperial", "scholarly"];
+const FUNCTIONAL_ROLE_LABELS = {
+  trade: "trade lingua franca",
+  administrative: "administrative language",
+  imperial: "imperial language",
+  scholarly: "scholarly language"
+};
+function settlementLanguageUse(settlement, languageId) {
+  settlement.languageUse ||= {};
+  settlement.languageUse[languageId] ||= { trade:0, administrative:0, imperial:0, scholarly:0 };
+  const use = settlement.languageUse[languageId];
+  for (const role of FUNCTIONAL_LANGUAGE_ROLES) use[role] = clamp(use[role]);
+  return use;
+}
+function languageUseStrength(settlement, languageId) {
+  const use = settlement.languageUse?.[languageId] || {};
+  return Math.max(0, ...FUNCTIONAL_LANGUAGE_ROLES.map(role => clamp(use[role])));
+}
+function secondaryLanguagePopulation(settlements, languageId) {
+  return settlements.reduce((sum, settlement) => {
+    if (settlement.status !== "inhabited") return sum;
+    const nativeShare = clamp(settlement.languageComposition?.[languageId] || 0);
+    const secondaryUse = languageUseStrength(settlement, languageId) * (1 - nativeShare);
+    return sum + Math.max(0, settlement.population) * secondaryUse;
+  }, 0);
+}
+function strongestLanguageAtSettlement(settlement, languages) {
+  let best = null;
+  for (const language of languages) {
+    const native = clamp(settlement.languageComposition?.[language.id] || 0);
+    const use = settlement.languageUse?.[language.id] || {};
+    const support = native * 0.78 + clamp(use.trade) * 0.72 +
+      clamp(use.administrative) * 0.78 + clamp(use.imperial) * 0.62 +
+      clamp(use.scholarly) * 0.88;
+    if (support < 0.035) continue;
+    const prestige = clamp(language.prestige);
+    const score = support * (0.82 + prestige * 0.34) *
+      (0.92 + Math.min(0.18, Math.log1p(Math.max(0, settlement.population)) * 0.012));
+    if (!best || score > best.score) best = { language, score, support };
+  }
+  return best;
+}
+function updateLanguageFunctionalReach(languages, settlements, routes, polities, year, seed, events) {
+  const languageById = new Map(languages.map(language => [language.id, language]));
+  const settlementById = new Map(settlements.map(settlement => [settlement.id, settlement]));
+  const inhabited = settlements.filter(settlement => settlement.status === "inhabited");
+  const worldPopulation = Math.max(1, inhabited.reduce((sum, item) => sum + Math.max(0, item.population), 0));
+
+  // Competence is retained independently of first-language composition. Scholarly use decays
+  // especially slowly because texts, schools and specialist terminology survive political change.
+  for (const settlement of inhabited) {
+    for (const use of Object.values(settlement.languageUse || {})) {
+      use.trade = clamp(use.trade * 0.982);
+      use.administrative = clamp(use.administrative * 0.974);
+      use.imperial = clamp(use.imperial * 0.978);
+      use.scholarly = clamp(use.scholarly * 0.997);
+    }
+  }
+
+  // States and empires create administrative demand for their founding or adopted language.
+  for (const polity of polities) {
+    if (polity.endedYear != null || !polity.languageId || !languageById.has(polity.languageId)) continue;
+    const members = (polity.memberSettlementIds || []).map(id => settlementById.get(id))
+      .filter(item => item?.status === "inhabited");
+    if (!members.length) continue;
+    const population = members.reduce((sum, item) => sum + Math.max(0, item.population), 0);
+    const adminLevel = members.reduce((sum, item) =>
+      sum + clamp((item.technology?.writing || 0) / 100) * Math.max(0, item.population), 0) /
+      Math.max(1, population);
+    const scale = clamp(
+      Math.log1p(members.length) / Math.log1p(18) * 0.42 +
+      Math.log1p(population) / Math.log1p(1800000) * 0.34 +
+      adminLevel * 0.24
+    );
+    for (const settlement of members) {
+      const use = settlementLanguageUse(settlement, polity.languageId);
+      const administrativeTarget = members.length > 1
+        ? 0.18 + scale * 0.58
+        : settlement.institutions?.includes("administration") ? 0.12 + scale * 0.22 : 0;
+      use.administrative = Math.max(use.administrative, clamp(administrativeTarget));
+      const isEmpire = polity.type === "empire" ||
+        (members.length >= 12 && population > 250000);
+      if (isEmpire) use.imperial = Math.max(use.imperial, clamp(0.22 + scale * 0.68));
+    }
+  }
+
+  // Trade languages spread as practical second languages along active exchange links.
+  for (const route of routes) {
+    if (!route.active || route.volume < 75) continue;
+    const a = settlementById.get(route.fromId), b = settlementById.get(route.toId);
+    if (!a || !b || a.status !== "inhabited" || b.status !== "inhabited") continue;
+    const sourceA = strongestLanguageAtSettlement(a, languages);
+    const sourceB = strongestLanguageAtSettlement(b, languages);
+    if (!sourceA || !sourceB || sourceA.language.id === sourceB.language.id) continue;
+    const scoreA = sourceA.score * (0.9 + Math.min(0.2, Math.log1p(a.population) * 0.012));
+    const scoreB = sourceB.score * (0.9 + Math.min(0.2, Math.log1p(b.population) * 0.012));
+    if (Math.abs(scoreA - scoreB) < 0.035) continue;
+    const donorAtA = scoreA > scoreB;
+    const donor = donorAtA ? sourceA : sourceB;
+    const receiver = donorAtA ? b : a;
+    const contact = clamp(route.volume / Math.max(140, Math.min(a.population, b.population) * 0.075));
+    const adoption = clamp((0.008 + contact * 0.034 + clamp(donor.language.prestige) * 0.018) *
+      clamp(donor.support * 1.15), 0.004, 0.075);
+    const use = settlementLanguageUse(receiver, donor.language.id);
+    use.trade = clamp(use.trade + (1 - use.trade) * adoption);
+  }
+
+  // Literacy creates schools and scholarly centres. The centre's working language can be
+  // local, imperial, or already shared through trade; it is not forced to match native speech.
+  for (const settlement of inhabited) {
+    if (!settlement.institutions?.includes("scholarly-centre")) continue;
+    if (!settlement.scholarlyLanguageId) {
+      const candidates = languages.filter(language =>
+        language.writingSystem?.status === "written" &&
+        ((settlement.languageComposition?.[language.id] || 0) > 0.015 ||
+         (settlement.languageUse?.[language.id]?.administrative || 0) > 0.06 ||
+         (settlement.languageUse?.[language.id]?.trade || 0) > 0.06)
+      ).map(language => {
+        const use = settlement.languageUse?.[language.id] || {};
+        const native = settlement.languageComposition?.[language.id] || 0;
+        return {
+          language,
+          score: native * 0.62 + clamp(use.administrative) * 0.94 +
+            clamp(use.trade) * 0.54 + clamp(use.scholarly) * 0.8 +
+            clamp(language.prestige) * 0.16
+        };
+      }).sort((a, b) => b.score - a.score);
+      if (candidates[0]) settlement.scholarlyLanguageId = candidates[0].language.id;
+    }
+    const language = languageById.get(settlement.scholarlyLanguageId);
+    if (!language || language.writingSystem?.status !== "written") continue;
+    const use = settlementLanguageUse(settlement, language.id);
+    use.scholarly = Math.max(use.scholarly, 0.58);
+  }
+
+  // Knowledge moves through the same physical network as goods, but only into literate places.
+  for (const route of routes) {
+    if (!route.active || route.volume < 65) continue;
+    const a = settlementById.get(route.fromId), b = settlementById.get(route.toId);
+    if (!a || !b || a.status !== "inhabited" || b.status !== "inhabited") continue;
+    const aScholarly = Object.entries(a.languageUse || {}).map(([id, use]) => ({
+      id, strength: clamp(use.scholarly) * (0.88 + clamp(languageById.get(id)?.prestige) * 0.24)
+    })).sort((x, y) => y.strength - x.strength)[0];
+    const bScholarly = Object.entries(b.languageUse || {}).map(([id, use]) => ({
+      id, strength: clamp(use.scholarly) * (0.88 + clamp(languageById.get(id)?.prestige) * 0.24)
+    })).sort((x, y) => y.strength - x.strength)[0];
+    const aCanLearn = a.institutions?.includes("scholarly-centre") || safeNumber(a.technology?.writing) >= 15;
+    const bCanLearn = b.institutions?.includes("scholarly-centre") || safeNumber(b.technology?.writing) >= 15;
+    if (aScholarly?.strength > (bScholarly?.strength || 0) + 0.04 && bCanLearn) {
+      const use = settlementLanguageUse(b, aScholarly.id);
+      const contact = clamp(route.volume / Math.max(150, Math.min(a.population, b.population) * 0.09));
+      use.scholarly = clamp(use.scholarly + (1 - use.scholarly) * (0.008 + contact * 0.026));
+    } else if (bScholarly?.strength > (aScholarly?.strength || 0) + 0.04 && aCanLearn) {
+      const use = settlementLanguageUse(a, bScholarly.id);
+      const contact = clamp(route.volume / Math.max(150, Math.min(a.population, b.population) * 0.09));
+      use.scholarly = clamp(use.scholarly + (1 - use.scholarly) * (0.008 + contact * 0.026));
+    }
+  }
+
+  // Technical vocabulary grows in languages actually used by schools and literate networks.
+  for (const language of languages) {
+    const scholarlySettlements = inhabited.filter(settlement =>
+      (settlement.languageUse?.[language.id]?.scholarly || 0) > 0.12);
+    if (!scholarlySettlements.length) continue;
+    const meanTech = key => scholarlySettlements.reduce((sum, item) =>
+      sum + safeNumber(item.technology?.[key]) * Math.max(0.05, item.languageUse[language.id].scholarly), 0) /
+      scholarlySettlements.reduce((sum, item) =>
+        sum + Math.max(0.05, item.languageUse[language.id].scholarly), 0);
+    const concepts = new Set();
+    if (meanTech("mathematics") >= 12) { concepts.add("number"); concepts.add("measure"); }
+    if (meanTech("mathematics") >= 26) { concepts.add("geometry"); concepts.add("proof"); }
+    if (meanTech("medicine") >= 14) concepts.add("medicine");
+    if (meanTech("writing") >= 28) concepts.add("record");
+    for (const concept of concepts) {
+      if (language.lexicon?.[concept]) continue;
+      const word = addLanguageConcept(language, concept, year, seed, {
+        category:"technical-term", semanticTags:["scholarly", "technical"]
+      });
+      if (word) language.innovations.push({
+        year, type:"scholarly-terminology", concept, form:word.ipa,
+        summary:"A specialist term entered the language through scholarly practice."
+      });
+    }
+  }
+
+  const totalSecondaryByLanguage = new Map();
+  for (const language of languages) {
+    const roleStats = Object.fromEntries(FUNCTIONAL_LANGUAGE_ROLES.map(role => [role, {
+      population:0, settlementIds:[]
+    }]));
+    let secondaryPopulation = 0;
+    for (const settlement of inhabited) {
+      const nativeShare = clamp(settlement.languageComposition?.[language.id] || 0);
+      const use = settlement.languageUse?.[language.id] || {};
+      const strongestUse = Math.max(0, ...FUNCTIONAL_LANGUAGE_ROLES.map(role => clamp(use[role])));
+      secondaryPopulation += settlement.population * strongestUse * (1 - nativeShare);
+      for (const role of FUNCTIONAL_LANGUAGE_ROLES) {
+        const strength = clamp(use[role]);
+        if (strength < 0.08 || nativeShare > 0.98) continue;
+        roleStats[role].population += settlement.population * strength * (1 - nativeShare);
+        roleStats[role].settlementIds.push(settlement.id);
+      }
+    }
+    language.functionalRoles ||= {};
+    language.roleHistory ||= [];
+    for (const role of FUNCTIONAL_LANGUAGE_ROLES) {
+      const stats = roleStats[role];
+      const uniqueSettlements = [...new Set(stats.settlementIds)];
+      const state = language.functionalRoles[role] ||= {
+        status:"inactive", strength:0, population:0, settlementIds:[],
+        formedYear:null, lastActiveYear:null
+      };
+      const strength = stats.population / worldPopulation;
+      const hasEnoughReach = role === "scholarly"
+        ? uniqueSettlements.length >= 1 && stats.population >= 80
+        : role === "imperial"
+          ? uniqueSettlements.length >= 1 && stats.population >= 150
+          : uniqueSettlements.length >= 2 && stats.population >= 180;
+      const active = hasEnoughReach && strength >= 0.0005;
+      const previousStatus = state.status || "inactive";
+      state.strength = strength;
+      state.population = Math.round(stats.population);
+      state.settlementIds = uniqueSettlements;
+      if (active) {
+        state.status = "active";
+        if (previousStatus !== "active") {
+          state.formedYear ??= year;
+          const action = previousStatus === "historical" ? "role-revived" : "role-established";
+          const summary = language.displayName + " became established as a " + FUNCTIONAL_ROLE_LABELS[role] + ".";
+          language.roleHistory.push({
+            year, role, type:action, settlementIds:uniqueSettlements,
+            population:Math.round(stats.population), summary
+          });
+          events.push({
+            id:makeId("event"), year, type:"language-functional-role",
+            settlementIds:uniqueSettlements, entityIds:[language.id],
+            summary, details:{ role, population:Math.round(stats.population) }
+          });
+        }
+        state.lastActiveYear = year;
+      } else if (previousStatus === "active") {
+        state.status = "historical";
+        language.roleHistory.push({
+          year, role, type:"role-declined", settlementIds:uniqueSettlements,
+          population:Math.round(stats.population),
+          summary:"The language's role as a " + FUNCTIONAL_ROLE_LABELS[role] + " declined."
+        });
+      } else if (previousStatus !== "historical") state.status = "inactive";
+    }
+    language.functionalSettlementIds = [...new Set(FUNCTIONAL_LANGUAGE_ROLES.flatMap(role =>
+      roleStats[role].settlementIds))];
+    language.secondarySpeakerPopulation = Math.round(secondaryPopulation);
+    totalSecondaryByLanguage.set(language.id, secondaryPopulation);
+    language.functionalRoles = language.functionalRoles;
+  }
+
+  // Keep point-in-time records so selecting an old date shows second-language use as well
+  // as the separate native-language composition.
+  for (const settlement of inhabited) {
+    const rows = Object.entries(settlement.languageUse || {}).filter(([, use]) =>
+      FUNCTIONAL_LANGUAGE_ROLES.some(role => clamp(use[role]) >= 0.025)
+    ).map(([id, use]) => [
+      id, ...FUNCTIONAL_LANGUAGE_ROLES.map(role => Math.round(clamp(use[role]) * 1000) / 1000)
+    ]);
+    settlement.languageUseHistory ||= [];
+    if (settlement.languageUseHistory.at(-1)?.[0] !== year) {
+      settlement.languageUseHistory.push([year, rows]);
+    }
+  }
+}
+
 function perhapsForkIsolatedLanguage(language, languages, settlements, routes, year, seed, events) {
   if (language.generation >= 4 || (language.settlementIds || []).length < 3) return null;
   const components = languageComponents(language, settlements, routes);
@@ -1639,7 +1910,9 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
     const context = measureLanguageContext(language, settlements, routes, polities, settlementById, nomadicGroups);
     language.settlementIds = settlements.filter(item =>
       (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
-    if (!language.settlementIds.length && context.population < 1) {
+    const nativePopulation = context.population;
+    const functionalPopulation = secondaryLanguagePopulation(settlements, language.id);
+    if (!language.settlementIds.length && nativePopulation < 1 && functionalPopulation < 1) {
       if (language.status !== "dormant" && language.status !== "extinct") {
         language.status = "dormant";
         language.dormantSinceYear = year;
@@ -1656,6 +1929,18 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
         });
       }
       continue;
+    }
+    if (nativePopulation < 1 && functionalPopulation > 0) {
+      language.status = "classical";
+      language.classicalSinceYear ??= year;
+      context.population = functionalPopulation;
+      context.isolation = Math.min(context.isolation, 0.12);
+      context.contact = Math.max(context.contact, 0.32);
+      context.literacy = Math.max(context.literacy, 0.72);
+      context.administrativeReach = Math.max(context.administrativeReach, 0.38);
+      context.prestige = Math.max(context.prestige, 0.45);
+    } else if (nativePopulation > 0 && language.status === "classical") {
+      language.status = "living";
     }
     addCulturalVocabulary(language, settlements, year, seed);
     const changes = evolveLanguage(language, year, context, seed + ":" + (language.seedKey || language.id));
@@ -1677,10 +1962,6 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
           summary, details: { ...change, namesChanged }
         });
       }
-    }
-    if ((year - (language.formedYear || CIVILIZATION_START_YEAR)) % 100 === 0) {
-      language.snapshots ||= [];
-      language.snapshots.push(makeLanguageSnapshot(language, year));
     }
   }
   // Loanwords move along actual exchange links rather than appearing uniformly.
@@ -1717,14 +1998,21 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
   for (const language of languages) synchronizeProperNameWriting(language, namedEntities, year);
   recalculateLanguageComposition(settlements, cultures, year);
   advanceSettlementToponyms(settlements, languages, polities, year, seed, events);
+  updateLanguageFunctionalReach(languages, settlements, routes, polities, year, seed, events);
   for (const language of languages) {
     language.settlementIds = settlements.filter(item =>
       (item.languageComposition?.[language.id] || 0) > 0.02).map(item => item.id);
     language.speakerPopulation = settlements.reduce((sum, item) =>
       sum + languagePopulationInSettlement(item, language.id), 0) +
       languagePopulationInNomads(nomadicGroups, language.id);
-    if (!language.speakerPopulation && language.status === "living") language.status = "dormant";
+    if (language.speakerPopulation > 0 && language.status === "classical") language.status = "living";
+    else if (!language.speakerPopulation && language.secondarySpeakerPopulation > 0) language.status = "classical";
+    else if (!language.speakerPopulation && language.status === "living") language.status = "dormant";
     else if (language.speakerPopulation > 0 && language.status === "dormant") language.status = "living";
+    if ((year - (language.formedYear || CIVILIZATION_START_YEAR)) % 100 === 0) {
+      language.snapshots ||= [];
+      if (language.snapshots.at(-1)?.year !== year) language.snapshots.push(makeLanguageSnapshot(language, year));
+    }
   }
 }
 
@@ -1732,6 +2020,14 @@ function updateReligionAndInstitutions(settlements, religions, routes, year, rng
   const byId = new Map(settlements.map(item => [item.id, item]));
   for (const settlement of settlements) {
     if (settlement.status !== "inhabited") continue;
+    if (settlement.population > 3500 && settlement.economy.wealth > 9000 &&
+        safeNumber(settlement.technology?.writing) >= 18 &&
+        safeNumber(settlement.technology?.mathematics) >= 12 &&
+        safeNumber(settlement.technology?.medicine) >= 10 &&
+        !settlement.institutions.includes("scholarly-centre") && rng() < 0.0018) {
+      settlement.institutions.push("scholarly-centre");
+      settlement.scholarlyInstitutionYear = year;
+    }
     if (settlement.population > 9000 && settlement.institutions.includes("administration") &&
         !settlement.institutions.includes("formal-ritual-center") && rng() < 0.0008) {
       settlement.institutions.push("formal-ritual-center");
