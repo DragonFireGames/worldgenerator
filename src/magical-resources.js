@@ -273,13 +273,12 @@ function pointInPolygon(longitude, latitude, polygon) {
     }
     return inside;
 }
-function populationRange(population, extinct) {
+function populationRange(population, extinctionAge) {
     const history = Array.isArray(population?.rangeHistory) ? population.rangeHistory : [];
-    if (extinct && history.length) {
-        const age = Number(extinct);
+    if (extinctionAge !== null && history.length) {
         let closest = history[0], distance = Infinity;
         for (const record of history) {
-            const candidate = Math.abs((Number(record.ageMyr) || 0) - age);
+            const candidate = Math.abs((Number(record.ageMyr) || 0) - extinctionAge);
             if (candidate < distance) {
                 closest = record;
                 distance = candidate;
@@ -288,7 +287,13 @@ function populationRange(population, extinct) {
         if (closest?.range?.length >= 3) return closest.range;
     }
     if (population?.range?.length >= 3) return population.range;
-    for (const record of history) if (record?.range?.length >= 3) return record.range;
+    if (history.length) {
+        let mostRecent = history[0];
+        for (const record of history) {
+            if ((Number(record.ageMyr) || 0) < (Number(mostRecent.ageMyr) || 0)) mostRecent = record;
+        }
+        if (mostRecent?.range?.length >= 3) return mostRecent.range;
+    }
     return [];
 }
 function rasterizeBiologicalRange(grid, range, weight) {
@@ -314,7 +319,7 @@ function generateBiological(seed, settings, biosphere) {
     let livingRanges = 0, fossilRanges = 0;
     for (const species of biosphere?.species || []) {
         const extinctionAge = species.extinctionAgeMyr == null ? null : Math.max(0, Number(species.extinctionAgeMyr) || 0);
-        const extinct = extinctionAge !== null && extinctionAge > 0;
+        const extinct = extinctionAge !== null;
         for (const population of species.populations || []) {
             const range = populationRange(population, extinct ? extinctionAge : null);
             if (!range.length) continue;
@@ -528,9 +533,21 @@ function combineMaterialFields(fields, material) {
     return output;
 }
 function buildMaterialGrid(finished, fields, material) {
+    const disabledInputs = material.fieldInputs.filter(id => !fields.enabled?.[id]?.enabled);
+    if (disabledInputs.length) {
+        throw new Error("Enable these magical field generators before mapping this material: " +
+            disabledInputs.map(id => FIELD_INFO[id]?.name || id).join(", ") + ".");
+    }
+    if (material.formation === "geological" &&
+        (!finished?.raster?.geology?.deposits?.data || !finished.raster.geology.deposits.cells?.length)) {
+        throw new Error("This material requires finished geological deposit data. Refinish the planet with geological deposits enabled.");
+    }
+    if (material.formation === "biological" && !fields.enabled?.biological?.enabled) {
+        throw new Error("Enable the Biological field generator before mapping a biologically accumulated material.");
+    }
     const combined = combineMaterialFields(fields, material);
     const deposits = finished?.raster?.geology?.deposits;
-    const lookup = material.formation === "geological" && deposits?.data ? buildDepositLookup(deposits) : null;
+    const lookup = material.formation === "geological" ? buildDepositLookup(deposits) : null;
     const output = makeEmptyGrid();
     for (let index = 0; index < GRID_SIZE; index++) {
         const { latitude, longitude } = gridCoordinates(index);
@@ -608,6 +625,9 @@ export async function paintMagicalResource(result, biosphere, config, planet, vi
         if (!material) throw new Error("The selected magical material definition no longer exists.");
         if (material.formation === "geological" && !material.hostDeposits.length) {
             throw new Error("This geological magical material has no host deposit systems selected.");
+        }
+        if (material.formation === "biological" && !config.fields.biological.enabled) {
+            throw new Error("Enable the Biological field generator before mapping this material.");
         }
         const grid = buildMaterialGrid(result.finished, fields, material);
         const hosts = material.hostDeposits.map(id => DEPOSITS[DEPOSIT_INDEX[id]]?.name).filter(Boolean);
