@@ -219,6 +219,35 @@ test("temporal overlaps distinguish shared intervals from non-overlapping lineag
     overlap.overlapDurationMyr >= 0
   ));
 });
+test("the spatial interaction network includes mutualism as well as trophic links", () => {
+  const { graph, mesh, climate } = fixture();
+  const plant = createEvolutionNode(graph, "species", {
+    id: "plant-a", name: "Rooted producer", ageMyr: 0, x: 1100,
+    taxonomicGroup: "plant",
+    phenotype: { ecologicalRole: "primary-producer", habitat: "terrestrial" },
+    environmentalPreferences: {
+      temperatureC: { min: -20, max: 40 },
+      precipitationMmYr: { min: 0, max: 3000 },
+      surface: "land"
+    }
+  });
+  const fungus = createEvolutionNode(graph, "species", {
+    id: "fungus-a", name: "Mycorrhizal partner", ageMyr: 0, x: 1250,
+    taxonomicGroup: "fungus",
+    phenotype: { ecologicalRole: "mycorrhizal", nutrition: "mutualist", habitat: "soil-litter" },
+    environmentalPreferences: {
+      temperatureC: { min: -20, max: 40 },
+      precipitationMmYr: { min: 0, max: 3000 },
+      surface: "land"
+    }
+  });
+  const result = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "food-web-test" });
+  assert.deepEqual(result.diagnostics.errors, []);
+  const links = result.simulation.snapshots.at(-1).foodWeb;
+  assert.ok(links.some(link => link.interaction === "fungal-mutualism" &&
+    link.sourceId === "fungus-a" && link.targetId === "plant-a"));
+});
+
 test("reconstruction is deterministic for a fixed graph, climate archive, and seed", () => {
   const { graph, mesh, climate } = fixture();
   const first = runEvolutionaryReconstruction(graph, climate, mesh, { seed: "fixed-seed" });

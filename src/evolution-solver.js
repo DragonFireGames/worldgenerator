@@ -942,44 +942,124 @@ function makeBranchProfile(parent, random) {
   return profile;
 }
 
-function trophicCompatibility(predator, prey) {
-  if (predator.id === prey.id || predator.group === "plant") return false;
-  if (predator.group === "fungus" || predator.group === "microbe") return false;
-  if (predator.group !== "animal") return false;
-  const guild = feedingGuild(predator.profile);
-  if (guild === "herbivore") return prey.group === "plant";
-  if (guild === "carnivore") return prey.group === "animal" && feedingGuild(prey.profile) !== "herbivore" ? true : prey.group === "animal";
-  if (guild === "omnivore") return prey.group === "plant" || prey.group === "animal";
-  if (guild === "parasite") return prey.group === "animal";
-  if (guild === "detritivore") return prey.group === "fungus" || prey.group === "microbe";
-  return prey.group === "plant" || prey.group === "animal";
+function potentialInteractions(first, second) {
+  const interactions = [];
+  const firstRole = String(first.profile.phenotype.ecologicalRole || "").toLowerCase();
+  const secondRole = String(second.profile.phenotype.ecologicalRole || "").toLowerCase();
+  const firstNutrition = String(first.profile.phenotype.nutrition || first.profile.phenotype.metabolism || "").toLowerCase();
+  const secondNutrition = String(second.profile.phenotype.nutrition || second.profile.phenotype.metabolism || "").toLowerCase();
+  const firstGuild = feedingGuild(first.profile);
+  const secondGuild = feedingGuild(second.profile);
+  const add = (source, target, interaction, basis) => {
+    interactions.push({
+      sourceId: source.id, targetId: target.id,
+      sourceName: source.name, targetName: target.name,
+      predatorId: ["predation", "herbivory", "detritivory", "parasitism"].includes(interaction) ? source.id : null,
+      preyId: ["predation", "herbivory", "detritivory", "parasitism"].includes(interaction) ? target.id : null,
+      interaction, basis
+    });
+  };
+
+  const animalPlant = first.group === "animal" && second.group === "plant" ? [first, second] :
+    second.group === "animal" && first.group === "plant" ? [second, first] : null;
+  if (animalPlant) {
+    const [animal, plant] = animalPlant;
+    const guild = feedingGuild(animal.profile);
+    const role = String(animal.profile.phenotype.ecologicalRole || "").toLowerCase();
+    if (guild === "herbivore" || guild === "omnivore") {
+      add(animal, plant, "herbivory", "feeding-guild-and-spatial-overlap");
+    }
+    if (/pollinator/.test(role) && /pollinator-resource|flower|nectar/.test(
+      String(plant.profile.phenotype.ecologicalRole || "") + " " +
+      String(plant.profile.phenotype.reproduction || "")
+    )) {
+      add(animal, plant, "pollination", "pollinator-role-and-plant-resource-trait");
+    }
+  }
+
+  const animalAnimal = first.group === "animal" && second.group === "animal";
+  if (animalAnimal) {
+    if (firstGuild === "carnivore" || firstGuild === "omnivore") {
+      add(first, second, "predation", "predatory-feeding-guild-and-spatial-overlap");
+    }
+    if (secondGuild === "carnivore" || secondGuild === "omnivore") {
+      add(second, first, "predation", "predatory-feeding-guild-and-spatial-overlap");
+    }
+    if (firstGuild === "parasite") add(first, second, "parasitism", "parasitic-feeding-guild-and-spatial-overlap");
+    if (secondGuild === "parasite") add(second, first, "parasitism", "parasitic-feeding-guild-and-spatial-overlap");
+  }
+
+  const fungusPlant = first.group === "fungus" && second.group === "plant" ? [first, second] :
+    second.group === "fungus" && first.group === "plant" ? [second, first] : null;
+  if (fungusPlant) {
+    const [fungus, plant] = fungusPlant;
+    if (/mycorrhizal|mutualist|endophyte|lichen-symbiont/.test(
+      String(fungus.profile.phenotype.ecologicalRole || "") + " " + firstNutrition + " " + secondNutrition
+    )) add(fungus, plant, "fungal-mutualism", "fungal-symbiosis-role-and-spatial-overlap");
+    if (/plant-pathogen|parasite/.test(String(fungus.profile.phenotype.ecologicalRole || ""))) {
+      add(fungus, plant, "plant-pathogenesis", "fungal-pathogen-role-and-spatial-overlap");
+    }
+  }
+
+  const microbePlant = first.group === "microbe" && second.group === "plant" ? [first, second] :
+    second.group === "microbe" && first.group === "plant" ? [second, first] : null;
+  if (microbePlant) {
+    const [microbe, plant] = microbePlant;
+    const role = String(microbe.profile.phenotype.ecologicalRole || "").toLowerCase();
+    if (/nitrogen-fixer|mutualist|photosymbiont/.test(role)) {
+      add(microbe, plant, "microbial-mutualism", "microbial-symbiosis-role-and-spatial-overlap");
+    } else if (/pathogen/.test(role)) {
+      add(microbe, plant, "plant-pathogenesis", "microbial-pathogen-role-and-spatial-overlap");
+    }
+  }
+
+  const animalDetritus = first.group === "animal" && ["fungus", "microbe"].includes(second.group) ? [first, second] :
+    second.group === "animal" && ["fungus", "microbe"].includes(first.group) ? [second, first] : null;
+  if (animalDetritus) {
+    const [animal, detritus] = animalDetritus;
+    if (feedingGuild(animal.profile) === "detritivore") {
+      add(animal, detritus, "detritivory", "detritivore-guild-and-spatial-overlap");
+    }
+  }
+
+  const fungusMicrobe = ["fungus", "microbe"].includes(first.group) && ["fungus", "microbe"].includes(second.group);
+  if (fungusMicrobe && first.group !== second.group) {
+    const decomposerA = /decomposer|saprotroph|mutualist/.test(firstRole + " " + firstNutrition);
+    const decomposerB = /decomposer|saprotroph|mutualist/.test(secondRole + " " + secondNutrition);
+    if (decomposerA && decomposerB) add(first, second, "microbial-resource-interaction", "shared-decomposition-niche");
+  }
+  return interactions;
 }
 
 function makeFoodWeb(lineages, meshData) {
   const links = [];
   const stride = meshData.count > 8000 ? 3 : 1;
-  for (const predator of lineages) {
-    for (const prey of lineages) {
-      if (!trophicCompatibility(predator, prey)) continue;
+  for (let firstIndex = 0; firstIndex < lineages.length; firstIndex++) {
+    const first = lineages[firstIndex];
+    for (let secondIndex = firstIndex + 1; secondIndex < lineages.length; secondIndex++) {
+      const second = lineages[secondIndex];
+      const possible = potentialInteractions(first, second);
+      if (!possible.length) continue;
       let overlap = 0, union = 0;
       for (let cell = 0; cell < meshData.count; cell += stride) {
-        const a = predator.abundance[cell], b = prey.abundance[cell];
+        const a = first.abundance[cell], b = second.abundance[cell];
         if (a > 0.5 || b > 0.5) union++;
         if (a > 0.5 && b > 0.5) overlap++;
       }
       if (!union) continue;
       const strength = overlap / union;
       if (strength < 0.025) continue;
-      links.push({
-        predatorId: predator.id, preyId: prey.id,
-        predatorName: predator.name, preyName: prey.name,
-        interaction: "potential-consumption",
-        spatialOverlap: Number(strength.toFixed(4)),
-        confidence: 0.2 + Math.min(0.55, strength * 1.4)
-      });
+      for (const item of possible) {
+        links.push({
+          ...item,
+          spatialOverlap: Number(strength.toFixed(4)),
+          confidence: Number((0.15 + Math.min(0.6, strength * 1.3)).toFixed(3)),
+          evidence: "trait-based interaction hypothesis constrained by shared occupied cells"
+        });
+      }
     }
   }
-  return links.sort((a, b) => b.spatialOverlap - a.spatialOverlap).slice(0, 80);
+  return links.sort((a, b) => b.confidence - a.confidence || b.spatialOverlap - a.spatialOverlap).slice(0, 240);
 }
 
 function encodePopulation(values) {
@@ -1473,7 +1553,10 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
         totalEstimatedPopulation: totals,
         occupiedGeologicalCells: occupiedCells.size,
         meanPopulationTemperatureC: meanTemperature == null ? null : Number(meanTemperature.toFixed(2)),
-        trophicLinks: foodWeb.length
+        trophicLinks: foodWeb.filter(link =>
+          ["herbivory", "predation", "detritivory", "parasitism"].includes(link.interaction)
+        ).length,
+        ecologicalInteractions: foodWeb.length
       }
     });
     stepPopulationTotals.push({ ageMyr: age, lineages: living.length, estimatedPopulation: totals });
@@ -1668,7 +1751,8 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       mutationAndAdaptationEvents: events.filter(event => /variation|adaptation/.test(event.type)).length,
       speciationEvents: events.filter(event => event.type === "geographic-speciation").length,
       extinctionEvents: events.filter(event => /extinction/.test(event.type)).length,
-      trophicInteractionsAtPresent: finalSnapshot?.foodWeb?.length || 0,
+      trophicInteractionsAtPresent: finalSnapshot?.community?.trophicLinks || 0,
+      ecologicalInteractionsAtPresent: finalSnapshot?.foodWeb?.length || 0,
       eventCount: events.length,
       eventsByType: clone(eventsByType),
       temporalOverlapPairs: temporalOverlaps.length

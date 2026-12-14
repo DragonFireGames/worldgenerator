@@ -670,6 +670,7 @@ export async function mountBiospherePanels({
         "The map shows reconstructed population ranges at the selected geological date. Dashed branches and small nodes are inferred; solid nodes and connections are your constraints."));
       const interactionCount = element("p", "atlas-evo-help",
         "Potential trophic links at present: " + Number(simulation.summary.trophicInteractionsAtPresent || 0) +
+        "; other ecological links: " + Math.max(0, Number(simulation.summary.ecologicalInteractionsAtPresent || 0) - Number(simulation.summary.trophicInteractionsAtPresent || 0)) +
         ". Temporal overlap pairs: " + Number(simulation.summary.temporalOverlapPairs || 0) +
         ". Population fields, regional population components, trait/genetic variation, food-web links, and dated events are stored at every saved step.");
       panel.append(interactionCount);
