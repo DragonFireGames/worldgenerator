@@ -156,7 +156,7 @@ export function farmingTechniques(){return{...farmOptions};}
 export function createFarmingSampler(result){
  const finished=result?.finished,F=finished?.raster?.farming,K=finished?.climate?.raster;
  if(!F||!K)throw new Error("The finished planet is missing its modeled farming and climate grids.");
- const width=Number(F.w||K.w||finished.raster.w);
+ const width=Number(K.w||finished.raster.w);
  if(!Number.isInteger(width)||width<2)throw new Error("The farming grid has an invalid width.");
  const keys=["people","soil","farmTech","farmRain","seasonRain","seasonWatered","staple","lifestyle"];
  const samplers=Object.fromEntries(keys.map(key=>[key,finishedFarmingValue(key,finished,width)]));
