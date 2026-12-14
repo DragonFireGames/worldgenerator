@@ -418,8 +418,8 @@ export function insertEvolutionNodeOnEdge(graph, edgeId, type, fields = {}) {
   const node = createEvolutionNode(graph, type, {
     ...fields,
     ageMyr: fields.ageMyr ?? midpoint,
-    x: fields.x ?? ((getEvolutionNode(graph, edge.from)?.x ?? 230) +
-      (getEvolutionNode(graph, edge.to)?.x ?? 230)) / 2
+    x: fields.x ?? ((getEvolutionNode(graph, edge.from)?.x ?? EVOLUTION_GRAPH_CANVAS_WIDTH / 2) +
+      (getEvolutionNode(graph, edge.to)?.x ?? EVOLUTION_GRAPH_CANVAS_WIDTH / 2)) / 2
   });
   graph.edges = graph.edges.filter(item => item.id !== edgeId);
   try {

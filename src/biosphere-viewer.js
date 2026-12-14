@@ -726,12 +726,16 @@ export async function mountBiospherePanels({
           option.title = variant.description;
           variantSelect.append(option);
         }
-        geneHelp.textContent = selectedGene?.function || "Select a locus to see what it models.";
+        const selectedVariant = selectedGene?.variants.find(item => item.id === variantSelect.value);
+        geneHelp.textContent = selectedGene
+          ? selectedGene.function + (selectedVariant ? " " + selectedVariant.description : "")
+          : "Select a locus to see what it models.";
         if (!selectedGene) variantSelect.append(element("option", "", "Choose a gene first"));
         addGeneButton.disabled = !selectedGene;
       };
       addGeneButton.disabled = true;
       geneSelect.addEventListener("change", updateGeneVariants);
+      variantSelect.addEventListener("change", updateGeneVariants);
       addGeneButton.addEventListener("click", () => {
         if (!geneSelect.value || !variantSelect.value) return;
         const marker = { geneId: geneSelect.value, variantId: variantSelect.value };
