@@ -625,3 +625,129 @@
 @media(max-width:680px){
  .atlas-bio-population-bars{height:56px;min-height:56px}
 }
+
+
+/* Magical field generator and material construction controls. */
+.atlas-magic-popover{
+ left:235px;
+ width:min(660px,calc(100% - 255px));
+ max-height:calc(100% - 78px);
+ overflow:auto;
+ display:flex;
+ flex-direction:column;
+ gap:10px;
+}
+.atlas-magic-popover[hidden]{display:none}
+.atlas-magic-fields{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+}
+.atlas-magic-field-group,.atlas-magic-choice-group{
+ min-width:0;
+ margin:0;
+ padding:8px;
+ border:1px solid #405058;
+ border-radius:4px;
+ background:#132129;
+}
+.atlas-magic-field-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.atlas-magic-field-toggle{
+ display:flex;
+ align-items:center;
+ gap:7px;
+ min-width:0;
+ color:#e1eaed;
+ font-size:11px;
+ cursor:pointer;
+}
+.atlas-magic-field-toggle input,.atlas-magic-choice-row input{
+ flex:0 0 14px;
+ width:14px;
+ height:14px;
+ min-height:0;
+ margin:0;
+ accent-color:#b4cbd3;
+}
+.atlas-magic-field-description{
+ margin:6px 0 8px;
+ color:#9eafb6;
+ font-size:9px;
+ line-height:1.4;
+}
+.atlas-magic-field-controls{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:6px;
+}
+.atlas-magic-setting{
+ display:flex;
+ flex-direction:column;
+ gap:3px;
+ min-width:0;
+ color:#aebfc5;
+ font-size:9px;
+}
+.atlas-magic-number{
+ width:100%;
+ min-width:0;
+ min-height:26px;
+ padding:4px 6px;
+ border:1px solid #405058;
+ border-radius:3px;
+ background:#17242b;
+ color:#dbe6e9;
+ font-size:10px;
+}
+.atlas-magic-material-section{
+ display:flex;
+ flex-direction:column;
+ gap:8px;
+ padding-top:10px;
+ border-top:1px solid #405058;
+}
+.atlas-magic-choice-group legend{
+ padding:0 5px;
+ color:#a9bbc2;
+ font-size:10px;
+}
+.atlas-magic-choice-list,.atlas-magic-host-list{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:4px 8px;
+ max-height:160px;
+ overflow:auto;
+}
+.atlas-magic-choice-row{
+ display:flex;
+ align-items:center;
+ gap:6px;
+ min-width:0;
+ min-height:23px;
+ color:#d3dfe3;
+ font-size:9px;
+ cursor:pointer;
+}
+.atlas-magic-choice-row span{
+ min-width:0;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+}
+.atlas-magic-number-field{
+ display:flex;
+ flex-direction:column;
+ gap:4px;
+ color:#a9bbc2;
+ font-size:10px;
+}
+@media(max-width:680px){
+ .atlas-magic-popover{
+  left:9px;
+  top:49px;
+  width:calc(100% - 18px);
+  max-height:calc(100% - 65px);
+ }
+ .atlas-magic-fields,.atlas-magic-field-controls,
+ .atlas-magic-choice-list,.atlas-magic-host-list{grid-template-columns:minmax(0,1fr)}
+}
