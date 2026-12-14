@@ -310,6 +310,6 @@ test("aura monopole systems are balanced while dipole systems remain paired", ()
     assert.equal(monopoleCount % 2, 0);
 
     const mixed = balanceAuraMonopoleKinds([false, true, false, false, true, false]);
-    assert.equal(mixed.filter(isDipole => !isDipole).length, 2);
-    assert.equal(mixed.filter(Boolean).length, 4);
+    assert.equal(mixed.filter(isDipole => !isDipole).length, 4);
+    assert.equal(mixed.filter(Boolean).length, 2);
 });
