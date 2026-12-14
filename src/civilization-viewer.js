@@ -746,7 +746,9 @@ export async function mountCivilizationPanels({
         .slice(-8).map(item => civilizationYearLabel(item.year) + " · " + item.from + " → " + item.to + " · " + item.reason),
       ...knownToponymVariants.slice(-10).map(item => {
         const language = (data.languages || []).find(value => value.id === item.languageId);
-        const status = item.isOfficial && item.officialUntilYear == null ? "current official name" :
+        const officialAtSelectedDate = item.firstUsedYear <= currentYear &&
+          (item.officialUntilYear == null || currentYear < item.officialUntilYear);
+        const status = officialAtSelectedDate ? "official name at this date" :
           item.officialUntilYear != null && currentYear >= item.officialUntilYear
             ? "formerly official" : item.role || "alternate name";
         return (item.romanized || item.displayName) + " · " + status +
