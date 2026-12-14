@@ -7,7 +7,7 @@ import {
 } from "./civilization-simulation.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const VIEWS = ["Settlements", "Politics", "Cultures", "Economy", "Trade", "Technology", "Religion"];
+const VIEWS = ["Settlements", "Politics", "Cultures", "Languages", "Economy", "Resources", "Trade", "Technology", "Religion"];
 const COLOURS = ["#8bc4a8", "#d2a65e", "#8fb6d8", "#bb9ad7", "#d8897c", "#9bc6c8", "#c3bb82", "#a6a0d7", "#d49ab7"];
 
 function element(tag, className, text) {
@@ -34,7 +34,7 @@ function formatCompact(value) {
 function labelFor(type) {
   return ({
     settlement: "Settlement", polity: "Political entity", religion: "Religious tradition",
-    culture: "Cultural group", route: "Trade route", nomadic: "Nomadic population"
+    culture: "Cultural group", language: "Language", route: "Trade route", nomadic: "Nomadic population"
   })[type] || "Entity";
 }
 function safeYear(year) {
@@ -186,12 +186,30 @@ export async function mountCivilizationPanels({
   function polityAtYear(settlement) {
     return timelineValue(settlement?.politicalHistory, currentYear, settlement?.polityId || null);
   }
+  function religionsAtYear(settlement) {
+    const values = timelineValue(settlement?.religiousHistory, currentYear, null);
+    return Array.isArray(values) ? values : (settlement?.religiousTraditionIds || [settlement?.dominantReligionId].filter(Boolean));
+  }
   function religionAtYear(settlement) {
-    return timelineValue(settlement?.religiousHistory, currentYear, settlement?.dominantReligionId || null);
+    const values = religionsAtYear(settlement);
+    return values.includes(settlement?.dominantReligionId) ? settlement.dominantReligionId : values[0] || null;
   }
   function cultureSharesAtYear(settlement) {
     const history = timelineValue(settlement?.culturalHistory, currentYear, null);
     return Array.isArray(history) ? Object.fromEntries(history) : (settlement?.populationByCulture || {});
+  }
+  function languageSharesAtYear(settlement) {
+    const output = {};
+    for (const [cultureId, share] of Object.entries(cultureSharesAtYear(settlement))) {
+      const culture = (data?.cultures || []).find(item => item.id === cultureId);
+      if (!culture?.languageId || share <= 0) continue;
+      output[culture.languageId] = (output[culture.languageId] || 0) + share;
+    }
+    return output;
+  }
+  function resourceTotalAtYear(settlement) {
+    return Object.values(resourceStateAtYear(settlement, currentYear)).reduce((sum, item) =>
+      sum + Math.max(0, Number(item.reserve) || 0) + Math.max(0, Number(item.stock) || 0), 0);
   }
   function entityName(item) {
     return item?.nameRecord?.displayName || item?.displayName || item?.name || "Unnamed " + labelFor(item?.type).toLowerCase();
@@ -266,6 +284,9 @@ export async function mountCivilizationPanels({
     context.clearRect(0, 0, bounds.width, bounds.height);
     const settlements = visibleSettlements();
     if (currentView === "Trade") drawTradeRoutes(context, bounds.width, bounds.height);
+    const maximumWealth = currentView === "Economy" ? Math.max(1, ...settlements.map(item =>
+      civilizationSnapshot(item, currentYear)?.wealth ?? item.economy.wealth)) : 1;
+    const maximumResources = currentView === "Resources" ? Math.max(1, ...settlements.map(resourceTotalAtYear)) : 1;
 
     for (const settlement of settlements) {
       const point = projectPoint(settlement.lon, settlement.lat, bounds.width, bounds.height, mapView);
@@ -278,12 +299,18 @@ export async function mountCivilizationPanels({
         const shares = cultureSharesAtYear(settlement);
         const dominant = Object.entries(shares).sort((a, b) => b[1] - a[1])[0]?.[0] || settlement.dominantCultureId;
         fill = cultureColour(dominant);
+      } else if (currentView === "Languages") {
+        const languageShares = languageSharesAtYear(settlement);
+        const dominant = Object.entries(languageShares).sort((a, b) => b[1] - a[1])[0]?.[0];
+        fill = dominant ? colourForId(dominant) : "#71838a";
       } else if (currentView === "Religion") fill = religionColour(religionAtYear(settlement));
       else if (currentView === "Economy") {
         const wealth = civilizationSnapshot(settlement, currentYear)?.wealth ?? settlement.economy.wealth;
-        const maximum = Math.max(1, ...settlements.map(item => civilizationSnapshot(item, currentYear)?.wealth ?? item.economy.wealth));
-        const intensity = Math.max(0, Math.min(1, Math.log1p(Math.max(0, wealth)) / Math.log1p(maximum)));
+        const intensity = Math.max(0, Math.min(1, Math.log1p(Math.max(0, wealth)) / Math.log1p(maximumWealth)));
         fill = "hsl(" + (210 - intensity * 150) + " 54% " + (40 + intensity * 18) + "%)";
+      } else if (currentView === "Resources") {
+        const intensity = Math.max(0, Math.min(1, Math.log1p(resourceTotalAtYear(settlement)) / Math.log1p(maximumResources)));
+        fill = "hsl(" + (184 - intensity * 130) + " 54% " + (36 + intensity * 20) + "%)";
       } else if (currentView === "Technology") {
         const tech = civilizationSnapshot(settlement, currentYear)?.technologyAverage ?? 0;
         const hue = 32 + Math.max(0, Math.min(1, tech / 75)) * 150;
@@ -312,9 +339,13 @@ export async function mountCivilizationPanels({
     else if (currentView === "Cultures") items = (data.cultures || []).filter(item =>
       visibleSettlements().some(settlement => (cultureSharesAtYear(settlement)[item.id] || 0) > 0.02));
     else if (currentView === "Religion") items = (data.religions || []).filter(item =>
-      visibleSettlements().some(settlement => religionAtYear(settlement) === item.id));
+      visibleSettlements().some(settlement => religionsAtYear(settlement).includes(item.id)));
+    else if (currentView === "Languages") items = (data.languages || []).filter(item =>
+      visibleSettlements().some(settlement => (languageSharesAtYear(settlement)[item.id] || 0) > 0.02));
     else if (currentView === "Economy") items = visibleSettlements().slice().sort((a, b) =>
       (civilizationSnapshot(b, currentYear)?.wealth || 0) - (civilizationSnapshot(a, currentYear)?.wealth || 0));
+    else if (currentView === "Resources") items = visibleSettlements().slice().sort((a, b) =>
+      resourceTotalAtYear(b) - resourceTotalAtYear(a));
     else if (currentView === "Trade") items = (data.tradeRoutes || []).filter(item => routeActiveAtYear(item, currentYear));
     else if (currentView === "Technology") items = visibleSettlements().slice().sort((a, b) =>
       (civilizationSnapshot(b, currentYear)?.technologyAverage || 0) - (civilizationSnapshot(a, currentYear)?.technologyAverage || 0));
@@ -337,11 +368,12 @@ export async function mountCivilizationPanels({
       const isRoute = currentView === "Trade";
       const settlement = isRoute ? null : (currentView === "Politics" ? visibleSettlements().find(s => polityAtYear(s) === item.id) :
         currentView === "Cultures" ? visibleSettlements().find(s => (cultureSharesAtYear(s)[item.id] || 0) > 0.05) :
-        currentView === "Religion" ? visibleSettlements().find(s => religionAtYear(s) === item.id) : item);
+        currentView === "Languages" ? visibleSettlements().find(s => (languageSharesAtYear(s)[item.id] || 0) > 0.05) :
+        currentView === "Religion" ? visibleSettlements().find(s => religionsAtYear(s).includes(item.id)) : item);
       const label = isRoute ? (settlementName(item.fromId) + " ↔ " + settlementName(item.toId)) : entityName(item);
       const historicPop = settlement ? (civilizationSnapshot(settlement, currentYear)?.population ?? settlement.population) : 0;
       const sub = isRoute ? item.mode + " · " + formatNumber(item.distanceKm) + " km" :
-        currentView === "Settlements" || currentView === "Economy" || currentView === "Technology" ?
+        currentView === "Settlements" || currentView === "Economy" || currentView === "Resources" || currentView === "Technology" ?
           developmentLabel(historicPop) + " · " + formatCompact(historicPop) + " inhabitants" :
           labelFor(item.type);
       row.append(element("strong", "", label), element("span", "atlas-civ-entity-meta", sub));
@@ -351,7 +383,8 @@ export async function mountCivilizationPanels({
         else {
           const related = visibleSettlements().find(s => currentView === "Politics" ? polityAtYear(s) === item.id :
             currentView === "Cultures" ? (cultureSharesAtYear(s)[item.id] || 0) > 0.05 :
-            religionAtYear(s) === item.id);
+            currentView === "Languages" ? (languageSharesAtYear(s)[item.id] || 0) > 0.05 :
+            religionsAtYear(s).includes(item.id));
           if (related) setSelection(related.id);
         }
       });
@@ -418,8 +451,7 @@ export async function mountCivilizationPanels({
       .sort((a, b) => (cultureShares[b.id] || 0) - (cultureShares[a.id] || 0))
       .map(item => entityName(item) + " · " + Math.round(cultureShares[item.id] * 100) + "%");
     const polity = (data.polities || []).find(item => item.id === polityAtYear(settlement));
-    const religionId = religionAtYear(settlement);
-    const religions = (data.religions || []).filter(item => item.id === religionId)
+    const religions = (data.religions || []).filter(item => religionsAtYear(settlement).includes(item.id))
       .map(item => entityName(item));
     addSection("CULTURAL COMPOSITION", cultures);
     const presentCultureIds = Object.entries(cultureShares).filter(([, share]) => share > 0.02).map(([id]) => id);
@@ -482,8 +514,10 @@ export async function mountCivilizationPanels({
       Settlements: "Permanent communities, their population and local economic conditions.",
       Politics: "Political organizations and the settlements within their spheres of authority.",
       Cultures: "Cultural groups and their distribution through settlement populations.",
+      Languages: "Languages and their distribution through settlement populations.",
       Trade: "Modeled exchange routes between settlements.",
       Economy: "Food balances, local production, wealth and resource specialization.",
+      Resources: "Locally available mineral, biological and custom resources and their depletion.",
       Technology: "Local technological capabilities and centers of innovation.",
       Religion: "Religious traditions, their institutions and associated settlements."
     })[currentView] || "";
