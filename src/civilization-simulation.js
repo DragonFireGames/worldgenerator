@@ -8,11 +8,12 @@ import {
   borrowLexicalItem, addLanguageConcept, makeLanguageSnapshot,
   applySoundChangeToForm, LANGUAGE_SCHEMA_VERSION
 } from "./language-maker.js";
+import { maybeAdoptWritingSystem, nativeWrittenForm } from "./language-systems.js";
 
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 9;
+export const CIVILIZATION_SCHEMA_VERSION = 10;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -268,6 +269,9 @@ function nameRecord(type, index, specification, context, language = null) {
     displayName: generated || displayNameFor(type, index),
     generatedName: generated,
     ipa: languageForm?.ipa || null,
+    romanized: languageForm?.romanized || generated,
+    englishFriendly: languageForm?.englishFriendly || generated,
+    nativeWritten: languageForm?.nativeWritten || null,
     languageId: language?.id || specification.languageId || null,
     provisional: !generated,
     specification
@@ -1329,6 +1333,10 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
     record.history.push({ year, ipa: before, spelling: record.displayName || entity.displayName || before });
     record.ipa = form.ipa;
     record.generatedName = form.spelling;
+    record.romanized = form.romanized || form.spelling;
+    record.englishFriendly = form.englishFriendly || form.spelling;
+    record.nativeWritten = nativeWrittenForm(language, form.ipa,
+      (record.specification?.semanticConcepts || []).join("-"));
     record.displayName = form.spelling;
     record.provisional = false;
     if (record.specification) {
@@ -1337,7 +1345,10 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
       const prior = record.specification.forms.find(item => item.languageId === language.id);
       const next = {
         languageId: language.id, ipa: form.ipa, spelling: form.spelling,
-        romanized: form.spelling, kind: record.specification.kind, formedYear: year
+        romanized: form.romanized || form.spelling,
+        englishFriendly: form.englishFriendly || form.spelling,
+        nativeWritten: record.nativeWritten,
+        kind: record.specification.kind, formedYear: year
       };
       if (prior) Object.assign(prior, next);
       else record.specification.forms.push(next);
@@ -1354,6 +1365,28 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
   recalculateLanguageComposition(settlements, cultures);
   const languageById = new Map(languages.map(item => [item.id, item]));
   const settlementById = new Map(settlements.map(item => [item.id, item]));
+  // A literate trade partner can transmit a script without transmitting its language.
+  for (const route of routes) {
+    if (!route.active || route.volume < 180) continue;
+    const a = settlementById.get(route.fromId), b = settlementById.get(route.toId);
+    if (!a || !b) continue;
+    const languageA = languageById.get(a.dominantLanguageId);
+    const languageB = languageById.get(b.dominantLanguageId);
+    if (!languageA || !languageB || languageA.id === languageB.id) continue;
+    const contactStrength = clamp(route.volume / Math.max(100, Math.min(a.population, b.population) * 0.1));
+    const donor = languageA.writingSystem?.status === "written" ? languageA :
+      languageB.writingSystem?.status === "written" ? languageB : null;
+    const receiver = donor?.id === languageA.id ? languageB : languageA;
+    if (donor && receiver.writingSystem?.status !== "written") {
+      const adopted = maybeAdoptWritingSystem(receiver, donor, year, seed + ":" + route.id, contactStrength);
+      if (adopted) events.push({
+        id: makeId("event"), year, type:"script-adoption",
+        settlementIds:[a.id,b.id], entityIds:[donor.id,receiver.id],
+        summary:"A neighboring language's writing system was adopted and adapted through contact.",
+        details:{ donorLanguageId:donor.id, receiverLanguageId:receiver.id, scriptType:adopted.type }
+      });
+    }
+  }
   for (const language of [...languages]) {
     const context = measureLanguageContext(language, settlements, routes, polities, settlementById, nomadicGroups);
     language.settlementIds = settlements.filter(item =>
@@ -1379,16 +1412,21 @@ function advanceLanguageSystems(languages, cultures, settlements, routes, politi
     addCulturalVocabulary(language, settlements, year, seed);
     const changes = evolveLanguage(language, year, context, seed + ":" + (language.seedKey || language.id));
     for (const change of changes) {
-      if (change.type === "sound-change" || change.type === "grammaticalisation") {
+      if (["sound-change","grammaticalisation","grammar-change","writing-system-emergence"].includes(change.type)) {
         const namesChanged = change.type === "sound-change"
           ? applySoundChangeToProperNames(language, namedEntities, change.changeId, year, seed)
           : 0;
+        const summary = change.type === "sound-change"
+          ? "A regular sound change spread through the language and its place and personal names."
+          : change.type === "writing-system-emergence"
+            ? "The language developed a writing system."
+            : change.type === "grammar-change"
+              ? "A grammatical construction or phrase-order convention changed."
+              : "A frequently used expression developed a grammatical function.";
         events.push({
           id: makeId("event"), year, type: "linguistic-change",
           settlementIds: [...language.settlementIds], entityIds: [language.id],
-          summary: change.type === "sound-change" ? "A regular sound change spread through the language and its place and personal names." :
-            "A frequently used expression developed a grammatical function.",
-          details: { ...change, namesChanged }
+          summary, details: { ...change, namesChanged }
         });
       }
     }
@@ -1681,7 +1719,7 @@ export async function generateCivilization({
     item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
   );
   if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v9");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v10");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
@@ -1725,7 +1763,7 @@ export async function generateCivilization({
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v9",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v10",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
