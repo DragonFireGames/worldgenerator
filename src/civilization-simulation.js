@@ -1384,6 +1384,10 @@ function applySoundChangeToProperNames(language, namedEntities, changeId, year, 
     if (typeof entity.displayName === "string") entity.displayName = form.spelling;
     entity.nameHistory ||= [];
     entity.nameHistory.push({ year, languageId: language.id, from: before, to: form.ipa, spelling: form.spelling });
+    if (entity.nameFormHistory || entity.foundingYear !== undefined) {
+      entity.nameFormHistory ||= [];
+      entity.nameFormHistory.push(snapshotSettlementName(entity, year, "regular-sound-change"));
+    }
     changed++;
   }
   return changed;
@@ -1411,6 +1415,10 @@ function synchronizeProperNameWriting(language, namedEntities, year) {
       record.specification.forms.push(form);
     }
     form.nativeWritten = nativeWritten;
+    if (entity.nameFormHistory || entity.foundingYear !== undefined) {
+      entity.nameFormHistory ||= [];
+      entity.nameFormHistory.push(snapshotSettlementName(entity, year, "script-adoption-or-reform"));
+    }
     changed++;
   }
   return changed;
