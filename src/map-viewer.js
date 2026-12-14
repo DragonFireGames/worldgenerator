@@ -648,6 +648,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   pause();renderToken++;renderer?.destroy();disposed=true;
  };
  root.mapViewerCleanup=cleanup;
+ root.mapViewerFlush=async()=>{
+  await Promise.all([mapPreferencesSave,flushResourceSave(),biosphereController?.flush()]);
+ };
 
  function showLayerOptions(layer){
   satelliteOptions.hidden=layer!=="Satellite";
