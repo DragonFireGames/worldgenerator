@@ -1435,11 +1435,13 @@ export function civilizationSnapshot(settlement, year) {
   const history = settlement.annualHistory || [];
   if (!history.length) return settlement;
   const target = Math.max(CIVILIZATION_START_YEAR, Math.min(CIVILIZATION_END_YEAR, Math.round(year)));
-  let record = history[0];
-  for (const item of history) {
-    if (item[0] > target) break;
-    record = item;
+  let low = 0, high = history.length - 1, best = 0;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (history[middle][0] <= target) { best = middle; low = middle + 1; }
+    else high = middle - 1;
   }
+  const record = history[best];
   return {
     year: record[0], population: record[1], foodProduction: record[2],
     foodDemand: record[3], foodStores: record[4], wealth: record[5],
@@ -1449,11 +1451,13 @@ export function civilizationSnapshot(settlement, year) {
 }
 function routeWasActiveAtYear(route, year) {
   const history = route?.history || [];
-  for (let index = history.length - 1; index >= 0; index--) {
-    const record = history[index];
-    if (record[0] <= year) return record[3] !== false;
+  let low = 0, high = history.length - 1, best = -1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (history[middle][0] <= year) { best = middle; low = middle + 1; }
+    else high = middle - 1;
   }
-  return Number(route?.foundedYear) <= year;
+  return best >= 0 ? history[best][3] !== false : Number(route?.foundedYear) <= year;
 }
 export function civilizationSummaryAtYear(data, year) {
   const settlements = (data?.settlements || []).map(item => ({
