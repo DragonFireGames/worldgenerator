@@ -50,22 +50,25 @@ async function bundleApplication(esbuild){
    });
   }
  };
- return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,outdir:"out",metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
+ return esbuild.build({entryPoints:[{in:"src/app.js",out:"app"},{in:"src/orogen-bridge.js",out:"orogen-bridge"},{in:"src/cloud-worker.js",out:"cloud-worker"},{in:"src/orogen-worker.js",out:"orogen-worker"},{in:"vendor/world-orogen/full/js/planet-worker.js",out:"planet-worker"}],bundle:true,format:"esm",platform:"browser",target:["es2022"],write:false,outdir:"out",metafile:true,sourcemap:false,plugins:[plugin],entryNames:"[name]",chunkNames:"chunks/[name]-[hash]",assetNames:"assets/[name]-[hash]"});
 }
 async function build(){
  button.disabled=true;status.textContent="Loading build tools…";
  try{
   const esbuild=await loadBundler();
   status.textContent="Bundling application modules and vendor dependencies…";
-  const [shell,css,mapCss,bridge,notices,...legacy]=await Promise.all([read("index.html"),read("styles.css"),read("map-viewer.css"),read("src/orogen-bridge.js"),read("THIRD_PARTY_NOTICES.md"),...legacyScripts.map(read)]);
+  const [shell,css,mapCss,notices,...legacy]=await Promise.all([read("index.html"),read("styles.css"),read("map-viewer.css"),read("THIRD_PARTY_NOTICES.md"),...legacyScripts.map(read)]);
   const result=await bundleApplication(esbuild);
   if(result.errors&&result.errors.length)throw new Error(result.errors.map(e=>e.text).join("\n"));
   const outputs=(result.outputFiles||[]).filter(file=>/\.m?js$/i.test(file.path));
   const outputEntries=Object.entries(result.metafile?.outputs||{});
   const mainEntry=outputEntries.find(([path,info])=>info.entryPoint&&/src\/app\.js$/.test(info.entryPoint));
+  const bridgeEntry=outputEntries.find(([path,info])=>info.entryPoint&&/src\/orogen-bridge\.js$/.test(info.entryPoint));
   const main=outputs.find(file=>file.path.replace(/^\//,"")===mainEntry?.[0])||outputs.find(file=>/(^|\/)app\.js$/i.test(file.path))||outputs[0];
+  const bridgeBundle=outputs.find(file=>file.path.replace(/^\//,"")===bridgeEntry?.[0])||outputs.find(file=>/(^|\/)orogen-bridge\.js$/i.test(file.path));
+  if(!bridgeBundle)throw new Error("The Orogen bridge bundle was not generated.");
   if(!main)throw new Error("The application bundle was not generated. esbuild returned: "+(result.outputFiles||[]).map(file=>file.path).join(", ")+"; entries: "+outputEntries.map(([path,info])=>path+" ← "+(info.entryPoint||"chunk")).join(", "));
-  const workerFiles=outputs.filter(file=>file!==main && /(?:cloud-worker|planet-worker)\.js$/i.test(file.path));
+  const workerFiles=outputs.filter(file=>file!==main&&file!==bridgeBundle&&/(?:cloud-worker|planet-worker|orogen-worker)\.js$/i.test(file.path));
   const workerSources={};
   for(const file of workerFiles){
    const name=file.path.split("/").pop();
@@ -98,7 +101,10 @@ async function build(){
   html=html.replace(moduleRef,()=>"<script type=\"module\">"+NL+workerBootstrap+escapeScript(appCode)+NL+closeScript);
   const bridgeRef='<script type="module" src="src/orogen-bridge.js">'+closeScript;
   if(!html.includes(bridgeRef))throw new Error("Module reference not found: src/orogen-bridge.js");
-  html=html.replace(bridgeRef,()=>"<script type=\"module\">"+NL+"/* Embedded from src/orogen-bridge.js */"+NL+escapeScript(bridge)+NL+closeScript);
+  let bridgeCode=bridgeBundle.text;
+  bridgeCode=bridgeCode.replace(/new URL\((["'])([^"']+\.js)\1,\s*import\.meta\.url\)/g,(match,quote,path)=>"globalThis.__WORLD_GENERATOR_WORKERS__["+JSON.stringify(path.split("/").pop())+"]||"+JSON.stringify(path));
+  if(/new URL\([^)]*import\.meta\.url/.test(bridgeCode))throw new Error("An Orogen bridge worker URL could not be embedded.");
+  html=html.replace(bridgeRef,() => "<script type=\"module\">"+NL+"/* Bundled Orogen bridge */"+NL+escapeScript(bridgeCode)+NL+closeScript);
   function findExternalResourceReferences(source){
    const parsed=new DOMParser().parseFromString(source,"text/html");
    const references=[];
