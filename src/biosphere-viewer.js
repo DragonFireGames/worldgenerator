@@ -520,7 +520,7 @@ export async function mountBiospherePanels({
   const key=species.id+"|"+population.id;
   const cached=climateTimelineCache.get(key+"|population");
   if(cached?.signature===signature)return cached.history;
-  const history=simulatePopulationHistory(species,population,climateArchive,climateMesh,climateMaxTimeMyr,data.relationships);
+  const history=simulatePopulationHistory(species,population,climateArchive,climateMesh,climateMaxTimeMyr,data.relationships,data.species);
   climateTimelineCache.set(key+"|population",{signature,history});
   return history;
  }
