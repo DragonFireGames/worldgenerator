@@ -115,7 +115,7 @@ export async function mountBiospherePanels({
  if(detailsTitle)detailsTitle.textContent="SPECIES DETAILS";
  if(bottomHeading)bottomHeading.append(saveStatus);
 
- let treeSvg=null,treeGroup=null,treeTransform={x:18,y:18,scale:1},treeDrag=null;
+ let treeSvg=null,treeGroup=null,treeTransform={x:0,y:0,scale:1},treeDrag=null;
  let overlayObserver=null;
 
  function speciesById(id){return data.species.find(item=>item.id===id)||null;}
@@ -157,7 +157,7 @@ export async function mountBiospherePanels({
   if(treeGroup)treeGroup.setAttribute("transform","translate("+treeTransform.x+" "+treeTransform.y+") scale("+treeTransform.scale+")");
  }
  function fitTree(){
-  treeTransform={x:18,y:18,scale:1};setTreeTransform();
+  treeTransform={x:0,y:0,scale:1};setTreeTransform();
  }
  function drawRangeOverlay(){
   if(destroyed)return;
@@ -356,30 +356,49 @@ export async function mountBiospherePanels({
    node.addEventListener("click",event=>{event.stopPropagation();selectSpecies(species.id);});
    node.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectSpecies(species.id);}});
   }
-  treeTransform={x:18,y:25,scale:1};setTreeTransform();
+  setTreeTransform();
+  const svgPointFromClient=(clientX,clientY)=>{
+   const matrix=svg.getScreenCTM();
+   if(matrix){
+    const point=svg.createSVGPoint();point.x=clientX;point.y=clientY;
+    return point.matrixTransform(matrix.inverse());
+   }
+   const rect=svg.getBoundingClientRect(),view=svg.viewBox.baseVal;
+   const scale=Math.min(rect.width/view.width,rect.height/view.height);
+   const offsetX=(rect.width-view.width*scale)/2,offsetY=(rect.height-view.height*scale)/2;
+   return{x:(clientX-rect.left-offsetX)/scale,y:(clientY-rect.top-offsetY)/scale};
+  };
   svg.addEventListener("wheel",event=>{
    event.preventDefault();
-   const rect=svg.getBoundingClientRect(),view=svg.viewBox.baseVal;
-   const px=(event.clientX-rect.left)/rect.width*view.width;
-   const py=(event.clientY-rect.top)/rect.height*view.height;
-   const old=treeTransform.scale,next=Math.max(.35,Math.min(3.5,old*Math.exp(-event.deltaY*.0012)));
-   const worldX=(px-treeTransform.x)/old,worldY=(py-treeTransform.y)/old;
-   treeTransform.scale=next;treeTransform.x=px-worldX*next;treeTransform.y=py-worldY*next;setTreeTransform();
+   const point=svgPointFromClient(event.clientX,event.clientY);
+   const old=treeTransform.scale,next=Math.max(.3,Math.min(4,old*Math.exp(-event.deltaY*.0012)));
+   const worldX=(point.x-treeTransform.x)/old,worldY=(point.y-treeTransform.y)/old;
+   treeTransform.scale=next;
+   treeTransform.x=point.x-worldX*next;
+   treeTransform.y=point.y-worldY*next;
+   setTreeTransform();
   },{passive:false});
   svg.addEventListener("pointerdown",event=>{
-   if(event.target.closest?.("[data-species-id]"))return;
-   treeDrag={x:event.clientX,y:event.clientY,tx:treeTransform.x,ty:treeTransform.y};
+   if(event.button!==0||event.target.closest?.("[data-species-id]"))return;
+   const point=svgPointFromClient(event.clientX,event.clientY);
+   treeDrag={pointerId:event.pointerId,start:point,last:point,tx:treeTransform.x,ty:treeTransform.y,moved:false};
    svg.setPointerCapture(event.pointerId);
    svg.classList.add("dragging");
+   event.preventDefault();
   });
   svg.addEventListener("pointermove",event=>{
-   if(!treeDrag)return;
-   const rect=svg.getBoundingClientRect(),view=svg.viewBox.baseVal;
-   treeTransform.x=treeDrag.tx+(event.clientX-treeDrag.x)*view.width/rect.width;
-   treeTransform.y=treeDrag.ty+(event.clientY-treeDrag.y)*view.height/rect.height;
+   if(!treeDrag||treeDrag.pointerId!==event.pointerId)return;
+   const point=svgPointFromClient(event.clientX,event.clientY);
+   const distance=Math.hypot(point.x-treeDrag.start.x,point.y-treeDrag.start.y);
+   if(distance>2)treeDrag.moved=true;
+   treeTransform.x=treeDrag.tx+point.x-treeDrag.start.x;
+   treeTransform.y=treeDrag.ty+point.y-treeDrag.start.y;
    setTreeTransform();
   });
-  const endDrag=()=>{treeDrag=null;svg.classList.remove("dragging");};
+  const endDrag=event=>{
+   if(!treeDrag||event.pointerId!==treeDrag.pointerId)return;
+   treeDrag=null;svg.classList.remove("dragging");
+  };
   svg.addEventListener("pointerup",endDrag);svg.addEventListener("pointercancel",endDrag);
  }
  function renderEcosystems(){
