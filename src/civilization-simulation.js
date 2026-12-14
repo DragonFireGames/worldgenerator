@@ -153,6 +153,30 @@ function collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat) {
     wild: present.filter(item => item.domesticationStatus === "wild")
   };
 }
+function distanceToCoast(raster, lon, lat) {
+  const width = Number(raster?.w), height = Number(raster?.h), ocean = raster?.ocean;
+  if (!width || !height || !ocean || ocean.length < width * height) return 1000;
+  const x = Math.max(0, Math.min(width - 1, Math.floor((normalizeLon(lon) + 180) / 360 * width)));
+  const y = Math.max(0, Math.min(height - 1, Math.floor((90 - lat) / 180 * height)));
+  let best = Infinity;
+  for (let radius = 1; radius <= 7; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        const xx = (x + dx + width) % width;
+        if (!ocean[yy * width + xx]) continue;
+        const kmLat = Math.abs(dy) * 111.2 * (180 / height);
+        const kmLon = Math.abs(dx) * 111.2 * Math.max(0.08, Math.cos(lat * Math.PI / 180)) * (360 / width);
+        best = Math.min(best, Math.hypot(kmLat, kmLon));
+      }
+    }
+    if (Number.isFinite(best)) break;
+  }
+  return Number.isFinite(best) ? best : 1000;
+}
+
 function scoreCandidate(candidate) {
   const agriculture = clamp(Math.log1p(Math.max(0, candidate.foodPotential)) / Math.log(31));
   const soil = clamp(candidate.soil);
@@ -265,7 +289,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     const population = available.population;
     const populationSites = Math.max(1, available.siteCount || 1);
     const regionalPopulation = Math.max(0, safeNumber(population.ecology?.initialSize, 5000));
-    const count = Math.max(150, Math.min(7000, regionalPopulation / populationSites * 0.72));
+    const count = Math.max(360, Math.min(7000, regionalPopulation / populationSites * 0.72));
     const cultureId = available.cultureId;
     cohorts.push(makeCohort(species, population, cultureId, count));
     cultureShares[cultureId] = (cultureShares[cultureId] || 0) + count;
@@ -432,7 +456,8 @@ function createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rn
       const resourceDiversity = Object.keys(deposits).length;
       const localBiology = collectBiologicalPresence(biosphere, intelligentSpecies, lon, lat);
       const climate = getSeasonalClimate(orogenResult, lon, lat);
-      const coast = clamp(1 - Math.min(1, Math.abs(lat) / 90) * 0.25);
+      const coastDistanceKm = distanceToCoast(raster, lon, lat);
+      const coast = clamp(1 - coastDistanceKm / 260);
       const growingSeason = safeNumber(farmingValues.seasonRain, 0);
       const magicalMaterials = [];
       if (resourceConfig?.magical?.materials?.length) {
@@ -1031,6 +1056,9 @@ export async function generateCivilization({
   }
   onProgress?.({ phase: "founding", progress: 0.08, message: "Finding fertile regions inside intelligent-species ranges…" });
   const selectedSites = selectSettlementSites(prepared.candidates, Math.max(4, Math.min(60, maximumSettlements)));
+  const selectedPopulationCounts = new Map();
+  for (const site of selectedSites) for (const item of site.intelligentPopulations) selectedPopulationCounts.set(item.population.id, (selectedPopulationCounts.get(item.population.id) || 0) + 1);
+  for (const site of selectedSites) for (const item of site.intelligentPopulations) item.siteCount = selectedPopulationCounts.get(item.population.id) || 1;
   if (!selectedSites.length) throw new Error("The mapped intelligent-species ranges do not overlap sufficiently productive agricultural land.");
   const cultures = prepared.cultures, polities = [], religions = [], settlements = [];
   for (const site of selectedSites) {
@@ -1087,6 +1115,14 @@ export async function generateCivilization({
       usesFinishedFarming: true, usesSoilAndGrowingSeason: true,
       usesGeologicalDeposits: true, usesSpeciesRanges: true,
       usesDomesticationRecords: true, usesMagicalMaterialDefinitions: Boolean(magical?.materials?.length),
+      usesPlanetParameters: true,
+      planetParameters: {
+        gravityMS2: safeNumber(planet.gravityMS2 ?? planet.gravity, 9.81),
+        axialTiltDeg: safeNumber(planet.axialTiltDeg, 0),
+        rotationPeriodHours: safeNumber(planet.rotationPeriodHours ?? planet.rotationHours, 24),
+        orbitalPeriodDays: safeNumber(planet.orbitalPeriodDays, 365),
+        surfacePressureBar: safeNumber(planet.surfacePressureBar ?? planet.atmosphericPressureBar, 1)
+      },
       farmingTechniques: orogenResult.settings?.farmingTechniques || null,
       geologicalDepositKinds: DEPOSITS.map(item => item.id),
       wildSpeciesCount: biosphere.species.filter(item => item.taxonomicGroup !== "plant" && item.domestication?.status === "wild").length,
