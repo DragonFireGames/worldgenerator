@@ -1100,6 +1100,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
    const cleaned={};
    for(const key of traitKeys)if(Number.isFinite(Number(traits[key])))cleaned[key]=Number(traits[key]);
    form.dataset.generatedTraits=JSON.stringify(cleaned);
+   form.dataset.inheritedVariation=JSON.stringify(value.evolutionaryTraitVariation||{});
   }
 
   function inheritAncestor(ancestor){
@@ -1117,6 +1118,11 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
   ancestorSelect.addEventListener("change",()=>{
    const ancestor=speciesById(ancestorSelect.value);
    if(ancestor)inheritAncestor(ancestor);
+   else{
+    form.dataset.generatedTraits="{}";
+    form.dataset.inheritedVariation="{}";
+    templateStatus.textContent="No ancestor selected. The description and starting anatomy can be authored manually.";
+   }
   });
 
   loadTemplate.addEventListener("click",()=>{
@@ -1162,6 +1168,7 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
     displaySpeciesName(item)+": "+(item.description||"No detailed description recorded.")+
     (item.bodyPlan?" Body plan: "+item.bodyPlan+".":"")
    ).join("\n\n"):"No particular prey species specified.";
+   const startingDescription=description.control.value.trim();
    const prompt=[
     "Here is the world's magic system and metaphysical foundation:",
     metaphysics||"No magic-system description has been supplied. Do not invent magical rules or assume that magic is present.",
@@ -1179,8 +1186,11 @@ save();renderTree();renderDetails();drawBiosphereOverlay();
     "Environmental constraints: "+climateDescription(climate)+".",
     "Additional size and design constraints: "+(otherConstraints.control.value.trim()||"none supplied")+".",
     "",
+    "Organism group: "+group.querySelector("select").value+".",
+    "Sapience: "+(civilizationBuilder.checked?"This species is intended to be sapient and capable of language and cumulative culture.":"Do not make this species sapient or human-like in cognition unless the context explicitly supports it.") ,
     "Existing body plan: "+(bodyPlan.control.value.trim()||ancestor?.bodyPlan||"not specified")+".",
     "Existing locomotion: "+(locomotion.control.value.trim()||ancestor?.locomotion||"not specified")+".",
+    startingDescription?"Existing phenotype description to preserve and refine: "+startingDescription:"No separate starting phenotype description has been supplied.",
     "",
     "Making the minimum possible changes to the ancestor's fundamental anatomy and body plan, design a descendant species that can occupy this ecological niche.",
     "Preserve inherited structures and characteristics wherever possible. Modify proportions, appendages, sensory systems, feeding structures, covering, physiology and behavior only as needed to make the organism coherent and suited to its niche. Do not redesign its basic body architecture without a compelling reason.",
