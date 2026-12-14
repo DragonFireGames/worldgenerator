@@ -588,7 +588,8 @@ function splitDivergentPopulations(state,age,dt,graph,cells,parameters,lineageCo
   const child=cloneComponent(state,group);
   child.name=state.name+" · divergent lineage";
   child.parentLineageId=state.id;child.parentSpeciesId=state.seedSpeciesId;
-  child.originAgeMyr=age;child.isolation=new Map();child.children=[];\n  child.history.push(summarizeState(child,cells,age,null));
+  child.originAgeMyr=age;child.isolation=new Map();child.children=[];
+  child.history.push(summarizeState(child,cells,age,null));
   children.push({state:child,event:{type:"speciation",ageMyr:age,parentLineageId:state.id,
    childLineageId:child.id,isolatedMyr:prior.duration,traitDistance:distance,traits}});
   state.isolation.delete(key);
