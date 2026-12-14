@@ -1,5 +1,5 @@
 /* Phonology, orthography, noun-phrase realization, and extended grammatical change. */
-export const LANGUAGE_SYSTEMS_VERSION = 8;
+export const LANGUAGE_SYSTEMS_VERSION = 9;
 
 const GLYPHS = [
   "◉","◍","◎","◌","◇","◈","△","▽","□","▱","⌁","∿","⋔","⟐","⊙","⊖",
@@ -101,6 +101,7 @@ function symmetricVowelDescription(vowels) {
   const set = new Set(vowels || []);
   const paired = VOWEL_PAIRS.filter(pair => pair.every(vowel => set.has(vowel)));
   const triangular = set.has("i") && set.has("a") && set.has("u") &&
+    [...set].every(vowel => ["i","a","u","ə","ɨ"].includes(vowel)) &&
     paired.every(pair => pair[0] === "i" && pair[1] === "u");
   const adequatelyPaired = paired.length >= 2 &&
     paired.length * 2 / Math.max(1, set.size) >= 0.55;
