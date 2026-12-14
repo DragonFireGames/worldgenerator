@@ -305,7 +305,7 @@ export function normalizeMagicalConfiguration(saved, planet) {
             selectedView = defaultFieldView;
         }
     } else if (selectedView.startsWith("derived:")) {
-        if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8))) selectedView = "field:" + fields[0].id;
+        if (!["flux", "divergence", "vorticity"].includes(selectedView.slice(8))) selectedView = defaultFieldView;
     } else if (selectedView.startsWith("component:")) {
         const [, id, component] = selectedView.split(":");
         if (!fields.some(field => field.id === id && field.type === "biological") ||
