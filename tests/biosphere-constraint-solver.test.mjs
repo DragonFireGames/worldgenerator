@@ -218,3 +218,23 @@ test("close and distant relatedness constraints produce nested dated ancestor li
   assert.equal(closeNode.parentLineageId, distantNode.id);
   assert.ok(closeNode.history.some(frame => Math.abs(frame.ageMyr - close.divergenceAgeMyr) < 1e-4));
 });
+
+
+test("an explicit MRCA date younger than a dated descendant occurrence is rejected", () => {
+  const mesh = makeMesh();
+  const speciesA = makeSpecies("species-a");
+  const speciesB = makeSpecies("species-b");
+  const constraints = [
+    occurrence(speciesA.id, 10, 0, 0),
+    occurrence(speciesB.id, 0, 10, 0),
+    {
+      id: "impossible-mrca", type: "relatedness",
+      speciesAId: speciesA.id, speciesBId: speciesB.id,
+      degree: "close", mrcaAgeMyr: 5
+    }
+  ];
+  assert.throws(
+    () => run([speciesA, speciesB], constraints, makeClimate(mesh), mesh),
+    /younger than the oldest known occurrence or first appearance/i
+  );
+});
