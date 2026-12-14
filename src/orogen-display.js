@@ -103,8 +103,9 @@ export async function paintOrogenView(result,view,options={}){
   const temp=document.createElement("div");drawClimateLegend(temp,layer,season,finished.climate,null);legend=temp.innerHTML;
  }else if(view==="geology"){
   layer=options.geologyLayer||"geoRocks";lakes=true;
-  colorAt=finishedGeologyColor(layer,MAP_WIDTH,finished);
-  legend=geologyLegendHTML(layer,finished);
+  const geologyPick=options.geologyPick||"all",geologyAge=options.geologyAge||"bronze",geologyAgePick=options.geologyAgePick||"all";
+  colorAt=finishedGeologyColor(layer,MAP_WIDTH,finished,geologyPick,geologyAge,geologyAgePick);
+  legend=geologyLegendHTML(layer,finished,geologyPick,geologyAge,geologyAgePick);
  }else if(view==="food"){
   layer=options.foodLayer||"farmLand";lakes=true;
   colorAt=finishedFarmingColor(layer,finished,MAP_WIDTH);
