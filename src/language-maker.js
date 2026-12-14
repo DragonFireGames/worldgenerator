@@ -304,7 +304,15 @@ export function createProtoLanguage({
     },
     grammar,
     lexicon: {}, grammaticalWords: {}, soundChanges: [],
-    prestige: 0, speakerPopulation: 0, settlementIds: [], dialectIds: [],
+    prestige: 0, speakerPopulation: 0, secondarySpeakerPopulation: 0,
+    settlementIds: [], functionalSettlementIds: [], dialectIds: [],
+    functionalRoles: {
+      trade: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null },
+      administrative: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null },
+      imperial: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null },
+      scholarly: { status:"inactive", strength:0, population:0, settlementIds:[], formedYear:null, lastActiveYear:null }
+    },
+    roleHistory: [],
     status: "living", formedYear, lastAdvancedYear: formedYear,
     isolationGroups: {}, history: [], innovations: [], loans: [],
     writingSystem: { status: "oral", adoptedYear: null, scriptId: null },
@@ -735,6 +743,9 @@ export function makeLanguageSnapshot(language, year) {
     parentId: language.parentId || null,
     generation: language.generation || 0,
     speakerPopulation: language.speakerPopulation || 0,
+    secondarySpeakerPopulation: language.secondarySpeakerPopulation || 0,
+    functionalSettlementIds: [...(language.functionalSettlementIds || [])],
+    functionalRoles: JSON.parse(JSON.stringify(language.functionalRoles || {})),
     prestige: language.prestige || 0,
     soundSymbolism: {
       strength: language.soundSymbolism?.strength ?? 0.72,
