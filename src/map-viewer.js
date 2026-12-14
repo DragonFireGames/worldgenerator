@@ -376,6 +376,25 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  );
  const status=createElement("div","atlas-status",isCivilization?"LOADING PRESENT-DAY MAP":"LOADING GEOLOGICAL HISTORY");
  const legend=createElement("div","atlas-legend");legend.hidden=true;
+ legend.addEventListener("click",event=>{
+  const resourceChoice=event.target.closest("[data-geology-pick]");
+  if(resourceChoice&&legend.contains(resourceChoice)){
+   const pick=resourceChoice.dataset.geologyPick;
+   selectedResourceId=pick.startsWith("m.")?"metal:"+pick.slice(2):"deposit:"+pick;
+   buildResourceOptions();updateResourceDetails();
+   geologyLayer.value="geoDeposits";ageOptions.hidden=true;layerSelect.value="Geology";
+   resourcePopover.hidden=true;scheduleResourceSave();
+   loadLayer("Geology").catch(reportLayerError);
+   return;
+  }
+  const ageChoice=event.target.closest("[data-age-res]");
+  if(ageChoice&&legend.contains(ageChoice)){
+   const pick=ageChoice.dataset.ageRes;
+   if(![...ageResourceSelect.options].some(option=>option.value===pick))return;
+   ageResourceSelect.value=pick;geologyLayer.value="geoAges";ageOptions.hidden=false;layerSelect.value="Geology";
+   loadLayer("Geology").catch(reportLayerError);
+  }
+ });
  const timeline=createElement("div","atlas-timeline-popout");
  const timeValue=createElement("strong","atlas-time-value","—");
  const slider=createElement("input","atlas-slider");slider.type="range";slider.min="0";slider.max="0";slider.step="1";slider.value="0";slider.disabled=true;slider.setAttribute("aria-label",isCivilization?"Civilization history":"Geological history");
