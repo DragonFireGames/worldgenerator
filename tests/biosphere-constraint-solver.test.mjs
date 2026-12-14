@@ -1,0 +1,181 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runEvolutionSimulation } from "../src/biosphere-constraint-solver.js";
+
+function makeMesh(count = 36) {
+  const xyz = new Float32Array(count * 3);
+  const adjOffset = new Int32Array(count + 1);
+  const adjList = new Int32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const longitude = 2 * Math.PI * i / count;
+    xyz[i * 3] = Math.cos(longitude);
+    xyz[i * 3 + 1] = Math.sin(longitude);
+    xyz[i * 3 + 2] = 0;
+    adjOffset[i] = i * 2;
+    adjList[i * 2] = (i + count - 1) % count;
+    adjList[i * 2 + 1] = (i + 1) % count;
+  }
+  adjOffset[count] = count * 2;
+  return { numCells: count, xyz, adjOffset, adjList };
+}
+
+function makeClimate(mesh, maxTimeMyr = 10, terrain = {}) {
+  const n = mesh.numCells;
+  const makeFrame = time => ({
+    time,
+    temperatureDeciK: new Int16Array(n).fill(2880),
+    precipitationMmYr: new Uint16Array(n).fill(900),
+    surfaceType: new Uint8Array(n).fill(1),
+    tectonicOwner: new Int16Array(n).fill(0),
+    plateRotations: [{ id: 0, quat: [1, 0, 0, 0] }],
+    elevationMeters: (terrain[time]?.elevationMeters || new Int16Array(n)).slice(),
+    ruggednessMeters: (terrain[time]?.ruggednessMeters || new Uint16Array(n)).slice()
+  });
+  return { frames: [makeFrame(0), makeFrame(maxTimeMyr)] };
+}
+
+function makeSpecies(id = "species-a", traits = {}) {
+  return {
+    id,
+    localName: id,
+    taxonomicGroup: "animal",
+    diet: "herbivore",
+    civilizationBuilder: false,
+    environmentalPreferences: {
+      temperatureC: { min: -10, max: 35 },
+      precipitationMmYr: { min: 100, max: 3000 },
+      surface: "land"
+    },
+    evolutionaryTraits: {
+      temperatureOptimumC: 15,
+      temperatureBreadthC: 15,
+      precipitationOptimumMmYr: 900,
+      precipitationBreadthLog10: 0.6,
+      bodyMassKg: 10,
+      dispersalKmPerMyr: 5000,
+      growthRatePerMyr: 0.35,
+      predatorResistance: 0.3,
+      foragingEfficiency: 1,
+      huntingEfficiency: 1,
+      adaptationRatePerMyr: 0.035,
+      ...traits
+    },
+    populations: [{
+      id: id + "-population",
+      name: "Observed population",
+      ecology: {
+        initialSize: 5000,
+        carryingCapacity: 100000,
+        growthRatePerMyr: 0.35,
+        declineRatePerMyr: 0.12
+      }
+    }]
+  };
+}
+
+function occurrence(speciesId, ageMyr = 10, lon = 0, lat = 0) {
+  return {
+    id: "occ-" + speciesId,
+    type: "occurrence",
+    speciesId,
+    ageMyr,
+    lon,
+    lat,
+    minimumPopulation: 100,
+    hard: true
+  };
+}
+
+function run(species, constraints, climate, mesh, parameters = {}) {
+  return runEvolutionSimulation({
+    species: Array.isArray(species) ? species : [species],
+    constraints,
+    climate,
+    mesh,
+    maxTimeMyr: 10,
+    planetRadiusKm: 6371,
+    relationships: [],
+    parameters: { randomSeed: "test-seed", ...parameters }
+  });
+}
+
+function decodeCell(record, cellId) {
+  return record.cellPopulation.values[cellId] * record.cellPopulation.scale;
+}
+
+test("dated occurrence is resolved to a mesh cell and its grid error is reported", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies();
+  const result = run(species, [occurrence(species.id)], makeClimate(mesh), mesh);
+  const report = result.constraintReport.find(item => item.constraintId === "occ-" + species.id);
+  assert.ok(report);
+  assert.equal(report.status, "satisfied");
+  assert.ok(Number.isFinite(report.gridErrorKm));
+  assert.ok(report.gridErrorKm >= 0);
+  const first = result.snapshots[0].lineages.find(item => item.speciesId === species.id);
+  assert.ok(first);
+  assert.ok(first.population >= 100);
+});
+
+test("the same constraints and seed produce the same cell abundance history", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies();
+  const climate = makeClimate(mesh);
+  const constraint = occurrence(species.id);
+  const first = run(species, [constraint], climate, mesh);
+  const second = run(species, [constraint], climate, mesh);
+  const a = first.snapshots.map(frame =>
+    frame.lineages.find(item => item.speciesId === species.id)?.cellPopulation.values
+  );
+  const b = second.snapshots.map(frame =>
+    frame.lineages.find(item => item.speciesId === species.id)?.cellPopulation.values
+  );
+  assert.equal(a.length, b.length);
+  for (let frame = 0; frame < a.length; frame++) {
+    assert.deepEqual(Array.from(a[frame]), Array.from(b[frame]));
+  }
+});
+
+test("forward demographic model changes total population and saves replayable cell grids", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies();
+  const result = run(species, [occurrence(species.id)], makeClimate(mesh), mesh);
+  const first = result.snapshots[0].lineages.find(item => item.speciesId === species.id);
+  const last = result.snapshots.at(-1).lineages.find(item => item.speciesId === species.id);
+  assert.ok(last.population > first.population);
+  assert.equal(last.cellPopulation.values.length, mesh.numCells);
+  assert.ok(Number.isFinite(last.cellPopulation.scale));
+});
+
+test("backcast expands an observed population into older suitable neighboring cells", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies("modern-species", { dispersalKmPerMyr: 800 });
+  const result = run(species, [occurrence(species.id, 0)], makeClimate(mesh), mesh, {
+    backcastSpreadRate: 0.05,
+    backcastDispersalScale: 2
+  });
+  const oldest = result.snapshots[0].lineages.find(item => item.reconstruction === "backcast");
+  assert.ok(oldest);
+  assert.ok(oldest.occupiedCells >= 1);
+  assert.equal(oldest.confidence, "low");
+});
+
+test("mountain relief reduces dispersal into an otherwise suitable neighboring cell", () => {
+  const mesh = makeMesh();
+  const species = makeSpecies("mountain-test", { dispersalKmPerMyr: 5000 });
+  const plainClimate = makeClimate(mesh);
+  const elevation = new Int16Array(mesh.numCells);
+  const ruggedness = new Uint16Array(mesh.numCells);
+  elevation[1] = 5000;
+  ruggedness[1] = 3500;
+  const mountainClimate = makeClimate(mesh, 10, {
+    0: { elevationMeters: elevation, ruggednessMeters: ruggedness },
+    10: { elevationMeters: elevation, ruggednessMeters: ruggedness }
+  });
+  const params = { migrationRate: 1, randomSeed: "mountain-test" };
+  const plain = run(species, [occurrence(species.id)], plainClimate, mesh, params);
+  const mountain = run(species, [occurrence(species.id)], mountainClimate, mesh, params);
+  const plainLast = plain.snapshots.at(-1).lineages.find(item => item.speciesId === species.id);
+  const mountainLast = mountain.snapshots.at(-1).lineages.find(item => item.speciesId === species.id);
+  assert.ok(decodeCell(plainLast, 1) > decodeCell(mountainLast, 1));
+});
