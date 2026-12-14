@@ -998,6 +998,8 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   populate(magicDerivedInputSelect,requiredKinds[0],editingMagicalFieldDraft.inputFieldId);
   editingMagicalFieldDraft.inputFieldId=magicDerivedInputSelect.value;
   const needsSecond=requiredKinds.length>1;
+  magicDerivedSecondaryInputField.firstElementChild.textContent=operation.name==="Dot product"?"Second vector field":
+   operation.name==="Flux density"?"Concentration field":"Second input field";
   magicDerivedSecondaryInputField.hidden=!needsSecond;
   if(needsSecond){
    populate(magicDerivedSecondaryInputSelect,requiredKinds[1],editingMagicalFieldDraft.secondaryInputFieldId);
@@ -1025,7 +1027,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
    visiting.add(id);
    if(field.type==="derived"){
     if(visit(field.inputFieldId))return true;
-    if(field.operation==="flux"&&visit(field.secondaryInputFieldId))return true;
+    if((MAGICAL_DERIVED_OPERATIONS[field.operation]?.inputKinds.length||0)>1&&visit(field.secondaryInputFieldId))return true;
    }
    visiting.delete(id);visited.add(id);return false;
   };
