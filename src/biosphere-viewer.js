@@ -1426,7 +1426,7 @@ function renderEvolutionaryTraitsEditor(species){
    scientific.control.value=String(value.scientificName??"");
    const taxonomicGroup=["animal","plant","fungus","microbe","other"].includes(value.taxonomicGroup)?value.taxonomicGroup:"animal";
    group.querySelector("select").value=taxonomicGroup;
-   civilizationBuilder.checked=Boolean(value.civilizationBuilder??value.intellectualSpecies);
+   civilizationBuilder.checked=value.civilizationBuilder===true||String(value.civilizationBuilder??value.intellectualSpecies??"").toLowerCase()==="true";
    description.control.value=String(value.description??"");
    bodyPlan.control.value=String(value.bodyPlan??"");
    locomotion.control.value=String(value.locomotion??"");
