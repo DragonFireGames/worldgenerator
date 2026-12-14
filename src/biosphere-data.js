@@ -146,7 +146,7 @@ function normalizeSpecies(species){
   localName:String(item.localName??(item.name&&!/^Species-/.test(item.name)&&item.name!=="Unnamed species"?item.name:"")),
   evolutionaryId:String(item.evolutionaryId||makeEvolutionaryIdentifier(id)),
   taxonomicGroup:String(item.taxonomicGroup||"animal"),
-  civilizationBuilder:Boolean(item.civilizationBuilder),
+  civilizationBuilder:item.civilizationBuilder===true||String(item.civilizationBuilder).toLowerCase()==="true",
   domestication:normalizeDomestication(item.domestication),
   scientificName:String(item.scientificName||""),
   description:String(item.description||""),
