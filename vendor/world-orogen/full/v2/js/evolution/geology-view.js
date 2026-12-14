@@ -253,9 +253,9 @@ function depositsLegendHTML(fin, pick, sw, head) {
         const share = i => Dp.metalShares[3 * i + 1] + Dp.metalShares[3 * i + 2];
         const fams = ORE_FAMILIES.map(f => ({ f, members: f.metals.map(id => METALS.findIndex(m => m.id === id)).filter(i => i >= 0 && share(i) >= 0.0005)
             .sort((a, b) => share(b) - share(a)) })).filter(g => g.members.length);
-        return head('Deposits — metals and minerals by family, each place its richest') +
-            fams.map(g => `<div class="evo-ore-family">${sw(inkRgb(g.f.rgb, 1), g.f.name)}<span class="evo-ore-members">${g.members.map(i => `${METALS[i].name.toLowerCase()} ${pct(share(i))}%`).join(' · ')}</span></div>`).join('') +
-            '<div class="evo-legend-note">% of the land moderate or rich. Faint where poor, solid where moderate, full where rich; a tie goes to the scarcer. Pick one metal above to see it alone — or a fuel, or a kind of deposit</div>';
+        return head('Deposits — metals and minerals by family') +
+            fams.map(g => `<section class="evo-ore-family"><div class="evo-ore-family-heading">${sw(inkRgb(g.f.rgb, 1), g.f.name)}</div><div class="evo-ore-members">${g.members.map(i => `<button type="button" class="evo-ore-resource" data-geology-pick="m.${METALS[i].id}" title="Show ${METALS[i].name} on the map"><i style="background:${css(METAL_INK[i])}"></i><span>${METALS[i].name}</span><em>${pct(share(i))}%</em></button>`).join('')}</div></section>`).join('') +
+            '<div class="evo-legend-note">% of land with moderate or rich modeled deposits. Faint areas indicate poorer concentrations; stronger color indicates richer concentrations. Click a metal to show it alone. Use the Resources menu for fuels, individual deposit types, and custom resources.</div>';
     }
     const p = pickOf(pick);
     if (!p) return '';
@@ -552,7 +552,7 @@ export function finishedGeologyColor(layer, W, fin = null, pick = DEP_ALL, age =
 
 // ── the legend: what each colour means, with each kind's share of the land where it is a kind ──
 export function geologyLegendHTML(layer, fin = null, pick = DEP_ALL, age = 'bronze', agePick = DEP_ALL) {
-    const sw = (c, label, pct = null) => `<span><i style="background:${css(c)}"></i>${label}${pct !== null ? ` <em>${pct}%</em>` : ''}</span>`;
+    const sw = (c, label, pct = null) => `<span class="evo-legend-swatch"><i style="background:${css(c)}"></i><span>${label}</span>${pct !== null ? ` <em>${pct}%</em>` : ''}</span>`;
     const head = t => `<div class="evo-legend-head">${t}</div>`;
     if (layer === 'geoRocks') return rocksLegendHTML(fin, sw, head);
     if (layer === 'geoDeposits') return depositsLegendHTML(fin, pick, sw, head);
