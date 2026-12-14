@@ -183,7 +183,7 @@ function normalizeEvolutionConstraint(constraint){
   speciesAId:String(item.speciesAId||""),
   speciesBId:String(item.speciesBId||""),
   degree:item.degree==="distant"?"distant":"close",
-  mrcaAgeMyr:Number.isFinite(mrca)&&mrca>0?mrca:null,
+  mrcaAgeMyr:Number.isFinite(mrca)&&mrca>=0?mrca:null,
   ancestorSpeciesId:item.ancestorSpeciesId?String(item.ancestorSpeciesId):null
  });
 }
