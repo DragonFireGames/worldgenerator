@@ -2639,7 +2639,7 @@ export async function generateCivilization({
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v22",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v26",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
