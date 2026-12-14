@@ -282,30 +282,36 @@ function makeLineage(species,cells,frame,age,mode,seededRandom){
 function getFitness(state,frame,cells,baseFitness){
  const env=prepareFrame(frame,cells.length,state.surfacePreference),fitness=baseFitness||new Float32Array(cells.length);
  const temperature=new Float32Array(cells.length),logRain=new Float32Array(cells.length),productivity=new Float32Array(cells.length);
+ const isLandField=new Uint8Array(cells.length);
+ const archivedProductivity=frame?.productivityFraction||frame?.primaryProductivity||null;
  for(let i=0;i<cells.length;i++){
   const t=env.temperature[i]/10-273.15,r=Math.max(0,Number(env.precipitation[i]));
   const logR=Math.log10(Math.max(1,r));
   temperature[i]=t;logRain[i]=logR;
-  const isLand=env.surface?Number(env.surface[i])===1:null;
-  if(state.surfacePreference==="land"&&isLand===false){fitness[i]=0;continue;}
-  if(state.surfacePreference==="ocean"&&isLand===true){fitness[i]=0;continue;}
+  const isLand=env.surface?Number(env.surface[i])===1:true;
+  isLandField[i]=isLand?1:0;
+  if(state.surfacePreference==="land"&&!isLand){fitness[i]=0;continue;}
+  if(state.surfacePreference==="ocean"&&isLand){fitness[i]=0;continue;}
   const tBreadth=Math.max(1,state.traits.temperatureBreadthC[i]);
   const rBreadth=Math.max(.08,state.traits.logPrecipitationBreadth[i]);
   const tz=(t-state.traits.temperatureOptimumC[i])/tBreadth;
-  const rz=(logR-state.traits.logPrecipitationOptimum[i])/rBreadth;
-  const tempFit=Math.exp(-.5*tz*tz),rainFit=Math.exp(-.5*rz*rz);
-  const resource=isLand===false?.68:
-   clamp(.18+.82*Math.sqrt(r/(r+700))*Math.exp(-Math.max(0,Math.abs(t-19)-25)/34),.08,1);
+  const rz=isLand?(logR-state.traits.logPrecipitationOptimum[i])/rBreadth:0;
+  const tempFit=Math.exp(-.5*tz*tz),rainFit=isLand?Math.exp(-.5*rz*rz):1;
+  const proxyResource=isLand
+   ?clamp(.18+.82*Math.sqrt(r/(r+700))*Math.exp(-Math.max(0,Math.abs(t-19)-25)/34),.08,1)
+   :.36+.28*clamp((t+2)/32,0,1);
+  const archived=archivedProductivity&&Number(archivedProductivity[i]);
+  const resource=Number.isFinite(archived)&&archived>=0?clamp(archived,0,1):proxyResource;
   const mass=state.traits.logBodyMassKg[i];
   const massLimit=Math.log10(Math.max(.1,resource*80));
   const massCost=Math.exp(-.018*Math.pow(Math.max(0,mass-massLimit),2));
-  const breadthCost=1/(1+.012*tBreadth+.1*rBreadth);
+  const breadthCost=1/(1+.012*tBreadth+(isLand?.1*rBreadth:0));
   const targetMass=clamp(Math.log10(Math.max(.05,resource*40))+.006*clamp(15-t,-30,30),-2,3);
   const massFit=Math.exp(-.5*Math.pow((mass-targetMass)/1.8,2));
   productivity[i]=resource;
   fitness[i]=clamp(tempFit*rainFit*massCost*breadthCost*massFit,0,1);
  }
- return{fitness,temperature,logRain,productivity,environment:env};
+ return{fitness,temperature,logRain,productivity,isLand:isLandField,environment:env};
 }
 function logistic(population,capacity,growth,interval){
  if(population<=0)return 0;
@@ -461,9 +467,9 @@ function selectionAndMutation(state,environment,fitness,dt,parameters,rng,pressu
   const competitionPressure=pressures.competitionPressure[i];
   const gradients={
    temperatureOptimumC:(environment.temperature[i]-trait.temperatureOptimumC[i])/(tempBreadth*tempBreadth),
-   logPrecipitationOptimum:(environment.logRain[i]-trait.logPrecipitationOptimum[i])/(rainBreadth*rainBreadth),
+   logPrecipitationOptimum:environment.isLand[i]?(environment.logRain[i]-trait.logPrecipitationOptimum[i])/(rainBreadth*rainBreadth):0,
    temperatureBreadthC:(tempZ*tempZ-.65)/tempBreadth,
-   logPrecipitationBreadth:(rainZ*rainZ-.4)/rainBreadth,
+   logPrecipitationBreadth:environment.isLand[i]?(rainZ*rainZ-.4)/rainBreadth:0,
    logBodyMassKg:-(trait.logBodyMassKg[i]-targetMass)/3.24,
    growthRatePerMyr:.65*Math.max(0,1-state.population[i]/Math.max(1,pressures.capacity[i]))-.24*(trait.growthRatePerMyr[i]-.25),
    predatorResistance:predatorPressure*.95-.12*trait.predatorResistance[i],
