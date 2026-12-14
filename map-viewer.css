@@ -974,3 +974,8 @@
 .atlas-bio-constraint-report{display:flex;flex-direction:column;gap:6px;padding:7px;border:1px solid #35474f;border-radius:4px}
 .atlas-bio-evolution-workspace{gap:11px}
 .atlas-bio-evolution-workspace .atlas-bio-detail-section{gap:8px}
+
+
+.atlas-bio-tree-branch-point,.atlas-bio-tree-origin-point{
+ fill:#d8b36b;stroke:#17252b;stroke-width:1;
+}
