@@ -226,7 +226,7 @@ export async function mountCivilizationPanels({
     const presence = { ...languageSharesAtYear(settlement) };
     for (const [languageId, use] of Object.entries(languageUseAtYear(settlement))) {
       presence[languageId] = Math.max(presence[languageId] || 0,
-        Math.max(0, ...["trade", "administrative", "imperial", "scholarly"].map(role =>
+        Math.max(0, ...["trade", "administrative", "imperial", "colonial", "scholarly"].map(role =>
           Math.max(0, Math.min(1, Number(use[role]) || 0)))));
     }
     return presence;
@@ -501,6 +501,14 @@ export async function mountCivilizationPanels({
       const sub = isRoute ? item.mode + " · " + formatNumber(item.distanceKm) + " km" :
         currentView === "People" ?
           "Founder · " + civilizationYearLabel(item.birthYear) + " – " + civilizationYearLabel(item.deathYear) :
+        currentView === "Cultures" ? (() => {
+          const profile = culturalProfileAtYear(item);
+          const practices = profile.conventions || {};
+          const language = (data.languages || []).find(value =>
+            value.id === item.languageId || value.originatingCultureId === item.id);
+          return (language ? entityName(language) : "Language not recorded") +
+            " · " + (practices.honorificSystem || "ordinary") + " honorifics";
+        })() :
         currentView === "Languages" ? (() => {
           const roleNames = Object.entries(functionalRolesAtYear(item))
             .filter(([, state]) => state?.status === "active")
@@ -1090,6 +1098,11 @@ export async function mountCivilizationPanels({
       view === "Cultures" ? "CULTURAL DETAILS" : "SETTLEMENT DETAILS";
     if (view !== "Languages") selectedLanguageId = null;
     if (view !== "Cultures") selectedCultureId = null;
+    if (view === "Cultures" && !selectedCultureId) {
+      selectedCultureId = (data?.cultures || []).find(culture =>
+        visibleSettlements().some(settlement => (cultureSharesAtYear(settlement)[culture.id] || 0) > 0.02)
+      )?.id || null;
+    }
     renderMap();
     renderStructure();
     renderDetails();
