@@ -1,4 +1,4 @@
-const BIOSPHERE_SCHEMA_VERSION=6;
+const BIOSPHERE_SCHEMA_VERSION=7;
 
 function makeId(){
  return crypto.randomUUID();
@@ -116,6 +116,24 @@ function normalizeEvolutionaryTraitVariation(value){
  }
  return output;
 }
+const DOMESTICATION_USES=new Set([
+ "food","milk","eggs","wool-fiber","hide-leather","draft-labor","transport-pack",
+ "riding","guarding","hunting","companionship","pest-control","manure","ritual-cultural"
+]);
+function normalizeDomestication(value){
+ const item=value&&typeof value==="object"?value:{};
+ const status=["domesticated","feral"].includes(item.status)?item.status:"wild";
+ return{
+  status,
+  wildAncestorSpeciesId:item.wildAncestorSpeciesId?String(item.wildAncestorSpeciesId):null,
+  domesticatedBySpeciesId:item.domesticatedBySpeciesId?String(item.domesticatedBySpeciesId):null,
+  domesticationAgeMyr:item.domesticationAgeMyr==null?null:Math.max(0,Number(item.domesticationAgeMyr)||0),
+  uses:Array.isArray(item.uses)?[...new Set(item.uses.map(String).filter(use=>DOMESTICATION_USES.has(use)))]:[],
+  useDescription:String(item.useDescription||""),
+  selectionGoals:Array.isArray(item.selectionGoals)?[...new Set(item.selectionGoals.map(String).filter(use=>DOMESTICATION_USES.has(use)))]:[],
+  generation:Math.max(0,Math.min(100,Math.floor(Number(item.generation)||0)))
+ };
+}
 function normalizeSpecies(species){
  const item=species&&typeof species==="object"?species:{};
  const id=String(item.id||makeId());
@@ -126,7 +144,7 @@ function normalizeSpecies(species){
   name:String(item.name||item.evolutionaryId||makeEvolutionaryIdentifier(id)),
   localName:String(item.localName??(item.name&&!/^Species-/.test(item.name)&&item.name!=="Unnamed species"?item.name:"")),
   evolutionaryId:String(item.evolutionaryId||makeEvolutionaryIdentifier(id)),
-  taxonomicGroup:String(item.taxonomicGroup||"animal"),
+  taxonomicGroup:String(item.taxonomicGroup||"animal"),\n  civilizationBuilder:Boolean(item.civilizationBuilder),\n  domestication:normalizeDomestication(item.domestication),
   scientificName:String(item.scientificName||""),
   description:String(item.description||""),
   bodyPlan:String(item.bodyPlan||""),
@@ -212,6 +230,8 @@ export function createSpeciesRecord(fields){
   evolutionaryId,
   scientificName:String(item.scientificName||"").trim(),
   taxonomicGroup:String(item.taxonomicGroup||"animal"),
+  civilizationBuilder:Boolean(item.civilizationBuilder),
+  domestication:normalizeDomestication(item.domestication),
   description:String(item.description||"").trim(),
   bodyPlan:String(item.bodyPlan||"").trim(),
   locomotion:String(item.locomotion||"").trim(),
