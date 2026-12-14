@@ -7,7 +7,7 @@ import { normalizeMagicalConfiguration, sampleMagicalMaterialStrengths } from ".
 export const CIVILIZATION_START_YEAR = -3399; // Astronomical year numbering: 0 is 1 BC.
 export const CIVILIZATION_END_YEAR = 1800;
 export const CIVILIZATION_YEARS = CIVILIZATION_END_YEAR - CIVILIZATION_START_YEAR;
-export const CIVILIZATION_SCHEMA_VERSION = 2;
+export const CIVILIZATION_SCHEMA_VERSION = 3;
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, Number(value) || 0));
 const safeNumber = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -221,9 +221,15 @@ function nameSpecification(kind, concepts, cultureId, settlementId) {
     cultureId: cultureId || null,
     settlementId: settlementId || null,
     semanticConcepts: concepts,
-    derivation: kind === "descriptive" ? "native descriptive compound" :
-      kind === "founder" ? "personal name or title" :
-      kind === "commemorative" ? "historical person or event" : "local geographic feature",
+    derivation: ({
+      descriptive: "native descriptive compound",
+      geographic: "local geographic feature or landform",
+      founder: "founder's personal name or title",
+      commemorative: "historical person, ancestor, or remembered event",
+      sacred: "sacred feature, ritual, or religious concept",
+      metaphorical: "metaphorical or abstract lexical meaning",
+      personal: "personal name formed by the culture's naming conventions"
+    })[kind] || "native lexical formation",
     literalMeaning: concepts.join(" + "),
     forms: []
   };
@@ -301,7 +307,7 @@ function settlementNameConcepts(site) {
   if (site.localBiology.plants.length) return ["fertile", "land", "settlement"];
   return ["high", "ground", "settlement"];
 }
-function makeSettlement(site, index, seed, cultures, polities, religions) {
+function makeSettlement(site, index, seed, cultures, polities, religions, people) {
   const id = makeId("settlement");
   const catchmentAreaKm2 = clamp(2500 + site.foodPotential * 95, 2500, 12000);
   const carryingCapacity = Math.max(2500, Math.min(180000, site.foodPotential * catchmentAreaKm2 * 0.18));
@@ -325,11 +331,63 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
   if (foundingPopulation < 400) return null;
   for (const key of Object.keys(cultureShares)) cultureShares[key] /= foundingPopulation;
   const firstCultureId = settlementCultureIds[0] || null;
+  const firstSpecies = availableIntellectualPopulations[0]?.species;
+  const founderPopulation = availableIntellectualPopulations[0]?.population;
+  const founderId = makeId("person");
+  const founderLifespan = clamp(safeNumber(firstSpecies?.evolutionaryTraits?.lifespanYears, 70), 18, 400);
+  const founderAge = Math.min(30, Math.max(16, founderLifespan * 0.42));
+  const founderNameSpec = nameSpecification("personal",
+    [currentSpeciesName(firstSpecies), "personal-name", "founder"], firstCultureId, id);
+  founderNameSpec.languageId = cultures.find(item => item.id === firstCultureId)?.languageId || null;
+  const founderName = nameRecord("person", people.length, founderNameSpec, {
+    worldSeed: seed, speciesId: firstSpecies?.id, populationId: founderPopulation?.id,
+    cultureId: firstCultureId, settlementId: id, role: "founder"
+  });
+  const founder = {
+    id: founderId, type: "person", role: "settlement-founder",
+    displayName: founderName.displayName, nameRecord: founderName,
+    speciesId: firstSpecies?.id || null, cultureId: firstCultureId,
+    languageId: founderNameSpec.languageId, settlementId: id,
+    birthYear: CIVILIZATION_START_YEAR - Math.round(founderAge),
+    deathYear: CIVILIZATION_START_YEAR - Math.round(founderAge) + Math.round(founderLifespan),
+    ageAtFounding: Math.round(founderAge), historicalFigure: true,
+    historicalStatus: "founding-generation"
+  };
+  people.push(founder);
+
+  const namingRoll = createRandom(seed + ":" + site.lon.toFixed(3) + ":" + site.lat.toFixed(3) + ":settlement-name")();
+  let namingKind = "descriptive", namingConcepts = settlementNameConcepts(site), relatedPersonId = null;
+  if (namingRoll < 0.20) {
+    namingKind = "geographic";
+    namingConcepts = site.waterAccess > 0.65 ? ["river", "bend", "settlement"] :
+      site.coast > 0.65 ? ["coastal", "headland", "settlement"] :
+      Object.values(site.deposits).some(item => item.group === "metal") ? ["ore", "ridge", "settlement"] :
+      ["upland", "plain", "settlement"];
+  } else if (namingRoll < 0.35) {
+    namingKind = "founder";
+    namingConcepts = ["founder", "personal-name", "settlement"];
+    relatedPersonId = founderId;
+  } else if (namingRoll < 0.42) {
+    namingKind = "commemorative";
+    namingConcepts = ["remembered", "ancestor", "founding"];
+    relatedPersonId = founderId;
+  } else if (namingRoll < 0.49) {
+    namingKind = "sacred";
+    namingConcepts = ["sacred", site.waterAccess > 0.65 ? "spring" : "fertile-ground", "settlement"];
+  } else if (namingRoll < 0.56) {
+    namingKind = "metaphorical";
+    namingConcepts = ["strength", "prosperity", "might"];
+  }
   const polityId = makeId("polity");
   const religionId = makeId("religion");
-  const concepts = settlementNameConcepts(site);
-  const naming = nameRecord("settlement", index, nameSpecification("descriptive", concepts, firstCultureId, id), {
-    worldSeed: seed, coordinates: site, type: "settlement"
+  const namingSpec = nameSpecification(namingKind, namingConcepts, firstCultureId, id);
+  namingSpec.languageId = cultures.find(item => item.id === firstCultureId)?.languageId || null;
+  namingSpec.namingMechanism = namingKind;
+  namingSpec.relatedPersonId = relatedPersonId;
+  const naming = nameRecord("settlement", index, namingSpec, {
+    worldSeed: seed, coordinates: site, type: "settlement",
+    cultureId: firstCultureId, languageId: namingSpec.languageId,
+    founderId, namingMechanism: namingKind
   });
   const resources = {};
   for (const [resourceId, deposit] of Object.entries(site.deposits)) {
@@ -376,6 +434,7 @@ function makeSettlement(site, index, seed, cultures, polities, religions) {
     id, type: site.coast > 0.65 ? "coastal-agricultural" :
       site.waterAccess > 0.58 ? "riverine-agricultural" : "inland-agricultural",
     nameRecord: naming, displayName: naming.displayName,
+    founderPersonId: founderId, namingMechanism: namingKind,
     lon: site.lon, lat: site.lat, foundingYear: CIVILIZATION_START_YEAR,
     abandonedYear: null, destroyedYear: null, status: "inhabited",
     foundingScore: site.score, catchment: {
@@ -1249,9 +1308,9 @@ export async function generateCivilization({
   for (const site of selectedSites) for (const item of site.intelligentPopulations) selectedPopulationCounts.set(item.population.id, (selectedPopulationCounts.get(item.population.id) || 0) + 1);
   for (const site of selectedSites) for (const item of site.intelligentPopulations) item.siteCount = selectedPopulationCounts.get(item.population.id) || 1;
   if (!selectedSites.length) throw new Error("The mapped intelligent-species ranges do not overlap sufficiently productive agricultural land.");
-  const cultures = prepared.cultures, polities = [], religions = [], settlements = [];
+  const cultures = prepared.cultures, polities = [], religions = [], people = [], settlements = [];
   for (const site of selectedSites) {
-    const settlement = makeSettlement(site, settlements.length, String(world.seed || "world"), cultures, polities, religions);
+    const settlement = makeSettlement(site, settlements.length, String(world.seed || "world"), cultures, polities, religions, people);
     if (settlement) settlements.push(settlement);
   }
   if (!settlements.length) throw new Error("Settlement founding failed: no founding population could be allocated to the suitable sites.");
@@ -1324,7 +1383,7 @@ export async function generateCivilization({
       }))
     },
     settlements, cultures, languages: cultures.map(item => item.languageRecord),
-    polities, religions, tradeRoutes, nomadicGroups,
+    people, polities, religions, tradeRoutes, nomadicGroups,
     historicalEvents: events, technologyDomains: [
       "agriculture", "animalHusbandry", "metallurgy", "stoneworking", "construction",
       "transportation", "navigation", "writing", "mathematics", "medicine",
@@ -1333,7 +1392,8 @@ export async function generateCivilization({
     naming: {
       providerAvailable: Boolean(globalThis.PhoneticBuilder || globalThis.PhonologyBuilder),
       status: "semantic name origins are stored; phonetic realization awaits the language builder",
-      note: "Names preserve their language, meaning, and formation mechanism. No invented phonetic forms are substituted."
+      mechanisms: ["descriptive", "geographic", "founder", "commemorative", "sacred", "metaphorical"],
+      note: "Names preserve their source language, meaning, and naming mechanism. No invented phonetic forms are substituted."
     }
   };
   onProgress?.({ phase: "simulation", progress: 0.12, message: "Simulating annual settlement economies, demographics, networks and technology…" });
