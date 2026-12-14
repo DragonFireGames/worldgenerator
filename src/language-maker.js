@@ -1,7 +1,8 @@
 /* Historical language generation and change for Civilization. */
 import {
   initializeLanguageSystems, refreshLanguageOrthography, nativeWrittenForm,
-  realizeNamePhrase, evolveExtendedGrammar, maybeDevelopWritingSystem
+  realizeNamePhrase, evolveExtendedGrammar, maybeDevelopWritingSystem,
+  LANGUAGE_SYSTEMS_VERSION
 } from "./language-systems.js";
 export const LANGUAGE_SCHEMA_VERSION = 6 + LANGUAGE_SYSTEMS_VERSION;
 
@@ -433,7 +434,11 @@ function applySoundChange(language, year, random, context) {
     const next = applySoundRuleToForm(word.ipa, selected.id, language, random);
     if (next !== word.ipa) {
       word.history.push({ year, ipa: word.ipa, spelling: word.spelling });
-      word.ipa = next; word.spelling = romanize(next); changed++;
+      word.ipa = next;
+      word.spelling = romanize(next);
+      word.romanized = word.spelling;
+      word.englishFriendly = word.spelling;
+      changed++;
     }
   }
   for (const marker of Object.values(language.grammaticalWords || {})) {
@@ -443,6 +448,7 @@ function applySoundChange(language, year, random, context) {
     language.soundChanges.push({ year, id: selected.id, label: selected.label, detail: selected.detail, affectedWords: changed });
     language.history.push({ year, type: "sound-change", changeId: selected.id, summary: selected.label, affectedWords: changed });
     updateInventoryFromLexicon(language);
+    refreshLanguageOrthography(language, { preserveHistorical:true });
     language.phonology.inventoryHistory.push({
       year, consonants: [...language.phonology.consonants],
       vowels: [...language.phonology.vowels], tones: [...language.phonology.tones]
@@ -490,19 +496,33 @@ function grammaticalise(language, year, random, context) {
     feature: innovation.feature, category: innovation.category,
     ipa: attachment === "suffix" ? source.ipa.slice(-1) : attachment === "prefix" ? source.ipa.slice(0, 1) : source.ipa,
     spelling: source.spelling, attachment,
+    parts: attachment === "circumfix" ? [source.ipa.slice(0,1), source.ipa.slice(-1)] : null,
     derivedFromConcept: innovation.source, formedYear: year,
     stage: "grammaticalising"
   };
   language.grammar.markers.push(marker);
   language.grammaticalWords[innovation.feature] = marker;
-  if (innovation.category === "tense") language.grammar.tenseSystem = "grammaticalised";
-  if (innovation.category === "number") language.grammar.numberSystem = "obligatory-number";
+  if (innovation.category === "tense") {
+    language.grammar.tenseSystem = language.grammar.markers.some(item => item.category === "tense" && item.feature !== innovation.feature)
+      ? "multiple-grammatical-tenses" : innovation.feature + "-marked";
+  }
+  if (innovation.category === "number") {
+    language.grammar.numberSystem = innovation.feature === "dual" ? "singular-dual-plural" : "singular-plural";
+  }
   if (innovation.category === "case") {
     language.grammar.caseSystem = "developing";
+    language.grammar.caseStrategy = attachment === "particle" ? "case-particles" : attachment + "s";
     language.grammar.caseMarkers.push(innovation.feature);
   }
   if (innovation.category === "aspect") language.grammar.aspectSystem = "grammaticalised";
-  if (innovation.category === "polarity") language.grammar.negation = attachment === "particle" ? "grammatical-particle" : "affix";
+  if (innovation.category === "polarity") {
+    language.grammar.negation = attachment === "particle" ? "grammatical-particle" : "affix";
+    language.grammar.negationStrategy = language.grammar.negation;
+  }
+  if (innovation.category === "mood") language.grammar.moodSystem = "grammaticalised";
+  if (innovation.category === "evidentiality") language.grammar.evidentialSystem = "grammaticalised";
+  if (innovation.feature === "question") language.grammar.questionStrategy = attachment === "particle" ? "final-particle" : "question-clitic";
+
   if (language.grammar.markers.filter(item => item.attachment !== "particle" && item.attachment !== "clitic").length >= 3 &&
       ["analytic","analytic-leaning"].includes(language.grammar.morphologyType)) {
     language.grammar.morphologyType = "agglutinative-leaning";
@@ -723,8 +743,24 @@ export function makeLanguageExample(language, concepts = ["person", "go", "place
   const object = byConcept.place || words[2] || words[0];
   const sequence = order === "SVO" ? [subject, verb, object]
     : order === "VSO" ? [verb, subject, object]
+    : order === "VOS" ? [verb, object, subject]
+    : order === "OVS" ? [object, verb, subject]
+    : order === "OSV" ? [object, subject, verb]
     : order === "flexible" ? [subject, object, verb]
     : [subject, object, verb];
+  const tenseMarker = (language.grammar?.markers || []).find(item =>
+    ["past","future","remote-past"].includes(item.feature));
+  if (tenseMarker) {
+    const marker = tenseMarker.ipa || "";
+    const attachment = tenseMarker.attachment || "particle";
+    const index = sequence.indexOf(verb);
+    if (attachment === "prefix") sequence[index] = { ...verb, ipa:marker + verb.ipa,
+      spelling:(tenseMarker.spelling || marker) + (verb.romanized || verb.spelling) };
+    else if (attachment === "suffix" || attachment === "circumfix") sequence[index] = {
+      ...verb, ipa:verb.ipa + marker, spelling:(verb.romanized || verb.spelling) + (tenseMarker.spelling || marker)
+    };
+    else sequence.push({ ipa:marker, spelling:tenseMarker.spelling || marker, romanized:tenseMarker.spelling || marker, concept:tenseMarker.feature });
+  }
   return {
     ipa: sequence.map(item => item.ipa).join(" "),
     spelling: sequence.map(item => item.romanized || item.spelling).join(" "),
