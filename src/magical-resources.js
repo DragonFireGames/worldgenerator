@@ -149,7 +149,7 @@ function normalizeMaterial(material) {
         formation: ["field", "geological", "biological"].includes(item.formation) ? item.formation : "field",
         fieldInputs: [...new Set(fieldInputs)],
         combineMode: ["maximum", "additive", "intersection"].includes(item.combineMode) ? item.combineMode : "maximum",
-        threshold: numberValue(item.threshold, 0.42, 0.01, 0.99),
+        threshold: numberValue(item.threshold, 0.2, 0.01, 0.99),
         enrichment: numberValue(item.enrichment, 1, 0.1, 2),
         hostDeposits: Array.isArray(item.hostDeposits)
             ? [...new Set(item.hostDeposits.filter(id => Object.prototype.hasOwnProperty.call(DEPOSIT_INDEX, id)))]
