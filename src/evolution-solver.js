@@ -646,7 +646,7 @@ function applyPhenotypeFunctionalEffects(profile, traitId, value) {
   }
 }
 
-function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lineage, frame, meshData, resources) {
+function mutateProfile(profile, elapsedMyr, random, options, ageMyr, lineage, frame, meshData, resources, recordEvent) {
   if (elapsedMyr <= 0) return;
   const group = normalizeGroup(profile.taxonomicGroup);
   const fields = phenotypeFieldsForGroup(group);
@@ -746,7 +746,7 @@ function mutateProfile(profile, elapsedMyr, random, options, events, ageMyr, lin
   }
 }
 
-function adaptQuantitativeNiche(lineage, frame, meshData, elapsedMyr, events, ageMyr) {
+function adaptQuantitativeNiche(lineage, frame, meshData, elapsedMyr, ageMyr, recordEvent) {
   if (elapsedMyr <= 0) return;
   let total = 0, temperature = 0, rainfall = 0;
   for (let i = 0; i < meshData.count; i++) {
@@ -1249,7 +1249,7 @@ function populationCanReachPin(lineage, targetCell, frame, meshData, maximumDist
   return false;
 }
 
-function applyPinnedOccurrence(lineage, pin, cellId, frame, meshData, options, events, inferredColonization = false) {
+function applyPinnedOccurrence(lineage, pin, cellId, frame, meshData, options, recordEvent, inferredColonization = false) {
   const conflict = hardCellConflict(lineage.profile, frame, cellId);
   if (conflict) return conflict;
   lineage.abundance[cellId] = Math.max(lineage.abundance[cellId], Number(options.pinPopulation) || 24);
@@ -1467,7 +1467,7 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
         });
       }
       const conflict = applyPinnedOccurrence(
-        lineage, pin, cellId, frame, meshData, options, events, inferredColonization
+        lineage, pin, cellId, frame, meshData, options, recordEvent, inferredColonization
       );
       if (conflict) {
         diagnostics.errors.push({ code: "environmental-pin-conflict", pinId: pin.id, constraintNodeId: pin.speciesNodeId, ageMyr: age, message: conflict });
@@ -1632,13 +1632,13 @@ export function runEvolutionaryReconstruction(graph, climate, mesh, requestedOpt
       const livingBefore = active.filter(lineage => lineage.alive && age < lineage.birthAgeMyr - EPSILON);
       for (const lineage of livingBefore) {
         if (lineage.speciationCooldown > 0) lineage.speciationCooldown = Math.max(0, lineage.speciationCooldown - elapsedMyr);
-        adaptQuantitativeNiche(lineage, frame, meshData, elapsedMyr, events, age);
+        adaptQuantitativeNiche(lineage, frame, meshData, elapsedMyr, age, recordEvent);
       }
       const resources = buildResourceFields(livingBefore, frame, meshData);
       for (const lineage of livingBefore) {
-        const beforeCount = events.length;
-        mutateProfile(lineage.profile, elapsedMyr, random, options, events, age, lineage, frame, meshData, resources);
-        lineage.totalVariations += events.length - beforeCount;
+        const beforeCount = totalEventCount;
+        mutateProfile(lineage.profile, elapsedMyr, random, options, age, lineage, frame, meshData, resources, recordEvent);
+        lineage.totalVariations += totalEventCount - beforeCount;
       }
       for (const lineage of livingBefore) growPopulation(lineage, frame, meshData, resources, elapsedMyr, options);
       branchIsolatedPopulations(age, elapsedMyr, frame);
