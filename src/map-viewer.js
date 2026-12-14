@@ -1,6 +1,7 @@
 import { paintOrogenView, setFarmingTechniques, farmingTechniques } from "./orogen-display.js";
 import { AGES } from "../vendor/world-orogen/full/v2/js/geology/ages.js";
 import { RESOURCE_SOURCES, paintCustomResource } from "./resource-catalog.js";
+import { mountBiospherePanels } from "./biosphere-viewer.js";
 
 const MAP_WIDTH=2048;
 const LAYERS=["Satellite","Terrain","Climate","Geology","Food","Heightmap","Plates"];
@@ -437,6 +438,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  root.append(workspace);
 
  let renderer=null,frames=[],playTimer=null,historyMeta=null,historyData=null,assets=[];
+ let biosphereController=null;
  let resourceSaveTimer=null,resourceSaveQueue=Promise.resolve(),editingResourceId=null,resourceSourceControls=[];
  let currentLayer="Satellite",timelineMode=true,disposed=false,renderToken=0,currentFrameIndex=0,civilizationTime=5000;
  let mapPreferencesSave=Promise.resolve();
@@ -485,7 +487,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  const cleanup=async()=>{
   if(disposed)return Promise.all([mapPreferencesSave,flushResourceSave()]);
-  await Promise.all([mapPreferencesSave,flushResourceSave()]);
+  await Promise.all([mapPreferencesSave,flushResourceSave(),biosphereController?.cleanup()]);
   pause();renderToken++;renderer?.destroy();disposed=true;
  };
  root.mapViewerCleanup=cleanup;
@@ -503,10 +505,12 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   platesInspect.disabled=false;
  }
  function updateMapOptions(){
-  renderer?.setOptions({
+  const options={
    projection:projectionSelect.value,centralMeridian:Number(meridianInput.value),
    latitudes:latitudeInput.checked,longitudes:longitudeInput.checked,flipPoles:flipPolesInput.checked
-  });
+  };
+  renderer?.setOptions(options);
+  biosphereController?.setMapOptions(options);
  }
  function selectedResourcePick(){
   if(selectedResourceId==="builtin:all")return "all";
@@ -737,6 +741,16 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
 
  try{
   renderer=createEqualEarthRenderer(canvas);
+  if(mode==="biosphere"){
+   biosphereController=await mountBiospherePanels({
+    rightPanel,bottomPanel,mapPane,mapCanvas:canvas,world,planet,
+    mapOptions:{
+     projection:projectionSelect.value,
+     centralMeridian:Number(meridianInput.value),
+     flipPoles:flipPolesInput.checked
+    }
+   });
+  }
   updateMapOptions();
   planetButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
   detailsButton.addEventListener("click",()=>{infoPopover.hidden=!infoPopover.hidden;layerPopover.hidden=true;resourcePopover.hidden=true;mapPopover.hidden=true;});
