@@ -929,7 +929,7 @@ async function openMapViewer(mode){
   development.civilizationSpeciesReady=hasIntellectualSpecies;
   if(!hasIntellectualSpecies){
    render();toast("Create at least one living intellectual species in the Biosphere before entering Civilization.");
-   throw new Error("The Civilization viewer requires at least one present-day civilization-building species.");
+   return openMapViewer("biosphere");
   }
  }
  if(state.mapViewerActive&&state.activeViewer===mode)return;
