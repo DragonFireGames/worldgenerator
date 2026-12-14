@@ -365,7 +365,8 @@ function relationshipEffects(state,guilds,relationships,cell,capacity){
    food*=clamp((.08+.92*availability)*(.55+.55*hunt),.015,1.6);
   }else if(relation.type==="preys-on"&&target){
    const hunter=partner?.huntingEfficiency[cell]||1;
-   const pressure=abundance/(abundance+Math.max(1,state.population[cell]*1.5));
+   const ownAbundance=guilds.get(state.seedSpeciesId)?.abundance[cell]||state.population[cell];
+   const pressure=abundance/(abundance+Math.max(1,ownAbundance*1.5));
    predatorPressure=1-(1-predatorPressure)*(1-pressure);
    const defence=clamp(state.traits.predatorResistance[cell],0,1);
    predation*=clamp(1-.78*(1-defence)*pressure*clamp(.55+.55*hunter,.3,1.6),.08,1);
@@ -604,7 +605,8 @@ function normalizedParameters(options){
   dispersalScale:clamp(Number(source.dispersalScale??1),0,20),
   speciationIsolationMyr:number(source.speciationIsolationMyr??12),
   divergenceThreshold:number(source.divergenceThreshold??.72),
-  maxLineages:number(source.maxLineages??32),
+  selectionStrength:clamp(Number(source.selectionStrength??1),.05,5),
+  maxLineages:clamp(Number(source.maxLineages??32),1,128),
   randomSeed:String(source.randomSeed??"world-evolution"),
   mutationRateValue:mutationMultiplier
  };
@@ -638,11 +640,23 @@ export function runEvolutionSimulation(options={}){
    if(!state.active)continue;
    if(state.pendingInitial&&(mode==="backward"||state.species.originAgeMyr==null||age<=Number(state.species.originAgeMyr)+1e-6)){
     const initial=makeLineage(state.species,cells,frame,age,mode,rng);
-    state.population=initial.population;state.traits=initial.traits;state.geneticVariance=initial.geneticVariance;state.baseTraits=initial.baseTraits;state.pendingInitial=false;
+    state.population=initial.population;state.traits=initial.traits;
+    state.geneticVariance=initial.geneticVariance;state.baseTraits=initial.baseTraits;state.pendingInitial=false;
    }
-   if(state.pendingInitial)continue;
-   const prepared=getFitness(state,frame,cells);
-   if(dt>0)applySelection(state,prepared,prepared,dt,parameters,states,options.relationships||[],rng,graph);
+  }
+  const guilds=buildGuildSnapshot(states);
+  const preparedStates=new Map();
+  for(const state of states)if(state.active&&!state.pendingInitial)
+   preparedStates.set(state.id,getFitness(state,frame,cells));
+  if(dt>0){
+   for(const state of states){
+    const prepared=preparedStates.get(state.id);
+    if(state.active&&prepared)applySelection(state,prepared,dt,parameters,guilds,options.relationships||[],rng,graph);
+   }
+  }
+  for(const state of states){
+   const prepared=preparedStates.get(state.id);
+   if(!state.active||state.pendingInitial||!prepared)continue;
    const totals=countOccupied(state.population);
    if(mode==="forward"&&totals.total<.5){
     state.active=false;state.extinctionAgeMyr=age;
