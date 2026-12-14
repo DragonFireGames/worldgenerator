@@ -144,7 +144,7 @@ export async function mountBiospherePanels({
  function selectSpecies(id){
   if(!speciesById(id))return;
   onSelection?.();
-  selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;
+  selectedSpeciesId=id;selectedEcosystemId=null;selectedPopulationId=null;showPotentialHabitat=false;
   editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="species";
   renderTree();renderDetails();drawRangeOverlay();
@@ -152,7 +152,7 @@ export async function mountBiospherePanels({
  function selectEcosystem(id){
   if(!ecosystemById(id))return;
   onSelection?.();
-  selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;
+  selectedEcosystemId=id;selectedSpeciesId=null;selectedPopulationId=null;showPotentialHabitat=false;
   editorMode=null;editingPhenotypePopulationId=null;relationEditorOpen=false;eventEditorOpen=false;rangeDrawing=null;
   treeMode="ecosystems";
   renderEcosystems();renderDetails();drawRangeOverlay();
@@ -626,8 +626,33 @@ export async function mountBiospherePanels({
    section.append(element("p","atlas-bio-muted","No cell-level paleoclimate archive is available for this world. Rebuild its geological history to create one."));
    return section;
   }
+  if(!hasClimatePreferences(species)){
+   section.append(element("p","atlas-bio-muted","Set at least one temperature, rainfall, or surface preference above to calculate climate suitability."));
+   return section;
+  }
+  const toggleHabitat=action(showPotentialHabitat?"Hide suitable habitat":"Show potential habitat","atlas-bio-button atlas-bio-secondary");
+  toggleHabitat.addEventListener("click",()=>{
+   showPotentialHabitat=!showPotentialHabitat;
+   drawRangeOverlay();
+   section.replaceWith(renderClimateNiche(species));
+  });
+  section.append(toggleHabitat);
+  if(showPotentialHabitat){
+   const habitat=potentialHabitatFor(species);
+   const note=element("p","atlas-bio-muted");
+   if(habitat?.status==="measured"){
+    note.textContent=habitat.suitableCells.toLocaleString()+" of "+habitat.totalCells.toLocaleString()+
+     " climate-grid cells meet these preferences ("+habitat.percent.toFixed(1)+"%) at "+formatBioAge(mapAge)+". Highlighted on map.";
+   }else{
+    note.textContent=habitat?.status==="absent"?"This species did not exist during the selected era.":
+     habitat?.status==="surface-unavailable"?"This climate archive has no land/ocean classification for the selected era.":
+     habitat?.status==="no-preferences"?"Set a climate preference to show potential habitat.":
+     "Potential habitat is unavailable for the selected era.";
+   }
+   section.append(note);
+  }
   if(!species.populations?.length){
-   section.append(element("p","atlas-bio-muted","Add a population and draw its geographic range to compare it with past climates."));
+   section.append(element("p","atlas-bio-muted","Add a population and draw a dated geographic range to compare observed distribution with climate fit."));
    return section;
   }
   const populations=species.populations;
@@ -638,10 +663,6 @@ export async function mountBiospherePanels({
    section.append(field("POPULATION",choice));
   }
   const timeline=climateTimelineFor(species,population);
-  if(!hasClimatePreferences(species)){
-   section.append(element("p","atlas-bio-muted","Set at least one temperature, rainfall, or surface preference above to calculate climate suitability."));
-   return section;
-  }
   const current=climateSummaryAtAge(timeline,mapAge);
   const summary=element("div","atlas-bio-climate-summary");
   if(!current){
@@ -1108,7 +1129,7 @@ export async function mountBiospherePanels({
  function setClimateHistory(climate,mesh,maxTimeMyr){
   climateArchive=climate||null;climateMesh=mesh||null;
   climateMaxTimeMyr=Math.max(0,Number(maxTimeMyr)||300);
-  climateTimelineCache.clear();
+  climateTimelineCache.clear();potentialHabitatCache.clear();
   renderDetails();
  }
  function setMapTime(age){
