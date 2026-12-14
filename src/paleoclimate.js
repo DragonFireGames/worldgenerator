@@ -14,6 +14,7 @@ export function archivePaleoclimateFrame(frame, mesh, forcing = {}) {
   const precipitationMmYr = new Uint16Array(n);
   const icePotential = new Uint8Array(n);
   const weatheringPotential = new Uint8Array(n);
+  const surfaceType = new Uint8Array(n); // 0 = ocean, 1 = land
   const type = frame.type || new Uint8Array(n);
   const thickness = frame.thickKm || null;
   const uplift = frame.oroWork || null;
@@ -29,6 +30,7 @@ export function archivePaleoclimateFrame(frame, mesh, forcing = {}) {
     const latitude = Math.asin(clamp(xyz[3 * i + 2], -1, 1));
     const sinLat = Math.sin(latitude), cosLat = Math.max(0, Math.cos(latitude));
     const ocean = type[i] === 0;
+    surfaceType[i] = ocean ? 0 : 1;
     let oceanNeighbours = 0, degree = 0;
     for (let p = offsets[i]; p < offsets[i + 1]; p++) {
       degree++;
@@ -66,6 +68,7 @@ export function archivePaleoclimateFrame(frame, mesh, forcing = {}) {
     time: Number(frame.time) || 0,
     temperatureDeciK,
     precipitationMmYr,
+    surfaceType,
     icePotential,
     weatheringPotential,
     summary: {
