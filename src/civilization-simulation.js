@@ -1551,6 +1551,7 @@ export function civilizationInputFingerprint({ planet, orogenResult, biosphere, 
   const source = {
     modelVersion: CIVILIZATION_SCHEMA_VERSION,
     namingBuilder: namingBuilder ? String(namingBuilder.version || namingBuilder.apiVersion || "available") : "unavailable",
+    languageMakerVersion: LANGUAGE_SCHEMA_VERSION,
     planet: {
       id: planet?.id, massEarths: planet?.massEarths, radiusKm: planet?.radiusKm,
       gravityMS2: planet?.gravityMS2, axialTiltDeg: planet?.axialTiltDeg,
@@ -1593,7 +1594,7 @@ export async function generateCivilization({
     item.civilizationBuilder === true && speciesExistsAtAge(item, 0)
   );
   if (!intelligentSpecies.length) throw new Error("Create at least one living intelligent species in the Biosphere first.");
-  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v4");
+  const rng = createRandom(String(world.seed || "world") + ":" + planet.id + ":civilization-v5");
   const magical = resourceData?.magical ? normalizeMagicalConfiguration(resourceData.magical, planet) : null;
   const prepared = createInitialCandidates(orogenResult, biosphere, intelligentSpecies, rng, resourceData, planet, String(world.seed || "world"));
   if (!prepared.candidates.length) {
@@ -1637,7 +1638,7 @@ export async function generateCivilization({
   const data = {
     schemaVersion: CIVILIZATION_SCHEMA_VERSION, planetId: planet.id, worldId: world.id,
     inputFingerprint,
-    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v4",
+    seed: String(world.seed || "world") + ":" + planet.id + ":civilization-v5",
     startYear: CIVILIZATION_START_YEAR, endYear: CIVILIZATION_END_YEAR,
     currentYear: CIVILIZATION_START_YEAR, elapsedYears: 0, completed: false,
     sourceVersions: {
@@ -1705,6 +1706,12 @@ export async function generateCivilization({
       updatePolitics(settlements, polities, tradeRoutes, year, rng, events);
       updateReligionAndInstitutions(settlements, religions, tradeRoutes, year, rng);
     }
+    if (elapsed % 25 === 0 && elapsed > 0) {
+      advanceLanguageSystems(
+        languages, cultures, settlements, tradeRoutes, polities,
+        year, String(world.seed || "world") + ":" + planet.id, events
+      );
+    }
     for (const settlement of settlements) {
       if (settlement.status !== "inhabited") continue;
       if (elapsed % 10 === 0) {
@@ -1716,6 +1723,9 @@ export async function generateCivilization({
         }))]);
         if (settlement.politicalHistory.at(-1)?.[0] !== year) settlement.politicalHistory.push([year, settlement.polityId]);
         if (settlement.religiousHistory.at(-1)?.[0] !== year) settlement.religiousHistory.push([year, [...settlement.religiousTraditionIds]]);
+        if (elapsed % 25 === 0 && settlement.languageHistory?.at(-1)?.[0] !== year) {
+          settlement.languageHistory.push([year, Object.entries(settlement.languageComposition || {})]);
+        }
         summarizeAnnual(settlement, year);
       } else {
         settlement.populationHistory.push(Math.round(settlement.population));
