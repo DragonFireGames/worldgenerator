@@ -559,6 +559,9 @@ export function makeLanguageSnapshot(language, year) {
   if (!language) return null;
   return {
     id: language.id, year, name: language.displayName,
+    status: language.status || "living",
+    formedYear: language.formedYear,
+    familyId: language.familyId || language.id,
     stage: language.grammar?.stage || "proto",
     consonants: [...(language.phonology?.consonants || [])],
     vowels: [...(language.phonology?.vowels || [])],
@@ -588,7 +591,9 @@ export function makeLanguageSnapshot(language, year) {
     grammar: JSON.parse(JSON.stringify(language.grammar || {})),
     words: Object.values(language.lexicon || {}).map(word => ({
       concept: word.concept, ipa: word.ipa, spelling: word.spelling,
-      category: word.category, source: word.source, borrowedFrom: word.borrowedFrom || null
+      category: word.category, semanticClass: word.semanticClass || "neutral",
+      semanticTags: [...(word.semanticTags || [])], source: word.source,
+      borrowedFrom: word.borrowedFrom || null, createdYear: word.createdYear
     }))
   };
 }
