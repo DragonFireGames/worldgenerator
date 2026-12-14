@@ -101,6 +101,7 @@ export function climateTransfers(out) {
     const list = [out.sea.buffer, out.ice.buffer, out.orographic.buffer, out.iceSheet.buffer];
     if (out.orographicSeasons) list.push(out.orographicSeasons.jan.buffer, out.orographicSeasons.jul.buffer);
     if (out.cell) list.push(out.cell.koppen.buffer, out.cell.tAnnual.buffer, out.cell.pAnnual.buffer);
+    if (out.cell?.forest) list.push(out.cell.forest.buffer);
     if (out.cell?.stats) for (const a of Object.values(out.cell.stats)) list.push(a.buffer);
     if (out.raster?.stats) for (const a of Object.values(out.raster.stats)) list.push(a.buffer);
     if (out.raster) list.push(out.raster.koppen.buffer, out.raster.tAnnual.buffer, out.raster.pAnnual.buffer);
