@@ -126,7 +126,9 @@ export function initializeLanguageSystems(language, seed = "") {
     affixPreference: morphology.affixPreference,
     inflectionPositions: unique([morphology.affixPreference, "suffix"]),
     derivationalProcesses: pick([["compounding","suffixation"],["prefixation","suffixation"],["reduplication","compounding"],["infixation","suffixation"]], random),
-    tenseSystem: language.grammar.tenseSystem || pick(["no-grammatical-tense","past-nonpast","past-present-future","future-only"], random),
+    tenseSystem: !language.grammar.tenseSystem || language.grammar.tenseSystem === "unmarked"
+      ? pick(["no-grammatical-tense","no-grammatical-tense","past-nonpast","past-present-future","future-only"], random)
+      : language.grammar.tenseSystem,
     aspectSystem: language.grammar.aspectSystem || pick(["lexical","particle","perfective-imperfective","progressive-perfective"], random),
     moodSystem: pick(["imperative-only","irrealis-realis","subjunctive-conditional","particles"], random),
     evidentialSystem: random() < 0.18 ? "optional-evidentials" : "none",
@@ -177,6 +179,9 @@ function makeLetterMaps(language, random, seed, type, options = {}) {
     const merger = mergers.find(pair => pair.includes(symbol));
     map[symbol] = merger ? glyphFor(seed, "vowel:" + merger.join("=")) : glyphFor(seed, "vowel:" + symbol);
   }
+  for (const diphthong of phonology.diphthongs || []) {
+    map["diphthong:" + diphthong] = glyphFor(seed, "diphthong:" + diphthong);
+  }
   return map;
 }
 
@@ -217,6 +222,8 @@ export function createWritingSystem(language, year, seed, options = {}) {
     sourceScriptId: options.sourceScriptId || null,
     writingMedium: pick(["clay","stone","wood","bark","metal","textile","papyrus-like-sheet"], random),
     punctuation: pick(["word-divider","clause-markers","none"], random),
+    borrowedSpellingPolicy: pick(["phoneticize","preserve-source","mixed"], random),
+    diphthongTreatment: pick(["two-vowel-sequences","dedicated-grapheme","ligature"], random),
     scriptHistory: [{ year, type:"script-emergence", summary:
       options.borrowedFromLanguageId ? "A writing tradition was adopted and adapted from a neighboring language." :
       "A local writing tradition developed for recording speech, names, exchange, or administration." }],
@@ -305,7 +312,8 @@ function syllableChunks(ipa, phonology) {
 export function nativeWrittenForm(language, ipa, concept = null, word = null) {
   const script = language?.writingSystem;
   if (!script || script.status !== "written") return null;
-  if (word?.foreignSpelling && word.orthographicSource && script.borrowedSpellingPolicy === "preserve-source") {
+  if (word?.foreignSpelling && word.orthographicSource &&
+      ["preserve-source","mixed"].includes(script.borrowedSpellingPolicy)) {
     return word.foreignSpelling;
   }
   const type = script.type;
@@ -353,7 +361,16 @@ export function nativeWrittenForm(language, ipa, concept = null, word = null) {
     }
     return output;
   }
-  return symbols.map(symbol => grapheme(language, symbol)).join("");
+  const output = [];
+  const diphthongs = new Set(language.phonology?.diphthongs || []);
+  for (let i = 0; i < symbols.length; i++) {
+    const pair = symbols[i] + (symbols[i + 1] || "");
+    if (diphthongs.has(pair) && ["dedicated-grapheme","ligature"].includes(script.diphthongTreatment)) {
+      output.push(script.graphemeMap?.["diphthong:" + pair] || glyphFor(script.id, "diphthong:" + pair));
+      i++;
+    } else output.push(grapheme(language, symbols[i]));
+  }
+  return output.join("");
 }
 
 function markerFor(language, features) {
@@ -383,7 +400,10 @@ function joinPieces(pieces, language, phraseKind = "phrase") {
   const grammar = language.grammar || {};
   const separator = grammar.morphologyType === "polysynthetic" ? "" :
     grammar.morphologyType === "agglutinative" || grammar.morphologyType === "agglutinative-leaning" ? (language.phonotactics?.compoundBoundary || "") : " ";
-  return pieces.filter(Boolean).join(separator || (phraseKind === "compound" ? "" : " "));
+  return pieces.filter(Boolean).join(
+    grammar.morphologyType === "polysynthetic" ? "" :
+      separator !== "" ? separator : (phraseKind === "compound" ? "" : " ")
+  );
 }
 function phraseResult(words, language, strategy = "phrase") {
   const pieces = words.filter(Boolean);
