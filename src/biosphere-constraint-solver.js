@@ -927,6 +927,7 @@ export function runEvolutionSimulation(options = {}) {
   // lineages branch at their recorded origin. Morphology itself never triggers speciation.
   const directDescendants = allSpecies.filter(item => ["explicit-descendant", "simulated-speciation", "domestication"].includes(item.ancestryMode));
   const directChildIds = new Set();
+  const occurrenceOriginOverrides = new Set();
   const ancestryDepth = new Map();
   function depthOf(speciesId, stack = new Set()) {
     if (ancestryDepth.has(speciesId)) return ancestryDepth.get(speciesId);
@@ -940,26 +941,42 @@ export function runEvolutionSimulation(options = {}) {
     ancestryDepth.set(speciesId, depth);
     return depth;
   }
+  for (const child of directDescendants) depthOf(child.id);
+  directDescendants.sort((a, b) => ancestryDepth.get(a.id) - ancestryDepth.get(b.id) || String(a.id).localeCompare(String(b.id)));
   for (const child of directDescendants) {
     const parents = child.parentSpeciesIds || [];
     if (parents.length !== 1 || !speciesById.has(parents[0])) {
       throw new Error("The descendant " + (child.localName || child.name || child.id) + " needs one existing ancestor species.");
     }
     const parent = speciesById.get(parents[0]);
-    const originAge = Number(child.originAgeMyr);
+    let originAge = Number(child.originAgeMyr);
     if (!Number.isFinite(originAge) || originAge < 0 || originAge > maxTime) {
       throw new Error("The descendant " + (child.localName || child.name || child.id) + " needs a recorded origin date inside the geological archive.");
     }
+    const childOccurrences = occurrences.filter(item => item.speciesId === child.id);
+    const oldestChildOccurrence = childOccurrences.length
+      ? Math.max(...childOccurrences.map(item => Number(item.ageMyr))) : NaN;
     const parentOccurrences = occurrences.filter(item => item.speciesId === parent.id);
     const oldestParentOccurrence = parentOccurrences.length
       ? Math.max(...parentOccurrences.map(item => Number(item.ageMyr))) : NaN;
-    const parentOrigin = Number(parent.originAgeMyr);
-    const parentFirstAppearance = Number.isFinite(parentOrigin)
-      ? Math.max(parentOrigin, Number.isFinite(oldestParentOccurrence) ? oldestParentOccurrence : parentOrigin)
-      : oldestParentOccurrence;
+    const parentOrigin = parent.originAgeMyr == null ? null : Number(parent.originAgeMyr);
+    const parentOriginIsContradicted = Number.isFinite(parentOrigin) &&
+      Number.isFinite(oldestParentOccurrence) && oldestParentOccurrence > parentOrigin + 1e-4;
+    const parentFirstAppearance = parentOrigin == null || parentOriginIsContradicted
+      ? maxTime
+      : Math.max(clamp(parentOrigin, 0, maxTime),
+        Number.isFinite(oldestParentOccurrence) ? oldestParentOccurrence : parentOrigin);
+    if (childOccurrences.length && oldestChildOccurrence > originAge + 1e-4) {
+      // The child's recorded split date was too young to contain a required
+      // occurrence. Move the branch back to the earliest supported parental
+      // history, not merely to the child's pin date.
+      originAge = Math.max(originAge, oldestChildOccurrence, parentFirstAppearance);
+      child.originAgeMyr = originAge;
+      occurrenceOriginOverrides.add(child.id);
+    }
     if (!Number.isFinite(parentFirstAppearance) || parentFirstAppearance < originAge - 1e-4) {
       throw new Error("The ancestor " + (parent.localName || parent.name || parent.id) + " is not established in the reconstruction before " +
-        (child.localName || child.name || child.id) + " originates. Add an older dated occurrence for the ancestor or correct the origin dates.");
+        (child.localName || child.name || child.id) + " originates. Its occurrence pins cannot be reconciled with the recorded ancestry.");
     }
     if (!["explicit-descendant", "simulated-speciation", "domestication"].includes(parent.ancestryMode) && !parentOccurrences.length) {
       throw new Error("Add at least one dated occurrence for the ancestor " + (parent.localName || parent.name || parent.id) + " before reconstructing its descendants.");
@@ -973,6 +990,12 @@ export function runEvolutionSimulation(options = {}) {
   const frames = buildTimeline(climate, maxTime, [...occurrences, ...relationshipDates, ...eventDates, ...ancestryDates]), n = cells.length;
   const areaPerCellKm2 = 4 * Math.PI * radiusKm * radiusKm / n;
   const rng = randomFor(parameters.randomSeed), constraintReport = [], events = [], states = [], backcasts = new Map();
+  for (const speciesId of occurrenceOriginOverrides) {
+    constraintReport.push({
+      speciesId, status: "conflict",
+      message: "A required occurrence predates the recorded descendant origin. The lineage was branched earlier in the ancestor's reconstructed history so the dated presence can be enforced; the exact first-appearance date remains uncertain."
+    });
+  }
   const speciesAnchors = new Map();
   for (const anchor of occurrences) {
     if (!speciesAnchors.has(anchor.speciesId)) speciesAnchors.set(anchor.speciesId, []);
@@ -1040,10 +1063,6 @@ export function runEvolutionSimulation(options = {}) {
     }
     backcasts.set(speciesId, backcast);
     // The known occurrence is the starting demographic condition. Older backcast states are retained separately as reconstructions.
-    const originAge = recordedOriginAge;
-    if (species.originAgeMyr != null && Number(oldestAnchor.ageMyr) > Number(species.originAgeMyr) + 1e-4) {
-      constraintReport.push({ speciesId, status: "conflict", message: "A dated occurrence predates the species' recorded first-appearance age. The simulation prioritizes the observed occurrence and shifts the working origin older." });
-    }
     const originIndex = recordedOriginIndex;
     state.startIndex = originIndex;
     state.startAgeMyr = frames[originIndex].ageMyr;
@@ -1161,7 +1180,10 @@ export function runEvolutionSimulation(options = {}) {
         id: makeId(), speciesId: childSpecies.id, seedSpeciesId: childSpecies.id,
         name: childSpecies.localName || childSpecies.name || "Unnamed descendant",
         parentLineageId: parentSource.id, parentSpeciesId: parentId,
-        originAgeMyr: age, startIndex: frameIndex, startAgeMyr: age, species: childSpecies, base,
+        originAgeMyr: occurrenceOriginOverrides.has(childSpecies.id) ? null : age,
+        originOverriddenByOccurrence: occurrenceOriginOverrides.has(childSpecies.id),
+        oldestObservedAgeMyr: Math.max(...(speciesAnchors.get(childSpecies.id) || []).map(item => Number(item.ageMyr))),
+        startIndex: frameIndex, startAgeMyr: age, species: childSpecies, base,
         traits: makeTraitArrays(n, base), variance: makeVarianceArrays(n),
         population: new Float32Array(n),
         initialAnchorPopulation: clamp(Math.round(densityPrior(childSpecies, base) * areaPerCellKm2 * 0.0005), 5, 300),
