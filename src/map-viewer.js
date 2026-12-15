@@ -398,7 +398,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  magicVectorModeSelect.value=magicalConfiguration.vectorDisplay.mode;
  magicVectorModeField.append(magicVectorModeLabel,magicVectorModeSelect);
  const magicVectorSpacingField=createElement("label","atlas-magic-setting");
- const magicVectorSpacingLabel=createElement("span","","Arrow spacing");
+ const magicVectorSpacingLabel=createElement("span","","Sample spacing");
  const magicVectorSpacingInput=createElement("input","atlas-magic-number");
  const magicVectorSpacingOutput=createElement("output","atlas-magic-range-output");
  magicVectorSpacingInput.type="range";
@@ -411,8 +411,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  function updateVectorSpacingDisplay(){
   const spacing=Number(magicVectorSpacingInput.value);
   magicVectorSpacingOutput.textContent=spacing.toFixed(2)+"°";
-  magicVectorNote.textContent="About "+new Intl.NumberFormat().format(getSphericalVectorLineCount(spacing))+
-   " evenly distributed arrows across the entire sphere. Short arrows show direction; color shows magnitude.";
+  const count=new Intl.NumberFormat().format(getSphericalVectorLineCount(spacing));
+  magicVectorNote.textContent=magicVectorModeSelect.value==="streamlines"
+   ? "About "+count+" evenly distributed streamline seeds across the entire sphere."
+   : "About "+count+" evenly distributed arrows. Direction is shown by orientation; color represents magnitude.";
  }
  function saveVectorDisplay(){
   magicalConfiguration.vectorDisplay.mode=magicVectorModeSelect.value;
@@ -423,7 +425,7 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  updateVectorSpacingDisplay();
  magicVectorSpacingField.append(magicVectorSpacingLabel,magicVectorSpacingOutput,magicVectorSpacingInput);
- magicVectorModeSelect.addEventListener("change",saveVectorDisplay);
+ magicVectorModeSelect.addEventListener("change",()=>{updateVectorSpacingDisplay();saveVectorDisplay();});
  magicVectorSpacingInput.addEventListener("input",updateVectorSpacingDisplay);
  magicVectorSpacingInput.addEventListener("change",saveVectorDisplay);
  magicVectorSection.append(magicVectorModeField,magicVectorSpacingField,magicVectorNote);
