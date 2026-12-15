@@ -7,7 +7,9 @@ import {
     sampleSignedMagicalFieldPalette,
     MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,
     MAGICAL_DERIVED_OPERATIONS,
-    normalizeMagicalConfiguration
+    normalizeMagicalConfiguration,
+    createSphericalVectorSeeds,
+    getSphericalVectorLineCount
 } from "../src/magical-resources/model.js";
 import {
     deriveScalarGradient,
@@ -20,7 +22,8 @@ import {
 test("magical configuration starts with no sources and a versioned source schema", () => {
     const configuration = createDefaultMagicalConfiguration();
 
-    assert.equal(configuration.schemaVersion, 8);
+    assert.equal(configuration.schemaVersion, 9);
+    assert.deepEqual(configuration.vectorDisplay, { lineSpacingDeg: 2.5 });
     assert.deepEqual(configuration.sources, []);
     assert.deepEqual(configuration.materials, []);
     assert.equal(configuration.selectedView, "field:combined");
@@ -32,18 +35,44 @@ test("vector display settings migrate to semantic spherical visualization modes"
         schemaVersion: 7,
         vectorDisplay: { mode: "both", colorMode: "uniform", arrowSpacingDeg: 18, streamlineCount: 40 }
     });
-    assert.deepEqual(legacy.vectorDisplay, { mode: "flow", density: "balanced" });
+    assert.deepEqual(legacy.vectorDisplay, { lineSpacingDeg: 2.5 });
 
     const current = normalizeMagicalConfiguration({
         schemaVersion: 8,
         vectorDisplay: { mode: "radial", density: "dense" }
     });
-    assert.deepEqual(current.vectorDisplay, { mode: "radial", density: "dense" });
+    assert.deepEqual(current.vectorDisplay, { lineSpacingDeg: 2 });
 
     const invalid = normalizeMagicalConfiguration({
         vectorDisplay: { mode: "arbitrary", density: "extreme" }
     });
-    assert.deepEqual(invalid.vectorDisplay, { mode: "flow", density: "balanced" });
+    assert.deepEqual(invalid.vectorDisplay, { lineSpacingDeg: 2.5 });
+});
+
+
+test("spherical field-line seeds cover both hemispheres uniformly", () => {
+    const seeds = createSphericalVectorSeeds(1200);
+    const northern = seeds.filter(seed => seed.latitude > 0);
+    const southern = seeds.filter(seed => seed.latitude < 0);
+
+    assert.equal(seeds.length, 1200);
+    assert.equal(northern.length, 600);
+    assert.equal(southern.length, 600);
+    assert.ok(seeds.some(seed => seed.latitude > 80));
+    assert.ok(seeds.some(seed => seed.latitude < -80));
+    assert.ok(seeds.some(seed => Math.abs(seed.latitude) < 1));
+    assert.equal(new Set(seeds.map(seed => seed.longitude.toFixed(8)+":"+seed.latitude.toFixed(8))).size, seeds.length);
+});
+
+test("field-line angular spacing determines whole-sphere seed count", () => {
+    const denseCount = getSphericalVectorLineCount(2);
+    const defaultCount = getSphericalVectorLineCount(2.5);
+    const sparseCount = getSphericalVectorLineCount(6);
+
+    assert.ok(denseCount > defaultCount);
+    assert.ok(defaultCount > sparseCount);
+    assert.equal(getSphericalVectorLineCount(1), denseCount);
+    assert.equal(getSphericalVectorLineCount(10), sparseCount);
 });
 
 test("legacy named fields migrate into independent sources and material affinities", () => {
