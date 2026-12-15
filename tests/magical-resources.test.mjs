@@ -23,7 +23,7 @@ test("magical configuration starts with no sources and a versioned source schema
     const configuration = createDefaultMagicalConfiguration();
 
     assert.equal(configuration.schemaVersion, 9);
-    assert.deepEqual(configuration.vectorDisplay, { lineSpacingDeg: 2.5 });
+    assert.deepEqual(configuration.vectorDisplay, { lineSpacingDeg: 2 });
     assert.deepEqual(configuration.sources, []);
     assert.deepEqual(configuration.materials, []);
     assert.equal(configuration.selectedView, "field:combined");
@@ -46,7 +46,7 @@ test("vector display settings migrate to semantic spherical visualization modes"
     const invalid = normalizeMagicalConfiguration({
         vectorDisplay: { mode: "arbitrary", density: "extreme" }
     });
-    assert.deepEqual(invalid.vectorDisplay, { lineSpacingDeg: 2.5 });
+    assert.deepEqual(invalid.vectorDisplay, { lineSpacingDeg: 2 });
 });
 
 
@@ -65,7 +65,7 @@ test("spherical field-line seeds cover both hemispheres uniformly", () => {
 });
 
 test("field-line angular spacing determines whole-sphere seed count", () => {
-    const denseCount = getSphericalVectorLineCount(2);
+    const denseCount = getSphericalVectorLineCount(1.8);
     const defaultCount = getSphericalVectorLineCount(2.5);
     const sparseCount = getSphericalVectorLineCount(6);
 
