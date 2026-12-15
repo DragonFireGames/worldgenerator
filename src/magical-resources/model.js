@@ -102,24 +102,39 @@ const DEFAULT_PALETTES = Object.freeze({
 });
 export const COMBINED_PALETTE = [[92, 99, 179], [195, 130, 227]];
 export const VECTOR_DISPLAY_DEFAULTS = Object.freeze({
-    mode: "flow",
-    density: "balanced"
+    lineSpacingDeg: 2.5
 });
+export function getSphericalVectorLineCount(spacingDegrees = VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg) {
+    const spacing = Math.max(2, Math.min(6, Number(spacingDegrees) || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg));
+    const spacingRadians = spacing * Math.PI / 180;
+    return Math.ceil(4 * Math.PI / (spacingRadians * spacingRadians));
+}
+export function createSphericalVectorSeeds(count) {
+    const seedCount = Math.max(1, Math.floor(Number(count) || 1));
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const seeds = new Array(seedCount);
+    for (let index = 0; index < seedCount; index++) {
+        const z = 1 - 2 * (index + 0.5) / seedCount;
+        const latitude = Math.asin(Math.max(-1, Math.min(1, z))) * 180 / Math.PI;
+        const longitude = ((index * goldenAngle * 180 / Math.PI + 180) % 360 + 360) % 360 - 180;
+        seeds[index] = { latitude, longitude };
+    }
+    return seeds;
+}
 function normalizeVectorDisplay(saved) {
     const value = saved && typeof saved === "object" ? saved : {};
-    const legacyModes = {
-        arrows: "direction",
-        streamlines: "flow",
-        both: "flow"
+    const legacySpacing = {
+        sparse: 5,
+        balanced: 2.5,
+        dense: 2
     };
-    const requestedMode = legacyModes[value.mode] || value.mode;
     return {
-        mode: ["flow", "direction", "magnitude", "radial", "structure"].includes(requestedMode)
-            ? requestedMode
-            : VECTOR_DISPLAY_DEFAULTS.mode,
-        density: ["sparse", "balanced", "dense"].includes(value.density)
-            ? value.density
-            : VECTOR_DISPLAY_DEFAULTS.density
+        lineSpacingDeg: numberValue(
+            value.lineSpacingDeg,
+            legacySpacing[value.density] || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg,
+            2,
+            6
+        )
     };
 }
 export const MATERIAL_CATEGORIES = Object.freeze([
@@ -332,7 +347,7 @@ function normalizeMaterial(material, fields) {
 }
 export function createDefaultMagicalConfiguration() {
     return {
-        schemaVersion: 8,
+        schemaVersion: 9,
         resolution: "standard",
         vectorDisplay: { ...VECTOR_DISPLAY_DEFAULTS },
         combineMode: "additive",
