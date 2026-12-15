@@ -388,9 +388,17 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution retains finer patterns. Dense aura fields automatically use a smaller calculation grid, then interpolate to the selected map resolution.");
  const magicVectorSection=createElement("section","atlas-magic-vector-section");
  magicVectorSection.hidden=true;
- magicVectorSection.append(createElement("strong","atlas-resource-editor-title","FIELD LINES"));
+ magicVectorSection.append(createElement("strong","atlas-resource-editor-title","VECTOR DISPLAY"));
+ const magicVectorModeField=createElement("label","atlas-magic-setting");
+ const magicVectorModeLabel=createElement("span","","Display");
+ const magicVectorModeSelect=createElement("select","atlas-magic-select");
+ for(const [value,label] of [["vectors","Vector plot"],["streamlines","Streamlines"]]){
+  const option=createElement("option","",label);option.value=value;magicVectorModeSelect.append(option);
+ }
+ magicVectorModeSelect.value=magicalConfiguration.vectorDisplay.mode;
+ magicVectorModeField.append(magicVectorModeLabel,magicVectorModeSelect);
  const magicVectorSpacingField=createElement("label","atlas-magic-setting");
- const magicVectorSpacingLabel=createElement("span","","Angular spacing");
+ const magicVectorSpacingLabel=createElement("span","","Arrow spacing");
  const magicVectorSpacingInput=createElement("input","atlas-magic-number");
  const magicVectorSpacingOutput=createElement("output","atlas-magic-range-output");
  magicVectorSpacingInput.type="range";
@@ -404,9 +412,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
   const spacing=Number(magicVectorSpacingInput.value);
   magicVectorSpacingOutput.textContent=spacing.toFixed(2)+"°";
   magicVectorNote.textContent="About "+new Intl.NumberFormat().format(getSphericalVectorLineCount(spacing))+
-   " evenly distributed line seeds across the entire sphere. Smaller spacing produces denser coverage.";
+   " evenly distributed arrows across the entire sphere. Short arrows show direction; color shows magnitude.";
  }
- function saveVectorSpacing(){
+ function saveVectorDisplay(){
+  magicalConfiguration.vectorDisplay.mode=magicVectorModeSelect.value;
   magicalConfiguration.vectorDisplay.lineSpacingDeg=Number(magicVectorSpacingInput.value);
   scheduleResourceSave();
   if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
@@ -414,9 +423,10 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  }
  updateVectorSpacingDisplay();
  magicVectorSpacingField.append(magicVectorSpacingLabel,magicVectorSpacingOutput,magicVectorSpacingInput);
+ magicVectorModeSelect.addEventListener("change",saveVectorDisplay);
  magicVectorSpacingInput.addEventListener("input",updateVectorSpacingDisplay);
- magicVectorSpacingInput.addEventListener("change",saveVectorSpacing);
- magicVectorSection.append(magicVectorSpacingField,magicVectorNote);
+ magicVectorSpacingInput.addEventListener("change",saveVectorDisplay);
+ magicVectorSection.append(magicVectorModeField,magicVectorSpacingField,magicVectorNote);
  const magicFieldSection=createElement("section","atlas-magic-field-section");
  magicFieldSection.append(createElement("strong","atlas-resource-editor-title","NAMED FIELDS"));
  const magicFieldList=createElement("div","atlas-magic-field-list");
