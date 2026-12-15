@@ -771,11 +771,16 @@
 .atlas-magic-vector-section{
  display:flex;
  flex-direction:column;
- gap:9px;
- padding:10px;
- border:1px solid #40535c;
- border-radius:4px;
- background:#111f26;
+ gap:8px;
+ padding:9px 0 0;
+ border:0;
+ border-top:1px solid #40535c;
+ background:transparent;
+}
+.atlas-magic-vector-section>.atlas-resource-editor-title{
+ color:#9eafb6;
+ font:9px var(--mono);
+ letter-spacing:.11em;
 }
 .atlas-magic-vector-section[hidden]{display:none}
 .atlas-magic-vector-grid{
