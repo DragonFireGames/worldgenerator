@@ -394,9 +394,9 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const magicVectorSpacingInput=createElement("input","atlas-magic-number");
  const magicVectorSpacingOutput=createElement("output","atlas-magic-range-output");
  magicVectorSpacingInput.type="range";
- magicVectorSpacingInput.min="2";
+ magicVectorSpacingInput.min="1.8";
  magicVectorSpacingInput.max="6";
- magicVectorSpacingInput.step="0.25";
+ magicVectorSpacingInput.step="0.2";
  magicVectorSpacingInput.value=String(magicalConfiguration.vectorDisplay.lineSpacingDeg);
  magicVectorSpacingOutput.textContent=Number(magicVectorSpacingInput.value).toFixed(2)+"°";
  const magicVectorNote=createElement("p","atlas-resource-description","");
