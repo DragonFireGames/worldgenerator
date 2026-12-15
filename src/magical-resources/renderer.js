@@ -5,7 +5,7 @@ import { washGround, inkWash } from "../../vendor/world-orogen/full/v2/js/evolut
 
 import { DEPOSITS, DEPOSIT_INDEX } from "../../vendor/world-orogen/full/v2/js/geology/deposits.js";
 
-import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, MAGICAL_DERIVED_OPERATIONS, clamp, escapeHtml, normalizePalette, getMagicalFieldPalette, interpolateMagicalPalette, sampleSignedMagicalFieldPalette } from "./model.js";
+import { BIO_COMPONENTS, COMBINED_PALETTE, MATERIAL_CATEGORIES, VECTOR_DISPLAY_DEFAULTS, MAGICAL_DERIVED_OPERATIONS, clamp, escapeHtml, normalizePalette, getMagicalFieldPalette, interpolateMagicalPalette, sampleSignedMagicalFieldPalette, createSphericalVectorSeeds, getSphericalVectorLineCount } from "./model.js";
 
 import { buildMagicalFields, buildMaterialGrid, makeEmptyGrid, sampleGrid, sampleVector } from "./engine.js";
 
@@ -15,7 +15,6 @@ const MAP_HEIGHT = 1024;
 function wrapLongitude(longitude) {
     return ((longitude + 180) % 360 + 360) % 360 - 180;
 }
-const DIVERGING_VECTOR_PALETTE = [[54, 116, 177], [153, 166, 171], [207, 105, 84]];
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 function vectorTangent(vectorGrid, latitude, longitude) {
@@ -131,102 +130,6 @@ function vectorMagnitudeGrid(vector) {
     }
     return grid;
 }
-function vectorRadialGrid(vector) {
-    const grid = makeEmptyGrid(vector);
-    for (let y = 0; y < grid.h; y++) {
-        const latitude = (90 - (y + 0.5) * grid.step) * Math.PI / 180;
-        for (let x = 0; x < grid.w; x++) {
-            const longitude = (-180 + (x + 0.5) * grid.step) * Math.PI / 180;
-            const offset = (y * grid.w + x) * 3;
-            const radialX = Math.cos(latitude) * Math.cos(longitude);
-            const radialY = Math.cos(latitude) * Math.sin(longitude);
-            const radialZ = Math.sin(latitude);
-            grid.values[y * grid.w + x] =
-                vector.vectors[offset] * radialX +
-                vector.vectors[offset + 1] * radialY +
-                vector.vectors[offset + 2] * radialZ;
-        }
-    }
-    return grid;
-}
-function dotVector3(first, second) {
-    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
-}
-function crossVector3(first, second) {
-    return [
-        first[1] * second[2] - first[2] * second[1],
-        first[2] * second[0] - first[0] * second[2],
-        first[0] * second[1] - first[1] * second[0]
-    ];
-}
-function rotateVectorAroundAxis(vector, axis, angle) {
-    const cosine = Math.cos(angle);
-    const sine = Math.sin(angle);
-    const cross = crossVector3(axis, vector);
-    const projection = dotVector3(axis, vector);
-    return [
-        vector[0] * cosine + cross[0] * sine + axis[0] * projection * (1 - cosine),
-        vector[1] * cosine + cross[1] * sine + axis[1] * projection * (1 - cosine),
-        vector[2] * cosine + cross[2] * sine + axis[2] * projection * (1 - cosine)
-    ];
-}
-function tangentVectorAtPosition(vectorGrid, position) {
-    const latitude = Math.asin(clamp(position[2], -1, 1)) * 180 / Math.PI;
-    const longitude = Math.atan2(position[1], position[0]) * 180 / Math.PI;
-    const vector = sampleVector(vectorGrid, latitude, longitude);
-    const radial = dotVector3(vector, position);
-    return [
-        vector[0] - radial * position[0],
-        vector[1] - radial * position[1],
-        vector[2] - radial * position[2]
-    ];
-}
-function vectorVorticityGrid(vectorGrid) {
-    const width = 360;
-    const height = 180;
-    const grid = { w: width, h: height, step: 1, values: new Float32Array(width * height) };
-    const step = 0.5 * Math.PI / 180;
-    const cosine = Math.cos(step);
-    const sine = Math.sin(step);
-    for (let y = 0; y < height; y++) {
-        const latitude = (90 - (y + 0.5)) * Math.PI / 180;
-        for (let x = 0; x < width; x++) {
-            const longitude = (-180 + x + 0.5) * Math.PI / 180;
-            const position = [
-                Math.cos(latitude) * Math.cos(longitude),
-                Math.cos(latitude) * Math.sin(longitude),
-                Math.sin(latitude)
-            ];
-            const eastBasis = [-Math.sin(longitude), Math.cos(longitude), 0];
-            const northBasis = [
-                -Math.sin(latitude) * Math.cos(longitude),
-                -Math.sin(latitude) * Math.sin(longitude),
-                Math.cos(latitude)
-            ];
-            const eastAxis = normalizeVector3(crossVector3(position, eastBasis));
-            const northAxis = normalizeVector3(crossVector3(position, northBasis));
-            const sampleAlong = (basis, axis, direction) => {
-                const neighbor = normalizeVector3([
-                    position[0] * cosine + basis[0] * direction * sine,
-                    position[1] * cosine + basis[1] * direction * sine,
-                    position[2] * cosine + basis[2] * direction * sine
-                ]);
-                const tangent = tangentVectorAtPosition(vectorGrid, neighbor);
-                return rotateVectorAroundAxis(tangent, axis, -direction * step);
-            };
-            const eastPlus = sampleAlong(eastBasis, eastAxis, 1);
-            const eastMinus = sampleAlong(eastBasis, eastAxis, -1);
-            const northPlus = sampleAlong(northBasis, northAxis, 1);
-            const northMinus = sampleAlong(northBasis, northAxis, -1);
-            const northChangeAlongEast =
-                (dotVector3(eastPlus, northBasis) - dotVector3(eastMinus, northBasis)) / (2 * step);
-            const eastChangeAlongNorth =
-                (dotVector3(northPlus, eastBasis) - dotVector3(northMinus, eastBasis)) / (2 * step);
-            grid.values[y * width + x] = northChangeAlongEast - eastChangeAlongNorth;
-        }
-    }
-    return grid;
-}
 function vectorMagnitudeScale(vectorGrid) {
     const values = [];
     const count = vectorGrid.w * vectorGrid.h;
@@ -270,47 +173,6 @@ function drawDirectionMarker(context, x, y, dx, dy, color, size = 12) {
     context.closePath();
     context.fill();
 }
-function drawDirectionGlyphs(context, vectorGrid, colorFor, settings, maximumMagnitude) {
-    const counts = { sparse: 180, balanced: 360, dense: 620 };
-    const count = counts[settings.density] || counts.balanced;
-    for (let index = 0; index < count; index++) {
-        const z = 1 - 2 * (index + 0.5) / count;
-        const latitude = Math.asin(z) * 180 / Math.PI;
-        const longitude = wrapLongitude(index * GOLDEN_ANGLE * 180 / Math.PI);
-        const tangent = vectorTangent(vectorGrid, latitude, longitude);
-        if (tangent.magnitude < maximumMagnitude * 0.004) continue;
-        const cosine = Math.max(0.16, Math.cos(latitude * Math.PI / 180));
-        const dx = tangent.east / cosine;
-        const dy = -tangent.north;
-        const length = Math.hypot(dx, dy);
-        if (length < 1e-9) continue;
-        const point = mapPoint(latitude, longitude);
-        drawDirectionMarker(context, point.x, point.y, dx / length, dy / length,
-            colorFor(tangent.magnitude), 12);
-    }
-}
-function traceOccupancyIsNear(occupancy, width, height, x, y) {
-    const cellX = ((Math.floor(x / MAP_WIDTH * width) % width) + width) % width;
-    const cellY = clamp(Math.floor(y / MAP_HEIGHT * height), 0, height - 1);
-    for (let offsetY = -1; offsetY <= 1; offsetY++) {
-        const testY = cellY + offsetY;
-        if (testY < 0 || testY >= height) continue;
-        for (let offsetX = -1; offsetX <= 1; offsetX++) {
-            const testX = (cellX + offsetX + width) % width;
-            if (occupancy[testY * width + testX]) return true;
-        }
-    }
-    return false;
-}
-function markTraceOccupancy(occupancy, width, height, points) {
-    const stride = Math.max(1, Math.floor(points.length / 220));
-    for (let index = 0; index < points.length; index += stride) {
-        const point = mapPoint(points[index].latitude, points[index].longitude);
-        const cellX = ((Math.floor(point.x / MAP_WIDTH * width) % width) + width) % width;
-        const cellY = clamp(Math.floor(point.y / MAP_HEIGHT * height), 0, height - 1);
-        occupancy[cellY * width + cellX] = 1;
-    }
-}
 function drawStreamline(context, points, colorFor) {
     let travelled = 0;
     let nextMarker = 54;
@@ -321,51 +183,49 @@ function drawStreamline(context, points, colorFor) {
         const current = points[index];
         const rawStart = mapPoint(previous.latitude, previous.longitude);
         const rawEnd = mapPoint(current.latitude, current.longitude);
-        const start = { ...rawStart, x: ((rawStart.x % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH };
-        const end = { ...rawEnd, x: ((rawEnd.x % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH };
-        const distance = Math.hypot(end.x - start.x, end.y - start.y);
-        if (Math.abs(end.x - start.x) <= MAP_WIDTH * 0.5) {
-            context.strokeStyle = colorFor((previous.magnitude + current.magnitude) * 0.5, 0.78);
-            context.lineWidth = 1.25;
-            context.beginPath();
-            context.moveTo(start.x, start.y);
-            context.lineTo(end.x, end.y);
-            context.stroke();
-            travelled += distance;
-            if (travelled >= nextMarker && distance > 0.01) {
-                drawDirectionMarker(context, end.x, end.y,
-                    (end.x - start.x) / distance, (end.y - start.y) / distance,
-                    "rgba(235,246,249,.9)", 8);
-                nextMarker += 54;
-            }
+        const longitudeDelta = rawEnd.x - rawStart.x;
+        const startX = ((rawStart.x % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH;
+        const endX = startX + longitudeDelta;
+        const distance = Math.hypot(longitudeDelta, rawEnd.y - rawStart.y);
+        const color = colorFor((previous.magnitude + current.magnitude) * 0.5, 0.88);
+        context.strokeStyle = color;
+        context.lineWidth = 1.05;
+        context.beginPath();
+        if (endX >= MAP_WIDTH) {
+            context.moveTo(startX, rawStart.y);
+            context.lineTo(MAP_WIDTH, rawEnd.y);
+            context.moveTo(0, rawStart.y);
+            context.lineTo(endX - MAP_WIDTH, rawEnd.y);
+        } else if (endX < 0) {
+            context.moveTo(startX, rawStart.y);
+            context.lineTo(0, rawEnd.y);
+            context.moveTo(MAP_WIDTH, rawStart.y);
+            context.lineTo(endX + MAP_WIDTH, rawEnd.y);
         } else {
-            travelled = 0;
-            nextMarker = 54;
+            context.moveTo(startX, rawStart.y);
+            context.lineTo(endX, rawEnd.y);
+        }
+        context.stroke();
+        travelled += distance;
+        if (travelled >= nextMarker && distance > 0.01) {
+            const wrappedEndX = ((endX % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH;
+            drawDirectionMarker(context, wrappedEndX, rawEnd.y,
+                longitudeDelta / distance, (rawEnd.y - rawStart.y) / distance,
+                "rgba(235,246,249,.9)", 8);
+            nextMarker += 54;
         }
     }
 }
-function drawFlowLines(context, vectorGrid, colorFor, settings, maximumMagnitude) {
-    const seedCounts = { sparse: 52, balanced: 92, dense: 148 };
-    const targetCount = seedCounts[settings.density] || seedCounts.balanced;
-    const occupancyWidth = 205;
-    const occupancyHeight = 103;
-    const occupancy = new Uint8Array(occupancyWidth * occupancyHeight);
-    let drawn = 0;
-    for (let index = 0; index < targetCount * 5 && drawn < targetCount; index++) {
-        const z = 1 - 2 * ((index % (targetCount * 5)) + 0.5) / (targetCount * 5);
-        const latitude = Math.asin(clamp(z, -1, 1)) * 180 / Math.PI;
-        const longitude = wrapLongitude(index * GOLDEN_ANGLE * 180 / Math.PI);
-        const point = mapPoint(latitude, longitude);
-        if (traceOccupancyIsNear(occupancy, occupancyWidth, occupancyHeight, point.x, point.y)) continue;
-        const tangent = vectorTangent(vectorGrid, latitude, longitude);
-        if (tangent.magnitude < maximumMagnitude * 0.006) continue;
-        const backward = traceStreamline(vectorGrid, latitude, longitude, -1, 0.7, 300).reverse();
-        const forward = traceStreamline(vectorGrid, latitude, longitude, 1, 0.7, 300).slice(1);
-        const points = backward.concat(forward);
-        if (points.length < 8) continue;
-        drawStreamline(context, points, colorFor);
-        markTraceOccupancy(occupancy, occupancyWidth, occupancyHeight, points);
-        drawn++;
+function drawFlowLines(context, vectorGrid, colorFor, settings) {
+    const seeds = createSphericalVectorSeeds(getSphericalVectorLineCount(settings.lineSpacingDeg));
+    const integrationStep = 0.6;
+    const maximumSteps = 240;
+    for (const seed of seeds) {
+        const tangent = vectorTangent(vectorGrid, seed.latitude, seed.longitude);
+        if (tangent.magnitude < 1e-10) continue;
+        const backward = traceStreamline(vectorGrid, seed.latitude, seed.longitude, -1, integrationStep, maximumSteps).reverse();
+        const forward = traceStreamline(vectorGrid, seed.latitude, seed.longitude, 1, integrationStep, maximumSteps).slice(1);
+        drawStreamline(context, backward.concat(forward), colorFor);
     }
 }
 function drawVectorOverlay(context, vectorGrid, palette, savedSettings) {
@@ -376,11 +236,7 @@ function drawVectorOverlay(context, vectorGrid, palette, savedSettings) {
         return "rgba(" + rgb.join(",") + "," + alpha + ")";
     };
     context.save();
-    if (settings.mode === "direction") {
-        drawDirectionGlyphs(context, vectorGrid, colorFor, settings, maximumMagnitude);
-    } else if (settings.mode === "flow" || settings.mode === "structure") {
-        drawFlowLines(context, vectorGrid, colorFor, settings, maximumMagnitude);
-    }
+    drawFlowLines(context, vectorGrid, colorFor, settings);
     context.restore();
 }
 function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorGrid = null, signed = false, vectorDisplay = VECTOR_DISPLAY_DEFAULTS) {
@@ -399,7 +255,7 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
         washGround(out, offset, wet, kk, lake);
         const latitude = 90 - (y + 0.5) / MAP_HEIGHT * 180;
         const longitude = (x + 0.5) / MAP_WIDTH * 360 - 180;
-        if (vectorGrid && ["flow", "direction"].includes(vectorDisplay.mode)) return;
+        if (vectorGrid) return;
         const amount = sampleGrid(grid, latitude, longitude);
         if (signed) {
             const strength = clamp(Math.abs(amount) / maxAbs, 0, 1);
@@ -437,25 +293,11 @@ function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorG
 }
 function paintVectorField(result, vector, palette, title, note, savedSettings) {
     const settings = { ...VECTOR_DISPLAY_DEFAULTS, ...(savedSettings || {}) };
-    if (settings.mode === "radial") {
-        return paintGrid(result, vectorRadialGrid(vector), DIVERGING_VECTOR_PALETTE, title + " · radial",
-            note + " This view shows the signed component normal to the planetary surface; positive points outward.",
-            0.012, null, true, settings);
-    }
-    if (settings.mode === "magnitude") {
-        return paintGrid(result, vectorMagnitudeGrid(vector), palette, title + " · surface magnitude",
-            note + " Color shows the strength of the component tangent to the planetary surface.",
-            0.005, null, false, settings);
-    }
-    if (settings.mode === "structure") {
-        return paintGrid(result, vectorVorticityGrid(vector), DIVERGING_VECTOR_PALETTE, title + " · rotation structure",
-            note + " The signed background shows local surface vorticity; flow lines show the direction of travel.",
-            0.012, vector, true, settings);
-    }
-    const viewNote = settings.mode === "direction"
-        ? note + " Evenly distributed markers show tangent direction; marker length is fixed."
-        : note + " Streamlines follow the tangent field across the sphere. Direction ticks indicate travel.";
-    return paintGrid(result, vectorMagnitudeGrid(vector), palette, title, viewNote,
+    const spacing = Number(settings.lineSpacingDeg || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg);
+    const lineCount = getSphericalVectorLineCount(spacing);
+    return paintGrid(result, vectorMagnitudeGrid(vector), palette, title,
+        note + " Dense field lines trace the tangent vector at every seed across both hemispheres. " +
+            lineCount.toLocaleString() + " evenly distributed spherical seeds at " + spacing.toFixed(2) + "° spacing.",
         0.005, vector, false, settings);
 }
 function fieldNote(field, biologicalStats = null) {
