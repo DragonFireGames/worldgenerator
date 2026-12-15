@@ -23,7 +23,7 @@ test("magical configuration starts with no sources and a versioned source schema
     const configuration = createDefaultMagicalConfiguration();
 
     assert.equal(configuration.schemaVersion, 9);
-    assert.deepEqual(configuration.vectorDisplay, { mode: "vectors", lineSpacingDeg: 2 });
+    assert.deepEqual(configuration.vectorDisplay, { mode: "vectors", lineSpacingDeg: 3 });
     assert.deepEqual(configuration.sources, []);
     assert.deepEqual(configuration.materials, []);
     assert.equal(configuration.selectedView, "field:combined");
@@ -35,18 +35,18 @@ test("vector display settings migrate to semantic spherical visualization modes"
         schemaVersion: 7,
         vectorDisplay: { mode: "both", colorMode: "uniform", arrowSpacingDeg: 18, streamlineCount: 40 }
     });
-    assert.deepEqual(legacy.vectorDisplay, { mode: "vectors", lineSpacingDeg: 2 });
+    assert.deepEqual(legacy.vectorDisplay, { mode: "vectors", lineSpacingDeg: 3 });
 
     const current = normalizeMagicalConfiguration({
         schemaVersion: 8,
         vectorDisplay: { mode: "radial", density: "dense" }
     });
-    assert.deepEqual(current.vectorDisplay, { mode: "vectors", lineSpacingDeg: 2 });
+    assert.deepEqual(current.vectorDisplay, { mode: "vectors", lineSpacingDeg: 3 });
 
     const invalid = normalizeMagicalConfiguration({
         vectorDisplay: { mode: "arbitrary", density: "extreme" }
     });
-    assert.deepEqual(invalid.vectorDisplay, { mode: "vectors", lineSpacingDeg: 2 });
+    assert.deepEqual(invalid.vectorDisplay, { mode: "vectors", lineSpacingDeg: 3 });
 });
 
 
