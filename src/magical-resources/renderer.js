@@ -63,32 +63,32 @@ function traceStreamline(vectorGrid, startLatitude, startLongitude, direction, s
         Math.sin(startLat)
     ];
     let position = start;
+    let currentSample = vectorAtPosition(vectorGrid, start);
     let unwrappedLongitude = startLongitude;
     let previousLongitude = startLongitude;
     const step = stepDeg * Math.PI / 180;
     const points = [{
         latitude: startLatitude,
         longitude: startLongitude,
-        magnitude: vectorAtPosition(vectorGrid, start).magnitude
+        magnitude: currentSample.magnitude
     }];
     for (let index = 0; index < maxSteps; index++) {
-        const first = vectorAtPosition(vectorGrid, position);
+        const first = currentSample;
         if (first.magnitude < 1e-9) break;
-        const firstDirection = first.vector.map(value => value / first.magnitude * direction);
+        const firstScale = direction * step * 0.5 / first.magnitude;
         const midpoint = normalizeVector3([
-            position[0] + firstDirection[0] * step * 0.5,
-            position[1] + firstDirection[1] * step * 0.5,
-            position[2] + firstDirection[2] * step * 0.5
+            position[0] + first.vector[0] * firstScale,
+            position[1] + first.vector[1] * firstScale,
+            position[2] + first.vector[2] * firstScale
         ]);
         const middle = vectorAtPosition(vectorGrid, midpoint);
         if (middle.magnitude < 1e-9) break;
-        const middleDirection = middle.vector.map(value => value / middle.magnitude * direction);
+        const middleScale = direction * step / middle.magnitude;
         const next = normalizeVector3([
-            position[0] + middleDirection[0] * step,
-            position[1] + middleDirection[1] * step,
-            position[2] + middleDirection[2] * step
+            position[0] + middle.vector[0] * middleScale,
+            position[1] + middle.vector[1] * middleScale,
+            position[2] + middle.vector[2] * middleScale
         ]);
-        if (Math.hypot(next[0], next[1], next[2]) < 1e-9) break;
         const sample = vectorAtPosition(vectorGrid, next);
         const longitudeDelta = wrapLongitude(sample.longitude - previousLongitude);
         unwrappedLongitude += longitudeDelta;
@@ -99,6 +99,7 @@ function traceStreamline(vectorGrid, startLatitude, startLongitude, direction, s
         });
         previousLongitude = sample.longitude;
         position = next;
+        currentSample = sample;
         if (index > 24) {
             const distanceFromStart = Math.acos(clamp(
                 next[0] * start[0] + next[1] * start[1] + next[2] * start[2], -1, 1
