@@ -102,10 +102,10 @@ const DEFAULT_PALETTES = Object.freeze({
 });
 export const COMBINED_PALETTE = [[92, 99, 179], [195, 130, 227]];
 export const VECTOR_DISPLAY_DEFAULTS = Object.freeze({
-    lineSpacingDeg: 2.5
+    lineSpacingDeg: 2
 });
 export function getSphericalVectorLineCount(spacingDegrees = VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg) {
-    const spacing = Math.max(2, Math.min(6, Number(spacingDegrees) || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg));
+    const spacing = Math.max(1.8, Math.min(6, Number(spacingDegrees) || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg));
     const spacingRadians = spacing * Math.PI / 180;
     return Math.ceil(4 * Math.PI / (spacingRadians * spacingRadians));
 }
@@ -132,7 +132,7 @@ function normalizeVectorDisplay(saved) {
         lineSpacingDeg: numberValue(
             value.lineSpacingDeg,
             legacySpacing[value.density] || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg,
-            2,
+            1.8,
             6
         )
     };
