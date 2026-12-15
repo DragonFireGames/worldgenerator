@@ -6,7 +6,7 @@ import { mountCivilizationPanels } from "./civilization-viewer.js";
 import {
  normalizeMagicalConfiguration,paintMagicalResource,createMagicalField,
  MAGICAL_FIELD_DEFINITIONS,MAGICAL_FIELD_TYPES_BY_OUTPUT_KIND,MAGICAL_DERIVED_OPERATIONS,MAGICAL_BIO_COMPONENTS,
- MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS,VECTOR_DISPLAY_DEFAULTS
+ MAGICAL_MATERIAL_CATEGORIES,MAGICAL_DEPOSIT_HOSTS,VECTOR_DISPLAY_DEFAULTS,getSphericalVectorLineCount
 } from "./magical-resources.js";
 
 const MAP_WIDTH=2048;
@@ -388,36 +388,35 @@ export async function mountMapViewer({root,world,planet,parent,orogenResult,mode
  const magicResolutionNote=createElement("p","atlas-resource-description","Higher resolution retains finer patterns. Dense aura fields automatically use a smaller calculation grid, then interpolate to the selected map resolution.");
  const magicVectorSection=createElement("section","atlas-magic-vector-section");
  magicVectorSection.hidden=true;
- magicVectorSection.append(createElement("strong","atlas-resource-editor-title","VECTOR FIELD DISPLAY"));
- const magicVectorModeField=createElement("div","atlas-resource-editor-field");
- const magicVectorModeSelect=createSelectControl(magicVectorModeField,"View",[
-  ["flow","Flow lines"],["direction","Direction markers"],["magnitude","Surface magnitude"],
-  ["radial","Radial component"],["structure","Rotation structure"]
- ]);
- const magicVectorDensityField=createElement("div","atlas-resource-editor-field");
- const magicVectorDensitySelect=createSelectControl(magicVectorDensityField,"Visual density",[
-  ["sparse","Sparse"],["balanced","Balanced"],["dense","Dense"]
- ]);
- const magicVectorNote=createElement("p","atlas-resource-description",
-  "Surface views show the tangent component. The radial component is available as a separate signed map."
- );
- magicVectorModeSelect.value=magicalConfiguration.vectorDisplay.mode;
- magicVectorDensitySelect.value=magicalConfiguration.vectorDisplay.density;
- function updateVectorDisplayControls(){
-  magicVectorDensityField.hidden=!["flow","direction","structure"].includes(magicVectorModeSelect.value);
+ magicVectorSection.append(createElement("strong","atlas-resource-editor-title","FIELD LINES"));
+ const magicVectorSpacingField=createElement("label","atlas-magic-setting");
+ const magicVectorSpacingLabel=createElement("span","","Angular spacing");
+ const magicVectorSpacingInput=createElement("input","atlas-magic-number");
+ const magicVectorSpacingOutput=createElement("output","atlas-magic-range-output");
+ magicVectorSpacingInput.type="range";
+ magicVectorSpacingInput.min="2";
+ magicVectorSpacingInput.max="6";
+ magicVectorSpacingInput.step="0.25";
+ magicVectorSpacingInput.value=String(magicalConfiguration.vectorDisplay.lineSpacingDeg);
+ magicVectorSpacingOutput.textContent=Number(magicVectorSpacingInput.value).toFixed(2)+"°";
+ const magicVectorNote=createElement("p","atlas-resource-description","");
+ function updateVectorSpacingDisplay(){
+  const spacing=Number(magicVectorSpacingInput.value);
+  magicVectorSpacingOutput.textContent=spacing.toFixed(2)+"°";
+  magicVectorNote.textContent="About "+new Intl.NumberFormat().format(getSphericalVectorLineCount(spacing))+
+   " evenly distributed line seeds across the entire sphere. Smaller spacing produces denser coverage.";
  }
- function updateVectorDisplay(){
-  magicalConfiguration.vectorDisplay.mode=magicVectorModeSelect.value;
-  magicalConfiguration.vectorDisplay.density=magicVectorDensitySelect.value;
-  updateVectorDisplayControls();
+ function saveVectorSpacing(){
+  magicalConfiguration.vectorDisplay.lineSpacingDeg=Number(magicVectorSpacingInput.value);
   scheduleResourceSave();
   if(currentLayer==="Magic"&&(magicalConfiguration.selectedView.startsWith("vector:")||magicalConfiguration.selectedView==="derived:flux"))
    loadLayer("Magic").catch(reportLayerError);
  }
- updateVectorDisplayControls();
- magicVectorModeSelect.addEventListener("change",updateVectorDisplay);
- magicVectorDensitySelect.addEventListener("change",updateVectorDisplay);
- magicVectorSection.append(magicVectorModeField,magicVectorDensityField,magicVectorNote);
+ updateVectorSpacingDisplay();
+ magicVectorSpacingField.append(magicVectorSpacingLabel,magicVectorSpacingOutput,magicVectorSpacingInput);
+ magicVectorSpacingInput.addEventListener("input",updateVectorSpacingDisplay);
+ magicVectorSpacingInput.addEventListener("change",saveVectorSpacing);
+ magicVectorSection.append(magicVectorSpacingField,magicVectorNote);
  const magicFieldSection=createElement("section","atlas-magic-field-section");
  magicFieldSection.append(createElement("strong","atlas-resource-editor-title","NAMED FIELDS"));
  const magicFieldList=createElement("div","atlas-magic-field-list");
