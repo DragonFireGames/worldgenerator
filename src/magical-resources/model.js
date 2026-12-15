@@ -103,7 +103,7 @@ const DEFAULT_PALETTES = Object.freeze({
 export const COMBINED_PALETTE = [[92, 99, 179], [195, 130, 227]];
 export const VECTOR_DISPLAY_DEFAULTS = Object.freeze({
     mode: "vectors",
-    lineSpacingDeg: 2
+    lineSpacingDeg: 3
 });
 export function getSphericalVectorLineCount(spacingDegrees = VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg) {
     const spacing = Math.max(1.8, Math.min(6, Number(spacingDegrees) || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg));
