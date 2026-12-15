@@ -185,6 +185,11 @@ function drawStreamline(context, points, colorFor) {
         const rawStart = mapPoint(previous.latitude, previous.longitude);
         const rawEnd = mapPoint(current.latitude, current.longitude);
         const longitudeDelta = rawEnd.x - rawStart.x;
+        if (Math.abs(longitudeDelta) > MAP_WIDTH * 0.25) {
+            travelled = 0;
+            nextMarker = 54;
+            continue;
+        }
         const startX = ((rawStart.x % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH;
         const endX = startX + longitudeDelta;
         const distance = Math.hypot(longitudeDelta, rawEnd.y - rawStart.y);
@@ -193,14 +198,16 @@ function drawStreamline(context, points, colorFor) {
         context.lineWidth = 1.05;
         context.beginPath();
         if (endX >= MAP_WIDTH) {
+            const seamY = rawStart.y + (MAP_WIDTH - startX) / longitudeDelta * (rawEnd.y - rawStart.y);
             context.moveTo(startX, rawStart.y);
-            context.lineTo(MAP_WIDTH, rawEnd.y);
-            context.moveTo(0, rawStart.y);
+            context.lineTo(MAP_WIDTH, seamY);
+            context.moveTo(0, seamY);
             context.lineTo(endX - MAP_WIDTH, rawEnd.y);
         } else if (endX < 0) {
+            const seamY = rawStart.y + (0 - startX) / longitudeDelta * (rawEnd.y - rawStart.y);
             context.moveTo(startX, rawStart.y);
-            context.lineTo(0, rawEnd.y);
-            context.moveTo(MAP_WIDTH, rawStart.y);
+            context.lineTo(0, seamY);
+            context.moveTo(MAP_WIDTH, seamY);
             context.lineTo(endX + MAP_WIDTH, rawEnd.y);
         } else {
             context.moveTo(startX, rawStart.y);
