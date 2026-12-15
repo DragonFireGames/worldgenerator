@@ -206,6 +206,50 @@ function drawFlowLines(context, vectorGrid, colorFor, settings) {
         drawStreamline(context, backward.concat(forward), colorFor);
     }
 }
+function drawVectorPlot(context, vectorGrid, colorFor, settings) {
+    const seeds = createSphericalVectorSeeds(getSphericalVectorLineCount(settings.lineSpacingDeg));
+    const arrowLength = 12;
+    const arrowHeadLength = 4;
+    for (const seed of seeds) {
+        const tangent = vectorTangent(vectorGrid, seed.latitude, seed.longitude);
+        if (tangent.magnitude < 1e-10) continue;
+        const latitude = seed.latitude * Math.PI / 180;
+        const eastScale = 1 / Math.max(Math.cos(latitude), 0.2);
+        let dx = tangent.east * eastScale;
+        let dy = -tangent.north;
+        const projectedLength = Math.hypot(dx, dy);
+        if (projectedLength < 1e-10) continue;
+        dx = dx / projectedLength * arrowLength;
+        dy = dy / projectedLength * arrowLength;
+        const center = mapPoint(seed.latitude, seed.longitude);
+        const startX = center.x - dx * 0.5;
+        const startY = center.y - dy * 0.5;
+        const endX = center.x + dx * 0.5;
+        const endY = center.y + dy * 0.5;
+        const angle = Math.atan2(dy, dx);
+        const color = colorFor(tangent.magnitude, 0.96);
+        context.strokeStyle = color;
+        context.fillStyle = color;
+        context.lineWidth = 2;
+        context.lineCap = "round";
+        context.beginPath();
+        context.moveTo(startX, startY);
+        context.lineTo(endX, endY);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(endX, endY);
+        context.lineTo(
+            endX - Math.cos(angle - Math.PI / 6) * arrowHeadLength,
+            endY - Math.sin(angle - Math.PI / 6) * arrowHeadLength
+        );
+        context.lineTo(
+            endX - Math.cos(angle + Math.PI / 6) * arrowHeadLength,
+            endY - Math.sin(angle + Math.PI / 6) * arrowHeadLength
+        );
+        context.closePath();
+        context.fill();
+    }
+}
 function drawVectorOverlay(context, vectorGrid, palette, savedSettings) {
     const settings = { ...VECTOR_DISPLAY_DEFAULTS, ...(savedSettings || {}) };
     const maximumMagnitude = vectorMagnitudeScale(vectorGrid);
@@ -214,7 +258,11 @@ function drawVectorOverlay(context, vectorGrid, palette, savedSettings) {
         return "rgba(" + rgb.join(",") + "," + alpha + ")";
     };
     context.save();
-    drawFlowLines(context, vectorGrid, colorFor, settings);
+    if (settings.mode === "streamlines") {
+        drawFlowLines(context, vectorGrid, colorFor, settings);
+    } else {
+        drawVectorPlot(context, vectorGrid, colorFor, settings);
+    }
     context.restore();
 }
 function paintGrid(result, grid, colors, title, note, threshold = 0.025, vectorGrid = null, signed = false, vectorDisplay = VECTOR_DISPLAY_DEFAULTS) {
@@ -273,9 +321,12 @@ function paintVectorField(result, vector, palette, title, note, savedSettings) {
     const settings = { ...VECTOR_DISPLAY_DEFAULTS, ...(savedSettings || {}) };
     const spacing = Number(settings.lineSpacingDeg || VECTOR_DISPLAY_DEFAULTS.lineSpacingDeg);
     const lineCount = getSphericalVectorLineCount(spacing);
-    return paintGrid(result, vectorMagnitudeGrid(vector), palette, title,
-        note + " Dense field lines trace the tangent vector at every seed across both hemispheres. " +
-            lineCount.toLocaleString() + " evenly distributed spherical seeds at " + spacing.toFixed(2) + "° spacing.",
+    const displayName = settings.mode === "streamlines" ? "streamlines" : "vector plot";
+    return paintGrid(result, vectorMagnitudeGrid(vector), palette, title + " · " + displayName,
+        note + (settings.mode === "streamlines"
+            ? " Streamlines trace the direction of the tangent vector field."
+            : " Normalized arrows show direction while color independently represents vector magnitude.") +
+            " " + lineCount.toLocaleString() + " evenly distributed spherical samples at " + spacing.toFixed(2) + "° spacing.",
         0.005, vector, false, settings);
 }
 function fieldNote(field, biologicalStats = null) {
