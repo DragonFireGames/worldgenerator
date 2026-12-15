@@ -35,7 +35,7 @@ test("vector display settings migrate to semantic spherical visualization modes"
         schemaVersion: 7,
         vectorDisplay: { mode: "both", colorMode: "uniform", arrowSpacingDeg: 18, streamlineCount: 40 }
     });
-    assert.deepEqual(legacy.vectorDisplay, { lineSpacingDeg: 2.5 });
+    assert.deepEqual(legacy.vectorDisplay, { lineSpacingDeg: 2 });
 
     const current = normalizeMagicalConfiguration({
         schemaVersion: 8,
