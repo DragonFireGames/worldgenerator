@@ -150,35 +150,16 @@ function mapPoint(latitude, longitude) {
         y: (90 - latitude) / 180 * MAP_HEIGHT
     };
 }
-function drawDirectionMarker(context, x, y, dx, dy, color, size = 12) {
-    const length = Math.hypot(dx, dy);
-    if (length < 1e-8) return;
-    const ux = dx / length;
-    const uy = dy / length;
-    const tail = size * 0.43;
-    const tip = size * 0.57;
-    const head = size * 0.32;
-    const endX = x + ux * tip;
-    const endY = y + uy * tip;
-    context.strokeStyle = color;
-    context.fillStyle = color;
-    context.lineWidth = 1.35;
-    context.beginPath();
-    context.moveTo(x - ux * tail, y - uy * tail);
-    context.lineTo(endX, endY);
-    context.stroke();
-    context.beginPath();
-    context.moveTo(endX, endY);
-    context.lineTo(endX - ux * head - uy * head * 0.62, endY - uy * head + ux * head * 0.62);
-    context.lineTo(endX - ux * head + uy * head * 0.62, endY - uy * head - ux * head * 0.62);
-    context.closePath();
-    context.fill();
-}
 function drawStreamline(context, points, colorFor) {
-    let travelled = 0;
-    let nextMarker = 54;
+    if (points.length < 2) return;
+    let totalMagnitude = 0;
+    for (const point of points) totalMagnitude += point.magnitude;
+    context.strokeStyle = colorFor(totalMagnitude / points.length, 0.88);
+    context.lineWidth = 0.95;
     context.lineCap = "round";
     context.lineJoin = "round";
+    context.beginPath();
+    let connected = false;
     for (let index = 1; index < points.length; index++) {
         const previous = points[index - 1];
         const current = points[index];
@@ -186,17 +167,11 @@ function drawStreamline(context, points, colorFor) {
         const rawEnd = mapPoint(current.latitude, current.longitude);
         const longitudeDelta = rawEnd.x - rawStart.x;
         if (Math.abs(longitudeDelta) > MAP_WIDTH * 0.25) {
-            travelled = 0;
-            nextMarker = 54;
+            connected = false;
             continue;
         }
         const startX = ((rawStart.x % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH;
         const endX = startX + longitudeDelta;
-        const distance = Math.hypot(longitudeDelta, rawEnd.y - rawStart.y);
-        const color = colorFor((previous.magnitude + current.magnitude) * 0.5, 0.88);
-        context.strokeStyle = color;
-        context.lineWidth = 1.05;
-        context.beginPath();
         if (endX >= MAP_WIDTH) {
             const seamY = rawStart.y + (MAP_WIDTH - startX) / longitudeDelta * (rawEnd.y - rawStart.y);
             context.moveTo(startX, rawStart.y);
@@ -209,20 +184,15 @@ function drawStreamline(context, points, colorFor) {
             context.lineTo(0, seamY);
             context.moveTo(MAP_WIDTH, seamY);
             context.lineTo(endX + MAP_WIDTH, rawEnd.y);
+        } else if (connected) {
+            context.lineTo(endX, rawEnd.y);
         } else {
             context.moveTo(startX, rawStart.y);
             context.lineTo(endX, rawEnd.y);
         }
-        context.stroke();
-        travelled += distance;
-        if (travelled >= nextMarker && distance > 0.01) {
-            const wrappedEndX = ((endX % MAP_WIDTH) + MAP_WIDTH) % MAP_WIDTH;
-            drawDirectionMarker(context, wrappedEndX, rawEnd.y,
-                longitudeDelta / distance, (rawEnd.y - rawStart.y) / distance,
-                "rgba(235,246,249,.9)", 8);
-            nextMarker += 54;
-        }
+        connected = true;
     }
+    context.stroke();
 }
 function drawFlowLines(context, vectorGrid, colorFor, settings) {
     const seeds = createSphericalVectorSeeds(getSphericalVectorLineCount(settings.lineSpacingDeg));
