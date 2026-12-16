@@ -15,6 +15,7 @@ import {
     deriveScalarGradient,
     dotProductVectorGrids,
     balanceAuraMonopoleKinds,
+    generateAuraNodes,
     magicalFieldFalloff,
     makeEmptyGrid
 } from "../src/magical-resources/engine.js";
@@ -354,4 +355,19 @@ test("aura monopole systems are balanced while dipole systems remain paired", ()
     const mixed = balanceAuraMonopoleKinds([false, true, false, false, true, false]);
     assert.equal(mixed.filter(isDipole => !isDipole).length, 4);
     assert.equal(mixed.filter(Boolean).length, 2);
+});
+
+test("aura node generation assigns polarity to both dipoles and monopoles", async () => {
+    const settings = {
+        count: 8, clusterCount: 2, clustering: 0.4, intensity: 1,
+        strengthVariation: 0, coreRadiusDeg: 3, dipoleRatio: 0.5,
+        dipoleSeparationDeg: 7
+    };
+    const generated = await generateAuraNodes("polarity-regression", settings, {
+        w: 8, h: 4, step: 45
+    });
+    assert.equal(generated.sources.length, 12);
+    assert.ok(generated.sources.every(source => Number.isFinite(source.charge)));
+    assert.ok(generated.sources.some(source => source.charge > 0));
+    assert.ok(generated.sources.some(source => source.charge < 0));
 });
