@@ -469,7 +469,7 @@ function accumulateAuraTree(root, point, coreRadius, result, stack, falloffTable
         stack[stackSize++] = node.left;
     }
 }
-async function generateAuraNodes(seed, settings, spec, options = {}) {
+export async function generateAuraNodes(seed, settings, spec, options = {}) {
     const grid = makeEmptyGrid(spec), vector = makeVectorGrid(grid);
     const random = makeRandom(seed + ":aura-nodes"), centers = [];
     const distributedOffset = random() * Math.PI * 2, goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -479,11 +479,9 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
         centers.push([radius * Math.cos(longitude), radius * Math.sin(longitude), z]);
     }
     const sources = [];
-    const monopoleIndices = [];
     const sourceKinds = balanceAuraMonopoleKinds(
         Array.from({ length: settings.count }, () => random() < settings.dipoleRatio)
     );
-    let monopoleIndex = 0;
     for (let index = 0; index < settings.count; index++) {
         let direction;
         if (random() < settings.clustering && centers.length) {
@@ -510,6 +508,7 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
             direction = [radius * Math.cos(longitude), radius * Math.sin(longitude), z];
         }
         const strength = settings.intensity * (1 + (random() * 2 - 1) * settings.strengthVariation);
+        const polarity = index % 2 === 0 ? 1 : -1;
         if (sourceKinds[index]) {
             const reference = Math.abs(direction[2]) > 0.94 ? [0, 1, 0] : [0, 0, 1];
             const east = normalizeVector([
@@ -528,7 +527,6 @@ async function generateAuraNodes(seed, settings, spec, options = {}) {
             sources.push({ direction: normalizeVector(direction.map((value, i) => value * Math.cos(half) + axis[i] * Math.sin(half))), charge: strength * polarity });
             sources.push({ direction: normalizeVector(direction.map((value, i) => value * Math.cos(half) - axis[i] * Math.sin(half))), charge: -strength * polarity });
         } else {
-            const polarity = monopoleIndex++ % 2 === 0 ? 1 : -1;
             sources.push({ direction, charge: strength * polarity });
         }
     }
